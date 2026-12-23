@@ -91,6 +91,11 @@ pub trait Library: Send + Sync {
     fn list_more(&self, token: &str) -> Result<More, OpenError>;
     /// Il brano è tutto qui: si può tenere per la prossima volta.
     fn keep(&self, _: &Song, _: &Opened) {}
+    /// L'analisi fatta un'altra volta, se c'è.
+    fn analysis(&self, _: &str) -> Option<kalulu_dj::Analysis> {
+        None
+    }
+    fn keep_analysis(&self, _: &str, _: &kalulu_dj::Analysis) {}
     /// L'audio si è interrotto. Senza `Failure` è il file a essere rovinato.
     fn failed(&self, _: &Song, _: &Opened, _: Option<&Failure>) {}
 }
@@ -220,6 +225,15 @@ impl Library for Online {
             // Se il disco è pieno si ascolta lo stesso.
             self.cache.store(&song.id, &opened.meta, &data, limit).ok();
         }
+    }
+
+    fn analysis(&self, id: &str) -> Option<kalulu_dj::Analysis> {
+        self.cache.analysis(id)
+    }
+
+    fn keep_analysis(&self, id: &str, analysis: &kalulu_dj::Analysis) {
+        // Se non si salva si rifà la prossima volta.
+        self.cache.store_analysis(id, analysis).ok();
     }
 
     fn failed(&self, song: &Song, opened: &Opened, failure: Option<&Failure>) {

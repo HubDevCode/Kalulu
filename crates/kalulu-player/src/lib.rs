@@ -11,7 +11,8 @@ pub mod recovery;
 pub mod sleep;
 pub mod track;
 
-pub use library::{Library, Online, Preferences};
+pub use library::{Library, More, Online, OpenError, Opened, Preferences};
 pub use mpris::Mpris;
 pub use output::{Output, PipeWire, Silent};
+pub use queue::{Entry, Queue};
 pub use player::{Continuation, Event, Player, Position, Repeat, Session, Settings, State, Status};

@@ -6,7 +6,7 @@ use crate::*;
 use chrono::Timelike;
 use kalulu_data::Data;
 use kalulu_data::{SavedItem, SettingsFile, Sort, StoredSong};
-use kalulu_dj::{Mode, Preset};
+use kalulu_dj::{Analysis, Mode, Preset, Style};
 use kalulu_player::cache::{AudioCache, Meta};
 use kalulu_player::{self as sound, Continuation, Event, Mpris, Online, Output, PipeWire, Preferences, Repeat, Silent, Status};
 use kalulu_youtube::pages::{self as yt, Item as Found};
@@ -390,6 +390,7 @@ impl Engine {
                 self.load_picks();
             }
             Event::Listened { .. } => {}
+            Event::Dj => self.show_decks(),
         }
     }
 
@@ -460,6 +461,7 @@ impl Engine {
             }
         });
         self.show_position();
+        self.show_decks();
     }
 
     fn show_position(&self) {
@@ -469,6 +471,33 @@ impl Engine {
             if !ui.get_dragging() {
                 ui.set_progress(if at.duration_ms == 0 { 0.0 } else { at.ms as f32 / at.duration_ms as f32 });
             }
+        });
+    }
+
+    /// Che cosa sa il DJ dei due brani e come li unirà.
+    fn show_decks(&self) {
+        let state = self.state.borrow();
+        let analysis = |id: Option<&str>| id.and_then(|id| self.player.analysis(id));
+        let now = analysis(state.song.as_ref().map(|s| s.id.as_str()));
+        let next = analysis(state.queue.upcoming().first().map(|e| e.song.id.as_str()));
+        let mix = self.player.next_transition();
+        self.ui(|app| {
+            let ui = app.global::<Player>();
+            let marks = match (&mix, &now, &next) {
+                (Some(t), Some(a), Some(b)) => (
+                    t.out_start.unwrap_or(a.duration - t.length) / a.duration.max(1.0),
+                    (t.in_offset + t.length * t.in_rate) / b.duration.max(1.0),
+                ),
+                _ => (1.0, 0.0),
+            };
+            ui.set_deck(deck(now.as_deref(), marks.0));
+            ui.set_next_deck(deck(next.as_deref(), marks.1));
+            let (title, about) = match (&mix, &now, &next) {
+                (Some(t), Some(a), Some(b)) => describe(t, a, b),
+                _ => Default::default(),
+            };
+            ui.set_mix_title(title.into());
+            ui.set_mix_note(about.into());
         });
     }
 
@@ -957,6 +986,37 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
             Ok(Contents { related: page.sections, ..Default::default() })
         }
     }
+}
+
+fn deck(analysis: Option<&Analysis>, mark: f64) -> DeckInfo {
+    const BARS: usize = 120;
+    let Some(a) = analysis else { return DeckInfo::default() };
+    let at = |i: usize| a.energy.get(i * a.energy.len() / BARS).copied().unwrap_or(0.0);
+    DeckInfo {
+        tempo: format!("{:.0} BPM", a.bpm).into(),
+        key: a.camelot().map(|c| format!("{c} · {}", a.key_name())).unwrap_or_default().into(),
+        wave: list((0..BARS).map(|i| at(i).clamp(0.06, 1.0)).collect()),
+        mark: mark.clamp(0.0, 1.0) as f32,
+    }
+}
+
+/// La prossima transizione a parole: titolo e spiegazione.
+fn describe(t: &kalulu_dj::Transition, a: &Analysis, b: &Analysis) -> (String, String) {
+    let (name, about) = match t.style {
+        Style::Fade => ("Dissolvenza", "Un brano sfuma mentre l'altro cresce"),
+        Style::Blend => ("Mix a tempo", "I bassi si scambiano a metà, poi il brano che esce si assottiglia"),
+        Style::Filter => ("Mix con filtro", "Il brano che esce si assottiglia mentre quello che entra si apre"),
+        Style::Echo => ("Uscita in eco", "Il brano che esce si spegne in un'eco a tempo"),
+    };
+    let mut parts = vec![name.to_owned()];
+    if t.style != Style::Fade {
+        parts.push(format!("{:.0} → {:.0} BPM", a.bpm, b.bpm));
+        if let (Some(from), Some(to)) = (a.camelot(), b.camelot()) {
+            parts.push(format!("{from} → {to}"));
+        }
+    }
+    parts.push(if t.beats > 0 { format!("{} battiti", t.beats) } else { format!("{:.0} secondi", t.length) });
+    (parts.join(" · "), about.into())
 }
 
 fn songs_of(items: &[Found]) -> Vec<yt::Song> {

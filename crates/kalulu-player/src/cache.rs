@@ -1,5 +1,6 @@
 //! Brani già ascoltati, tenuti su disco fino a riempire lo spazio concesso.
 
+use kalulu_dj::Analysis;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -22,6 +23,9 @@ pub struct Meta {
 
 /// Spazio che si lascia sempre libero sul disco.
 const RESERVE: u64 = 1 << 30;
+
+/// Da aumentare quando l'analisi di kalulu-dj cambia: quelle salvate si rifanno.
+const ANALYSIS_VERSION: u32 = 1;
 
 #[derive(Clone)]
 pub struct AudioCache {
@@ -76,8 +80,27 @@ impl AudioCache {
         Ok(())
     }
 
+    /// Le analisi pesano poco: restano anche quando l'audio lascia il posto ad altri brani.
+    pub fn analysis(&self, id: &str) -> Option<Analysis> {
+        let data = fs::read(self.path(id, "analisi")?).ok()?;
+        let (version, analysis): (u32, Analysis) = serde_json::from_slice(&data).ok()?;
+        (version == ANALYSIS_VERSION).then_some(analysis)
+    }
+
+    pub fn store_analysis(&self, id: &str, analysis: &Analysis) -> io::Result<()> {
+        let Some(path) = self.path(id, "analisi") else {
+            return Ok(());
+        };
+        fs::create_dir_all(&self.dir)?;
+        write_whole(&path, &serde_json::to_vec(&(ANALYSIS_VERSION, analysis))?)
+    }
+
     pub fn remove(&self, id: &str) {
-        for extension in ["audio", "json"] {
+        self.delete(id, &["audio", "json", "analisi"]);
+    }
+
+    fn delete(&self, id: &str, extensions: &[&str]) {
+        for extension in extensions {
             if let Some(path) = self.path(id, extension) {
                 fs::remove_file(path).ok();
             }
@@ -108,6 +131,11 @@ impl AudioCache {
 
     pub fn clear(&self) {
         self.songs().iter().for_each(|s| self.remove(&s.2));
+        for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            if entry.path().extension().is_some_and(|x| x == "analisi") {
+                fs::remove_file(entry.path()).ok();
+            }
+        }
     }
 
     /// Toglie i brani ascoltati meno di recente finché non si sta nello spazio.
@@ -122,7 +150,7 @@ impl AudioCache {
             if total <= limit {
                 break;
             }
-            self.remove(&id);
+            self.delete(&id, &["audio", "json"]);
             total -= len;
         }
     }
@@ -144,6 +172,28 @@ fn free_space(dir: &Path) -> Option<u64> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn le_analisi_restano_anche_senza_audio() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = AudioCache::new(dir.path().into());
+        let analysis = Analysis {
+            bpm: 120.0,
+            energy: vec![0.5, 1.0],
+            ..Default::default()
+        };
+        cache.store_analysis("a", &analysis).unwrap();
+        cache
+            .store("a", &Meta::default(), &[1; 2000], None)
+            .unwrap();
+        cache.trim(Some(0));
+        assert!(cache.find("a").is_none());
+        assert_eq!(cache.analysis("a"), Some(analysis));
+        fs::write(dir.path().join("b.analisi"), "[0,{}]").unwrap();
+        assert_eq!(cache.analysis("b"), None);
+        cache.clear();
+        assert_eq!(cache.analysis("a"), None);
+    }
 
     #[test]
     fn tiene_gli_ultimi_e_scarta_i_file_rotti() {

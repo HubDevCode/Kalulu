@@ -1,0 +1,18 @@
+[package]
+name = "kalulu-spotify"
+description = "Libreria Spotify e abbinamento dei brani con YouTube Music"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kalulu-data = { path = "../kalulu-data" }
+kalulu-player = { path = "../kalulu-player" }
+kalulu-youtube.workspace = true
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+thiserror = "2"
+ureq = "3"
+url = "2"

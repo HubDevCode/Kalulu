@@ -122,6 +122,10 @@ fn plays_searches_and_browses() {
     stage.wait("salto a metà", 15, || player.get_progress() > 0.49);
     stage.rest(1500);
     stage.shot("in-ascolto");
+    stage.wait("analisi per il DJ", 40, || !player.get_mix_title().is_empty());
+    nav.invoke_go(Page::Dj);
+    stage.rest(500);
+    stage.shot("dj");
     player.invoke_toggle();
     stage.wait("pausa", 3, || !player.get_playing());
     player.invoke_like();

@@ -33,6 +33,8 @@ pub fn close() {
 /// Apre Kalulu e aspetta che si chiuda.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let app = open()?;
+    // Il nome con cui il desktop riconosce la finestra.
+    slint::set_xdg_app_id("kalulu")?;
     let result = app.run();
     close();
     Ok(result?)
