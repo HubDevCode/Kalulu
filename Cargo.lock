@@ -2633,6 +2633,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-home"
+version = "0.1.0"
+dependencies = [
+ "kalulu-data",
+ "kalulu-spotify",
+ "kalulu-youtube",
+ "serde",
+ "ureq",
+]
+
+[[package]]
 name = "kalulu-player"
 version = "0.1.0"
 dependencies = [

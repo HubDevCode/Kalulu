@@ -288,7 +288,13 @@ impl Session {
     }
 
     /// Una richiesta a InnerTube. `login` la firma con l'account, se il client lo accetta.
-    pub fn post(&self, client: &Client, endpoint: &str, body: Value, login: bool) -> Result<Value, Error> {
+    pub fn post(
+        &self,
+        client: &Client,
+        endpoint: &str,
+        body: Value,
+        login: bool,
+    ) -> Result<Value, Error> {
         self.post_as(client, endpoint, body, login, None)
     }
 

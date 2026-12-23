@@ -26,6 +26,8 @@ pub struct Section {
     pub title_browse_id: Option<String>,
     /// Elenco verticale invece di una fila.
     pub is_list: bool,
+    /// Fila di righe da brano invece che di copertine.
+    pub is_grid: bool,
     pub rows: Option<u32>,
     pub personal: bool,
     pub next: Option<String>,
@@ -193,10 +195,17 @@ impl YouTube {
 
     /// Le sezioni che vengono dopo una pagina. Vuota se era l'ultima.
     pub fn more_sections(&self, page: &Page) -> Result<Page, Error> {
-        let Some(token) = &page.next else { return Ok(Page::default()) };
+        let Some(token) = &page.next else {
+            return Ok(Page::default());
+        };
         let body = json!({ "continuation": token });
-        let response = self.session.post_as(&WEB_REMIX, "browse", body, true, page.visitor.as_deref())?;
-        Ok(Page { visitor: page.visitor.clone(), ..parse_page(&response) })
+        let response =
+            self.session
+                .post_as(&WEB_REMIX, "browse", body, true, page.visitor.as_deref())?;
+        Ok(Page {
+            visitor: page.visitor.clone(),
+            ..parse_page(&response)
+        })
     }
 
     /// Gli elementi che vengono dopo in una sezione, un album o una playlist.
@@ -551,6 +560,10 @@ fn parse_section(section: &Value) -> Option<Section> {
             .filter(|r| *r > 0),
         next: shelf_next(shelf),
         personal: false,
+        is_grid: !is_list
+            && shelf_items(shelf)
+                .iter()
+                .any(|v| v.get("musicResponsiveListItemRenderer").is_some()),
         is_list,
         items,
     })
