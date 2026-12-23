@@ -1,4 +1,5 @@
 use crate::{
+    edit::{Curves, Effect, EqCurve, VolumeCurve},
     limit::Limiter,
     plan::{Style, Transition},
     stretch::Stretch,
@@ -41,6 +42,8 @@ const BLOCK: usize = 64;
 #[derive(Clone, Copy, PartialEq)]
 enum Filter {
     LowShelf(f64),
+    Peak(f64),
+    HighShelf(f64),
     HighPass,
     LowPass,
 }
@@ -64,6 +67,21 @@ impl Biquad {
                 }
                 Filter::LowPass => {
                     ([(1.0 - cos) / 2.0, 1.0 - cos, (1.0 - cos) / 2.0], [1.0 + alpha, -2.0 * cos, 1.0 - alpha])
+                }
+                Filter::Peak(db) => {
+                    let g = 10f64.powf(db / 40.0);
+                    // Largo circa due ottave e mezza: copre i medi tra i due scaffali.
+                    let alpha = sin / (2.0 * 0.5);
+                    ([1.0 + alpha * g, -2.0 * cos, 1.0 - alpha * g], [1.0 + alpha / g, -2.0 * cos, 1.0 - alpha / g])
+                }
+                Filter::HighShelf(db) => {
+                    let g = 10f64.powf(db / 40.0);
+                    let sq = g.sqrt() * sin * 2f64.sqrt();
+                    let (p, m) = (g + 1.0, g - 1.0);
+                    (
+                        [g * (p + m * cos + sq), -2.0 * g * (m + p * cos), g * (p + m * cos - sq)],
+                        [p - m * cos + sq, 2.0 * (m - p * cos), p - m * cos - sq],
+                    )
                 }
                 Filter::LowShelf(db) => {
                     let g = 10f64.powf(db / 40.0);
@@ -99,6 +117,8 @@ struct Params {
     gain: f64,
     dry: f64,
     bass_db: f64,
+    mid_db: f64,
+    treble_db: f64,
     /// 0 = spento
     high_pass: f64,
     /// 0 = spento
@@ -108,11 +128,13 @@ struct Params {
 }
 
 const NEUTRAL: Params =
-    Params { gain: 1.0, dry: 1.0, bass_db: 0.0, high_pass: 0.0, low_pass: 0.0, echo_send: 0.0, echo_feedback: 0.0 };
+    Params { gain: 1.0, dry: 1.0, bass_db: 0.0, mid_db: 0.0, treble_db: 0.0, high_pass: 0.0, low_pass: 0.0, echo_send: 0.0, echo_feedback: 0.0 };
 
 struct Effects {
     sr: f64,
     bass: Biquad,
+    mid: Biquad,
+    treble: Biquad,
     high: Biquad,
     low: Biquad,
     delay: Vec<[f64; 2]>,
@@ -124,12 +146,14 @@ impl Effects {
     fn new(sr: f64, beat: f64) -> Self {
         // Un'eco di tre quarti di battito cade tra i colpi e suona musicale.
         let delay = vec![[0.0; 2]; (beat * 0.75 * sr) as usize];
-        Self { sr, bass: Biquad::default(), high: Biquad::default(), low: Biquad::default(), delay, pos: 0, params: NEUTRAL }
+        Self { sr, bass: Biquad::default(), mid: Biquad::default(), treble: Biquad::default(), high: Biquad::default(), low: Biquad::default(), delay, pos: 0, params: NEUTRAL }
     }
 
     fn set(&mut self, p: Params) {
         self.params = p;
         self.bass.set((p.bass_db.abs() > 0.05).then_some((Filter::LowShelf(p.bass_db), 180.0)), self.sr);
+        self.mid.set((p.mid_db.abs() > 0.05).then_some((Filter::Peak(p.mid_db), 900.0)), self.sr);
+        self.treble.set((p.treble_db.abs() > 0.05).then_some((Filter::HighShelf(p.treble_db), 3500.0)), self.sr);
         self.high.set((p.high_pass > 20.0).then_some((Filter::HighPass, p.high_pass)), self.sr);
         let open = p.low_pass <= 0.0 || p.low_pass >= 18_000.0;
         self.low.set((!open).then_some((Filter::LowPass, p.low_pass)), self.sr);
@@ -137,7 +161,8 @@ impl Effects {
 
     fn process(&mut self, s: Frame) -> [f64; 2] {
         let p = self.params;
-        let s = self.low.process(self.high.process(self.bass.process(s.map(f64::from))));
+        let s = self.treble.process(self.mid.process(self.bass.process(s.map(f64::from))));
+        let s = self.low.process(self.high.process(s));
         let mut out = s.map(|v| v * p.dry);
         if !self.delay.is_empty() && (p.echo_send > 0.0 || p.echo_feedback > 0.0) {
             let d = self.delay[self.pos];
@@ -322,11 +347,98 @@ fn fall(t: f64) -> f64 {
     if t >= 1.0 { 0.0 } else { (FRAC_PI_2 * t).cos() }
 }
 
+/// Quanto si abbassa una banda passata all'altro brano.
+const SWAP_DB: f64 = -26.0;
+
+/// Le linee scelte a mano. `beat` è la parte di transizione che dura un battito.
+fn drawn(c: Curves, beat: f64, k: f64, t: f64) -> (Params, Params) {
+    let (mut out, mut inc) = (NEUTRAL, NEUTRAL);
+    // Uno stacco netto dura un ottavo di battito: basta a non far scattare un click.
+    let blink = (beat / 8.0).clamp(0.002, 0.05);
+    let beat = beat.clamp(0.01, 0.25);
+    (inc.gain, out.gain) = match c.volume {
+        VolumeCurve::Smooth => (rise(smooth(t)), fall(smooth(t))),
+        VolumeCurve::Linear => (t.min(1.0), 1.0 - t.min(1.0)),
+        VolumeCurve::InThenOut => (ramp(t, 0.0, 0.5), 1.0 - ramp(t, 0.5, 1.0)),
+        VolumeCurve::Overlap => (ramp(t, 0.0, blink), 1.0 - ramp(t, 1.0 - blink, 1.0)),
+        VolumeCurve::Cut => (ramp(t, 0.5 - blink, 0.5), 1.0 - ramp(t, 0.5, 0.5 + blink)),
+        VolumeCurve::EndCut => (ramp(t, 1.0 - blink, 1.0), 1.0 - ramp(t, 1.0 - blink, 1.0)),
+    };
+    let swap = |at: f64| smooth(ramp(t, at - beat / 2.0, at + beat / 2.0));
+    // Quanto è già passato di bassi, medi e alti.
+    let [bass, mid, treble] = match c.eq {
+        EqCurve::None => [None; 3],
+        EqCurve::CenterSwap => [Some(swap(0.5)), None, None],
+        EqCurve::StartSwap => [Some(swap(beat / 2.0)), None, None],
+        EqCurve::EndSwap => [Some(swap(1.0 - beat / 2.0)), None, None],
+        EqCurve::GradualSwap => [Some(t.min(1.0)), None, None],
+        EqCurve::AllBands => [Some(swap(0.75)), Some(swap(0.5)), Some(swap(0.25))],
+    };
+    let cut = |passed: Option<f64>| passed.map_or((0.0, 0.0), |p| (SWAP_DB * p * k, SWAP_DB * (1.0 - p) * k));
+    (out.bass_db, inc.bass_db) = cut(bass);
+    (out.mid_db, inc.mid_db) = cut(mid);
+    (out.treble_db, inc.treble_db) = cut(treble);
+
+    if matches!(c.effect, Effect::HighPassOut | Effect::Sweep) {
+        out.high_pass = 20.0 * 120f64.powf(ramp(t, 0.1, 1.0) * k);
+    }
+    if matches!(c.effect, Effect::LowPassIn | Effect::Sweep) {
+        inc.low_pass = 18_000.0 * 45f64.powf(-(1.0 - ramp(t, 0.0, 0.9)) * k);
+    }
+    if c.effect == Effect::LowPassOut {
+        out.low_pass = 18_000.0 * 60f64.powf(-ramp(t, 0.1, 1.0) * k);
+    }
+    if c.effect == Effect::Echo {
+        // Il volume agisce prima dell'eco, che così continua a suonare da sola.
+        out.dry = out.gain;
+        out.gain = 1.0;
+        out.echo_send = 0.85 * k * out.dry * ramp(t, 0.5 - 2.0 * beat, 0.5 - beat);
+        out.echo_feedback = 0.55;
+    }
+    (out, inc)
+}
+
+/// Le linee di un brano in un punto della transizione, da disegnare.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lane {
+    /// Da 0 a 1, come le tre bande.
+    pub volume: f64,
+    pub bass: f64,
+    pub mid: f64,
+    pub treble: f64,
+    /// Da -1 (tutto ovattato) a 1 (solo gli alti); 0 è spento. Per l'eco sale quando si sente.
+    pub effect: f64,
+}
+
+/// Linee del brano che esce e di quello che entra a `t`, da 0 a 1. Sono quelle che si sentono davvero.
+pub fn automation(plan: &Transition, t: f64) -> [Lane; 2] {
+    let lane = |p: Params| {
+        let band = |db: f64| (1.0 + db / -SWAP_DB).clamp(0.0, 1.0);
+        let octaves = |hz: f64| (hz / 20.0).max(1.0).ln() / (18_000f64 / 20.0).ln();
+        let high = if p.high_pass > 20.0 { octaves(p.high_pass) } else { 0.0 };
+        let low = if p.low_pass > 0.0 { 1.0 - octaves(p.low_pass) } else { 0.0 };
+        Lane {
+            volume: (p.gain * p.dry).clamp(0.0, 1.0),
+            bass: band(p.bass_db),
+            mid: band(p.mid_db),
+            treble: band(p.treble_db),
+            effect: (high - low + p.echo_send).clamp(-1.0, 1.0),
+        }
+    };
+    let (out, inc) = params(plan, 1.0, t.clamp(0.0, 1.0));
+    [lane(out), lane(inc)]
+}
+
 /// I due piatti (uscita, entrata) al punto `t` della transizione; oltre 1 resta solo la coda dell'eco.
 fn params(plan: &Transition, in_gain: f64, t: f64) -> (Params, Params) {
     let (mut out, mut inc) = (NEUTRAL, NEUTRAL);
     let beat = if plan.length > 0.0 { plan.beat / plan.length } else { 0.0 };
     let k = plan.intensity.clamp(0.0, 1.0);
+    if let Some(curves) = plan.curves {
+        let (out, mut inc) = drawn(curves, beat, k, t);
+        inc.gain *= in_gain;
+        return (out, inc);
+    }
     match plan.style {
         Style::Blend => {
             // Il nuovo sale senza bassi, a metà i bassi si scambiano, poi il vecchio esce.
@@ -371,7 +483,7 @@ mod tests {
     fn plan(style: Style) -> Transition {
         Transition {
             style, out_start: None, length: 4.0, in_offset: 0.0, in_rate: 1.0, ramp: 1.0,
-            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0,
+            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0, curves: None,
         }
     }
 
@@ -404,6 +516,41 @@ mod tests {
             assert!(out.iter().flatten().all(|v| v.is_finite() && v.abs() < 1.0), "{style:?}");
             let jump = out.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
             assert!(jump < 0.3, "{style:?}: scatto di {jump}");
+        }
+    }
+
+    /// Ogni combinazione di linee fatte a mano.
+    fn all_curves() -> impl Iterator<Item = Curves> {
+        use {Effect as F, EqCurve as Q, VolumeCurve as V};
+        let volumes = [V::Smooth, V::Linear, V::InThenOut, V::Overlap, V::Cut, V::EndCut];
+        let eqs = [Q::None, Q::CenterSwap, Q::StartSwap, Q::EndSwap, Q::GradualSwap, Q::AllBands];
+        let effects = [F::None, F::HighPassOut, F::LowPassIn, F::Sweep, F::LowPassOut, F::Echo];
+        volumes.into_iter().flat_map(move |volume| {
+            eqs.into_iter().flat_map(move |eq| effects.into_iter().map(move |effect| Curves { volume, eq, effect }))
+        })
+    }
+
+    #[test]
+    fn le_linee_a_mano_cominciano_col_vecchio_e_finiscono_col_nuovo() {
+        for c in all_curves() {
+            let p = Transition { curves: Some(c), ..plan(Style::Blend) };
+            let ([out, inc], [gone, stay]) = (automation(&p, 0.0), automation(&p, 1.0));
+            assert!(out.volume > 0.99 && out.bass > 0.95 && inc.volume < 0.01, "{c:?}: {out:?} {inc:?}");
+            let whole = |l: Lane| l.volume > 0.99 && l.bass > 0.99 && l.mid > 0.99 && l.treble > 0.99 && l.effect.abs() < 0.01;
+            assert!(whole(stay) && gone.volume < 0.01, "{c:?}: {gone:?} {stay:?}");
+        }
+    }
+
+    #[test]
+    fn le_linee_a_mano_non_fanno_scatti() {
+        for c in all_curves() {
+            let style = if c.effect == Effect::Echo { Style::Echo } else { Style::Blend };
+            let p = Transition { curves: Some(c), ..plan(style) };
+            let out = render(Mixer::new(p, tone(300.0, 10.0), tone(440.0, 12.0), SR, 6 * SR as usize), 500);
+            assert_eq!(out.len(), 18 * SR as usize, "{c:?}");
+            assert!(out.iter().flatten().all(|v| v.is_finite() && v.abs() < 1.0), "{c:?}");
+            let jump = out.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
+            assert!(jump < 0.3, "{c:?}: scatto di {jump}");
         }
     }
 

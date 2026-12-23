@@ -1,7 +1,7 @@
 //! L'app col motore vero, senza finestra: rete, audio a volume zero e immagini in `target/dal-vero`.
 //! `XDG_CONFIG_HOME=… XDG_DATA_HOME=… XDG_CACHE_HOME=… cargo test --test dal_vero -- --ignored --nocapture`
 
-use kalulu_app::{App, Catalog, Kind, Mix, Nav, Page, Player};
+use kalulu_app::{App, Catalog, Kind, Mix, Mixing, Nav, Page, Player};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{EventLoopProxy, Platform, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, EventLoopError, Model, PhysicalSize, PlatformError, Rgb8Pixel};
@@ -136,6 +136,28 @@ fn plays_searches_and_browses() {
     mix.set_preset(2);
     nav.invoke_settings_changed();
     assert_eq!((mix.get_technique(), mix.get_length()), (0, automatic), "lo stile pronto rimette i suoi valori");
+    // La transizione fatta a mano tra questi due brani.
+    let mixing = app.global::<Mixing>();
+    stage.wait("editor", 5, || mixing.get_ready() && mixing.get_look() == 0);
+    mixing.invoke_choose_look(2);
+    stage.wait("Rise", 5, || mixing.get_look() == 2);
+    mixing.invoke_set_bars(4);
+    stage.wait("quattro battute", 5, || mixing.get_bars() == 4);
+    mixing.invoke_choose(1, 5);
+    stage.wait("tre bande", 5, || mixing.get_look() == -1 && mixing.get_eq() == 5);
+    let shape = || mixing.invoke_shape(1, 0, 600.0, 150.0, 0);
+    let before = shape();
+    mixing.invoke_nudge(1, 8);
+    stage.wait("ingresso spostato", 5, || shape() != before);
+    window.set_size(PhysicalSize::new(1440, 1500));
+    stage.rest(400);
+    stage.shot("editor");
+    window.set_size(PhysicalSize::new(1440, 900));
+    let next = player.get_songs().row_data(player.get_current() as usize + 1).unwrap().id;
+    mixing.invoke_listen();
+    stage.wait("la transizione si sente", 30, || (0.3..0.7).contains(&mixing.get_playhead()));
+    stage.wait("passaggio al prossimo brano", 30, || player.get_song().id == next);
+    stage.wait("fine della transizione", 40, || !mixing.get_live());
     player.invoke_toggle();
     stage.wait("pausa", 3, || !player.get_playing());
     player.invoke_like();

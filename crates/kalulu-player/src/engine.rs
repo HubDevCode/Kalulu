@@ -536,6 +536,7 @@ impl Worker {
                 style: Style::Fade,
                 length,
                 in_rate: 1.0,
+                curves: None,
                 ..plan
             };
         }

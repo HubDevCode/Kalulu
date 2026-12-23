@@ -1,3 +1,4 @@
+use crate::edit::{Curves, Edit, Effect};
 use crate::analysis::{Analysis, camelot_distance};
 use serde::{Deserialize, Serialize};
 
@@ -129,6 +130,8 @@ pub struct Transition {
     pub beats: u32,
     pub in_gain_db: f64,
     pub intensity: f64,
+    /// Linee scelte a mano; `None` segue `style`.
+    pub curves: Option<Curves>,
 }
 
 /// Secondi arrotondati a gruppi di 8 battiti.
@@ -147,6 +150,36 @@ pub fn plan(a: Option<&Analysis>, b: Option<&Analysis>, settings: &Settings) -> 
     }
 }
 
+/// Come [`plan`], ma con la transizione voluta da chi ascolta. Senza analisi decide il DJ.
+pub fn plan_edited(a: Option<&Analysis>, b: Option<&Analysis>, settings: &Settings, edit: &Edit) -> Option<Transition> {
+    let s = settings.normalized();
+    let (Mode::Dj, Some(a), Some(b)) = (s.mode, a, b) else { return plan(a, b, settings) };
+    if a.bpm <= 0.0 || b.bpm <= 0.0 {
+        return plan(Some(a), Some(b), settings);
+    }
+    let beat = a.beat_period();
+    let ratio = tempo_ratio(a, b);
+    let clear = a.beat_confidence >= 0.25 && b.beat_confidence >= 0.25;
+    let beats = edit.bars.clamp(1, 32) * 4;
+    let length = (f64::from(beats) * beat).min(a.duration / 2.0).min(b.duration / 2.0);
+    let in_rate = if clear && (ratio - 1.0).abs() <= s.max_tempo_change + 1e-9 { ratio } else { 1.0 };
+    let start = edit.start.unwrap_or_else(|| exit(a, length, true, &s));
+    let entry = edit.entry.unwrap_or_else(|| first_downbeat(b, if s.skip_silence { b.first_sound } else { 0.0 }));
+    Some(Transition {
+        style: if edit.curves.effect == Effect::Echo { Style::Echo } else { Style::Blend },
+        out_start: Some(start.clamp(0.0, (a.duration - length).max(0.0))),
+        length,
+        in_offset: entry.clamp(0.0, (b.duration - length * in_rate).max(0.0)),
+        in_rate,
+        ramp: (16.0 * b.beat_period()).max(6.0),
+        beat,
+        beats,
+        in_gain_db: if s.loudness_match { loudness_gain(a, b) } else { 0.0 },
+        intensity: s.intensity,
+        curves: Some(edit.curves),
+    })
+}
+
 fn crossfade(a: Option<&Analysis>, b: Option<&Analysis>, s: &Settings) -> Transition {
     let mut t = Transition {
         style: Style::Fade,
@@ -159,6 +192,7 @@ fn crossfade(a: Option<&Analysis>, b: Option<&Analysis>, s: &Settings) -> Transi
         beats: 0,
         in_gain_db: 0.0,
         intensity: 1.0,
+        curves: None,
     };
     if s.skip_silence {
         t.out_start = a.map(|a| a.last_sound - s.crossfade).filter(|&start| start > 1.0);
@@ -211,6 +245,26 @@ fn first_downbeat(b: &Analysis, t: f64) -> f64 {
     b.beat_at((k..k + 4).find(|&i| b.is_downbeat(i)).unwrap_or(k))
 }
 
+/// Dove comincia il mix: dall'outro, se c'è, altrimenti in modo da finire con l'audio. A inizio frase se `aligned`.
+fn exit(a: &Analysis, length: f64, aligned: bool, s: &Settings) -> f64 {
+    let beat = a.beat_period();
+    let end = if a.last_sound > 0.0 { a.last_sound } else { a.duration };
+    let mut start = end - length;
+    if s.mix_outros && a.outro_start < end - 6.0 && a.outro_start + length <= end + beat {
+        start = a.outro_start;
+    }
+    if aligned {
+        let phrase = phrase_before(a, start);
+        if start - phrase <= 16.0 * beat {
+            start = phrase;
+        }
+    }
+    if start < a.first_sound + 20.0 {
+        start = (end - length).max(a.first_sound);
+    }
+    start
+}
+
 fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
     let beat = a.beat_period();
     let ratio = tempo_ratio(a, b);
@@ -256,20 +310,7 @@ fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
     let wanted = if beats > 0 { f64::from(beats) * beat } else { s.mix_length * 0.6 };
     let length = wanted.min((end - a.first_sound) / 3.0);
 
-    // Si comincia dall'outro, se c'è; altrimenti in modo da finire con l'audio. Sempre a inizio frase.
-    let mut start = end - length;
-    if s.mix_outros && a.outro_start < end - 6.0 && a.outro_start + length <= end + beat {
-        start = a.outro_start;
-    }
-    if style != Style::Fade || a.beat_confidence >= 0.2 {
-        let aligned = phrase_before(a, start);
-        if start - aligned <= 16.0 * beat {
-            start = aligned;
-        }
-    }
-    if start < a.first_sound + 20.0 {
-        start = (end - length).max(a.first_sound);
-    }
+    let start = exit(a, length, style != Style::Fade || a.beat_confidence >= 0.2, s);
 
     // Il brano nuovo entra sul suo primo battito forte dopo il silenzio.
     let mut entry = if s.skip_silence { b.first_sound } else { 0.0 };
@@ -292,6 +333,7 @@ fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
         beats,
         in_gain_db: if s.loudness_match { loudness_gain(a, b) } else { 0.0 },
         intensity: s.intensity,
+        curves: None,
     }
 }
 
@@ -303,7 +345,7 @@ mod tests {
         Analysis {
             duration: dur, bpm, beat_confidence: conf, first_beat, downbeat_phase: phase, key, minor,
             key_confidence: 0.8, loudness_db: -12.0, first_sound: 0.2, last_sound: dur - 1.0,
-            intro_end: 8.0, outro_start: dur - 1.0, energy: vec![0.8; dur as usize], mean_energy: 0.8,
+            intro_end: 8.0, outro_start: dur - 1.0, energy: vec![0.8; dur as usize], mean_energy: 0.8, wave: Vec::new(),
         }
     }
 
@@ -357,6 +399,23 @@ mod tests {
         assert_eq!(s.technique, Some(Style::Echo));
         s.apply_preset(Preset::Smooth);
         assert_eq!(s.technique, None);
+    }
+
+    #[test]
+    fn la_transizione_a_mano_comanda() {
+        let (a, b) = (track(120.0, 0.8, 0.0, 0, 240.0, 0, false), track(124.0, 0.8, 0.5, 2, 200.0, 0, false));
+        let edit = Edit { bars: 4, start: Some(100.0), entry: Some(30.0), ..Default::default() };
+        let t = plan_edited(Some(&a), Some(&b), &dj_settings(), &edit).unwrap();
+        assert_eq!((t.out_start, t.in_offset, t.beats, t.length), (Some(100.0), 30.0, 16, 8.0));
+        assert_eq!(t.curves, Some(edit.curves));
+        // Fuori dal brano si torna dentro; senza punti scelti decide il DJ, a tempo.
+        let far = Edit { start: Some(900.0), entry: Some(-5.0), ..edit.clone() };
+        let t = plan_edited(Some(&a), Some(&b), &dj_settings(), &far).unwrap();
+        assert_eq!((t.out_start, t.in_offset), (Some(232.0), 0.0));
+        let auto = Edit { start: None, entry: None, ..edit.clone() };
+        let t = plan_edited(Some(&a), Some(&b), &dj_settings(), &auto).unwrap();
+        assert!(on_downbeat(&a, t.out_start.unwrap()) && on_downbeat(&b, t.in_offset));
+        assert_eq!(plan_edited(None, None, &dj_settings(), &edit), plan(None, None, &dj_settings()));
     }
 
     #[test]

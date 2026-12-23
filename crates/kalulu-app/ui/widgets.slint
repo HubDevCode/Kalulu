@@ -398,6 +398,7 @@ export component ButtonGroup inherits HorizontalLayout {
     in-out property <int> selected;
     // Scelto da chi usa l'app, non dal programma.
     callback chosen;
+    callback picked(int);
     alignment: start;
     spacing: 2px;
     for name[i] in root.options: Segment {
@@ -405,7 +406,7 @@ export component ButtonGroup inherits HorizontalLayout {
         selected: root.selected == i;
         first: i == 0;
         last: i == root.options.length - 1;
-        clicked => { root.selected = i; root.chosen(); }
+        clicked => { root.selected = i; root.chosen(); root.picked(i); }
     }
 }
 

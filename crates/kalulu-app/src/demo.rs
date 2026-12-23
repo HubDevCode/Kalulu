@@ -1,6 +1,6 @@
 //! Brani, testi e forme d'onda inventati, per le immagini delle schermate.
 
-use crate::{App, Catalog, DeckInfo, Item, Kind, Player, Row, Song, recolor};
+use crate::{App, Catalog, DeckInfo, Item, Kind, Mixing, Player, Row, Song, mixing, recolor};
 use slint::{Color, ComponentHandle, ModelRc, VecModel};
 
 const SONGS: [(&str, &str, u32, u32); 12] = [
@@ -100,9 +100,20 @@ pub fn fill(app: &App) {
     player.set_seconds(164);
     player.set_synced(true);
     player.set_lyrics(ModelRc::new(VecModel::from(LYRICS.map(Into::into).to_vec())));
-    let deck = |tempo: &str, key: &str, seed, mark| DeckInfo { tempo: tempo.into(), key: key.into(), wave: wave(seed), mark };
-    player.set_deck(deck("124 BPM", "8A · Am", 1.0, 0.8));
-    player.set_next_deck(deck("126 BPM", "9A · Em", 4.0, 0.2));
+    let deck = |tempo: &str, key: &str, clock: &str, chip, seed, mark| DeckInfo {
+        tempo: tempo.into(),
+        key: key.into(),
+        clock: clock.into(),
+        chip: color(chip),
+        wave: wave(seed),
+        mark,
+    };
+    player.set_deck(deck("124 BPM", "8A · Am", "2:18", 0x86a5f2, 1.0, 0.84));
+    player.set_next_deck(deck("126 BPM", "9A · Em", "0:12", 0xa586f2, 4.0, 0.07));
+    let (view, mixing) = (mixing::example(), app.global::<Mixing>());
+    mixing::show(&mixing, Some(&view), Some(&view.as_edit()));
+    mixing.set_playhead(0.36);
+    mixing.on_shape(move |deck, lane, w, h, _| view.shape(deck as usize, lane, w, h).into());
     player.set_mix_title("Mix a tempo · 124 → 126 BPM · 8A → 9A · 64 battiti".into());
     player.set_mix_note("I bassi si scambiano a metà, poi il brano che esce si assottiglia".into());
     recolor(app, songs[0].tint);

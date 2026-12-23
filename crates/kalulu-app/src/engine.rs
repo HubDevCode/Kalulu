@@ -6,7 +6,8 @@ use crate::*;
 use chrono::Timelike;
 use kalulu_data::Data;
 use kalulu_data::{SavedItem, SettingsFile, Sort, StoredSong};
-use kalulu_dj::{Analysis, Mode, Preset, Style};
+use crate::mixing::{self, View};
+use kalulu_dj::{Analysis, Edit, Mode, Preset, Style};
 use kalulu_player::cache::{AudioCache, Meta};
 use kalulu_player::{self as sound, Continuation, Event, Mpris, Online, Output, PipeWire, Preferences, Repeat, Silent, Status};
 use kalulu_youtube::pages::{self as yt, Item as Found};
@@ -90,6 +91,9 @@ pub struct Engine {
     opened: RefCell<Opened>,
     state: RefCell<Arc<sound::State>>,
     playing: RefCell<String>,
+    /// La transizione mostrata nel DJ Mixer.
+    view: Rc<RefCell<Option<View>>>,
+    edits: RefCell<HashMap<(String, String), Edit>>,
     /// Quanti cambi ci sono stati: una risposta vecchia non sostituisce quella nuova.
     opening: Cell<u64>,
     searching: Cell<u64>,
@@ -203,6 +207,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         opened: Default::default(),
         state: Default::default(),
         playing: Default::default(),
+        view: Default::default(),
+        edits: Default::default(),
         opening: Default::default(),
         searching: Default::default(),
         search_timer: Default::default(),
@@ -218,6 +224,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             on_screen(move |e| e.heard(event));
         }
     });
+    engine.load_edits();
     engine.player.restore_session(engine.session_file.load());
     engine.load_home();
     engine.load_library();
@@ -266,6 +273,29 @@ fn connect(app: &App) {
     player.on_radio(|song| with(|e| e.with_song(&song, |s| e.player.play_radio(s))));
     player.on_play_next(|song| with(|e| e.with_song(&song, |s| e.player.play_next(vec![s]))));
     player.on_enqueue(|song| with(|e| e.with_song(&song, |s| e.player.add_to_queue(vec![s]))));
+
+    let mixing = app.global::<Mixing>();
+    let view = ENGINE.with_borrow(|e| e.as_ref().map(|e| e.view.clone())).unwrap_or_default();
+    mixing.on_shape(move |deck, lane, w, h, _| {
+        view.borrow().as_ref().map(|v| v.shape(deck as usize, lane, w, h)).unwrap_or_default().into()
+    });
+    mixing.on_set_bars(|bars| with(|e| e.change_mix(|edit, _| edit.bars = bars.clamp(1, 32) as u32)));
+    mixing.on_choose_look(|i| {
+        with(|e| match usize::try_from(i - 1).ok().and_then(|i| kalulu_dj::Look::ALL.get(i)) {
+            Some(look) => e.change_mix(|edit, _| edit.curves = look.curves()),
+            None => e.set_edit(None),
+        })
+    });
+    mixing.on_choose(|lane, i| with(|e| e.change_mix(|edit, _| mixing::choose(&mut edit.curves, lane, i as usize))));
+    mixing.on_nudge(|deck, beats| with(|e| e.change_mix(|edit, view| view.nudge(edit, deck as usize, beats))));
+    mixing.on_listen(|| {
+        with(|e| {
+            if let Some(v) = e.view.borrow().as_ref() {
+                e.player.seek((v.before() * 1000.0) as u64);
+                e.player.resume();
+            }
+        })
+    });
 
     catalog.on_search(|text| with(|e| e.search(text.trim())));
     catalog.on_retry(|| with(|e| e.load_home()));
@@ -490,16 +520,32 @@ impl Engine {
 
     fn show_position(&self) {
         let at = self.player.position();
+        let mut finished = false;
         self.ui(|app| {
             let ui = app.global::<Player>();
             if !ui.get_dragging() {
+                let seconds = at.ms as f64 / 1000.0;
+                let mixing = app.global::<Mixing>();
+                let playhead = |v: &View| at.mix.map_or_else(|| v.playhead(seconds), |p| v.mixing(f64::from(p)));
+                mixing.set_playhead(self.view.borrow().as_ref().map_or(-1.0, playhead));
+                // Finita la transizione si passa alla prossima coppia.
+                finished = mixing.get_live() && at.mix.is_none();
                 ui.set_progress(if at.duration_ms == 0 { 0.0 } else { at.ms as f32 / at.duration_ms as f32 });
             }
         });
+        if finished {
+            self.show_decks();
+        }
     }
 
     /// Che cosa sa il DJ dei due brani e come li unirà.
     fn show_decks(&self) {
+        // Mentre due brani si mescolano si continua a vedere la loro transizione.
+        let live = self.view.borrow().is_some() && self.player.position().mix.is_some();
+        self.ui(|app| app.global::<Mixing>().set_live(live));
+        if live {
+            return;
+        }
         let state = self.state.borrow();
         let analysis = |id: Option<&str>| id.and_then(|id| self.player.analysis(id));
         let now = analysis(state.song.as_ref().map(|s| s.id.as_str()));
@@ -514,15 +560,74 @@ impl Engine {
                 ),
                 _ => (1.0, 0.0),
             };
-            ui.set_deck(deck(now.as_deref(), marks.0));
-            ui.set_next_deck(deck(next.as_deref(), marks.1));
+            ui.set_deck(mixing::deck(now.as_deref(), marks.0));
+            ui.set_next_deck(mixing::deck(next.as_deref(), marks.1));
             let (title, about) = match (&mix, &now, &next) {
                 (Some(t), Some(a), Some(b)) => describe(t, a, b),
                 _ => Default::default(),
             };
             ui.set_mix_title(title.into());
             ui.set_mix_note(about.into());
+            let new = match (mix, now, next) {
+                (Some(t), Some(a), Some(b)) => Some(View::new(t, a, b)),
+                _ => None,
+            };
+            if *self.view.borrow() != new {
+                let edited = self.pair().and_then(|p| self.edits.borrow().get(&p).cloned());
+                mixing::show(&app.global::<Mixing>(), new.as_ref(), edited.as_ref());
+                self.view.replace(new);
+                let mixing = app.global::<Mixing>();
+                mixing.set_revision(mixing.get_revision().wrapping_add(1));
+            }
         });
+    }
+
+    // Transizioni fatte a mano
+
+    /// Il brano in ascolto e il prossimo.
+    fn pair(&self) -> Option<(String, String)> {
+        let state = self.state.borrow();
+        Some((state.song.as_ref()?.id.clone(), state.queue.upcoming().first()?.song.id.clone()))
+    }
+
+    fn load_edits(&self) {
+        let all = self.data.all::<Edit>("mix").unwrap_or_default();
+        let edits: HashMap<_, _> = all
+            .into_iter()
+            .filter_map(|(key, edit)| key.split_once('|').map(|(a, b)| ((a.into(), b.into()), edit)))
+            .collect();
+        self.player.set_edits(edits.clone());
+        self.edits.replace(edits);
+    }
+
+    /// Cambia la transizione che si vede. Se era automatica si parte da come l'ha fatta il DJ.
+    fn change_mix(&self, change: impl FnOnce(&mut Edit, &View)) {
+        let view = self.view.borrow().clone();
+        let (Some(pair), Some(view)) = (self.pair(), view) else { return };
+        let old = self.edits.borrow().get(&pair).cloned();
+        let mut edit = old.unwrap_or_else(|| view.as_edit());
+        change(&mut edit, &view);
+        self.set_edit(Some(edit));
+    }
+
+    fn set_edit(&self, edit: Option<Edit>) {
+        // Quella che sta già suonando non si cambia più.
+        if self.player.position().mix.is_some() {
+            return;
+        }
+        let Some((from, to)) = self.pair() else { return };
+        let key = format!("{from}|{to}");
+        self.player.set_edit(&from, &to, edit.clone());
+        match edit {
+            Some(edit) => {
+                log("transizione", self.data.put("mix", &key, &edit));
+                self.edits.borrow_mut().insert((from, to), edit);
+            }
+            None => {
+                log("transizione", self.data.delete("mix", Some(&key)));
+                self.edits.borrow_mut().remove(&(from, to));
+            }
+        }
     }
 
     /// Copertina grande e colori del brano in ascolto.
@@ -1033,18 +1138,6 @@ fn read_tuning(mix: &Mix, t: &mut kalulu_dj::Settings) {
     t.harmonic = mix.get_harmonic();
     t.effects = mix.get_effects();
     t.intensity = f64::from(mix.get_intensity());
-}
-
-fn deck(analysis: Option<&Analysis>, mark: f64) -> DeckInfo {
-    const BARS: usize = 120;
-    let Some(a) = analysis else { return DeckInfo::default() };
-    let at = |i: usize| a.energy.get(i * a.energy.len() / BARS).copied().unwrap_or(0.0);
-    DeckInfo {
-        tempo: format!("{:.0} BPM", a.bpm).into(),
-        key: a.camelot().map(|c| format!("{c} · {}", a.key_name())).unwrap_or_default().into(),
-        wave: list((0..BARS).map(|i| at(i).clamp(0.06, 1.0)).collect()),
-        mark: mark.clamp(0.0, 1.0) as f32,
-    }
 }
 
 /// La prossima transizione a parole: titolo e spiegazione.

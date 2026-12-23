@@ -4,6 +4,8 @@ use std::f64::consts::PI;
 
 /// Frequenza dell'audio mono letto dall'analisi.
 pub const ANALYSIS_RATE: usize = 11025;
+/// Colonne al secondo di [`Analysis::wave`].
+pub const WAVE_RATE: usize = 45;
 const RATE: f64 = ANALYSIS_RATE as f64;
 
 /// Quello che il pianificatore sa di un brano. I tempi sono in secondi.
@@ -29,6 +31,9 @@ pub struct Analysis {
     /// Volume di ogni secondo, 0..1 rispetto alle parti forti.
     pub energy: Vec<f32>,
     pub mean_energy: f64,
+    /// Picco di bassi, medi e alti, [`WAVE_RATE`] volte al secondo: serve a disegnare l'onda.
+    #[serde(default)]
+    pub wave: Vec<[u8; 3]>,
 }
 
 impl Analysis {
@@ -84,7 +89,34 @@ pub fn analyze(samples: &[f32]) -> Analysis {
     tempo(&mut a, &env, &low, fps);
     key(&mut a, samples);
     sections(&mut a);
+    a.wave = wave(samples);
     a
+}
+
+/// Divide il suono in bassi (sotto i 200 Hz), medi e alti (sopra i 2 kHz) e ne tiene i picchi.
+fn wave(x: &[f32]) -> Vec<[u8; 3]> {
+    let coefficient = |hz: f64| (1.0 - (-2.0 * PI * hz / RATE).exp()) as f32;
+    let (bass, middle) = (coefficient(200.0), coefficient(2000.0));
+    // Due passaggi per banda: un taglio più netto.
+    let (mut b, mut m) = ([0.0f32; 2], [0.0f32; 2]);
+    let peaks: Vec<[f32; 3]> = x
+        .chunks(ANALYSIS_RATE / WAVE_RATE)
+        .map(|part| {
+            let mut peak = [0.0f32; 3];
+            for &s in part {
+                b[0] += bass * (s - b[0]);
+                b[1] += bass * (b[0] - b[1]);
+                m[0] += middle * (s - m[0]);
+                m[1] += middle * (m[0] - m[1]);
+                for (p, v) in peak.iter_mut().zip([b[1], m[1] - b[1], s - m[1]]) {
+                    *p = p.max(v.abs());
+                }
+            }
+            peak
+        })
+        .collect();
+    let top = peaks.iter().flatten().fold(0.0f32, |a, &v| a.max(v)).max(1e-6);
+    peaks.iter().map(|p| p.map(|v| (v / top * 255.0) as u8)).collect()
 }
 
 fn power(x: &[f32]) -> f64 {
@@ -467,6 +499,17 @@ mod tests {
             assert!(a.is_downbeat(downbeat - beats.round() as i64), "battito forte sbagliato a {bpm}");
             assert_eq!((a.key, a.minor), (key, minor), "tonalità {}", a.key_name());
             assert!(a.beat_confidence >= 0.3, "sicurezza {}", a.beat_confidence);
+        }
+    }
+
+    #[test]
+    fn l_onda_separa_bassi_medi_e_alti() {
+        for (band, hz) in [(0, 60.0), (1, 700.0), (2, 4500.0)] {
+            let x: Vec<f32> = (0..ANALYSIS_RATE).map(|i| (2.0 * PI * hz * i as f64 / RATE).sin() as f32).collect();
+            let w = wave(&x);
+            assert!(w.len().abs_diff(WAVE_RATE) <= 1);
+            let middle = w[w.len() / 2];
+            assert!((0..3).all(|i| i == band || middle[i] < middle[band]), "{hz} Hz: {middle:?}");
         }
     }
 

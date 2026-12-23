@@ -1,0 +1,252 @@
+import { Theme, Look, Song, DeckInfo } from "theme.slint";
+import { Player, Mixing } from "state.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Panel, ButtonGroup } from "widgets.slint";
+
+// Colori delle linee e delle bande: devono distinguersi con qualunque copertina.
+global Ink {
+    out property <color> volume: #74b9f2;
+    out property <color> eq: #f4d35e;
+    out property <color> effect: #df9bf7;
+    out property <color> bass: #3457d5;
+    out property <color> middle: #c0762f;
+    out property <color> treble: #fbeedd;
+}
+
+component TrackLine inherits HorizontalLayout {
+    in property <Song> song;
+    in property <DeckInfo> info;
+    spacing: 14px;
+    Art { width: 52px; height: 52px; border-radius: Theme.cover; song: root.song; }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        Label { text: song.title; font-size: 16px; font-weight: 700; }
+        Muted { text: song.artist; }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        Label { text: info.tempo == "" ? "Analisi…" : info.tempo; font-weight: 600; horizontal-alignment: right; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            if info.key != "": Rectangle {
+                border-radius: 6px;
+                background: info.chip;
+                HorizontalLayout { padding: 3px; padding-left: 8px; padding-right: 8px; Label { text: info.key; font-size: 12px; font-weight: 700; color: #16131a; } }
+            }
+            VerticalLayout { alignment: center; Muted { text: info.clock; } }
+        }
+    }
+}
+
+// Tutto il brano in piccolo, col punto in cui cade la transizione.
+component Overview inherits Rectangle {
+    in property <DeckInfo> info;
+    in property <bool> from-mark;
+    height: 28px;
+    for level[i] in info.wave: Rectangle {
+        property <float> at: i / info.wave.length;
+        x: root.width * self.at;
+        y: (root.height - self.height) / 2;
+        width: max(1px, root.width / info.wave.length - 2px);
+        height: root.height * level;
+        border-radius: 1px;
+        background: (root.from-mark ? self.at >= info.mark : self.at <= info.mark) ? Theme.primary : Theme.on-surface-variant.with-alpha(35%);
+    }
+    if info.wave.length > 0: Rectangle { x: root.width * info.mark; width: 2px; border-radius: 1px; background: Theme.on-surface; }
+}
+
+component Line inherits Path {
+    in property <int> deck;
+    in property <int> lane;
+    in property <length> w;
+    in property <length> h;
+    // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.
+    x: -1px;
+    y: -1px;
+    width: root.w + 2px;
+    height: root.h + 2px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: root.w / 1px;
+    viewbox-height: root.h / 1px;
+    stroke-width: 2px;
+    commands: Mixing.shape(root.deck, root.lane, root.w, root.h, Mixing.revision);
+}
+
+component Band inherits Path {
+    in property <int> deck;
+    in property <int> lane;
+    x: 0;
+    y: 0;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: root.width / 1px;
+    viewbox-height: root.height / 1px;
+    commands: Mixing.shape(root.deck, root.lane, root.width, root.height, Mixing.revision);
+}
+
+// Onda di un brano: si trascina per scegliere il punto.
+component Wave3 inherits Rectangle {
+    in property <int> deck;
+    in property <length> beat;
+    property <length> grabbed;
+    clip: true;
+    accessible-role: slider;
+    accessible-label: root.deck == 0 ? "Punto di uscita" : "Punto di ingresso";
+    accessible-action-increment => { Mixing.nudge(root.deck, 1); }
+    accessible-action-decrement => { Mixing.nudge(root.deck, -1); }
+    Band { width: 100%; height: 100%; deck: root.deck; lane: 0; fill: Ink.bass; }
+    Band { width: 100%; height: 100%; deck: root.deck; lane: 1; fill: Ink.middle; }
+    Band { width: 100%; height: 100%; deck: root.deck; lane: 2; fill: Ink.treble; }
+    // Dove questo brano non suona.
+    Rectangle {
+        x: root.deck == 0 ? root.width * (1 + Mixing.span) / 2 : 0px;
+        width: root.width * (1 - Mixing.span) / 2;
+        background: Theme.container.with-alpha(72%);
+    }
+    touch := TouchArea {
+        mouse-cursor: ew-resize;
+        changed pressed => { root.grabbed = self.mouse-x; }
+        moved => {
+            if abs((self.mouse-x - root.grabbed) / root.beat) >= 1 {
+                // Trascinare a destra porta sotto al riquadro una parte precedente.
+                Mixing.nudge(root.deck, self.mouse-x > root.grabbed ? -1 : 1);
+                root.grabbed += self.mouse-x > root.grabbed ? root.beat : -root.beat;
+            }
+        }
+    }
+}
+
+component LaneCard inherits Rectangle {
+    in property <color> ink;
+    in property <string> title;
+    in property <string> chosen;
+    in property <bool> open;
+    callback clicked;
+    height: 64px;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    border-radius: Theme.small;
+    background: root.open ? Theme.secondary-container : touch.has-hover ? Theme.container-highest : Theme.container-high;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.title + ": " + root.chosen;
+    accessible-action-default => { root.clicked(); }
+    Rectangle { x: 14px; width: 4px; height: 32px; border-radius: 2px; background: root.ink; }
+    VerticalLayout {
+        x: 28px;
+        width: root.width - 36px;
+        alignment: center;
+        spacing: 3px;
+        Label { text: root.title; font-size: 12px; font-weight: 700; color: root.ink; }
+        Label { text: root.chosen; font-weight: 600; }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Scelte che scorrono di lato quando non ci stanno.
+component Choices inherits Flickable {
+    in property <[string]> options;
+    in property <int> selected;
+    callback chosen(int);
+    height: 40px;
+    content-width: group.preferred-width;
+    content-height: 40px;
+    group := ButtonGroup {
+        width: self.preferred-width;
+        options: root.options;
+        selected: root.selected;
+        picked(i) => { root.chosen(i); }
+    }
+}
+
+export component MixEditor inherits Panel {
+    property <int> lane: -1;
+    property <[[string]]> names: [
+        ["Dissolvenza morbida", "Dissolvenza lineare", "Entra, poi esce", "Sovrapposti", "Stacco a metà", "Stacco alla fine"],
+        ["Nessuno", "Scambio bassi al centro", "Scambio bassi all'inizio", "Scambio bassi alla fine", "Scambio graduale", "Tre bande"],
+        ["Nessuno", "Si assottiglia uscendo", "Si apre entrando", "Tutti e due", "Si ovatta uscendo", "Eco"],
+    ];
+    property <int> chosen: root.lane == 0 ? Mixing.volume : root.lane == 1 ? Mixing.eq : Mixing.effect;
+    VerticalLayout {
+        padding: Look.compact ? 16px : 20px;
+        spacing: 14px;
+        TrackLine { song: Mixing.live ? Player.songs[Player.current - 1] : Player.song; info: Player.deck; }
+        Overview { info: Player.deck; from-mark: true; }
+        if !Mixing.ready: Rectangle {
+            height: 120px;
+            Muted { width: parent.width; horizontal-alignment: center; wrap: word-wrap; text: "La transizione compare quando il brano in ascolto e il prossimo sono stati analizzati"; }
+        }
+        if Mixing.ready: stage := Rectangle {
+            property <length> lane-height: Look.compact ? 118px : 150px;
+            property <length> left: self.width * (1 - Mixing.span) / 2;
+            property <length> inside: self.width * Mixing.span;
+            property <length> beat: self.inside / (Mixing.bars * 4);
+            height: self.lane-height * 2 + 60px;
+            Rectangle {
+                x: stage.left;
+                width: stage.inside;
+                border-radius: Theme.medium;
+                background: Theme.container-highest;
+            }
+            for at in Mixing.grid: Rectangle { x: stage.left + stage.inside * at; width: 1px; background: Theme.on-surface.with-alpha(20%); }
+            for deck in 2: Wave3 {
+                y: deck == 0 ? 6px : stage.height - self.height - 6px;
+                height: stage.lane-height;
+                deck: deck;
+                beat: stage.beat;
+            }
+            for deck in 2: Rectangle {
+                x: stage.left;
+                y: deck == 0 ? 6px : stage.height - self.height - 6px;
+                width: stage.inside;
+                height: stage.lane-height;
+                for lane in [7, 6, 5, 4, 3]: Line {
+                    w: stage.inside;
+                    h: stage.lane-height;
+                    deck: deck;
+                    lane: lane;
+                    stroke: lane == 3 ? Ink.volume : lane == 7 ? Ink.effect : lane == 4 ? Ink.eq : Ink.eq.with-alpha(60%);
+                }
+            }
+            if Mixing.playhead >= 0 && Mixing.playhead <= 1: Rectangle { x: stage.width * Mixing.playhead; width: 2px; background: Theme.primary; }
+            HorizontalLayout {
+                height: 40px;
+                alignment: center;
+                spacing: 8px;
+                IconButton { label: "Transizione più corta"; filled: true; enabled: !Mixing.live && Mixing.bars > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Mixing.set-bars(Mixing.bars / 2); } }
+                Button { text: Mixing.bars == 1 ? "1 battuta" : Mixing.bars + " battute"; tonal: true; enabled: !Mixing.live; icon: @image-url("../assets/icons/play.svg"); clicked => { Mixing.listen(); } }
+                IconButton { label: "Transizione più lunga"; filled: true; enabled: !Mixing.live && Mixing.bars < 32; icon: @image-url("../assets/icons/add.svg"); clicked => { Mixing.set-bars(Mixing.bars * 2); } }
+            }
+        }
+        Overview { info: Player.next-deck; }
+        TrackLine { song: Mixing.live ? Player.song : Player.songs[Player.current + 1]; info: Player.next-deck; }
+        if Mixing.ready: VerticalLayout {
+            spacing: 14px;
+            Choices {
+                options: ["Automatica", "Fade", "Rise", "Blend", "Wave", "Melt", "Slam", "Eco"];
+                selected: Mixing.look;
+                chosen(i) => { Mixing.choose-look(i); }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                for title[i] in ["Volume", Look.compact ? "Equalizz." : "Equalizzatore", "Effetto"]: LaneCard {
+                    title: title;
+                    ink: i == 0 ? Ink.volume : i == 1 ? Ink.eq : Ink.effect;
+                    chosen: Mixing.look == 0 ? "Automatico" : root.names[i][i == 0 ? Mixing.volume : i == 1 ? Mixing.eq : Mixing.effect];
+                    open: root.lane == i;
+                    clicked => { root.lane = root.lane == i ? -1 : i; }
+                }
+            }
+            if root.lane >= 0: Choices {
+                options: root.names[root.lane];
+                selected: Mixing.look == 0 ? -1 : root.chosen;
+                chosen(i) => { Mixing.choose(root.lane, i); }
+            }
+            Muted { wrap: word-wrap; text: Mixing.live ? "Si stanno mescolando adesso" : Mixing.look == 0 ? Player.mix-title + ". " + Player.mix-note : "Salvata per questi due brani. Trascina un'onda per spostarla di un battito alla volta"; }
+        }
+    }
+}

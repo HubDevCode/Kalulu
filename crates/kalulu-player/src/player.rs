@@ -260,6 +260,7 @@ impl Player {
             more: None,
             fetching: false,
             fetch_failed: None,
+            edits: HashMap::new(),
             recommended: VecDeque::new(),
             sleep: None,
             listening: None,
@@ -320,6 +321,26 @@ impl Player {
     /// Come si passerà al prossimo brano. `None` se non è pronto o se si attacca senza mix.
     pub fn next_transition(&self) -> Option<Transition> {
         self.shared.transition.lock().unwrap().clone()
+    }
+
+    /// Le transizioni scelte a mano: brano che esce, brano che entra e che cosa fare.
+    pub fn set_edits(&self, edits: HashMap<(String, String), kalulu_dj::Edit>) {
+        self.act(move |c| {
+            c.edits = edits;
+            c.plan();
+        });
+    }
+
+    /// Cambia la transizione tra due brani; `None` la rende al DJ.
+    pub fn set_edit(&self, from: &str, to: &str, edit: Option<kalulu_dj::Edit>) {
+        let pair = (from.to_owned(), to.to_owned());
+        self.act(move |c| {
+            match edit {
+                Some(edit) => c.edits.insert(pair, edit),
+                None => c.edits.remove(&pair),
+            };
+            c.plan();
+        });
     }
 
     pub fn subscribe(&self) -> Receiver<Event> {
@@ -654,6 +675,8 @@ struct Core {
     fetching: bool,
     /// Brano per cui non sono arrivati consigli.
     fetch_failed: Option<u64>,
+    /// Transizioni scelte a mano, per coppia di brani.
+    edits: HashMap<(String, String), kalulu_dj::Edit>,
     /// Ultimi consigli dati, per non ripetersi.
     recommended: VecDeque<String>,
     sleep: Option<SleepTimer>,
@@ -1177,7 +1200,8 @@ impl Core {
         };
         let (a, b) = (&current.entry, &next.entry);
         let album = self.settings.gapless_albums && same_album(&a.song, &b.song);
-        let transition = if album || a.key == b.key {
+        let edit = self.edits.get(&(a.song.id.clone(), b.song.id.clone()));
+        let transition = if album && edit.is_none() || a.key == b.key {
             None
         } else {
             let analysis = |e: &Entry| self.shared.analysis(&e.song.id);
@@ -1185,7 +1209,12 @@ impl Core {
             // Il volume è già pareggiato.
             settings.loudness_match &= self.settings.loudness.is_none();
             let shortest = current.duration_ms().min(next.duration_ms()) as f64 / 1000.0;
-            kalulu_dj::plan(analysis(a).as_deref(), analysis(b).as_deref(), &settings)
+            let (from, to) = (analysis(a), analysis(b));
+            let (from, to) = (from.as_deref(), to.as_deref());
+            match edit {
+                Some(edit) => kalulu_dj::plan_edited(from, to, &settings, edit),
+                None => kalulu_dj::plan(from, to, &settings),
+            }
                 .map(|t| Transition {
                     length: t.length.min(shortest / 2.0),
                     ..t

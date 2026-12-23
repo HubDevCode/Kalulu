@@ -25,7 +25,7 @@ pub struct Meta {
 const RESERVE: u64 = 1 << 30;
 
 /// Da aumentare quando l'analisi di kalulu-dj cambia: quelle salvate si rifanno.
-const ANALYSIS_VERSION: u32 = 1;
+const ANALYSIS_VERSION: u32 = 2;
 
 #[derive(Clone)]
 pub struct AudioCache {

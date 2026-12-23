@@ -1,14 +1,15 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, DeckInfo } from "theme.slint";
 import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, SettingsPage, Setup } from "settings.slint";
-import { Player, Catalog, Nav, Page } from "state.slint";
+import { Player, Mixing, Catalog, Nav, Page } from "state.slint";
 import { SearchPage, LibraryPage, CollectionPage, MobileHome, Problem } from "pages.slint";
 import { MobileBars, MobilePlayer, Drawer } from "mobile.slint";
+import { MixEditor } from "mixer.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, Tab } from "widgets.slint";
 
 export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
-export { Transition, Mix, DeckInfo, Row, Player, Catalog, Nav, Page }
+export { Transition, Mix, DeckInfo, Row, Player, Mixing, Catalog, Nav, Page }
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -191,57 +192,7 @@ component Home inherits ScrollView {
     }
 }
 
-component Deck inherits Panel {
-    in property <string> title;
-    in property <Song> song;
-    in property <DeckInfo> info;
-    property <[float]> wave: info.wave;
-    property <float> mark: info.mark;
-    in property <bool> from-mark;
-    VerticalLayout {
-        padding: 20px;
-        spacing: 16px;
-        Muted { text: root.title; }
-        HorizontalLayout {
-            spacing: 16px;
-            Art { width: 84px; height: 84px; border-radius: Theme.extra-small; song: root.song; }
-            VerticalLayout {
-                alignment: center;
-                spacing: 6px;
-                Label { text: song.title; font-size: 17px; font-weight: 700; }
-                Muted { text: song.artist; }
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: 10px;
-                    Label { text: info.tempo == "" ? "Analisi in arrivo" : info.tempo; font-weight: 600; }
-                    if info.key != "": Rectangle {
-                        border-radius: 8px;
-                        background: Theme.tertiary-container;
-                        HorizontalLayout { padding: 5px; padding-left: 9px; padding-right: 9px; Label { text: info.key; font-size: 12px; font-weight: 700; color: Theme.on-tertiary-container; } }
-                    }
-                }
-            }
-        }
-        waves := Rectangle {
-            height: 76px;
-            for level[i] in root.wave: Rectangle {
-                property <float> at: i / root.wave.length;
-                property <bool> mixed: root.from-mark ? at < root.mark : at > root.mark;
-                x: waves.width * at;
-                y: (waves.height - self.height) / 2;
-                width: max(1px, waves.width / root.wave.length - 2px);
-                height: waves.height * level;
-                border-radius: 1px;
-                background: mixed ? Theme.tertiary : Theme.primary.with-alpha(75%);
-            }
-            if root.wave.length > 0: Rectangle { x: waves.width * root.mark; width: 2px; background: Theme.on-surface; }
-        }
-    }
-}
-
 component DjPage inherits ScrollView {
-    in property <Song> playing;
-    in property <Song> next;
     content-width: self.visible-width;
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
@@ -251,20 +202,7 @@ component DjPage inherits ScrollView {
         TransitionChoice { }
         if Mix.mode == Transition.dj: VerticalLayout {
             spacing: 20px;
-            GridLayout {
-                spacing: 12px;
-                Deck { row: 0; col: 0; preferred-width: 0; horizontal-stretch: 1; title: "In riproduzione"; song: root.playing; info: Player.deck; }
-                Deck { row: Look.compact ? 1 : 0; col: Look.compact ? 0 : 1; preferred-width: 0; horizontal-stretch: 1; title: "Dopo"; song: root.next; info: Player.next-deck; from-mark: true; }
-            }
-            if Player.mix-title != "": Panel {
-                VerticalLayout {
-                    padding: 20px;
-                    spacing: 10px;
-                    Muted { text: "Prossima transizione"; }
-                    Label { text: Player.mix-title; font-size: 17px; font-weight: 700; wrap: word-wrap; }
-                    Muted { text: Player.mix-note; wrap: word-wrap; }
-                }
-            }
+            MixEditor { }
             Panel {
                 VerticalLayout {
                     padding: 20px;
@@ -557,8 +495,6 @@ export component App inherits Window {
         if Nav.page == Page.settings: SettingsPage { width: 100%; height: 100%; song: Player.song; setup => { Nav.setup = true; } }
         if Nav.page == Page.dj: DjPage {
             width: 100%; height: 100%;
-            playing: Player.song;
-            next: Player.songs[Player.current + 1];
         }
     }
     if root.side-panel && !root.compact: SidePanel { x: root.width - self.width - 8px; y: 0; height: pane.height; songs: Player.songs; current: Player.current; line: Player.line; progress: Player.progress; playing: Player.playing; lyrics: Player.lyrics; play(i) => { Player.play(i); } }

@@ -5,6 +5,7 @@ slint::include_modules!();
 mod covers;
 mod demo;
 mod engine;
+mod mixing;
 mod theme;
 
 use slint::{Color, ComponentHandle, Model};

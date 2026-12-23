@@ -53,6 +53,38 @@ export global Player {
     callback enqueue(Song);
 }
 
+// La transizione tra il brano in ascolto e il prossimo, da vedere e cambiare a mano.
+export global Mixing {
+    in property <bool> ready;
+    // I due brani si stanno mescolando adesso: il brano in ascolto è già il secondo.
+    in property <bool> live;
+    // Cresce a ogni cambiamento: ridisegna onde e linee.
+    in property <int> revision;
+    in property <int> bars: 8;
+    // 0 automatica, poi le combinazioni pronte; -1 se è fatta a mano.
+    in property <int> look;
+    in property <int> volume;
+    in property <int> eq;
+    in property <int> effect;
+    // Battute, da 0 a 1 dentro alla transizione.
+    in property <[float]> grid;
+    // Punto che si sta ascoltando nel riquadro, fuori da 0-1 se non si vede.
+    in property <float> playhead: -1;
+    // Parte del riquadro occupata dalla transizione, al centro.
+    out property <float> span: 0.6;
+    // Disegno di una banda (0 bassi, 1 medi, 2 alti) o di una linea
+    // (3 volume, 4 bassi, 5 medi, 6 alti, 7 effetto) del brano `deck`.
+    pure callback shape(/* deck */ int, /* lane */ int, length, length, /* revision */ int) -> string;
+    callback set-bars(int);
+    callback choose-look(int);
+    // Linea (0 volume, 1 equalizzatore, 2 effetto) e scelta.
+    callback choose(int, int);
+    // Sposta il brano di tanti battiti.
+    callback nudge(/* deck */ int, /* beats */ int);
+    // Fa sentire la transizione, da poco prima.
+    callback listen();
+}
+
 // Ciò che si sfoglia.
 export global Catalog {
     in property <[Song]> quick;

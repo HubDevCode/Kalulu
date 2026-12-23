@@ -101,6 +101,10 @@ export struct DeckInfo {
     wave: [float],
     // Punto della transizione, da 0 a 1.
     mark: float,
+    // Colore della tonalità: tinte vicine stanno bene insieme.
+    chip: color,
+    // Minuto della transizione.
+    clock: string,
 }
 
 export enum CoverStyle { rounded, vinyl }
