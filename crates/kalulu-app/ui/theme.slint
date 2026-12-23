@@ -1,0 +1,96 @@
+// Ruoli di colore di Material 3: i valori arrivano da Rust, calcolati dal colore della copertina.
+export struct Palette {
+    primary: color,
+    on-primary: color,
+    primary-container: color,
+    on-primary-container: color,
+    secondary-container: color,
+    on-secondary-container: color,
+    tertiary: color,
+    tertiary-container: color,
+    on-tertiary-container: color,
+    surface: color,
+    container-low: color,
+    container: color,
+    container-high: color,
+    container-highest: color,
+    on-surface: color,
+    on-surface-variant: color,
+    outline-variant: color,
+}
+
+export global Theme {
+    // Quando cambia brano i colori sfumano dall'una all'altra, come in Meld. Rust scrive la
+    // tavolozza nuova in quella non usata e gira `side`; la finestra anima `blend`.
+    in property <Palette> even;
+    in property <Palette> odd;
+    in-out property <float> side;
+    in-out property <float> blend;
+    out property <color> primary: odd.primary.mix(even.primary, blend);
+    out property <color> on-primary: odd.on-primary.mix(even.on-primary, blend);
+    out property <color> primary-container: odd.primary-container.mix(even.primary-container, blend);
+    out property <color> on-primary-container: odd.on-primary-container.mix(even.on-primary-container, blend);
+    out property <color> secondary-container: odd.secondary-container.mix(even.secondary-container, blend);
+    out property <color> on-secondary-container: odd.on-secondary-container.mix(even.on-secondary-container, blend);
+    out property <color> tertiary: odd.tertiary.mix(even.tertiary, blend);
+    out property <color> tertiary-container: odd.tertiary-container.mix(even.tertiary-container, blend);
+    out property <color> on-tertiary-container: odd.on-tertiary-container.mix(even.on-tertiary-container, blend);
+    out property <color> surface: odd.surface.mix(even.surface, blend);
+    out property <color> container-low: odd.container-low.mix(even.container-low, blend);
+    out property <color> container: odd.container.mix(even.container, blend);
+    out property <color> container-high: odd.container-high.mix(even.container-high, blend);
+    out property <color> container-highest: odd.container-highest.mix(even.container-highest, blend);
+    out property <color> on-surface: odd.on-surface.mix(even.on-surface, blend);
+    out property <color> on-surface-variant: odd.on-surface-variant.mix(even.on-surface-variant, blend);
+    out property <color> outline-variant: odd.outline-variant.mix(even.outline-variant, blend);
+
+    // Colore della copertina per le superfici grandi: scuro come nei concept, ci va sopra `on-surface`.
+    out property <color> glow: root.primary-container.mix(root.surface, 34%);
+
+    // Angoli di Meld (Shapes.kt); `thumb` è per le copertine piccole.
+    out property <length> thumb: 8px;
+    out property <length> cover: 12px;
+    out property <length> extra-small: 16px;
+    out property <length> small: 20px;
+    out property <length> medium: 24px;
+    out property <length> large: 28px;
+    out property <length> extra-large: 32px;
+
+    // Movimento "expressive": parte svelto e supera di poco l'arrivo.
+    out property <duration> quick: 200ms;
+}
+
+// Il viola di Kalulu, solo per il logo: il resto segue la copertina.
+export global Brand {
+    out property <color> violet: #8b5cf6;
+}
+
+export global Wave {
+    // Comandi SVG di un'onda larga `width`, spostata di `phase`.
+    pure callback path(width: length, wavelength: length, amplitude: length, phase: length) -> string;
+}
+
+export struct Song {
+    title: string,
+    artist: string,
+    tint: color,
+    shade: color,
+}
+
+// Decide la forma nelle schede: l'album ha il vinile che spunta, l'artista è un cerchio.
+export enum Kind { song, album, artist, playlist }
+
+export struct Item {
+    kind: Kind,
+    song: Song,
+}
+
+export enum CoverStyle { rounded, vinyl }
+
+export global Look {
+    // Finestra stretta, da telefono.
+    in-out property <bool> compact;
+    in-out property <CoverStyle> cover: CoverStyle.vinyl;
+    // Barra del brano ondulata in ascolto.
+    in-out property <bool> wavy: true;
+}

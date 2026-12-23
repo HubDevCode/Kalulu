@@ -22,6 +22,37 @@ Impostazione `Stile copertina`, scelta anche nella configurazione iniziale con u
 
 Lo stile vale per player, album, menu, condivisione e libreria. Nelle righe degli elenchi e nel mini player resta sempre la copertina arrotondata, come nei concept. Se il sistema chiede meno animazioni, il disco sta fermo.
 
+## Material 3 Expressive
+
+Come Meld (`CommonTheme.kt`, `Shapes.kt`):
+
+- **Colori:** dalla copertina, specifica 2025. Variante `Neutral`, `TonalSpot` o `Vibrant` secondo quanto è acceso il colore. Gli sfondi usano sempre `TonalSpot`, per restare scuri come nei concept. Al cambio brano sfumano in 300 ms.
+- **Angoli:** 16, 20, 24, 28, 32; copertine piccole 8 e 12.
+- **Pulsanti:** tondi, si squadrano quando li premi o sono attivi. Play è tondo in pausa e squadrato in ascolto. Le scelte sono gruppi di pulsanti collegati.
+- **Barra del brano:** ondulata in ascolto, dritta in pausa.
+- **Viola di Kalulu:** solo attorno al logo.
+
+## Braccio del vinile
+
+In pausa sta fuori dal disco. In ascolto segue il minutaggio: bordo del disco a inizio brano, bordo della copertina alla fine. A schermo intero il vinile è alto il 32% della finestra.
+
+## Forme nelle schede
+
+La forma dice subito che cos'è, senza leggere:
+
+| Contenuto | Forma |
+|---|---|
+| Album, singolo, EP | Copertina con il vinile che spunta a destra; al passaggio del mouse esce un po' di più |
+| Artista | Cerchio, testo centrato |
+| Playlist, mix | Copertina quadrata intera |
+| Brano | Copertina arrotondata, piccola nelle righe |
+
+Vale ovunque ci siano schede: home, ricerca, libreria, pagina artista. Non dipende dallo `Stile copertina`.
+
+## Pagina artista
+
+Foto tonda e sfumatura dal suo colore; Riproduci, Casuale, Avvia radio; poi brani più ascoltati, album, singoli ed EP, e le altre sezioni di Meld.
+
 ## Desktop
 
 - **Sinistra:** logo e saluto; *Scopri* (Home, Cerca, Radio, Podcast), *La tua musica* (Coda, DJ Mixer, Equalizzatore, Cronologia, Insieme), *Libreria*; in basso Novità e Impostazioni.
@@ -32,11 +63,15 @@ Lo stile vale per player, album, menu, condivisione e libreria. Nelle righe degl
 
 ## Mobile
 
-- Barra in basso con Home, Cerca, Libreria; sopra, il mini player.
-- Menu laterale con profilo, amici, novità, cronologia, impostazioni.
-- Cerca: il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
-- Player: i testi sono un pannello in basso che si apre a tutto schermo.
-- DJ Mixer raggiungibile dal player e dal menu laterale.
+Stessa finestra e stesso stato del desktop: sotto i 700 px di larghezza l'app prende la forma del telefono (`Look.compact`). Regge fino a 360x640.
+
+- **In basso:** mini player (trascina su per aprirlo, di lato per cambiare brano) e barra con Home, Cerca, Libreria.
+- **Menu laterale:** DJ Mixer, impostazioni e le altre voci.
+- **Cerca:** il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
+- **Libreria:** con lo stile vinile i dischi si alternano a destra e a sinistra.
+- **Player:** testi, coda e menu del brano sono pannelli che salgono dal basso.
+
+`state.slint` è l'unico punto in cui il motore si collega: `Player` (ciò che suona), `Catalog` (ciò che si sfoglia), `Nav` (dove si è). Le voci spente aspettano la loro funzione nel motore.
 
 ## Ordine della home (da `HomeShelfBuilder.kt`)
 

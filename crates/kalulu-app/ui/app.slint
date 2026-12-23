@@ -1,0 +1,580 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave } from "theme.slint";
+import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, SettingsPage, Setup } from "settings.slint";
+import { Player, Catalog, Nav, Page } from "state.slint";
+import { SearchPage, LibraryPage, CollectionPage, MobileHome } from "pages.slint";
+import { MobileBars, MobilePlayer, Drawer } from "mobile.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, Tab } from "widgets.slint";
+
+export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
+
+export { Transition, Mix, Player, Catalog, Nav, Page }
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 40px;
+    border-radius: self.height / 2;
+    opacity: root.enabled ? 1 : 0.5;
+    background: root.selected ? Theme.secondary-container : Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover && root.enabled ? 8% : 0%);
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 14px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; } }
+        Label { text: root.text; font-weight: root.selected ? 700 : 500; color: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+component NavGroup inherits Rectangle {
+    in property <string> title;
+    border-radius: Theme.medium;
+    background: Theme.container;
+    VerticalLayout {
+        padding: 8px;
+        padding-top: 12px;
+        spacing: 2px;
+        Muted { text: "  " + root.title; height: 22px; }
+        @children
+    }
+}
+
+component Sidebar inherits Rectangle {
+    in-out property <Page> page;
+    width: 256px;
+    VerticalLayout {
+        spacing: 10px;
+        Rectangle {
+            height: 104px;
+            border-bottom-right-radius: Theme.extra-large;
+            background: Theme.glow;
+            Rectangle {
+                x: 16px;
+                width: 60px; height: 60px;
+                border-radius: 30px;
+                border-width: 2px;
+                border-color: Brand.violet;
+                clip: true;
+                Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
+            }
+            Image { x: 92px; y: 32px; width: 124px; source: @image-url("../assets/logo.png"); }
+            Muted { x: 92px; y: 60px; text: "Buonasera"; color: Theme.on-surface; }
+        }
+        groups := Flickable {
+            vertical-stretch: 1;
+            min-height: 120px;
+            preferred-height: list.preferred-height;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+            width: groups.width;
+            padding-left: 10px; padding-right: 10px;
+            spacing: 8px;
+            NavGroup {
+                title: "Scopri";
+                NavItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: root.page == Page.home; clicked => { root.page = Page.home; } }
+                NavItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: root.page == Page.search; clicked => { root.page = Page.search; } }
+                NavItem { text: "Radio"; icon: @image-url("../assets/icons/radio.svg"); enabled: false; }
+                NavItem { text: "Podcast"; icon: @image-url("../assets/icons/podcast.svg"); enabled: false; }
+            }
+            NavGroup {
+                title: "La tua musica";
+                NavItem { text: "Coda"; icon: @image-url("../assets/icons/queue.svg"); enabled: false; }
+                NavItem { text: "DJ Mixer"; icon: @image-url("../assets/icons/dj.svg"); selected: root.page == Page.dj; clicked => { root.page = Page.dj; } }
+                NavItem { text: "Equalizzatore"; icon: @image-url("../assets/icons/equalizer.svg"); enabled: false; }
+                NavItem { text: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); enabled: false; }
+                NavItem { text: "Insieme"; icon: @image-url("../assets/icons/group.svg"); enabled: false; }
+            }
+            NavGroup {
+                title: "Libreria";
+                NavItem { text: "Playlist e album"; icon: @image-url("../assets/icons/library.svg"); selected: root.page == Page.library; clicked => { root.page = Page.library; } }
+            }
+        }
+        }
+        VerticalLayout {
+            padding: 10px;
+            NavItem { text: "Novità"; icon: @image-url("../assets/icons/bell.svg"); enabled: false; }
+            NavItem { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); selected: root.page == Page.settings; clicked => { root.page = Page.settings; } }
+        }
+    }
+}
+
+// Stesso ordine delle righe di Meld (HomeShelfBuilder).
+component Home inherits ScrollView {
+    in property <[Song]> songs;
+    in property <[Item]> recent;
+    in property <[Item]> releases;
+    in property <int> current;
+    callback play(int);
+    property <int> cards: max(1, floor((root.visible-width - 48px) / 184px));
+    property <length> card-width: (root.visible-width - 56px - (root.cards - 1) * 8px) / root.cards;
+    content-width: self.visible-width;
+    VerticalLayout {
+        padding: 28px;
+        spacing: 32px;
+        alignment: start;
+        Shelf {
+            title: "Accesso rapido";
+            for r in 2: HorizontalLayout {
+                spacing: 12px;
+                for c in 3: Rectangle {
+                    property <Song> song: root.songs[r * 3 + c];
+                    height: 72px;
+                    preferred-width: 0;
+                    horizontal-stretch: 1;
+                    border-radius: Theme.small;
+                    background: tap.pressed ? Theme.container-highest : tap.has-hover ? Theme.container-high : Theme.container;
+                    animate background { duration: 150ms; }
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 14px;
+                        Art { width: 56px; border-radius: Theme.cover; song: song; }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            Label { text: song.title; font-weight: 600; }
+                            Muted { text: song.artist; }
+                        }
+                    }
+                    tap := TouchArea { clicked => { root.play(r * 3 + c); } }
+                }
+            }
+        }
+        Shelf {
+            title: "Continua ad ascoltare";
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                for i in min(root.cards, root.recent.length): Card {
+                    width: root.card-width;
+                    item: root.recent[i];
+                    clicked => { Nav.show(self.item); }
+                    start => { Player.start(self.item); }
+                }
+            }
+        }
+        Shelf {
+            title: "Scelte rapide";
+            note: "Riproduci tutto";
+            HorizontalLayout {
+                spacing: 16px;
+                for c in 3: VerticalLayout {
+                    preferred-width: 0;
+                    horizontal-stretch: 1;
+                    for r in 4: SongRow {
+                        property <int> at: mod(c * 4 + r, root.songs.length);
+                        song: root.songs[at];
+                        current: at == root.current;
+                        clicked => { root.play(at); }
+                    }
+                }
+            }
+        }
+        Shelf {
+            title: "Nuove uscite";
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                for i in min(root.cards, root.releases.length): Card {
+                    width: root.card-width;
+                    item: root.releases[i];
+                    clicked => { Nav.show(self.item); }
+                    start => { Player.start(self.item); }
+                }
+            }
+        }
+    }
+}
+
+component Deck inherits Panel {
+    in property <string> title;
+    in property <Song> song;
+    in property <string> tempo;
+    in property <string> key;
+    in property <[float]> wave;
+    in property <float> mark;
+    in property <bool> from-mark;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+        Muted { text: root.title; }
+        HorizontalLayout {
+            spacing: 16px;
+            Art { width: 84px; height: 84px; border-radius: Theme.extra-small; song: root.song; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Label { text: song.title; font-size: 17px; font-weight: 700; }
+                Muted { text: song.artist; }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    Label { text: root.tempo; font-weight: 600; }
+                    Rectangle {
+                        border-radius: 8px;
+                        background: Theme.tertiary-container;
+                        HorizontalLayout { padding: 5px; padding-left: 9px; padding-right: 9px; Label { text: root.key; font-size: 12px; font-weight: 700; color: Theme.on-tertiary-container; } }
+                    }
+                }
+            }
+        }
+        waves := Rectangle {
+            height: 76px;
+            for level[i] in root.wave: Rectangle {
+                property <float> at: i / root.wave.length;
+                property <bool> mixed: root.from-mark ? at < root.mark : at > root.mark;
+                x: waves.width * at;
+                y: (waves.height - self.height) / 2;
+                width: max(1px, waves.width / root.wave.length - 2px);
+                height: waves.height * level;
+                border-radius: 1px;
+                background: mixed ? Theme.tertiary : Theme.primary.with-alpha(75%);
+            }
+            Rectangle { x: waves.width * root.mark; width: 2px; background: Theme.on-surface; }
+        }
+    }
+}
+
+component DjPage inherits ScrollView {
+    in property <Song> playing;
+    in property <Song> next;
+    in property <[float]> wave-a;
+    in property <[float]> wave-b;
+    content-width: self.visible-width;
+    VerticalLayout {
+        padding: Look.compact ? 16px : 28px;
+        spacing: 20px;
+        alignment: start;
+        Label { text: "DJ Mixer"; font-size: 30px; font-weight: 700; }
+        TransitionChoice { }
+        if Mix.mode == Transition.dj: VerticalLayout {
+            spacing: 20px;
+            GridLayout {
+                spacing: 12px;
+                Deck { row: 0; col: 0; preferred-width: 0; horizontal-stretch: 1; title: "In riproduzione"; song: root.playing; tempo: "124 BPM"; key: "8A · Am"; wave: root.wave-a; mark: 0.8; }
+                Deck { row: Look.compact ? 1 : 0; col: Look.compact ? 0 : 1; preferred-width: 0; horizontal-stretch: 1; title: "Dopo"; song: root.next; tempo: "126 BPM"; key: "9A · Em"; wave: root.wave-b; mark: 0.2; from-mark: true; }
+            }
+            Panel {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Muted { text: "Prossima transizione"; }
+                    Label { text: "Mix a tempo · 124 → 126 BPM · 8A → 9A · 64 battiti"; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+                    Muted { text: "I bassi si scambiano a metà, poi il brano che esce si assottiglia"; wrap: word-wrap; }
+                }
+            }
+            Panel {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 16px;
+                    Label { text: "Stile"; font-size: 16px; font-weight: 700; }
+                    StyleChoice { }
+                }
+            }
+        }
+        if Mix.mode == Transition.crossfade: Panel {
+            CrossfadeLength { padding: 20px; }
+        }
+    }
+}
+
+component SidePanel inherits Rectangle {
+    in property <[Song]> songs;
+    in property <int> current;
+    in property <int> line;
+    in property <bool> playing;
+    in property <float> progress;
+    in property <[string]> lyrics;
+    callback play(int);
+    width: 336px;
+    border-radius: Theme.large;
+    background: @linear-gradient(180deg, Theme.glow 0%, Theme.container 55%);
+    clip: true;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+        Cover { height: 264px; song: root.songs[root.current]; playing: root.playing; progress: root.progress; }
+        VerticalLayout {
+            spacing: 4px;
+            Heading { text: root.songs[root.current].title; }
+            Label { text: root.songs[root.current].artist; color: Theme.primary; }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            for i in 3: Rectangle {
+                property <int> at: root.line + i - 1;
+                height: 36px;
+                border-radius: 18px;
+                background: i == 1 ? Theme.secondary-container : transparent;
+                Label {
+                    width: parent.width - 24px;
+                    horizontal-alignment: center;
+                    text: at >= 0 && at < root.lyrics.length ? root.lyrics[at] : "";
+                    font-weight: 700;
+                    color: i == 1 ? Theme.on-secondary-container : Theme.on-surface;
+                    opacity: i == 1 ? 1 : 0.38;
+                }
+            }
+        }
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: start;
+            Label { text: "In coda"; font-size: 16px; font-weight: 600; height: 32px; }
+            for i in 4: SongRow {
+                property <int> at: mod(root.current + 1 + i, root.songs.length);
+                song: root.songs[at];
+                clicked => { root.play(at); }
+            }
+        }
+    }
+}
+
+component PlayerBar inherits Rectangle {
+    in property <Song> song;
+    in-out property <bool> playing;
+    in-out property <float> progress;
+    in-out property <bool> panel;
+    in property <int> seconds;
+    in-out property <bool> liked;
+    property <float> volume: 0.8;
+    callback skip(int);
+    callback expand;
+    height: 96px;
+    HorizontalLayout {
+        padding-left: 18px; padding-right: 18px;
+        spacing: 24px;
+        HorizontalLayout {
+            width: 280px;
+            spacing: 14px;
+            VerticalLayout { alignment: center; Art { width: 60px; height: 60px; border-radius: Theme.cover; song: root.song; } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+                Label { text: song.title; font-weight: 700; }
+                Muted { text: song.artist; }
+            }
+            VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { root.liked = !root.liked; } } }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Transport { playing <=> root.playing; skip(n) => { root.skip(n); } }
+            Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
+        }
+        HorizontalLayout {
+            width: 280px;
+            alignment: end;
+            spacing: 4px;
+            VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/volume.svg"); tint: Theme.on-surface-variant; } }
+            Rectangle { width: 4px; }
+            VerticalLayout { alignment: center; Slider { width: 110px; track: 8px; value <=> root.volume; } }
+            Rectangle { width: 4px; }
+            VerticalLayout { alignment: center; IconButton { label: "Pannello laterale"; icon: @image-url("../assets/icons/sidebar.svg"); selected: root.panel; clicked => { root.panel = !root.panel; } } }
+            VerticalLayout { alignment: center; IconButton { label: "Schermo intero"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { root.expand(); } } }
+        }
+    }
+}
+
+component FullPlayer inherits Rectangle {
+    in property <[Song]> songs;
+    in property <int> current;
+    in property <[string]> lyrics;
+    in property <int> line;
+    in property <int> seconds;
+    in-out property <bool> liked;
+    in-out property <bool> playing;
+    in-out property <float> progress;
+    property <Song> song: root.songs[root.current];
+    property <bool> queue;
+    callback skip(int);
+    callback play(int);
+    callback close;
+    callback open-dj;
+    background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
+    TouchArea { }
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        HorizontalLayout {
+            Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } }
+            Rectangle { }
+            Button { text: "Esci da schermo intero"; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { root.close(); } }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 28px;
+            left := VerticalLayout {
+                width: (root.width - 68px) * 46%;
+                padding-left: 16px;
+                spacing: 16px;
+                Rectangle { vertical-stretch: 2; }
+                // Piccola come nel concept: circa un terzo dell'altezza.
+                Cover {
+                    height: min(root.height * (Look.cover == CoverStyle.vinyl ? 32% : 36%), left.width * 60%);
+                    song: root.song;
+                    playing: root.playing;
+                    progress: root.progress;
+                }
+                Rectangle { vertical-stretch: 1; }
+                VerticalLayout {
+                    spacing: 6px;
+                    Muted { text: "124 BPM · 8A (Am)"; font-weight: 600; }
+                    Label { text: song.title; font-size: 32px; font-weight: 700; }
+                    Label { text: song.artist; font-size: 18px; color: Theme.primary; }
+                }
+                Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
+                Transport { size: 72px; playing <=> root.playing; skip(n) => { root.skip(n); } }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Button { text: "Avvia radio"; tonal: true; enabled: false; icon: @image-url("../assets/icons/radio.svg"); }
+                    IconButton { label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { root.liked = !root.liked; } }
+                    IconButton { label: "Vinile o copertina"; selected: Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { Look.cover = Look.cover == CoverStyle.vinyl ? CoverStyle.rounded : CoverStyle.vinyl; } }
+                    Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
+                }
+                Rectangle { vertical-stretch: 2; }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.extra-large;
+                background: Theme.surface.with-alpha(55%);
+                VerticalLayout {
+                    padding: 20px;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 4px;
+                        Tab { text: "Testi"; icon: @image-url("../assets/icons/lyrics.svg"); selected: !root.queue; clicked => { root.queue = false; } }
+                        Tab { text: "In coda"; icon: @image-url("../assets/icons/queue.svg"); selected: root.queue; clicked => { root.queue = true; } }
+                    }
+                    Rectangle { height: 1px; background: Theme.outline-variant; }
+                    if !root.queue: VerticalLayout {
+                        vertical-stretch: 1;
+                        padding: 16px;
+                        alignment: space-around;
+                        for text[i] in root.lyrics: Label {
+                            text: text;
+                            font-size: 28px;
+                            font-weight: 700;
+                            color: i == root.line ? Theme.primary : Theme.on-surface;
+                            opacity: i == root.line ? 1 : max(0.16, 0.64 - abs(i - root.line) * 0.1);
+                            animate color, opacity { duration: 300ms; }
+                        }
+                    }
+                    if root.queue: ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding-top: 12px;
+                            alignment: start;
+                            for i in root.songs.length - 1: SongRow {
+                                property <int> at: mod(root.current + 1 + i, root.songs.length);
+                                song: root.songs[at];
+                                clicked => { root.play(at); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component App inherits Window {
+    title: "Kalulu";
+    icon: @image-url("../assets/coniglio.png");
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 340px;
+    min-height: 560px;
+    background: Theme.container-low;
+    default-font-size: 14px;
+
+    property <float> blend: Theme.side;
+    animate blend { duration: 300ms; easing: ease-out; }
+    changed blend => { Theme.blend = root.blend; }
+
+    // Sotto questa larghezza l'app diventa quella del telefono.
+    property <bool> compact: root.width < 700px;
+    changed compact => { Look.compact = root.compact; }
+    init => { Look.compact = root.compact; }
+    property <bool> panel: true;
+    property <bool> side-panel: root.panel && root.width >= 1060px;
+
+    // Finge il tempo che passa, finché non c'è il motore.
+    Timer {
+        interval: 200ms;
+        running: Player.playing;
+        triggered => {
+            Player.progress += 0.2 / Player.seconds;
+            if Player.progress >= 1 { Player.skip(1); }
+        }
+    }
+
+    if !root.compact: Sidebar { x: 0; y: 0; height: root.height - 96px; page <=> Nav.page; }
+    pane := Rectangle {
+        x: root.compact ? 0px : 264px;
+        y: 0;
+        width: root.width - self.x - (root.compact ? 0px : root.side-panel ? 352px : 8px);
+        height: root.height - (root.compact ? 144px : 96px);
+        border-radius: root.compact ? 0px : Theme.large;
+        clip: true;
+        background: Theme.surface;
+        if Nav.page == Page.home && !root.compact: Home { width: 100%; height: 100%; songs: Player.songs; recent: Catalog.recent; releases: Catalog.releases; current: Player.current; play(i) => { Player.play(i); } }
+        if Nav.page == Page.home && root.compact: MobileHome { width: 100%; height: 100%; }
+        if Nav.page == Page.search: SearchPage { width: 100%; height: 100%; }
+        if Nav.page == Page.library: LibraryPage { width: 100%; height: 100%; }
+        if Nav.page == Page.collection: CollectionPage { width: 100%; height: 100%; }
+        if Nav.page == Page.settings: SettingsPage { width: 100%; height: 100%; song: Player.song; setup => { Nav.setup = true; } }
+        if Nav.page == Page.dj: DjPage {
+            width: 100%; height: 100%;
+            playing: Player.song;
+            next: Player.songs[mod(Player.current + 1, Player.songs.length)];
+            wave-a: Player.wave-a;
+            wave-b: Player.wave-b;
+        }
+    }
+    if root.side-panel && !root.compact: SidePanel { x: root.width - self.width - 8px; y: 0; height: pane.height; songs: Player.songs; current: Player.current; line: Player.line; progress: Player.progress; playing: Player.playing; lyrics: Player.lyrics; play(i) => { Player.play(i); } }
+    if !root.compact: PlayerBar {
+        y: root.height - self.height;
+        song: Player.song;
+        playing <=> Player.playing;
+        progress <=> Player.progress;
+        panel <=> root.panel;
+        liked <=> Player.liked;
+        seconds: Player.seconds;
+        skip(n) => { Player.skip(n); }
+        expand => { Nav.expanded = true; }
+    }
+    if Nav.expanded && !root.compact: FullPlayer {
+        width: 100%; height: 100%;
+        songs: Player.songs;
+        current: Player.current;
+        line: Player.line;
+        seconds: Player.seconds;
+        liked <=> Player.liked;
+        lyrics: Player.lyrics;
+        play(i) => { Player.play(i); }
+        open-dj => { Nav.go(Page.dj); }
+        playing <=> Player.playing;
+        progress <=> Player.progress;
+        skip(n) => { Player.skip(n); }
+        close => { Nav.expanded = false; }
+    }
+    if root.compact: MobileBars { y: root.height - self.height; }
+    if root.compact: Drawer { width: 100%; height: 100%; }
+    if root.compact: MobilePlayer { width: 100%; height: 100%; }
+    if Nav.setup: Setup {
+        width: 100%; height: 100%;
+        song: Player.song;
+        step <=> Nav.setup-step;
+        done => { Nav.setup = false; Nav.setup-step = 0; }
+    }
+}

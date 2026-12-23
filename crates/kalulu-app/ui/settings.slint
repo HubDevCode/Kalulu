@@ -1,0 +1,241 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look, CoverStyle, Song } from "theme.slint";
+import { Icon, Label, Muted, Heading, Button, Art, Vinyl, Panel, ButtonGroup, Slider, Switch } from "widgets.slint";
+
+export enum Transition { none, crossfade, dj }
+
+// Passaggio da un brano all'altro, uguale in DJ Mixer, impostazioni e configurazione iniziale.
+export global Mix {
+    in-out property <Transition> mode: Transition.dj;
+    in-out property <int> preset: 2;
+    // Da 1 a 15 secondi.
+    in-out property <float> crossfade: 0.5;
+}
+
+// Riquadro da scegliere tra più di uno.
+component Option inherits Panel {
+    in property <bool> selected;
+    in property <string> title;
+    callback clicked;
+    out property <color> ink: root.selected ? Theme.on-secondary-container : Theme.on-surface;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    background: root.selected ? Theme.secondary-container : tap.has-hover ? Theme.container-highest : Theme.container-high;
+    animate background { duration: Theme.quick; }
+    accessible-role: radio-button;
+    accessible-label: root.title;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    @children
+    tap := TouchArea { clicked => { root.clicked(); } }
+}
+
+component ModeCard inherits Option {
+    in property <image> icon;
+    in property <string> text;
+    height: Look.compact ? 92px : 112px;
+    VerticalLayout {
+        padding: Look.compact ? 16px : 20px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            Icon { source: root.icon; tint: root.ink; }
+            Label { text: root.title; font-size: 16px; font-weight: 700; color: root.ink; }
+        }
+        Muted { text: root.text; wrap: word-wrap; color: root.selected ? root.ink : Theme.on-surface-variant; }
+    }
+}
+
+export component TransitionChoice inherits GridLayout {
+    spacing: 12px;
+    ModeCard { row: Look.compact ? 0 : 0; col: Look.compact ? 0 : 0; title: "Nessuna"; text: "Un brano dopo l'altro, senza pause"; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
+    ModeCard { row: Look.compact ? 1 : 0; col: Look.compact ? 0 : 1; title: "Dissolvenza"; text: "Un brano sfuma nel successivo"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
+    ModeCard { row: Look.compact ? 2 : 0; col: Look.compact ? 0 : 2; title: "DJ Mixer"; text: "Mixa a tempo, con bassi, filtri ed eco"; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
+}
+
+export component CrossfadeLength inherits VerticalLayout {
+    spacing: 14px;
+    Label { text: "Durata: " + round(1 + Mix.crossfade * 14) + " secondi"; font-size: 16px; font-weight: 600; }
+    Slider { value <=> Mix.crossfade; }
+}
+
+// Sul telefono non ci stanno tutti: si scorre di lato.
+export component StyleChoice inherits Flickable {
+    height: 40px;
+    horizontal-stretch: 1;
+    content-width: group.preferred-width;
+    content-height: 40px;
+    group := ButtonGroup {
+        width: self.preferred-width;
+        options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Manuale"];
+        selected <=> Mix.preset;
+    }
+}
+
+export component CoverChoice inherits HorizontalLayout {
+    in property <Song> song;
+    property <length> preview: Look.compact ? 96px : 150px;
+    spacing: 12px;
+    first := Option {
+        title: "Copertina";
+        selected: Look.cover == CoverStyle.rounded;
+        clicked => { Look.cover = CoverStyle.rounded; }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+            Rectangle { height: root.preview; Art { width: root.preview; height: root.preview; border-radius: Theme.medium; song: root.song; } }
+            Label { text: "Copertina"; font-size: 16px; font-weight: 600; horizontal-alignment: center; color: first.ink; }
+        }
+    }
+    second := Option {
+        title: "Vinile";
+        selected: Look.cover == CoverStyle.vinyl;
+        clicked => { Look.cover = CoverStyle.vinyl; }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+            Vinyl { height: root.preview; song: root.song; playing: true; progress: 0.3; }
+            Label { text: "Vinile"; font-size: 16px; font-weight: 600; horizontal-alignment: center; color: second.ink; }
+        }
+    }
+}
+
+component SwitchRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> text;
+    in-out property <bool> on;
+    spacing: 20px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 4px;
+        Label { text: root.title; font-size: 16px; font-weight: 600; }
+        Muted { text: root.text; wrap: word-wrap; }
+    }
+    VerticalLayout { alignment: center; Switch { label: root.title; on <=> root.on; } }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 12px;
+    Label { text: root.title; font-size: 14px; font-weight: 600; color: Theme.primary; }
+    Panel { VerticalLayout { padding: 20px; spacing: 20px; @children } }
+}
+
+export component SettingsPage inherits ScrollView {
+    in property <Song> song;
+    callback setup;
+    content-width: self.visible-width;
+    VerticalLayout {
+        padding: Look.compact ? 16px : 28px;
+        spacing: 24px;
+        alignment: start;
+        Label { text: "Impostazioni"; font-size: 32px; font-weight: 700; }
+        Section {
+            title: "Aspetto";
+            Label { text: "Stile copertina"; font-size: 16px; font-weight: 600; }
+            CoverChoice { song: root.song; }
+            SwitchRow { title: "Barra ondulata"; text: "La barra del brano si muove mentre ascolti"; on <=> Look.wavy; }
+        }
+        Section {
+            title: "Riproduzione";
+            Label { text: "Passaggio tra i brani"; font-size: 16px; font-weight: 600; }
+            TransitionChoice { }
+            if Mix.mode == Transition.crossfade: CrossfadeLength { }
+            if Mix.mode == Transition.dj: StyleChoice { }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Rifai la configurazione iniziale"; tonal: true; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.setup(); } }
+        }
+    }
+}
+
+// Benvenuto → copertina → passaggi → account → fine. Lingua e testi arrivano con le traduzioni.
+export component Setup inherits Rectangle {
+    in property <Song> song;
+    in-out property <int> step;
+    callback done;
+    property <int> last: 4;
+    property <[string]> titles: ["Benvenuto in Kalulu", "Come vuoi vedere le copertine?", "Come passi da un brano all'altro?", "I tuoi account", "È tutto pronto"];
+    property <[string]> texts: [
+        "Poche scelte e si comincia. Puoi cambiarle quando vuoi dalle impostazioni.",
+        "Vale per il brano che stai ascoltando, nel pannello e a schermo intero.",
+        "Il DJ Mixer sceglie il punto giusto e unisce i due brani a tempo.",
+        "Sono facoltativi: la musica si ascolta anche senza accedere.",
+        "Configurazione completata. Comincia ad ascoltare.",
+    ];
+    background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
+    TouchArea { }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: min(760px, root.width - (Look.compact ? 24px : 80px));
+                height: Look.compact ? root.height - 24px : 560px;
+                border-radius: Theme.extra-large;
+                background: Theme.container;
+                VerticalLayout {
+                    padding: Look.compact ? 24px : 36px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        for i in root.last + 1: Rectangle {
+                            width: i == root.step ? 32px : 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: i <= root.step ? Theme.primary : Theme.container-highest;
+                            animate width { duration: 300ms; easing: ease-out-back; }
+                        }
+                    }
+                    Rectangle { height: 8px; }
+                    Label { text: root.titles[root.step]; font-size: Look.compact ? 28px : 32px; font-weight: 700; wrap: word-wrap; }
+                    Muted { text: root.texts[root.step]; font-size: 16px; wrap: word-wrap; }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        if root.step == 0 || root.step == root.last: Rectangle {
+                            width: 200px; height: 200px;
+                            border-radius: 100px;
+                            clip: true;
+                            Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
+                        }
+                        if root.step == 1: VerticalLayout { alignment: center; CoverChoice { song: root.song; } }
+                        if root.step == 2: VerticalLayout {
+                            alignment: center;
+                            spacing: 20px;
+                            TransitionChoice { }
+                            if Mix.mode == Transition.crossfade: CrossfadeLength { }
+                            if Mix.mode == Transition.dj: StyleChoice { }
+                        }
+                        if root.step == 3: VerticalLayout {
+                            alignment: center;
+                            spacing: 12px;
+                            for name in ["Spotify", "YouTube Music"]: Panel {
+                                height: 72px;
+                                background: Theme.container-high;
+                                HorizontalLayout {
+                                    padding-left: 20px; padding-right: 16px;
+                                    Label { text: name; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+                                    // Si accende quando il motore sa accedere.
+                                    VerticalLayout { alignment: center; Button { text: "Accedi"; tonal: true; enabled: false; icon: @image-url("../assets/icons/link.svg"); } }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        if root.step > 0: Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.step -= 1; } }
+                        Rectangle { }
+                        Button {
+                            text: root.step == 0 ? "Inizia" : root.step == root.last ? "Ascolta" : "Continua";
+                            tonal: true;
+                            icon: root.step == root.last ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/forward.svg");
+                            clicked => { if root.step == root.last { root.done(); } else { root.step += 1; } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

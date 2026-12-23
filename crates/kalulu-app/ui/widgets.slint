@@ -1,0 +1,599 @@
+import { Theme, Song, Item, Kind, CoverStyle, Look, Wave } from "theme.slint";
+import { Player } from "state.slint";
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.on-surface;
+    width: 22px;
+    height: 22px;
+    colorize: root.tint;
+}
+
+export component Label inherits Text {
+    color: Theme.on-surface;
+    font-size: 14px;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+export component Muted inherits Label {
+    color: Theme.on-surface-variant;
+    font-size: 13px;
+}
+
+export component Heading inherits Label {
+    font-size: 22px;
+    font-weight: 600;
+}
+
+// Velo di Material 3 sopra a ciò che si può premere.
+component StateLayer inherits Rectangle {
+    in property <bool> hover;
+    in property <bool> pressed;
+    in property <color> tint: Theme.on-surface;
+    width: 100%;
+    height: 100%;
+    background: root.tint.with-alpha(root.pressed ? 16% : root.hover ? 8% : 0%);
+    animate background { duration: 150ms; }
+}
+
+// Pulsante a icona: tondo, diventa squadrato mentre lo premi o quando è attivo.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    in property <bool> filled;
+    callback clicked;
+    width: 40px;
+    height: 40px;
+    opacity: root.enabled ? 1 : 0.38;
+    border-radius: touch.pressed ? 8px : root.selected ? 12px : self.height / 2;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    background: root.selected ? Theme.secondary-container : root.filled ? Theme.container-highest : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    StateLayer { border-radius: root.border-radius; hover: touch.has-hover; pressed: touch.pressed; }
+    Icon { source: root.icon; tint: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// Pulsante con icona e scritta. `tonal` ha lo sfondo, altrimenti è solo testo.
+export component Button inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> tonal;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 40px;
+    opacity: root.enabled ? 1 : 0.38;
+    border-radius: touch.pressed ? 8px : self.height / 2;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    background: root.tonal ? Theme.secondary-container : transparent;
+    property <color> ink: root.tonal ? Theme.on-secondary-container : Theme.on-surface;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    StateLayer { border-radius: root.border-radius; hover: touch.has-hover; pressed: touch.pressed; tint: root.ink; }
+    HorizontalLayout {
+        padding-left: 16px; padding-right: 20px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: root.icon; tint: root.ink; } }
+        Label { text: root.text; font-weight: 600; color: root.ink; }
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// Play: tondo in pausa, squadrato mentre suona.
+export component PlayButton inherits Rectangle {
+    in property <bool> playing;
+    in property <length> size: 48px;
+    callback clicked;
+    width: root.size;
+    height: root.size;
+    border-radius: touch.pressed ? root.size * 18% : root.playing ? root.size * 32% : root.size / 2;
+    animate border-radius { duration: 300ms; easing: ease-out-back; }
+    background: Theme.primary;
+    accessible-role: button;
+    accessible-label: root.playing ? "Pausa" : "Riproduci";
+    accessible-action-default => { root.clicked(); }
+    StateLayer { border-radius: root.border-radius; hover: touch.has-hover; pressed: touch.pressed; tint: Theme.on-primary; }
+    Icon {
+        width: root.size * 50%;
+        height: self.width;
+        source: root.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg");
+        tint: Theme.on-primary;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Copertina d'esempio: sfumatura e iniziale finché non arrivano le immagini vere.
+export component Art inherits Rectangle {
+    in property <Song> song;
+    border-radius: Theme.thumb;
+    clip: true;
+    background: @linear-gradient(145deg, song.tint 0%, song.shade 100%);
+    Rectangle {
+        x: root.width * 45%;
+        y: root.height * 40%;
+        width: root.width * 80%;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: song.tint.brighter(35%).with-alpha(35%);
+    }
+}
+
+export component Vinyl inherits Rectangle {
+    in property <Song> song;
+    in property <bool> playing;
+    in property <bool> arm: true;
+    in property <float> progress;
+    // Tempo del giro, fermo in pausa.
+    property <angle> turn;
+    Timer {
+        interval: 33ms;
+        running: root.playing;
+        triggered => { root.turn = mod((root.turn + 6deg) / 1deg, 360) * 1deg; }
+    }
+
+    disc := Rectangle {
+        width: min(root.width, root.height);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, Theme.surface 0%, #0b0a0a 60%, Theme.container-high 100%);
+        border-width: 1px;
+        border-color: Theme.primary.with-alpha(25%);
+        for size in [0.93, 0.84, 0.76, 0.68, 0.6, 0.52]: Rectangle {
+            width: disc.width * size;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1px;
+            border-color: Theme.primary.with-alpha(28%);
+        }
+        Art {
+            width: disc.width * 44%;
+            height: self.width;
+            border-radius: self.width / 2;
+            song: root.song;
+            transform-rotation: root.turn;
+        }
+        Rectangle {
+            width: disc.width * 3%;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.surface;
+        }
+    }
+
+    // Il braccio segue il minutaggio: parte dal bordo del disco e a fine brano arriva alla
+    // copertina. In pausa resta fuori dal disco.
+    if root.arm: Rectangle {
+        property <length> d: disc.width;
+        // Distanza della puntina dal centro, in diametri: 0.5 è il bordo, 0.22 la copertina.
+        property <float> reach: root.playing ? 0.48 - 0.24 * clamp(root.progress, 0, 1) : 0.62;
+        animate reach { duration: 450ms; easing: ease-in-out; }
+        // Triangolo perno-centro-puntina: lati 0.6177, 0.565 e `reach`. L'angolo tra il perno e
+        // il centro è 150.95°, e la testina piegata sposta la puntina di 3.04°.
+        property <angle> swing: 147.91deg - acos((0.7008 - reach * reach) / 0.698);
+        property <length> px: disc.x + d * 1.04;
+        property <length> py: disc.y + d * 0.2;
+        property <length> hx: px + cos(swing) * d * 0.49;
+        property <length> hy: py + sin(swing) * d * 0.49;
+        // Più largo del disco: il perno sporge e Slint taglia ciò che esce dal riquadro.
+        x: 0;
+        width: root.width + d * 0.3;
+        height: 100%;
+        Path {
+            x: -self.stroke-width / 2; y: self.x;
+            width: parent.width + self.stroke-width; height: parent.height + self.stroke-width;
+            viewbox-width: parent.width / 1px;
+            viewbox-height: parent.height / 1px;
+            stroke: #cfd0d6;
+            stroke-width: d * 1.4%;
+            MoveTo { x: px / 1px; y: py / 1px; }
+            LineTo { x: hx / 1px; y: hy / 1px; }
+        }
+        Path {
+            x: -self.stroke-width / 2; y: self.x;
+            width: parent.width + self.stroke-width; height: parent.height + self.stroke-width;
+            viewbox-width: parent.width / 1px;
+            viewbox-height: parent.height / 1px;
+            stroke: Theme.primary;
+            stroke-width: d * 3.6%;
+            MoveTo { x: hx / 1px; y: hy / 1px; }
+            LineTo { x: (hx + cos(swing + 22deg) * d * 0.08) / 1px; y: (hy + sin(swing + 22deg) * d * 0.08) / 1px; }
+        }
+        Rectangle {
+            x: px - self.width / 2;
+            y: py - self.height / 2;
+            width: d * 11%;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: #cfd0d6;
+            Rectangle {
+                width: 50%; height: 50%;
+                border-radius: self.width / 2;
+                background: #74757d;
+            }
+        }
+    }
+}
+
+// La copertina grande, nello stile scelto dall'utente.
+export component Cover inherits Rectangle {
+    in property <Song> song;
+    in property <bool> playing;
+    in property <bool> arm: true;
+    in property <float> progress;
+    if Look.cover == CoverStyle.rounded: Art {
+        song: root.song;
+        width: min(root.width, root.height);
+        height: self.width;
+        border-radius: Theme.extra-large;
+    }
+    if Look.cover == CoverStyle.vinyl: Vinyl {
+        song: root.song;
+        playing: root.playing;
+        arm: root.arm;
+        progress: root.progress;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+export component SongRow inherits Rectangle {
+    in property <Song> song;
+    in property <bool> current;
+    // Mostra i tre puntini.
+    in property <bool> more;
+    callback clicked;
+    callback menu;
+    height: 64px;
+    border-radius: Theme.extra-small;
+    background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
+    animate background { duration: 150ms; }
+    HorizontalLayout {
+        padding: 6px;
+        spacing: 14px;
+        Art { width: 52px; song: root.song; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Label { text: song.title; font-weight: 500; color: root.current ? Theme.primary : Theme.on-surface; }
+            Muted { text: song.artist; }
+        }
+        if root.more: Rectangle { width: 40px; }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    if root.more: IconButton {
+        x: root.width - self.width - 4px;
+        label: "Altro";
+        icon: @image-url("../assets/icons/more.svg");
+        clicked => { root.menu(); }
+    }
+}
+
+// Copertina di un album col vinile che spunta a destra.
+component Sleeve inherits Rectangle {
+    in property <Song> song;
+    in property <bool> open;
+    property <length> side: root.width * 75%;
+    disc := Rectangle {
+        x: root.width * (root.open ? 104% : 97%) - self.width;
+        y: root.height - root.side + (root.side - self.height) / 2;
+        animate x { duration: 200ms; easing: ease-out; }
+        width: root.side * 94%;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #0a0909;
+        border-width: 1px;
+        border-color: Theme.primary.with-alpha(55%);
+        for size in [0.88, 0.76, 0.64, 0.52]: Rectangle {
+            width: disc.width * size;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1px;
+            border-color: Theme.primary.with-alpha(50%);
+        }
+        Rectangle {
+            width: disc.width * 48%;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: song.tint;
+        }
+    }
+    Art {
+        x: 0;
+        y: root.height - root.side;
+        width: root.side;
+        height: self.width;
+        border-radius: Theme.cover;
+        song: root.song;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000080;
+    }
+}
+
+export component Card inherits Rectangle {
+    in property <Item> item;
+    callback clicked;
+    // Il tasto play sulla copertina: fa partire senza aprire.
+    callback start;
+    property <length> side: self.width - 16px;
+    width: 168px;
+    height: root.side + 76px;
+    border-radius: Theme.medium;
+    background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
+    animate background { duration: 150ms; }
+    accessible-role: button;
+    accessible-label: item.song.title;
+    accessible-action-default => { root.clicked(); }
+    picture := Rectangle {
+        x: 8px; y: 8px;
+        width: root.side; height: root.side;
+        if item.kind == Kind.album: Sleeve { width: 100%; height: 100%; song: item.song; open: touch.has-hover; }
+        if item.kind != Kind.album: Art {
+            width: 100%; height: 100%;
+            border-radius: item.kind == Kind.artist ? self.width / 2 : Theme.small;
+            song: item.song;
+        }
+    }
+    VerticalLayout {
+        x: 8px; y: root.side + 18px;
+        width: root.side;
+        height: self.preferred-height;
+        spacing: 4px;
+        Label { text: item.song.title; font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+        Muted { text: item.song.artist; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    if touch.has-hover: PlayButton {
+        x: root.width - self.width - 14px;
+        y: root.side - self.height + 2px;
+        size: 44px;
+        clicked => { root.start(); }
+    }
+}
+
+export component Panel inherits Rectangle {
+    background: Theme.container;
+    border-radius: Theme.large;
+}
+
+// Una voce di un gruppo di pulsanti collegati: scelta è tonda, le altre hanno gli angoli interni stretti.
+component Segment inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> first;
+    in property <bool> last;
+    callback clicked;
+    height: 40px;
+    property <length> inner: touch.pressed ? 4px : root.selected ? 20px : 8px;
+    animate inner { duration: Theme.quick; easing: ease-out-back; }
+    border-top-left-radius: root.first ? 20px : root.inner;
+    border-bottom-left-radius: root.first ? 20px : root.inner;
+    border-top-right-radius: root.last ? 20px : root.inner;
+    border-bottom-right-radius: root.last ? 20px : root.inner;
+    property <color> ink: root.selected ? Theme.on-primary : Theme.on-surface-variant;
+    property <color> fill: root.selected ? Theme.primary : Theme.container-highest;
+    background: root.fill.mix(root.ink, touch.pressed ? 84% : touch.has-hover ? 92% : 100%);
+    animate background { duration: 150ms; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 20px; padding-right: 20px;
+        Label { text: root.text; font-weight: 600; color: root.ink; }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component ButtonGroup inherits HorizontalLayout {
+    in property <[string]> options;
+    in-out property <int> selected;
+    alignment: start;
+    spacing: 2px;
+    for name[i] in root.options: Segment {
+        text: name;
+        selected: root.selected == i;
+        first: i == 0;
+        last: i == root.options.length - 1;
+        clicked => { root.selected = i; }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in-out property <bool> on;
+    in property <string> label;
+    width: 52px;
+    height: 32px;
+    border-radius: 16px;
+    border-width: 2px;
+    border-color: root.on ? Theme.primary : Theme.on-surface-variant;
+    background: root.on ? Theme.primary : Theme.container-highest;
+    animate background, border-color { duration: Theme.quick; }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.on = !root.on; }
+    Rectangle {
+        property <length> size: touch.pressed ? 28px : root.on ? 24px : 16px;
+        x: (root.on ? 36px : 16px) - self.width / 2;
+        width: self.size;
+        height: self.size;
+        border-radius: self.width / 2;
+        background: root.on ? Theme.on-primary : Theme.on-surface-variant;
+        animate x, size { duration: Theme.quick; easing: ease-out-back; }
+        if root.on: Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/check.svg"); tint: Theme.primary; }
+    }
+    touch := TouchArea { clicked => { root.on = !root.on; } }
+}
+
+// Le due barre hanno la stessa impugnatura e si trascinano allo stesso modo.
+component Seek inherits Rectangle {
+    in-out property <float> value;
+    callback changed-to(float);
+    out property <bool> pressed: touch.pressed;
+    out property <length> head: clamp(root.width * root.value, 2px, root.width - 2px);
+    accessible-role: slider;
+    accessible-value: root.value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1;
+    @children
+    touch := TouchArea {
+        function set() {
+            root.value = clamp(self.mouse-x / self.width, 0, 1);
+            root.changed-to(root.value);
+        }
+        clicked => { self.set(); }
+        moved => { self.set(); }
+    }
+}
+
+// Barra del brano: ondulata mentre suona, dritta in pausa.
+export component WaveBar inherits Seek {
+    in property <bool> moving;
+    height: 24px;
+    property <length> phase;
+    property <length> swell: root.moving && Look.wavy ? 3px : 0px;
+    animate swell { duration: 400ms; easing: ease-out; }
+    Timer {
+        interval: 33ms;
+        running: root.moving && Look.wavy;
+        triggered => { root.phase = mod((root.phase + 1.32px) / 1px, 40) * 1px; }
+    }
+    // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.
+    if root.head > 10px: Path {
+        x: -2px;
+        y: -2px;
+        width: root.head - 6px + 4px;
+        height: root.height + 4px;
+        viewbox-x: 0;
+        viewbox-y: -root.height / 2px;
+        viewbox-width: (root.head - 6px) / 1px;
+        viewbox-height: root.height / 1px;
+        commands: Wave.path(root.head - 6px, 40px, root.swell, root.phase);
+        stroke: Theme.primary;
+        stroke-width: 4px;
+    }
+    Rectangle {
+        x: root.head + 6px;
+        width: max(0px, root.width - self.x);
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.secondary-container;
+    }
+    Rectangle {
+        x: root.head - self.width / 2;
+        width: root.pressed ? 2px : 4px;
+        height: 20px;
+        border-radius: 2px;
+        background: Theme.primary;
+    }
+}
+
+// Cursore di Material 3 per volume e impostazioni.
+export component Slider inherits Seek {
+    in property <length> track: 16px;
+    height: root.track + 20px;
+    Rectangle {
+        x: 0;
+        width: max(0px, root.head - 6px);
+        height: root.track;
+        border-radius: 2px;
+        border-top-left-radius: root.track / 2;
+        border-bottom-left-radius: root.track / 2;
+        background: Theme.primary;
+    }
+    Rectangle {
+        x: root.head + 6px;
+        width: max(0px, root.width - self.x);
+        height: root.track;
+        border-radius: 2px;
+        border-top-right-radius: root.track / 2;
+        border-bottom-right-radius: root.track / 2;
+        background: Theme.secondary-container;
+        if parent.width > 12px: Rectangle { x: parent.width - 8px; width: 4px; height: 4px; border-radius: 2px; background: Theme.primary; }
+    }
+    Rectangle {
+        x: root.head - self.width / 2;
+        width: root.pressed ? 2px : 4px;
+        height: root.track + 16px;
+        border-radius: 2px;
+        background: Theme.primary;
+    }
+}
+
+export component Shelf inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: 12px;
+    HorizontalLayout {
+        Heading { text: root.title; horizontal-stretch: 1; }
+        Muted { text: root.note; }
+    }
+    @children
+}
+
+
+export component Transport inherits HorizontalLayout {
+    in-out property <bool> playing;
+    in property <length> size: 48px;
+    in property <length> side: 40px;
+    callback skip(int);
+    spacing: 8px;
+    alignment: center;
+    VerticalLayout { alignment: center; IconButton { label: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Player.shuffle; clicked => { Player.shuffle = !Player.shuffle; } } }
+    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Precedente"; filled: true; icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
+    PlayButton { size: root.size; playing: root.playing; clicked => { root.playing = !root.playing; } }
+    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Successivo"; filled: true; icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
+    VerticalLayout { alignment: center; IconButton { label: "Ripeti"; icon: @image-url("../assets/icons/repeat.svg"); selected: Player.repeat; clicked => { Player.repeat = !Player.repeat; } } }
+}
+
+export component Timeline inherits HorizontalLayout {
+    in-out property <float> progress;
+    in property <int> seconds;
+    in property <bool> playing;
+    pure function clock(t: int) -> string {
+        return floor(t / 60) + ":" + (mod(t, 60) < 10 ? "0" : "") + mod(t, 60);
+    }
+    spacing: 12px;
+    Muted { width: 34px; horizontal-alignment: right; text: root.clock(floor(root.progress * root.seconds)); }
+    WaveBar { horizontal-stretch: 1; value <=> root.progress; moving: root.playing; }
+    Muted { width: 34px; text: root.clock(root.seconds); }
+}
+
+
+export component Tab inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 48px;
+    border-radius: 12px;
+    background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: 16px; padding-right: 16px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: root.icon; tint: root.selected ? Theme.primary : Theme.on-surface-variant; } }
+        Label { text: root.text; font-weight: 600; color: root.selected ? Theme.primary : Theme.on-surface-variant; }
+    }
+    if root.selected: Rectangle {
+        x: 16px;
+        y: parent.height - self.height;
+        width: parent.width - 32px;
+        height: 3px;
+        border-top-left-radius: 3px;
+        border-top-right-radius: 3px;
+        background: Theme.primary;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}

@@ -1,0 +1,128 @@
+//! Disegna le schermate in PNG senza aprire finestre: `target/schermate/*.png`.
+
+use kalulu_app::{Catalog, CoverStyle, Look, Nav, Page, Player};
+use slint::{
+    ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
+    platform::{
+        Platform, WindowAdapter,
+        software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    },
+};
+use std::{fs, io::BufWriter, path::Path, rc::Rc, time::Duration};
+
+const SIZE: (u32, u32) = (1440, 900);
+
+struct Headless(Rc<MinimalSoftwareWindow>);
+
+impl Platform for Headless {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+        Ok(self.0.clone())
+    }
+}
+
+#[test]
+fn schermate() {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+    let app = kalulu_app::window().unwrap();
+    app.show().unwrap();
+    window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
+
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schermate");
+    fs::create_dir_all(&dir).unwrap();
+    let shot = |name: &str| {
+        let size = window.size();
+        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
+        // Il primo giro fa partire le animazioni, il secondo le trova finite.
+        for wait in [0, 450] {
+            std::thread::sleep(Duration::from_millis(wait));
+            slint::platform::update_timers_and_animations();
+            window.request_redraw();
+            assert!(window.draw_if_needed(|r| {
+                r.render(&mut pixels, size.width as usize);
+            }));
+        }
+        assert!(pixels.iter().any(|p| *p != pixels[0]), "{name} è vuota");
+        let file = BufWriter::new(fs::File::create(dir.join(format!("{name}.png"))).unwrap());
+        let mut png = png::Encoder::new(file, size.width, size.height);
+        png.set_color(png::ColorType::Rgb);
+        let bytes: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+        png.write_header().unwrap().write_image_data(&bytes).unwrap();
+    };
+    let (player, nav, look) = (app.global::<Player>(), app.global::<Nav>(), app.global::<Look>());
+    let album = app.global::<Catalog>().get_releases().row_data(1).unwrap();
+    let artist = app.global::<Catalog>().get_recent().row_data(1).unwrap();
+
+    shot("home");
+    // Più alta, per vedere anche le righe in basso.
+    window.set_size(PhysicalSize::new(SIZE.0, 1240));
+    shot("home-intera");
+    window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
+    for (name, page) in [("cerca", Page::Search), ("libreria", Page::Library)] {
+        nav.set_page(page);
+        shot(name);
+    }
+    nav.invoke_show(album.clone());
+    shot("album");
+    nav.set_page(Page::Dj);
+    shot("dj");
+    nav.set_page(Page::Settings);
+    shot("impostazioni");
+    nav.set_setup(true);
+    for step in 0..5 {
+        nav.set_setup_step(step);
+        shot(&format!("configurazione-{}", step + 1));
+    }
+    nav.set_setup(false);
+    nav.set_expanded(true);
+    // Il braccio a inizio, metà e fine brano, poi in pausa.
+    for (name, progress) in [("inizio", 0.0), ("meta", 0.5), ("fine", 0.98)] {
+        player.set_progress(progress);
+        shot(&format!("player-vinile-{name}"));
+    }
+    player.set_playing(false);
+    shot("player-vinile-pausa");
+    player.set_playing(true);
+    player.set_progress(0.38);
+    look.set_cover(CoverStyle::Rounded);
+    player.invoke_play(1);
+    shot("player-copertina");
+
+    // Telefono.
+    look.set_cover(CoverStyle::Vinyl);
+    player.set_progress(0.38);
+    nav.invoke_go(Page::Home);
+    window.set_size(PhysicalSize::new(412, 915));
+    for (name, page) in [
+        ("home", Page::Home),
+        ("cerca", Page::Search),
+        ("libreria", Page::Library),
+        ("dj", Page::Dj),
+        ("impostazioni", Page::Settings),
+    ] {
+        nav.invoke_go(page);
+        shot(&format!("mobile-{name}"));
+    }
+    nav.invoke_show(album);
+    shot("mobile-album");
+    nav.invoke_show(artist);
+    shot("mobile-artista");
+    nav.set_drawer(true);
+    shot("mobile-menu-laterale");
+    nav.set_drawer(false);
+    nav.set_expanded(true);
+    shot("mobile-player");
+    nav.set_menu(true);
+    shot("mobile-menu-brano");
+    nav.set_menu(false);
+    nav.set_lyrics(true);
+    shot("mobile-testi");
+    nav.set_lyrics(false);
+    nav.set_setup(true);
+    nav.set_setup_step(2);
+    shot("mobile-configurazione");
+    nav.set_setup(false);
+    // Lo schermo più piccolo da reggere.
+    window.set_size(PhysicalSize::new(360, 640));
+    shot("mobile-player-piccolo");
+}

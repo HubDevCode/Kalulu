@@ -1,0 +1,351 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Brand, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
+import { Player, Nav, Page } from "state.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Panel, Transport, Timeline } from "widgets.slint";
+
+component NavBarItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    horizontal-stretch: 1;
+    preferred-width: 0;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        y: 8px;
+        width: root.selected ? 56px : 40px;
+        height: 32px;
+        border-radius: 16px;
+        background: root.selected ? Theme.secondary-container : Theme.on-surface.with-alpha(tap.pressed ? 12% : 0%);
+        animate width { duration: 300ms; easing: ease-out-back; }
+        Icon { source: root.icon; tint: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
+    }
+    Label { y: 43px; text: root.text; font-size: 12px; font-weight: root.selected ? 700 : 500; color: root.selected ? Theme.on-surface : Theme.on-surface-variant; }
+    tap := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Mini player e barra di navigazione, sempre in fondo.
+export component MobileBars inherits Rectangle {
+    height: 144px;
+    background: Theme.container;
+    border-top-left-radius: Theme.large;
+    border-top-right-radius: Theme.large;
+    SwipeGestureHandler {
+        x: 0; y: 0;
+        height: 76px;
+        handle-swipe-up: true;
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        swiped => {
+            if self.pressed-position.y - self.current-position.y > 40px { Nav.expanded = true; }
+            else if self.pressed-position.x - self.current-position.x > 40px { Player.skip(1); }
+            else if self.current-position.x - self.pressed-position.x > 40px { Player.skip(-1); }
+        }
+        TouchArea { clicked => { Nav.expanded = true; } }
+        HorizontalLayout {
+            padding: 10px;
+            padding-left: 16px; padding-right: 12px;
+            spacing: 12px;
+            Art { width: 52px; border-radius: Theme.cover; song: Player.song; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Label { text: Player.song.title; font-weight: 700; }
+                Muted { text: Player.song.artist; }
+            }
+            VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.liked = !Player.liked; } } }
+            VerticalLayout { alignment: center; PlayButton { size: 44px; playing: Player.playing; clicked => { Player.playing = !Player.playing; } } }
+        }
+        Rectangle {
+            x: 28px; y: 73px;
+            width: parent.width - 56px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.secondary-container;
+            Rectangle { x: 0; width: parent.width * Player.progress; border-radius: 1.5px; background: Theme.primary; }
+        }
+    }
+    HorizontalLayout {
+        y: 78px;
+        height: 66px;
+        padding-left: 8px; padding-right: 8px;
+        NavBarItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
+        NavBarItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
+        NavBarItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
+    }
+}
+
+component MenuRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> selected;
+    callback clicked;
+    height: 52px;
+    border-radius: 26px;
+    opacity: root.enabled ? 1 : 0.38;
+    background: root.selected ? Theme.secondary-container : Theme.on-surface.with-alpha(tap.pressed ? 12% : tap.has-hover ? 8% : 0%);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 18px; padding-right: 18px;
+        spacing: 16px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: Theme.on-surface-variant; } }
+        Label { text: root.text; font-size: 16px; font-weight: 500; }
+    }
+    tap := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// Pannello che sale dal basso; si chiude toccando fuori o trascinando giù.
+component Sheet inherits Rectangle {
+    in-out property <bool> open;
+    in property <length> tall: root.height * 78%;
+    in property <string> title;
+    property <float> shown: root.open ? 1 : 0;
+    animate shown { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    visible: root.shown > 0;
+    background: #000000.with-alpha(root.shown * 50%);
+    TouchArea { enabled: root.open; clicked => { root.open = false; } }
+    Rectangle {
+        y: root.height - self.height * root.shown;
+        height: root.tall;
+        border-top-left-radius: Theme.large;
+        border-top-right-radius: Theme.large;
+        background: Theme.container;
+        clip: true;
+        TouchArea { }
+        VerticalLayout {
+            SwipeGestureHandler {
+                handle-swipe-down: true;
+                swiped => { root.open = false; }
+                VerticalLayout {
+                    Rectangle {
+                        height: 64px;
+                        Rectangle { y: 10px; width: 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(50%); }
+                        Heading { x: 20px; y: 24px; text: root.title; }
+                        IconButton { x: parent.width - 52px; y: 18px; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { root.open = false; } }
+                    }
+                }
+            }
+            @children
+        }
+    }
+}
+
+export component MobilePlayer inherits Rectangle {
+    property <float> shown: Nav.expanded ? 1 : 0;
+    animate shown { duration: 400ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    page := Rectangle {
+        y: root.height * (1 - root.shown);
+        height: root.height;
+        visible: root.shown > 0;
+        background: @linear-gradient(180deg, Theme.glow 0%, Theme.surface 80%);
+        TouchArea { }
+        SwipeGestureHandler {
+            y: 0;
+            height: top.height + art.height;
+            handle-swipe-down: true;
+            handle-swipe-left: true;
+            handle-swipe-right: true;
+            swiped => {
+                if self.current-position.y - self.pressed-position.y > 60px { Nav.expanded = false; }
+                else if self.pressed-position.x - self.current-position.x > 40px { Player.skip(1); }
+                else if self.current-position.x - self.pressed-position.x > 40px { Player.skip(-1); }
+            }
+        }
+        VerticalLayout {
+            top := HorizontalLayout {
+                height: 64px;
+                padding: 12px;
+                IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
+                Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
+                IconButton { label: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.menu = true; } }
+            }
+            art := Rectangle {
+                vertical-stretch: 1;
+                min-height: 120px;
+                Cover {
+                    // Il braccio sporge a destra: il vinile è un po' più piccolo della copertina.
+                    property <length> size: min(parent.height - 16px, root.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
+                    width: self.size;
+                    height: self.size;
+                    song: Player.song;
+                    playing: Player.playing;
+                    progress: Player.progress;
+                }
+            }
+            VerticalLayout {
+                padding-left: 20px; padding-right: 20px;
+                padding-top: 8px;
+                spacing: 12px;
+                HorizontalLayout {
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Label { text: Player.song.title; font-size: 24px; font-weight: 700; }
+                        Label { text: Player.song.artist; font-size: 16px; color: Theme.primary; }
+                    }
+                    VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.liked = !Player.liked; } } }
+                }
+                Timeline { progress <=> Player.progress; seconds: Player.seconds; playing: Player.playing; }
+                Transport { size: 76px; side: 56px; playing <=> Player.playing; skip(n) => { Player.skip(n); } }
+                HorizontalLayout {
+                    alignment: space-between;
+                    Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        IconButton { label: "Condividi"; enabled: false; icon: @image-url("../assets/icons/share.svg"); }
+                        IconButton { label: "Coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
+                    }
+                }
+            }
+            Rectangle { height: 12px; }
+            // Testi: la riga che si sta cantando, da aprire a tutto schermo.
+            Rectangle {
+                height: 88px;
+                border-top-left-radius: Theme.large;
+                border-top-right-radius: Theme.large;
+                background: Theme.secondary-container;
+                Rectangle { y: 8px; width: 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(40%); }
+                Label { x: 24px; y: 20px; text: "Testi"; font-weight: 600; color: Theme.on-secondary-container; }
+                Label { x: 24px; y: 44px; width: parent.width - 88px; text: Player.lyrics[Player.line]; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
+                Icon { x: parent.width - 46px; source: @image-url("../assets/icons/fullscreen.svg"); tint: Theme.on-secondary-container; }
+                SwipeGestureHandler {
+                    handle-swipe-up: true;
+                    swiped => { Nav.lyrics = true; }
+                    TouchArea { clicked => { Nav.lyrics = true; } }
+                }
+            }
+        }
+    }
+
+    Sheet {
+        width: 100%; height: 100%;
+        title: "Testi";
+        tall: root.height - 24px;
+        open <=> Nav.lyrics;
+        words := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 22px;
+                alignment: start;
+                for text[i] in Player.lyrics: Label {
+                    text: text;
+                    font-size: 26px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    color: i == Player.line ? Theme.primary : Theme.on-surface;
+                    opacity: i == Player.line ? 1 : max(0.24, 0.64 - abs(i - Player.line) * 0.1);
+                    animate color, opacity { duration: 300ms; }
+                    TouchArea { clicked => { Player.progress = i / Player.lyrics.length; } }
+                }
+            }
+        }
+    }
+    Sheet {
+        width: 100%; height: 100%;
+        title: "In coda";
+        open <=> Nav.queue;
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                padding: 8px;
+                alignment: start;
+                for i in Player.songs.length - 1: SongRow {
+                    property <int> at: mod(Player.current + 1 + i, Player.songs.length);
+                    song: Player.songs[self.at];
+                    clicked => { Player.play(at); }
+                }
+            }
+        }
+    }
+    Sheet {
+        width: 100%; height: 100%;
+        title: Player.song.title;
+        tall: min(root.height - 24px, 640px);
+        open <=> Nav.menu;
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                padding: 8px;
+                alignment: start;
+                MenuRow { text: Player.liked ? "Togli dai preferiti" : "Mi piace"; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.liked = !Player.liked; } }
+                MenuRow { text: "Avvia radio"; enabled: false; icon: @image-url("../assets/icons/radio.svg"); }
+                MenuRow { text: "Riproduci dopo"; enabled: false; icon: @image-url("../assets/icons/play-next.svg"); }
+                MenuRow { text: "Aggiungi alla coda"; enabled: false; icon: @image-url("../assets/icons/queue.svg"); }
+                MenuRow { text: "Aggiungi a una playlist"; enabled: false; icon: @image-url("../assets/icons/playlist-add.svg"); }
+                MenuRow { text: "Scarica"; enabled: false; icon: @image-url("../assets/icons/download.svg"); }
+                MenuRow { text: "Condividi"; enabled: false; icon: @image-url("../assets/icons/share.svg"); }
+                MenuRow { text: "Vai all'artista"; icon: @image-url("../assets/icons/artist.svg"); clicked => { Nav.show({ kind: Kind.artist, song: { title: Player.song.artist, artist: "Artista", tint: Player.song.tint, shade: Player.song.shade } }); } }
+                MenuRow { text: "DJ Mixer"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
+                MenuRow { text: "Equalizzatore"; enabled: false; icon: @image-url("../assets/icons/equalizer.svg"); }
+                MenuRow { text: "Timer di spegnimento"; enabled: false; icon: @image-url("../assets/icons/sleep.svg"); }
+            }
+        }
+    }
+}
+
+// Menu laterale: profilo in alto, voci, versione in fondo.
+export component Drawer inherits Rectangle {
+    property <float> shown: Nav.drawer ? 1 : 0;
+    animate shown { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    visible: root.shown > 0;
+    background: #000000.with-alpha(root.shown * 50%);
+    TouchArea { enabled: Nav.drawer; clicked => { Nav.drawer = false; } }
+    side := Rectangle {
+        x: -self.width * (1 - root.shown);
+        width: min(root.width * 84%, 340px);
+        border-top-right-radius: Theme.large;
+        border-bottom-right-radius: Theme.large;
+        background: Theme.container-low;
+        clip: true;
+        TouchArea { }
+        SwipeGestureHandler { handle-swipe-left: true; swiped => { Nav.drawer = false; } }
+        VerticalLayout {
+            Rectangle {
+                height: 128px;
+                border-bottom-right-radius: Theme.extra-large;
+                background: Theme.glow;
+                Rectangle {
+                    x: 20px;
+                    width: 72px; height: 72px;
+                    border-radius: 36px;
+                    border-width: 2px;
+                    border-color: Brand.violet;
+                    clip: true;
+                    Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
+                }
+                Image { x: 108px; y: 42px; width: 124px; source: @image-url("../assets/logo.png"); }
+                Muted { x: 108px; y: 70px; text: "Nessun account"; color: Theme.on-surface; }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                VerticalLayout {
+                    padding: 12px;
+                    alignment: start;
+                    spacing: 2px;
+                    MenuRow { text: "DJ Mixer"; selected: Nav.page == Page.dj; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
+                    MenuRow { text: "Radio"; enabled: false; icon: @image-url("../assets/icons/radio.svg"); }
+                    MenuRow { text: "Podcast"; enabled: false; icon: @image-url("../assets/icons/podcast.svg"); }
+                    MenuRow { text: "Ascolta insieme"; enabled: false; icon: @image-url("../assets/icons/group.svg"); }
+                    MenuRow { text: "Equalizzatore"; enabled: false; icon: @image-url("../assets/icons/equalizer.svg"); }
+                    MenuRow { text: "Cronologia"; enabled: false; icon: @image-url("../assets/icons/history.svg"); }
+                    MenuRow { text: "Novità"; enabled: false; icon: @image-url("../assets/icons/bell.svg"); }
+                    MenuRow { text: "Impostazioni"; selected: Nav.page == Page.settings; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.go(Page.settings); } }
+                }
+            }
+            HorizontalLayout { padding: 24px; padding-top: 8px; Muted { text: "Kalulu 0.1.0 · gratis e open source"; } }
+        }
+    }
+}

@@ -1,0 +1,80 @@
+import { Song, Item, Kind } from "theme.slint";
+
+export enum Page { home, search, library, dj, settings, collection }
+
+// Ciò che suona. È lo stesso per desktop e mobile: il motore si collega solo qui.
+export global Player {
+    in property <[Song]> songs;
+    in-out property <int> current;
+    in-out property <bool> playing: true;
+    in-out property <float> progress: 0.38;
+    // Durata d'esempio, finché non c'è il motore a dirla.
+    in property <int> seconds: 164;
+    in-out property <bool> liked;
+    in-out property <bool> shuffle;
+    in-out property <bool> repeat;
+    in property <[string]> lyrics;
+    in property <[float]> wave-a;
+    in property <[float]> wave-b;
+    out property <Song> song: root.songs[root.current];
+    out property <int> line: min(root.lyrics.length - 1, floor(root.progress * root.lyrics.length));
+    callback song-changed(int);
+    // Un album, un artista, una playlist o un brano da far partire.
+    callback start(Item);
+
+    public function play(at: int) {
+        root.current = at;
+        root.playing = true;
+        root.progress = 0;
+        root.song-changed(at);
+    }
+    public function skip(by: int) {
+        root.play(mod(root.current + by + root.songs.length, root.songs.length));
+    }
+}
+
+// Ciò che si sfoglia.
+export global Catalog {
+    in property <[Item]> recent;
+    in property <[Item]> releases;
+    in property <[Item]> library;
+    in property <[Item]> genres;
+    in property <[Song]> results;
+    callback search(string);
+}
+
+export global Nav {
+    in-out property <Page> page;
+    in-out property <Page> previous;
+    // Album, artista o playlist aperti in `Page.collection`.
+    in-out property <Item> item;
+    in-out property <bool> expanded;
+    in-out property <bool> drawer;
+    in-out property <bool> menu;
+    in-out property <bool> lyrics;
+    in-out property <bool> queue;
+    // Configurazione iniziale: al primo avvio e quando la si riapre dalle impostazioni.
+    in-out property <bool> setup;
+    in-out property <int> setup-step;
+
+    public function go(page: Page) {
+        root.page = page;
+        root.expanded = false;
+        root.drawer = false;
+        root.menu = false;
+        root.lyrics = false;
+        root.queue = false;
+    }
+    public function show(item: Item) {
+        if item.kind == Kind.song {
+            Player.start(item);
+        } else {
+            if root.page != Page.collection { root.previous = root.page; }
+            root.item = item;
+            root.go(Page.collection);
+        }
+    }
+    public function back() {
+        root.go(root.previous);
+    }
+}

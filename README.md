@@ -4,7 +4,7 @@ Client musicale scritto in Rust: la libreria di Spotify e l'audio di YouTube Mus
 
 È la riscrittura in Rust di [Meld](https://github.com/FrancescoGrazioso/Meld), con le stesse funzioni e la stessa logica, ma con una grafica propria.
 
-> **Stato:** agli inizi. Da terminale funzionano l'audio da YouTube senza account e il primo motore del DJ Mixer; l'interfaccia non c'è ancora.
+> **Stato:** agli inizi. Da terminale funzionano l'audio da YouTube senza account e il primo motore del DJ Mixer; c'è una prima interfaccia desktop con brani d'esempio, che ancora non suona.
 
 ## Obiettivi
 
@@ -23,7 +23,15 @@ Lo stile viene dai disegni in `concept/`; le regole complete sono in [docs/GRAFI
 2. Material 3 dà le regole: dove il concept non dice niente, si segue Material 3.
 3. Mobile e desktop condividono colori, forme e componenti, ma ognuno ha la sua disposizione.
 
-Strumento previsto: [Slint](https://slint.dev), da confermare con una schermata di prova presa dai concept.
+Strumento: [Slint](https://slint.dev).
+
+## Prove
+
+```sh
+cargo run -p kalulu-app                # interfaccia con dati d'esempio
+cargo test -p kalulu-app               # disegna le schermate in target/schermate
+cargo run --release -p kalulu-prova    # audio da YouTube, analisi e mix da terminale
+```
 
 ## Cartelle
 

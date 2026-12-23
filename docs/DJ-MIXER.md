@@ -14,9 +14,9 @@ Presente in tutta l'app, desktop e mobile. Tre modalità:
 
 ## Verso un DJ più potente
 
-- [ ] **Tempo affidabile** su canzoni vere, non solo su suoni di prova. Su 10 brani famosi 7 sono giusti, 2 a metà tempo (va bene per mixare) e 1 sbagliato: "Never Gonna Give You Up", 151,5 invece di 113
-- [ ] **Tonalità bloccata:** cambiare velocità senza cambiare l'intonazione
-- [ ] **Limitatore** in uscita, contro le distorsioni quando i due brani si sommano
+- [x] **Tempo affidabile** su canzoni vere: su 10 brani famosi 9 esatti e 1 a metà tempo (va bene per mixare). La versione Go ne sbagliava uno. Da riprovare su più generi
+- [x] **Tonalità bloccata:** cambia la velocità senza cambiare l'intonazione (`stretch.rs`, WSOLA)
+- [x] **Limitatore** a -1 dB mentre suonano due brani (`limit.rs`); un brano solo non viene toccato
 - [ ] **Struttura del brano:** strofa, ritornello, stacco e drop, per entrare ed uscire nel punto giusto
 - [ ] **Voci riconosciute:** mai due cantanti insieme
 - [ ] **Voce e base separate** sul computer: la voce di un brano sulla base dell'altro. Da misurare peso e tempi prima di deciderlo
