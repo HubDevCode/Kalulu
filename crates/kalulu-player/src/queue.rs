@@ -315,6 +315,22 @@ impl Queue {
         self.entries.extend(new);
     }
 
+    /// Come `replace_upcoming`, ma i brani che c'erano già restano gli stessi posti.
+    pub fn set_upcoming(&mut self, songs: Vec<Song>) {
+        let first = self.current.map_or(0, |i| i + 1);
+        let mut old = self.entries.split_off(first);
+        let mut new = self.make(songs, false);
+        for entry in &mut new {
+            if let Some(i) = old.iter().position(|o| o.song.id == entry.song.id) {
+                let known = old.remove(i);
+                (entry.key, entry.source) = (known.key, known.source);
+            }
+        }
+        self.entries.extend(new);
+        self.original = self.entries.iter().map(|e| e.key).collect();
+        self.shuffled = false;
+    }
+
     /// Cambia i dati di un brano senza spostarlo (durata, passaggio da audio a video…).
     pub fn update(&mut self, key: u64, change: impl FnOnce(&mut Song)) {
         if let Some(i) = self.index_of(key) {
