@@ -4,7 +4,7 @@ Client musicale scritto in Rust: la libreria di Spotify e l'audio di YouTube Mus
 
 È la riscrittura in Rust di [Meld](https://github.com/FrancescoGrazioso/Meld), con le stesse funzioni e la stessa logica, ma con una grafica propria.
 
-> **Stato:** progetto appena creato, non c'è ancora niente da avviare.
+> **Stato:** agli inizi. Da terminale funzionano l'audio da YouTube senza account e il primo motore del DJ Mixer; l'interfaccia non c'è ancora.
 
 ## Obiettivi
 
@@ -17,7 +17,7 @@ Client musicale scritto in Rust: la libreria di Spotify e l'audio di YouTube Mus
 
 La base è **Material 3**, come in Meld: ruoli di colore, tipografia, forme, stati e movimento. Serve a dare un formato coerente a tutta l'app.
 
-Lo stile viene dai disegni in `concept/`:
+Lo stile viene dai disegni in `concept/`; le regole complete sono in [docs/GRAFICA.md](docs/GRAFICA.md):
 
 1. I concept danno la direzione creativa: disposizione, carattere e idee. Vanno migliorati, non copiati al pixel.
 2. Material 3 dà le regole: dove il concept non dice niente, si segue Material 3.
@@ -35,8 +35,10 @@ Strumento previsto: [Slint](https://slint.dev), da confermare con una schermata 
 
 ## Tappe
 
+Il lavoro è diviso come descritto in [docs/PIANO.md](docs/PIANO.md).
+
 - [ ] **1. Motore audio:** da un link YouTube al suono (InnerTube, SABR, token, FFmpeg, PipeWire)
-- [ ] **2. Coda e riproduzione:** precaricamento, gapless, crossfade, cache, ripresa dopo gli errori
+- [ ] **2. Coda, riproduzione e [DJ Mixer](docs/DJ-MIXER.md):** precaricamento, gapless, crossfade, cache, ripresa dopo gli errori
 - [ ] **3. Spotify:** accesso, libreria, ricerca, abbinamento, like
 - [ ] **4. Sistema grafico:** Material 3 adattato ai concept, colori, componenti
 - [ ] **5. Schermate desktop**

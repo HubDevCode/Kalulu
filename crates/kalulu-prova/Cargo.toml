@@ -1,0 +1,10 @@
+[package]
+name = "kalulu-prova"
+description = "Programma da terminale per provare i motori di Kalulu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kalulu-dj.workspace = true
+kalulu-youtube.workspace = true

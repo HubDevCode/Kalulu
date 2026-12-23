@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+kalulu-dj = { path = "crates/kalulu-dj" }
+kalulu-youtube = { path = "crates/kalulu-youtube" }
+
+# L'analisi dei brani fa molti conti: anche in debug deve restare veloce.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

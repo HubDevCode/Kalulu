@@ -1,0 +1,453 @@
+use crate::plan::{Style, Transition};
+use std::f64::consts::{FRAC_PI_2, PI};
+
+/// Un istante di audio stereo.
+pub type Frame = [f32; 2];
+
+/// Da dove un piatto legge l'audio.
+pub trait Source {
+    /// Riempie `out` e dice quanti istanti ha scritto; meno di `out.len()` vuol dire fine brano.
+    fn read(&mut self, out: &mut [Frame]) -> usize;
+}
+
+/// Audio già tutto in memoria.
+pub struct VecSource {
+    frames: Vec<Frame>,
+    pos: usize,
+}
+
+impl VecSource {
+    pub fn new(frames: Vec<Frame>) -> Self {
+        Self { frames, pos: 0 }
+    }
+}
+
+impl Source for VecSource {
+    fn read(&mut self, out: &mut [Frame]) -> usize {
+        let n = out.len().min(self.frames.len() - self.pos);
+        out[..n].copy_from_slice(&self.frames[self.pos..self.pos + n]);
+        self.pos += n;
+        n
+    }
+}
+
+/// Ogni quanti istanti si aggiornano volume e filtri.
+const BLOCK: usize = 64;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Filter {
+    LowShelf(f64),
+    HighPass,
+    LowPass,
+}
+
+#[derive(Default)]
+struct Biquad {
+    coeffs: Option<[f64; 5]>,
+    x: [[f64; 2]; 2],
+    y: [[f64; 2]; 2],
+}
+
+impl Biquad {
+    fn set(&mut self, filter: Option<(Filter, f64)>, sr: f64) {
+        self.coeffs = filter.map(|(kind, freq)| {
+            let w = 2.0 * PI * freq.clamp(10.0, sr * 0.45) / sr;
+            let (sin, cos) = w.sin_cos();
+            let alpha = sin / (2.0 * 0.75);
+            let (b, a) = match kind {
+                Filter::HighPass => {
+                    ([(1.0 + cos) / 2.0, -(1.0 + cos), (1.0 + cos) / 2.0], [1.0 + alpha, -2.0 * cos, 1.0 - alpha])
+                }
+                Filter::LowPass => {
+                    ([(1.0 - cos) / 2.0, 1.0 - cos, (1.0 - cos) / 2.0], [1.0 + alpha, -2.0 * cos, 1.0 - alpha])
+                }
+                Filter::LowShelf(db) => {
+                    let g = 10f64.powf(db / 40.0);
+                    let sq = g.sqrt() * sin * 2f64.sqrt();
+                    let (p, m) = (g + 1.0, g - 1.0);
+                    (
+                        [g * (p - m * cos + sq), 2.0 * g * (m - p * cos), g * (p - m * cos - sq)],
+                        [p + m * cos + sq, -2.0 * (m + p * cos), p + m * cos - sq],
+                    )
+                }
+            };
+            [b[0] / a[0], b[1] / a[0], b[2] / a[0], a[1] / a[0], a[2] / a[0]]
+        });
+    }
+
+    fn process(&mut self, s: [f64; 2]) -> [f64; 2] {
+        // Anche da spento tiene memoria del segnale, così accendersi non fa scattare un click.
+        let out = match self.coeffs {
+            None => s,
+            Some([b0, b1, b2, a1, a2]) => std::array::from_fn(|c| {
+                b0 * s[c] + b1 * self.x[0][c] + b2 * self.x[1][c] - a1 * self.y[0][c] - a2 * self.y[1][c]
+            }),
+        };
+        self.x = [s, self.x[0]];
+        self.y = [out, self.y[0]];
+        out
+    }
+}
+
+/// Stato di un piatto in un momento della transizione.
+#[derive(Clone, Copy)]
+struct Params {
+    gain: f64,
+    dry: f64,
+    bass_db: f64,
+    /// 0 = spento
+    high_pass: f64,
+    /// 0 = spento
+    low_pass: f64,
+    echo_send: f64,
+    echo_feedback: f64,
+}
+
+const NEUTRAL: Params =
+    Params { gain: 1.0, dry: 1.0, bass_db: 0.0, high_pass: 0.0, low_pass: 0.0, echo_send: 0.0, echo_feedback: 0.0 };
+
+struct Effects {
+    sr: f64,
+    bass: Biquad,
+    high: Biquad,
+    low: Biquad,
+    delay: Vec<[f64; 2]>,
+    pos: usize,
+    params: Params,
+}
+
+impl Effects {
+    fn new(sr: f64, beat: f64) -> Self {
+        // Un'eco di tre quarti di battito cade tra i colpi e suona musicale.
+        let delay = vec![[0.0; 2]; (beat * 0.75 * sr) as usize];
+        Self { sr, bass: Biquad::default(), high: Biquad::default(), low: Biquad::default(), delay, pos: 0, params: NEUTRAL }
+    }
+
+    fn set(&mut self, p: Params) {
+        self.params = p;
+        self.bass.set((p.bass_db.abs() > 0.05).then_some((Filter::LowShelf(p.bass_db), 180.0)), self.sr);
+        self.high.set((p.high_pass > 20.0).then_some((Filter::HighPass, p.high_pass)), self.sr);
+        let open = p.low_pass <= 0.0 || p.low_pass >= 18_000.0;
+        self.low.set((!open).then_some((Filter::LowPass, p.low_pass)), self.sr);
+    }
+
+    fn process(&mut self, s: Frame) -> [f64; 2] {
+        let p = self.params;
+        let s = self.low.process(self.high.process(self.bass.process(s.map(f64::from))));
+        let mut out = s.map(|v| v * p.dry);
+        if !self.delay.is_empty() && (p.echo_send > 0.0 || p.echo_feedback > 0.0) {
+            let d = self.delay[self.pos];
+            out = [out[0] + d[0], out[1] + d[1]];
+            // Ogni ripetizione scambia i canali.
+            self.delay[self.pos] =
+                [s[0] * p.echo_send + d[1] * p.echo_feedback, s[1] * p.echo_send + d[0] * p.echo_feedback];
+            self.pos = (self.pos + 1) % self.delay.len();
+        }
+        out.map(|v| v * p.gain)
+    }
+}
+
+/// Lettura a velocità variabile, con interpolazione cubica.
+struct Varispeed<S> {
+    src: S,
+    rate: f64,
+    history: [Frame; 4],
+    frac: f64,
+    /// Istanti di silenzio aggiunti dopo la fine, per svuotare l'interpolatore.
+    padding: usize,
+    active: bool,
+}
+
+impl<S: Source> Varispeed<S> {
+    fn new(mut src: S, rate: f64) -> Self {
+        let active = rate != 1.0;
+        let mut history = [[0.0; 2]; 4];
+        let mut padding = 0;
+        if active {
+            padding = 3 - src.read(&mut history[1..]);
+        }
+        Self { src, rate, history, frac: 0.0, padding, active }
+    }
+
+    fn read(&mut self, out: &mut [Frame]) -> usize {
+        if !self.active {
+            return self.src.read(out);
+        }
+        for (i, frame) in out.iter_mut().enumerate() {
+            while self.frac >= 1.0 {
+                self.frac -= 1.0;
+                self.history.rotate_left(1);
+                self.history[3] = [0.0; 2];
+                if self.padding > 0 || self.src.read(&mut self.history[3..]) == 0 {
+                    self.padding += 1;
+                }
+            }
+            if self.padding >= 3 {
+                return i;
+            }
+            let [p, q, r, s] = self.history;
+            let t = self.frac as f32;
+            *frame = std::array::from_fn(|c| {
+                let (p, q, r, s) = (p[c], q[c], r[c], s[c]);
+                q + 0.5 * t * (r - p + t * (2.0 * p - 5.0 * q + 4.0 * r - s + t * (3.0 * (q - r) + s - p)))
+            });
+            self.frac += self.rate;
+        }
+        out.len()
+    }
+}
+
+enum Phase {
+    /// Suona il brano che esce, fino al punto di mix.
+    Before(usize),
+    Mixing(usize),
+    /// Il brano nuovo torna a velocità e volume normali.
+    Settling(usize),
+    After,
+}
+
+/// Suona il brano che esce, la transizione e poi quello che entra.
+/// Il brano che entra va dato già posizionato su [`Transition::in_offset`].
+pub struct Mixer<A, B> {
+    plan: Transition,
+    out: A,
+    incoming: Varispeed<B>,
+    out_fx: Effects,
+    in_fx: Effects,
+    phase: Phase,
+    total: usize,
+    tail: usize,
+    ramp: usize,
+    in_gain: f64,
+    out_ended: bool,
+    out_buf: [Frame; BLOCK],
+}
+
+impl<A: Source, B: Source> Mixer<A, B> {
+    /// `until_mix` sono gli istanti che mancano al punto di mix nel brano che esce.
+    pub fn new(plan: Transition, out: A, incoming: B, sample_rate: u32, until_mix: usize) -> Self {
+        let sr = f64::from(sample_rate);
+        // Blocchi interi, così il risultato non dipende da quanto si legge alla volta.
+        let blocks = |secs: f64| ((secs * sr) as usize).max(1).next_multiple_of(BLOCK);
+        Self {
+            incoming: Varispeed::new(incoming, if plan.in_rate > 0.0 { plan.in_rate } else { 1.0 }),
+            out_fx: Effects::new(sr, plan.beat),
+            in_fx: Effects::new(sr, 0.0),
+            phase: Phase::Before(until_mix),
+            total: blocks(plan.length),
+            tail: if plan.style == Style::Echo { blocks(plan.beat * 8.0) } else { 0 },
+            ramp: blocks(plan.ramp),
+            in_gain: 10f64.powf(plan.in_gain_db.clamp(-9.0, 9.0) / 20.0),
+            out_ended: false,
+            out_buf: [[0.0; 2]; BLOCK],
+            out,
+            plan,
+        }
+    }
+
+    pub fn is_mixing(&self) -> bool {
+        matches!(self.phase, Phase::Mixing(_))
+    }
+
+    fn mix_block(&mut self, frames: &mut [Frame], done: usize) {
+        if done.is_multiple_of(BLOCK) {
+            let (out, incoming) = params(&self.plan, self.in_gain, done as f64 / self.total as f64);
+            self.out_fx.set(out);
+            self.in_fx.set(incoming);
+        }
+        let n = self.incoming.read(frames);
+        frames[n..].fill([0.0; 2]);
+        let buf = &mut self.out_buf[..frames.len()];
+        let n = if self.out_ended { 0 } else { self.out.read(buf) };
+        self.out_ended |= n < buf.len();
+        buf[n..].fill([0.0; 2]);
+        for (f, o) in frames.iter_mut().zip(buf) {
+            let (i, o) = (self.in_fx.process(*f), self.out_fx.process(*o));
+            *f = [(i[0] + o[0]) as f32, (i[1] + o[1]) as f32];
+        }
+    }
+}
+
+impl<A: Source, B: Source> Source for Mixer<A, B> {
+    fn read(&mut self, out: &mut [Frame]) -> usize {
+        let mut filled = 0;
+        while filled < out.len() {
+            let rest = &mut out[filled..];
+            match self.phase {
+                Phase::Before(0) => self.phase = Phase::Mixing(0),
+                Phase::Before(left) => {
+                    let n = rest.len().min(left);
+                    let got = self.out.read(&mut rest[..n]);
+                    self.out_ended = got < n;
+                    self.phase = Phase::Before(if self.out_ended { 0 } else { left - n });
+                    filled += got;
+                }
+                Phase::Mixing(done) if done >= self.total + self.tail => self.phase = Phase::Settling(0),
+                Phase::Mixing(done) => {
+                    // I blocchi seguono la transizione, non la grandezza chiesta da chi legge.
+                    let n = rest.len().min(BLOCK - done % BLOCK);
+                    self.mix_block(&mut rest[..n], done);
+                    self.phase = Phase::Mixing(done + n);
+                    filled += n;
+                }
+                Phase::Settling(done) => {
+                    if done.is_multiple_of(BLOCK) {
+                        let t = smooth(done as f64 / self.ramp as f64);
+                        self.incoming.rate = self.plan.in_rate + (1.0 - self.plan.in_rate) * t;
+                        self.in_fx.set(Params { gain: self.in_gain + (1.0 - self.in_gain) * t, ..NEUTRAL });
+                    }
+                    if done >= self.ramp {
+                        self.phase = Phase::After;
+                        continue;
+                    }
+                    let n = rest.len().min(BLOCK - done % BLOCK);
+                    let got = self.incoming.read(&mut rest[..n]);
+                    for f in &mut rest[..got] {
+                        *f = self.in_fx.process(*f).map(|v| v as f32);
+                    }
+                    filled += got;
+                    if got < n {
+                        self.phase = Phase::After;
+                        return filled;
+                    }
+                    self.phase = Phase::Settling(done + n);
+                }
+                Phase::After => return filled + self.incoming.read(rest),
+            }
+        }
+        filled
+    }
+}
+
+fn smooth(t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Porta `t` da `[a, b]` a `[0, 1]`.
+fn ramp(t: f64, a: f64, b: f64) -> f64 {
+    if t >= b { 1.0 } else { ((t - a) / (b - a)).max(0.0) }
+}
+
+fn rise(t: f64) -> f64 {
+    (FRAC_PI_2 * t).sin()
+}
+
+fn fall(t: f64) -> f64 {
+    if t >= 1.0 { 0.0 } else { (FRAC_PI_2 * t).cos() }
+}
+
+/// I due piatti (uscita, entrata) al punto `t` della transizione; oltre 1 resta solo la coda dell'eco.
+fn params(plan: &Transition, in_gain: f64, t: f64) -> (Params, Params) {
+    let (mut out, mut inc) = (NEUTRAL, NEUTRAL);
+    let beat = if plan.length > 0.0 { plan.beat / plan.length } else { 0.0 };
+    let k = plan.intensity.clamp(0.0, 1.0);
+    match plan.style {
+        Style::Blend => {
+            // Il nuovo sale senza bassi, a metà i bassi si scambiano, poi il vecchio esce.
+            inc.gain = rise(smooth(ramp(t, 0.0, 0.45)));
+            out.gain = fall(smooth(ramp(t, 0.55, 1.0)));
+            let swap = if beat > 0.0 { smooth(ramp(t, 0.5 - beat / 2.0, 0.5 + beat / 2.0)) } else { t.min(1.0) };
+            inc.bass_db = -26.0 * (1.0 - swap) * k;
+            out.bass_db = -26.0 * swap * k;
+            out.high_pass = 20.0 + 280.0 * ramp(t, 0.75, 1.0) * k;
+        }
+        Style::Filter => {
+            out.high_pass = 20.0 + (20.0 * 120f64.powf(ramp(t, 0.0, 0.85)) - 20.0) * k;
+            out.gain = fall(smooth(ramp(t, 0.6, 1.0)));
+            let open = (400.0 * 45f64.powf(smooth(ramp(t, 0.2, 1.0)))).min(18_000.0);
+            inc.low_pass = 18_000.0 - (18_000.0 - open) * k;
+            inc.gain = rise(smooth(ramp(t, 0.0, 0.5)));
+        }
+        Style::Echo => {
+            // Il vecchio si spegne in un'eco entro un battito, il nuovo attacca a metà.
+            let end = beat.max(0.15);
+            out.dry = 1.0 - smooth(ramp(t, 0.0, end));
+            out.echo_send = 0.85 * (1.0 - ramp(t, end, end + beat)) * k;
+            out.echo_feedback = 0.55;
+            out.high_pass = 20.0 + 600.0 * ramp(t, 0.0, 1.0) * k;
+            inc.gain = smooth(ramp(t, 0.49, 0.5));
+        }
+        Style::Fade => {
+            inc.gain = rise(t.min(1.0));
+            out.gain = fall(t);
+        }
+    }
+    inc.gain *= in_gain;
+    (out, inc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SR: u32 = 8000;
+
+    fn plan(style: Style) -> Transition {
+        Transition {
+            style, out_start: None, length: 4.0, in_offset: 0.0, in_rate: 1.0, ramp: 1.0,
+            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0,
+        }
+    }
+
+    fn tone(hz: f64, secs: f64) -> VecSource {
+        let n = (secs * f64::from(SR)) as usize;
+        VecSource::new((0..n).map(|i| [(0.3 * (2.0 * PI * hz * i as f64 / f64::from(SR)).sin()) as f32; 2]).collect())
+    }
+
+    fn render(mut m: impl Source, chunk: usize) -> Vec<Frame> {
+        let mut all = Vec::new();
+        let mut buf = vec![[0.0; 2]; chunk];
+        loop {
+            let n = m.read(&mut buf);
+            all.extend_from_slice(&buf[..n]);
+            if n < chunk {
+                return all;
+            }
+        }
+    }
+
+    fn rms(x: &[Frame]) -> f64 {
+        (x.iter().map(|f| f64::from(f[0]).powi(2)).sum::<f64>() / x.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn la_durata_totale_torna_e_non_ci_sono_scatti() {
+        for style in [Style::Fade, Style::Blend, Style::Filter, Style::Echo] {
+            let out = render(Mixer::new(plan(style), tone(300.0, 10.0), tone(440.0, 12.0), SR, 6 * SR as usize), 500);
+            assert_eq!(out.len(), 18 * SR as usize, "{style:?}");
+            assert!(out.iter().flatten().all(|v| v.is_finite() && v.abs() < 1.0), "{style:?}");
+            let jump = out.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
+            assert!(jump < 0.3, "{style:?}: scatto di {jump}");
+        }
+    }
+
+    #[test]
+    fn la_dissolvenza_tiene_il_volume() {
+        let sr = SR as usize;
+        let out = render(Mixer::new(plan(Style::Fade), tone(300.0, 10.0), tone(440.0, 12.0), SR, 6 * sr), 512);
+        let (before, middle) = (rms(&out[sr..2 * sr]), rms(&out[15 * sr / 2..17 * sr / 2]));
+        assert!((middle / before - 1.0).abs() < 0.05, "{before} → {middle}");
+    }
+
+    #[test]
+    fn il_risultato_non_dipende_da_quanto_si_legge_alla_volta() {
+        let make = || {
+            let p = Transition { in_rate: 1.05, in_gain_db: 3.0, ..plan(Style::Blend) };
+            Mixer::new(p, tone(300.0, 10.0), tone(440.0, 12.0), SR, 6 * SR as usize)
+        };
+        assert!(render(make(), 480) == render(make(), 777), "il risultato cambia");
+    }
+
+    #[test]
+    fn la_velocita_cambia_e_poi_torna_normale() {
+        let p = Transition { in_rate: 1.1, ..plan(Style::Blend) };
+        let sr = SR as usize;
+        let out = render(Mixer::new(p, tone(100.0, 10.0), tone(440.0, 20.0), SR, 6 * sr), 512);
+        let hz = |x: &[Frame]| x.windows(2).filter(|w| w[0][0] < 0.0 && w[1][0] >= 0.0).count();
+        // A mix quasi finito suona ancora veloce, dopo il ritorno è a 440 Hz.
+        assert!(hz(&out[12 * sr..13 * sr]).abs_diff(440) <= 1);
+        // 4 s a 1,1 e 1 s di ritorno consumano 0,45 s in più del brano nuovo.
+        assert!((out.len() as f64 / sr as f64 - 25.55).abs() < 0.02, "{}", out.len());
+    }
+}

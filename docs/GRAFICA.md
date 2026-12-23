@@ -1,0 +1,70 @@
+# Grafica
+
+Regola generale: **la logica e l'ordine dei contenuti sono di Meld, l'aspetto è dei concept, i dettagli mancanti sono di Material 3.** I concept sono stati fatti in fretta: danno lo stile, non l'elenco esatto di cosa c'è in ogni schermata.
+
+## Stile preso dai concept
+
+- Fondo quasi nero (`#121212`), con spartito e note appena visibili nelle schermate d'ingresso e nella libreria.
+- Logo KALULU e coniglio con le cuffie. Colore di base viola; durante l'ascolto i colori vengono dalla copertina, con i ruoli di Material 3.
+- Superfici sfumate dal colore della copertina al nero in player, album, mini player e barra di navigazione.
+- Pannelli che salgono dal basso con angoli molto arrotondati (testi, menu, radio, condivisione, sessione).
+- Riquadri dei generi colorati con la copertina inclinata nell'angolo.
+- Pulsante play tondo e pieno, più grande degli altri.
+
+## Copertina: due stili
+
+Impostazione `Stile copertina`, scelta anche nella configurazione iniziale con un'anteprima di entrambi:
+
+| Stile | Aspetto |
+|---|---|
+| Copertina | Quadrata con angoli arrotondati |
+| Vinile | Disco con la copertina al centro: gira durante l'ascolto, il braccio si appoggia in play e si alza in pausa |
+
+Lo stile vale per player, album, menu, condivisione e libreria. Nelle righe degli elenchi e nel mini player resta sempre la copertina arrotondata, come nei concept. Se il sistema chiede meno animazioni, il disco sta fermo.
+
+## Desktop
+
+- **Sinistra:** logo e saluto; *Scopri* (Home, Cerca, Radio, Podcast), *La tua musica* (Coda, DJ Mixer, Equalizzatore, Cronologia, Insieme), *Libreria*; in basso Novità e Impostazioni.
+- **Centro:** la schermata aperta.
+- **Destra, richiudibile:** copertina, brano, testo sincronizzato, coda, visualizzatore.
+- **Sotto:** barra del player su tutta la larghezza.
+- **Schermo intero:** copertina o vinile a sinistra, Testi / In coda a destra.
+
+## Mobile
+
+- Barra in basso con Home, Cerca, Libreria; sopra, il mini player.
+- Menu laterale con profilo, amici, novità, cronologia, impostazioni.
+- Cerca: il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
+- Player: i testi sono un pannello in basso che si apre a tutto schermo.
+- DJ Mixer raggiungibile dal player e dal menu laterale.
+
+## Ordine della home (da `HomeShelfBuilder.kt`)
+
+1. Righe di Spotify, se collegato
+2. Accesso rapido (`speed_dial`)
+3. Continua ad ascoltare (`keep_listening`, da 5 elementi in su)
+4. Scelte rapide (`quick_picks`)
+5. Preferiti dimenticati (`forgotten_favorites`)
+6. Nuove uscite (`new_releases`)
+7. Classifiche (`trending`), poi album (`album_charts`)
+8. Simili a… (`similar_*`)
+9. Playlist della community (`community_playlists`)
+10. Playlist riepilogo (`recap_playlists`), podcast (`podcasts`)
+11. Altre sezioni di YouTube Music, umori e generi (`moods`)
+
+Il codice di Meld decide i casi particolari: doppioni, sezioni nascoste, riordino, home solo Spotify.
+
+## Dove i concept non coincidono con Meld
+
+| Nei concept | In Kalulu |
+|---|---|
+| Registrazione con email e password Kalulu | Non c'è un server Kalulu: si accede a YouTube Music (Google) e Spotify, o si continua senza account |
+| Amici con l'ascolto in tempo reale | Sessioni *Insieme* di Meld (Listen Together) |
+| Dispositivi collegati | Device Connect di Meld |
+| "Tap to Kazam" | Riconoscimento brani di Meld |
+| Piano gratuito, 0 € | Riquadro con versione e "open source" |
+| Follower, playlist pubbliche | Solo i dati che il servizio collegato fornisce davvero |
+
+## Configurazione iniziale
+
+Benvenuto → lingua e testi → **stile copertina** → riproduzione e **transizioni** → account (facoltativi) → fine.

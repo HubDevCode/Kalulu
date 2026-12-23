@@ -1,0 +1,10 @@
+[package]
+name = "kalulu-dj"
+description = "Analisi dei brani e transizioni da DJ"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustfft = "6"
+serde = { version = "1", features = ["derive"] }
