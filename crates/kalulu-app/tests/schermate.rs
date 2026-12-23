@@ -88,6 +88,13 @@ fn schermate() {
     player.invoke_play(1);
     shot("player-copertina");
 
+    // La pagina del DJ per intero, che non sta in uno schermo.
+    nav.invoke_go(Page::Dj);
+    window.set_size(PhysicalSize::new(1440, 1750));
+    shot("dj-intera");
+    window.set_size(PhysicalSize::new(412, 2300));
+    shot("mobile-dj-intera");
+
     // Telefono.
     look.set_cover(CoverStyle::Vinyl);
     player.set_progress(0.38);

@@ -23,11 +23,14 @@ pub enum Preset {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     pub mode: Mode,
     pub preset: Preset,
     /// Durata della dissolvenza, in secondi.
     pub crossfade: f64,
+    /// Tecnica scelta a mano; `None` la decide il DJ. Se i brani non la reggono decide lui lo stesso.
+    pub technique: Option<Style>,
     /// Durata voluta del mix da DJ, arrotondata poi a battute intere.
     pub mix_length: f64,
     pub beat_match: bool,
@@ -49,6 +52,7 @@ impl Default for Settings {
             mode: Mode::Off,
             preset: Preset::LongMix,
             crossfade: 8.0,
+            technique: None,
             mix_length: 34.0,
             beat_match: true,
             max_tempo_change: 0.10,
@@ -75,6 +79,7 @@ impl Settings {
             Preset::QuickMix => (6.0, 0.08, true, false, 1.0),
             Preset::Manual => return,
         };
+        self.technique = None;
         self.mix_length = length;
         self.max_tempo_change = tempo;
         self.effects = effects;
@@ -94,7 +99,7 @@ impl Settings {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Style {
     /// Dissolvenza a potenza costante.
     Fade,
@@ -215,8 +220,17 @@ fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
     let end = if a.last_sound > 0.0 { a.last_sound } else { a.duration };
     let out_energy = energy_at(a, end - 30.0, end);
 
+    // La tecnica voluta, se questi due brani la reggono.
+    let wanted = s.technique.filter(|t| match t {
+        Style::Blend => reachable && clear,
+        Style::Filter => clear,
+        Style::Echo => a.beat_confidence >= 0.25,
+        Style::Fade => true,
+    });
+    let use_it = |style, otherwise| wanted.map_or(otherwise, |w| w == style);
+
     let mut in_rate = 1.0;
-    let (style, beats) = if s.beat_match && reachable && clear {
+    let (style, beats) = if use_it(Style::Blend, s.beat_match && reachable && clear) {
         in_rate = ratio;
         let mut beats = beats_for(s.mix_length, a.bpm);
         if s.harmonic && key_distance > 1 {
@@ -229,9 +243,9 @@ fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
             beats = (beats * 3 / 2).min(intro as u32 / 8 * 8);
         }
         (Style::Blend, beats)
-    } else if s.effects && clear && out_energy > 0.5 && (ratio - 1.0).abs() <= 0.2 {
+    } else if use_it(Style::Filter, s.effects && clear && out_energy > 0.5 && (ratio - 1.0).abs() <= 0.2) {
         (Style::Filter, beats_for(s.mix_length * 0.6, a.bpm))
-    } else if s.effects && a.beat_confidence >= 0.25 && out_energy > 0.45 {
+    } else if use_it(Style::Echo, s.effects && a.beat_confidence >= 0.25 && out_energy > 0.45) {
         (Style::Echo, 8)
     } else if a.beat_confidence >= 0.2 {
         (Style::Fade, beats_for(s.mix_length * 0.6, a.bpm))
@@ -324,6 +338,25 @@ mod tests {
                 assert!(on_downbeat(&b, t.in_offset), "{style:?} entra fuori tempo");
             }
         }
+    }
+
+    #[test]
+    fn la_tecnica_scelta_a_mano_vale_se_i_brani_la_reggono() {
+        let (a, b) = (track(124.0, 0.8, 0.3, 1, 240.0, 0, false), track(126.0, 0.8, 0.5, 2, 240.0, 7, false));
+        let with = |a, b, technique| {
+            let s = Settings { technique: Some(technique), preset: Preset::Manual, ..dj_settings() };
+            plan(Some(a), Some(b), &s).unwrap().style
+        };
+        for style in [Style::Fade, Style::Blend, Style::Filter, Style::Echo] {
+            assert_eq!(with(&a, &b, style), style);
+        }
+        // Tempi troppo lontani: niente mix a tempo, decide il DJ.
+        assert_eq!(with(&a, &track(90.0, 0.8, 0.2, 0, 240.0, 0, false), Style::Blend), Style::Echo);
+        let mut s = Settings { technique: Some(Style::Echo), ..dj_settings() };
+        s.apply_preset(Preset::Manual);
+        assert_eq!(s.technique, Some(Style::Echo));
+        s.apply_preset(Preset::Smooth);
+        assert_eq!(s.technique, None);
     }
 
     #[test]

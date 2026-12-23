@@ -33,6 +33,9 @@ const AUDIO_CACHE: u64 = 1 << 30;
 const PRESETS: [Preset; 5] =
     [Preset::Smooth, Preset::BeatMatch, Preset::LongMix, Preset::QuickMix, Preset::Manual];
 
+/// Nell'ordine dei pulsanti; il primo, "Automatica", è `None`.
+const TECHNIQUES: [Style; 4] = [Style::Blend, Style::Filter, Style::Echo, Style::Fade];
+
 const LIKED: &str = "liked";
 const DOWNLOADED: &str = "downloaded";
 const HISTORY: &str = "history";
@@ -91,6 +94,7 @@ pub struct Engine {
     opening: Cell<u64>,
     searching: Cell<u64>,
     search_timer: Timer,
+    settings_timer: Timer,
     timers: RefCell<Vec<Timer>>,
     _mpris: Option<Mpris>,
 }
@@ -202,6 +206,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         opening: Default::default(),
         searching: Default::default(),
         search_timer: Default::default(),
+        settings_timer: Default::default(),
         timers: Default::default(),
         _mpris: log("controlli del desktop", mpris),
     });
@@ -322,6 +327,11 @@ impl Engine {
         });
         mix.set_preset(PRESETS.iter().position(|p| *p == transition.preset).unwrap_or(2) as i32);
         mix.set_crossfade(((transition.crossfade - 1.0) / 14.0) as f32);
+        mix.set_skip_silence(transition.skip_silence);
+        mix.set_loudness(transition.loudness_match);
+        mix.set_outros(transition.mix_outros);
+        mix.set_gapless(saved.player.gapless_albums);
+        show_tuning(&mix, transition);
         app.global::<Player>().set_volume(saved.volume);
         nav.set_setup(!saved.setup_done);
         nav.set_greeting(
@@ -357,14 +367,28 @@ impl Engine {
                 Transition::Crossfade => Mode::Crossfade,
                 Transition::Dj => Mode::Dj,
             };
+            transition.skip_silence = mix.get_skip_silence();
+            transition.loudness_match = mix.get_loudness();
+            transition.mix_outros = mix.get_outros();
             let preset = PRESETS[(mix.get_preset().max(0) as usize).min(PRESETS.len() - 1)];
             if preset != transition.preset {
                 transition.apply_preset(preset);
             }
+            if preset == Preset::Manual {
+                read_tuning(&mix, transition);
+            } else {
+                show_tuning(&mix, transition);
+            }
             transition.crossfade = 1.0 + 14.0 * f64::from(mix.get_crossfade());
-            self.player.set_settings(saved.player.clone());
+            saved.player.gapless_albums = mix.get_gapless();
         });
-        self.save_settings();
+        // Trascinando un cursore ne arrivano tante: si applica l'ultima.
+        self.settings_timer.start(TimerMode::SingleShot, Duration::from_millis(250), || {
+            with(|e| {
+                e.player.set_settings(e.saved.borrow().player.clone());
+                e.save_settings();
+            })
+        });
     }
 
     fn save_settings(&self) {
@@ -986,6 +1010,29 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
             Ok(Contents { related: page.sections, ..Default::default() })
         }
     }
+}
+
+/// Mostra le regolazioni del DJ, per esempio quelle di uno stile pronto.
+fn show_tuning(mix: &Mix, t: &kalulu_dj::Settings) {
+    let technique = t.technique.and_then(|s| TECHNIQUES.iter().position(|x| *x == s));
+    mix.set_technique(technique.map_or(0, |i| i as i32 + 1));
+    mix.set_length(((t.mix_length - 4.0) / 60.0) as f32);
+    mix.set_beat_match(t.beat_match);
+    mix.set_tempo((t.max_tempo_change / 0.16) as f32);
+    mix.set_harmonic(t.harmonic);
+    mix.set_effects(t.effects);
+    mix.set_intensity(t.intensity as f32);
+}
+
+fn read_tuning(mix: &Mix, t: &mut kalulu_dj::Settings) {
+    let chosen = usize::try_from(mix.get_technique() - 1).ok();
+    t.technique = chosen.and_then(|i| TECHNIQUES.get(i)).copied();
+    t.mix_length = 4.0 + 60.0 * f64::from(mix.get_length());
+    t.beat_match = mix.get_beat_match();
+    t.max_tempo_change = 0.16 * f64::from(mix.get_tempo());
+    t.harmonic = mix.get_harmonic();
+    t.effects = mix.get_effects();
+    t.intensity = f64::from(mix.get_intensity());
 }
 
 fn deck(analysis: Option<&Analysis>, mark: f64) -> DeckInfo {

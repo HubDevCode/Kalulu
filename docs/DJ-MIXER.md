@@ -12,6 +12,11 @@ Presente in tutta l'app, desktop e mobile. Tre modalità:
 
 `kalulu-dj` parte dal Kalulu in Go: analisi di tempo, battiti, tonalità ed energia; mix a tempo con scambio dei bassi, filtro, eco, dissolvenza; stili Smooth, Beat Match, Long Mix, Quick Mix e Manuale. È un punto di partenza: l'obiettivo è un DJ più potente di quello di Spotify.
 
+## Impostazioni
+
+- **Di base**, valgono con ogni stile: usa i finali, salta i silenzi, pareggia il volume, album senza mix.
+- **Regolazioni**: tecnica, durata, messa a tempo, cambio di velocità massimo, tonalità, filtri ed eco, intensità. Gli stili pronti le impostano da soli; toccarne una passa a Manuale.
+
 ## Verso un DJ più potente
 
 - [x] **Tempo affidabile** su canzoni vere: su 10 brani famosi 9 esatti e 1 a metà tempo (va bene per mixare). La versione Go ne sbagliava uno. Da riprovare su più generi

@@ -1,7 +1,7 @@
 //! L'app col motore vero, senza finestra: rete, audio a volume zero e immagini in `target/dal-vero`.
 //! `XDG_CONFIG_HOME=… XDG_DATA_HOME=… XDG_CACHE_HOME=… cargo test --test dal_vero -- --ignored --nocapture`
 
-use kalulu_app::{App, Catalog, Kind, Nav, Page, Player};
+use kalulu_app::{App, Catalog, Kind, Mix, Nav, Page, Player};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{EventLoopProxy, Platform, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, EventLoopError, Model, PhysicalSize, PlatformError, Rgb8Pixel};
@@ -126,6 +126,16 @@ fn plays_searches_and_browses() {
     nav.invoke_go(Page::Dj);
     stage.rest(500);
     stage.shot("dj");
+    // Le regolazioni a mano cambiano davvero il prossimo passaggio.
+    let mix = app.global::<Mix>();
+    let automatic = mix.get_length();
+    mix.set_technique(4);
+    mix.set_length(0.1);
+    mix.invoke_tune();
+    stage.wait("tecnica scelta a mano", 5, || player.get_mix_title().starts_with("Dissolvenza"));
+    mix.set_preset(2);
+    nav.invoke_settings_changed();
+    assert_eq!((mix.get_technique(), mix.get_length()), (0, automatic), "lo stile pronto rimette i suoi valori");
     player.invoke_toggle();
     stage.wait("pausa", 3, || !player.get_playing());
     player.invoke_like();

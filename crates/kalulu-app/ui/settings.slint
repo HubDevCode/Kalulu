@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song } from "theme.slint";
+import { Nav } from "state.slint";
 import { Icon, Label, Muted, Heading, Button, Art, Vinyl, Panel, ButtonGroup, Slider, Switch } from "widgets.slint";
 
 export enum Transition { none, crossfade, dj }
@@ -10,6 +11,30 @@ export global Mix {
     in-out property <int> preset: 2;
     // Da 1 a 15 secondi.
     in-out property <float> crossfade: 0.5;
+
+    // Valgono con ogni stile.
+    in-out property <bool> skip-silence: true;
+    in-out property <bool> loudness: true;
+    in-out property <bool> outros: true;
+    in-out property <bool> gapless: true;
+
+    // Regolazioni: gli stili pronti le impostano da soli.
+    // 0 decide il DJ, poi a tempo, filtro, eco, dissolvenza.
+    in-out property <int> technique;
+    // Da 4 a 64 secondi.
+    in-out property <float> length: 0.5;
+    in-out property <bool> beat-match: true;
+    // Da 0 a 16 %.
+    in-out property <float> tempo: 0.625;
+    in-out property <bool> harmonic: true;
+    in-out property <bool> effects: true;
+    in-out property <float> intensity: 0.9;
+
+    // Toccarne una fa diventare lo stile Manuale.
+    public function tune() {
+        root.preset = 4;
+        Nav.settings-changed();
+    }
 }
 
 // Riquadro da scegliere tra più di uno.
@@ -104,6 +129,7 @@ component SwitchRow inherits HorizontalLayout {
     in property <string> title;
     in property <string> text;
     in-out property <bool> on;
+    callback toggled;
     spacing: 20px;
     VerticalLayout {
         horizontal-stretch: 1;
@@ -112,7 +138,59 @@ component SwitchRow inherits HorizontalLayout {
         Label { text: root.title; font-size: 16px; font-weight: 600; }
         Muted { text: root.text; wrap: word-wrap; }
     }
-    VerticalLayout { alignment: center; Switch { label: root.title; on <=> root.on; } }
+    VerticalLayout { alignment: center; Switch { label: root.title; on <=> root.on; toggled => { root.toggled(); } } }
+}
+
+component SliderRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    in property <string> shown;
+    in-out property <float> value;
+    callback edited;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 12px;
+        Label { text: root.title; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+        Label { text: root.shown; font-size: 16px; font-weight: 700; color: Theme.primary; }
+    }
+    Muted { text: root.text; wrap: word-wrap; }
+    Slider { value <=> root.value; changed-to => { root.edited(); } }
+}
+
+// Impostazioni di base dei passaggi, uguali per ogni stile.
+export component MixBasics inherits VerticalLayout {
+    spacing: 20px;
+    if Mix.mode == Transition.dj: SwitchRow { title: "Usa i finali"; text: "Comincia il mix quando il brano si svuota, non solo negli ultimi secondi"; on <=> Mix.outros; toggled => { Nav.settings-changed(); } }
+    SwitchRow { title: "Salta i silenzi"; text: "Toglie il vuoto all'inizio e alla fine dei brani"; on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
+    SwitchRow { title: "Pareggia il volume"; text: "Il brano che entra suona forte come quello che esce"; on <=> Mix.loudness; toggled => { Nav.settings-changed(); } }
+    SwitchRow { title: "Album senza mix"; text: "I brani dello stesso album si attaccano come sul disco"; on <=> Mix.gapless; toggled => { Nav.settings-changed(); } }
+}
+
+// Regolazioni a mano del DJ.
+export component MixTuning inherits VerticalLayout {
+    spacing: 24px;
+    VerticalLayout {
+        spacing: 10px;
+        Label { text: "Tecnica"; font-size: 16px; font-weight: 600; }
+        Muted { text: "Se due brani non reggono quella scelta, decide il DJ"; wrap: word-wrap; }
+        Flickable {
+            height: 40px;
+            content-width: techniques.preferred-width;
+            content-height: 40px;
+            techniques := ButtonGroup {
+                width: self.preferred-width;
+                options: ["Automatica", "A tempo", "Filtro", "Eco", "Dissolvenza"];
+                selected <=> Mix.technique;
+                chosen => { Mix.tune(); }
+            }
+        }
+    }
+    SliderRow { title: "Durata del mix"; text: "Viene arrotondata a battute intere"; shown: round(4 + Mix.length * 60) + " s"; value <=> Mix.length; edited => { Mix.tune(); } }
+    SwitchRow { title: "Metti a tempo"; text: "Porta il brano che entra alla velocità di quello che esce"; on <=> Mix.beat-match; toggled => { Mix.tune(); } }
+    SliderRow { title: "Cambio di velocità massimo"; text: "Oltre questo limite i brani non vengono messi a tempo"; shown: "±" + round(Mix.tempo * 16) + " %"; value <=> Mix.tempo; edited => { Mix.tune(); } }
+    SwitchRow { title: "Rispetta la tonalità"; text: "Accorcia il mix quando i due brani insieme stonano"; on <=> Mix.harmonic; toggled => { Mix.tune(); } }
+    SwitchRow { title: "Filtri ed eco"; text: "Li usa quando i brani non si possono mettere a tempo"; on <=> Mix.effects; toggled => { Mix.tune(); } }
+    SliderRow { title: "Intensità"; text: "Forza dello scambio dei bassi, dei filtri e dell'eco"; shown: round(Mix.intensity * 100) + " %"; value <=> Mix.intensity; edited => { Mix.tune(); } }
 }
 
 component Section inherits VerticalLayout {
@@ -143,6 +221,11 @@ export component SettingsPage inherits ScrollView {
             TransitionChoice { }
             if Mix.mode == Transition.crossfade: CrossfadeLength { }
             if Mix.mode == Transition.dj: StyleChoice { }
+            if Mix.mode != Transition.none: MixBasics { }
+        }
+        if Mix.mode == Transition.dj: Section {
+            title: "Regolazioni del DJ";
+            MixTuning { }
         }
         HorizontalLayout {
             alignment: start;

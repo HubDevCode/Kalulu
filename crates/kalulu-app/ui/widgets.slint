@@ -396,6 +396,8 @@ component Segment inherits Rectangle {
 export component ButtonGroup inherits HorizontalLayout {
     in property <[string]> options;
     in-out property <int> selected;
+    // Scelto da chi usa l'app, non dal programma.
+    callback chosen;
     alignment: start;
     spacing: 2px;
     for name[i] in root.options: Segment {
@@ -403,12 +405,14 @@ export component ButtonGroup inherits HorizontalLayout {
         selected: root.selected == i;
         first: i == 0;
         last: i == root.options.length - 1;
-        clicked => { root.selected = i; }
+        clicked => { root.selected = i; root.chosen(); }
     }
 }
 
 export component Switch inherits Rectangle {
     in-out property <bool> on;
+    // Cambiato da chi usa l'app, non dal programma.
+    callback toggled;
     in property <string> label;
     width: 52px;
     height: 32px;
@@ -420,7 +424,7 @@ export component Switch inherits Rectangle {
     accessible-role: switch;
     accessible-label: root.label;
     accessible-checked: root.on;
-    accessible-action-default => { root.on = !root.on; }
+    accessible-action-default => { root.on = !root.on; root.toggled(); }
     Rectangle {
         property <length> size: touch.pressed ? 28px : root.on ? 24px : 16px;
         x: (root.on ? 36px : 16px) - self.width / 2;
@@ -431,7 +435,7 @@ export component Switch inherits Rectangle {
         animate x, size { duration: Theme.quick; easing: ease-out-back; }
         if root.on: Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/check.svg"); tint: Theme.primary; }
     }
-    touch := TouchArea { clicked => { root.on = !root.on; } }
+    touch := TouchArea { clicked => { root.on = !root.on; root.toggled(); } }
 }
 
 // Le due barre hanno la stessa impugnatura e si trascinano allo stesso modo.

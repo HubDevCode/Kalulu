@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, DeckInfo } from "theme.slint";
-import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, SettingsPage, Setup } from "settings.slint";
+import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, SettingsPage, Setup } from "settings.slint";
 import { Player, Catalog, Nav, Page } from "state.slint";
 import { SearchPage, LibraryPage, CollectionPage, MobileHome, Problem } from "pages.slint";
 import { MobileBars, MobilePlayer, Drawer } from "mobile.slint";
@@ -276,6 +276,26 @@ component DjPage inherits ScrollView {
         }
         if Mix.mode == Transition.crossfade: Panel {
             CrossfadeLength { padding: 20px; }
+        }
+        if Mix.mode != Transition.none: Panel {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 20px;
+                Heading { text: "Impostazioni di base"; }
+                MixBasics { }
+            }
+        }
+        if Mix.mode == Transition.dj: Panel {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 20px;
+                VerticalLayout {
+                    spacing: 4px;
+                    Heading { text: "Regolazioni"; }
+                    Muted { text: Mix.preset == 4 ? "Stile Manuale: decidi tu" : "Le decide lo stile. Se ne cambi una passi a Manuale"; wrap: word-wrap; }
+                }
+                MixTuning { }
+            }
         }
     }
 }
