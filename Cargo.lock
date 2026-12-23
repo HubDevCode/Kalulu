@@ -922,6 +922,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-spotify"
+version = "0.1.0"
+dependencies = [
+ "kalulu-data",
+ "kalulu-youtube",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha1",
+ "thiserror",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "kalulu-youtube"
 version = "0.1.0"
 dependencies = [
