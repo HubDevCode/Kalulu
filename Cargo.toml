@@ -11,8 +11,16 @@ license = "GPL-3.0-only"
 kalulu-dj = { path = "crates/kalulu-dj" }
 kalulu-youtube = { path = "crates/kalulu-youtube" }
 
-# L'analisi dei brani fa molti conti: anche in debug deve restare veloce.
+# Senza i dati di debug delle librerie la cartella target pesa molto meno.
 [profile.dev]
-opt-level = 1
+debug = "line-tables-only"
 [profile.dev.package."*"]
+debug = false
+
+# L'analisi dei brani fa molti conti: anche in debug deve restare veloce.
+
+[profile.dev.package.kalulu-dj]
+opt-level = 2
+[profile.dev.package.rustfft]
 opt-level = 3
+debug = false

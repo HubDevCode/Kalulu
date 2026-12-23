@@ -1,0 +1,47 @@
+// Ruoli di colore di Material 3: i valori arrivano da Rust, calcolati dal colore della copertina.
+export global Theme {
+    in property <color> primary: #ffb59d;
+    in property <color> on-primary: #5d1900;
+    in property <color> primary-container: #7d2d10;
+    in property <color> on-primary-container: #ffdbd0;
+    in property <color> secondary-container: #5d4037;
+    in property <color> on-secondary-container: #ffdbd0;
+    in property <color> surface: #121212;
+    in property <color> container-low: #1c1b1b;
+    in property <color> container: #201f1f;
+    in property <color> container-high: #2b2a29;
+    in property <color> on-surface: #ede0dc;
+    in property <color> on-surface-variant: #d8c2bb;
+    in property <color> outline-variant: #53433f;
+
+    out property <length> small: 8px;
+    out property <length> medium: 12px;
+    out property <length> large: 16px;
+    out property <length> extra-large: 28px;
+}
+
+// Il viola di Kalulu, uguale con qualunque copertina.
+export global Brand {
+    out property <color> violet: #8b5cf6;
+}
+
+export struct Song {
+    title: string,
+    artist: string,
+    tint: color,
+    shade: color,
+}
+
+// Decide la forma nelle schede: l'album ha il vinile che spunta, l'artista è un cerchio.
+export enum Kind { song, album, artist, playlist }
+
+export struct Item {
+    kind: Kind,
+    song: Song,
+}
+
+export enum CoverStyle { rounded, vinyl }
+
+export global Look {
+    in-out property <CoverStyle> cover: CoverStyle.vinyl;
+}

@@ -1,0 +1,16 @@
+[package]
+name = "kalulu-app"
+description = "Interfaccia di Kalulu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+material-colors = "0.5"
+slint = { version = "1.19", features = ["renderer-software"] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[dev-dependencies]
+png = "0.18"

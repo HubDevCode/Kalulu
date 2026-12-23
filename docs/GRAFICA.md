@@ -22,6 +22,23 @@ Impostazione `Stile copertina`, scelta anche nella configurazione iniziale con u
 
 Lo stile vale per player, album, menu, condivisione e libreria. Nelle righe degli elenchi e nel mini player resta sempre la copertina arrotondata, come nei concept. Se il sistema chiede meno animazioni, il disco sta fermo.
 
+## Forme nelle schede
+
+La forma dice subito che cos'è, senza leggere:
+
+| Contenuto | Forma |
+|---|---|
+| Album, singolo, EP | Copertina con il vinile che spunta a destra; al passaggio del mouse esce un po' di più |
+| Artista | Cerchio, testo centrato |
+| Playlist, mix | Copertina quadrata intera |
+| Brano | Copertina arrotondata, piccola nelle righe |
+
+Vale ovunque ci siano schede: home, ricerca, libreria, pagina artista. Non dipende dallo `Stile copertina`.
+
+## Pagina artista
+
+Foto tonda e sfumatura dal suo colore; Riproduci, Casuale, Avvia radio; poi brani più ascoltati, album, singoli ed EP, e le altre sezioni di Meld.
+
 ## Desktop
 
 - **Sinistra:** logo e saluto; *Scopri* (Home, Cerca, Radio, Podcast), *La tua musica* (Coda, DJ Mixer, Equalizzatore, Cronologia, Insieme), *Libreria*; in basso Novità e Impostazioni.
