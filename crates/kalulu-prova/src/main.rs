@@ -12,6 +12,7 @@ use std::{
     time::Instant,
 };
 
+mod play;
 mod yt;
 
 type Res<T> = Result<T, Box<dyn Error>>;
@@ -24,6 +25,7 @@ const USAGE: &str = "Uso:
   kalulu-prova analizza <brano>
   kalulu-prova client <brano> [PROFILO…]
   kalulu-prova catalogo home|cerca|radio|album|artista|playlist|pagina|testo [COSA]
+  kalulu-prova suona niente|dissolvenza|dj <nodo PipeWire>|-|muto <brano…>
   kalulu-prova mixa <brano A> <brano B> <uscita.wav> [dissolvenza|smooth|beat|long|quick]
 
 <brano> è un link di YouTube o un file audio.";
@@ -39,6 +41,7 @@ fn main() -> ExitCode {
         ["client", song, ref only @ ..] => video_id(song).map(|id| yt::clients(id, only)).map_err(Into::into),
         ["catalogo", what] => yt::pages(what, "").map_err(Into::into),
         ["catalogo", what, arg] => yt::pages(what, arg).map_err(Into::into),
+        ["suona", mode, output, ref songs @ ..] if !songs.is_empty() => play::run(mode, output, songs),
         _ => Err(USAGE.into()),
     };
     match result {

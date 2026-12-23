@@ -236,6 +236,8 @@ fn run(
     };
     if let Some(target) = target {
         props.insert(*pw::keys::TARGET_OBJECT, target);
+        // Se quel nodo sparisce non si finisce per sbaglio su un'altra uscita.
+        props.insert("node.dont-fallback", "true");
     }
     let stream = pw::stream::StreamRc::new(core, "Musica", props)?;
     let quit = main_loop.clone();

@@ -99,6 +99,7 @@ impl Engine {
             next: None,
             playing: false,
             buffering: false,
+            starving: None,
             stop_at_end: false,
             skip_silence: false,
             silent: 0,
@@ -219,6 +220,7 @@ struct Worker {
     next: Option<Next>,
     playing: bool,
     buffering: bool,
+    starving: Option<Instant>,
     stop_at_end: bool,
     skip_silence: bool,
     /// Istanti di silenzio di fila.
@@ -237,7 +239,11 @@ impl Worker {
                 || self.finishing.is_some()
             {
                 // Metà dell'anello: si sveglia una ventina di volte al secondo, o più spesso se manca l'audio.
-                Duration::from_millis(if self.buffering { 10 } else { 40 })
+                Duration::from_millis(if self.buffering || self.starving.is_some() {
+                    10
+                } else {
+                    40
+                })
             } else if self.active {
                 IDLE
             } else {
@@ -349,6 +355,7 @@ impl Worker {
     fn cut(&mut self) {
         self.ring.flush();
         self.finishing = None;
+        self.starving = None;
         self.set_buffering(false);
     }
 
@@ -400,11 +407,17 @@ impl Worker {
                 None => {
                     // Prima di dire che manca l'audio si finisce quello pronto.
                     let starving = !matches!(self.source, Playing::Nothing) && self.ring.is_empty();
-                    self.set_buffering(starving);
+                    // Pochi istanti di attesa, come dopo un salto, non meritano un avviso.
+                    let since = starving.then(|| *self.starving.get_or_insert_with(Instant::now));
+                    self.starving = since;
+                    self.set_buffering(
+                        since.is_some_and(|t| t.elapsed() > Duration::from_millis(300)),
+                    );
                     return;
                 }
             }
         }
+        self.starving = None;
         self.set_buffering(false);
     }
 
@@ -638,7 +651,7 @@ mod tests {
 
     #[test]
     fn attacca_i_brani_senza_pause() {
-        let s = scene(4.0);
+        let s = scene(2.0);
         s.engine.play(deck(1, 2));
         s.engine.set_next(Some(Next {
             deck: deck(2, 1),
@@ -718,7 +731,7 @@ mod tests {
 
     #[test]
     fn passa_al_prossimo_a_comando_e_si_ferma_a_fine_brano() {
-        let s = scene(4.0);
+        let s = scene(2.0);
         s.engine.play(deck(1, 30));
         s.engine.set_next(Some(Next {
             deck: deck(2, 2),
@@ -753,7 +766,7 @@ mod tests {
                 self.0.seek(to)
             }
         }
-        let s = scene(4.0);
+        let s = scene(2.0);
         let track = Track::new(Box::new(Cut(Cursor::new(wav(5)))), 0, 1.0, Box::new(|_| {}));
         s.engine.play(Deck {
             key: 9,
