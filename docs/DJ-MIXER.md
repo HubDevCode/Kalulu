@@ -14,7 +14,7 @@ Presente in tutta l'app, desktop e mobile. Tre modalità:
 
 ## Verso un DJ più potente
 
-- [ ] **Tempo affidabile** su canzoni vere, non solo su suoni di prova. Su 10 brani famosi 7 sono giusti, 2 a metà tempo (va bene per mixare) e 1 sbagliato: "Never Gonna Give You Up", 151,5 invece di 113
+- [x] **Tempo affidabile** su canzoni vere: su 10 brani famosi 9 esatti e 1 a metà tempo (va bene per mixare). La versione Go ne sbagliava uno. Da riprovare su più generi
 - [ ] **Tonalità bloccata:** cambiare velocità senza cambiare l'intonazione
 - [ ] **Limitatore** in uscita, contro le distorsioni quando i due brani si sommano
 - [ ] **Struttura del brano:** strofa, ritornello, stacco e drop, per entrare ed uscire nel punto giusto

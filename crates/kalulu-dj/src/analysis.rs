@@ -191,6 +191,27 @@ fn grid(env: &[f64], phase: f64, period: f64) -> (f64, usize) {
     (sum, n)
 }
 
+/// Allarga i colpi di qualche centesimo di secondo e toglie la media, per confrontarli tra loro.
+fn soften(env: &[f64]) -> Vec<f64> {
+    let window = hann(9);
+    let soft: Vec<f64> =
+        env.windows(9).map(|w| w.iter().zip(&window).map(|(e, h)| e * h).sum()).collect();
+    let m = mean(&soft);
+    soft.iter().map(|v| v - m).collect()
+}
+
+/// Quanto il ritmo somiglia a sé stesso `lag` fotogrammi dopo, circa da -1 a 1.
+fn repeats(soft: &[f64], lag: f64) -> f64 {
+    let n = soft.len().saturating_sub(lag as usize + 2);
+    let (mut same, mut all) = (0.0, 0.0);
+    // I colpi ora sono larghi: un fotogramma ogni 3 basta.
+    for i in (0..n).step_by(3) {
+        same += soft[i] * interp(soft, i as f64 + lag);
+        all += soft[i] * soft[i];
+    }
+    if all > 0.0 { same / all } else { 0.0 }
+}
+
 fn tempo(a: &mut Analysis, onsets: &[f64], low: &[f64], fps: f64) {
     if (onsets.len() as f64) < fps * 8.0 {
         return;
@@ -201,6 +222,7 @@ fn tempo(a: &mut Analysis, onsets: &[f64], low: &[f64], fps: f64) {
     let env: Vec<f64> =
         onsets.iter().zip(low).map(|(&o, &l)| part(o, mo) + 2.0 * part(l, ml)).collect();
     let env_mean = mean(&env).max(1e-9);
+    let soft = soften(&env);
 
     // Forza media sui battiti di una griglia, alla fase migliore: guarda tutto il brano.
     let comb = |bpm: f64, steps: usize| {
@@ -213,34 +235,39 @@ fn tempo(a: &mut Analysis, onsets: &[f64], low: &[f64], fps: f64) {
             .fold(0.0, f64::max)
             / env_mean
     };
-    // Un tempo vero regge anche alla metà e al doppio, uno in rapporto 3:4 o 2:3 no.
-    let score = |bpm: f64, steps: usize| {
+    // Quanto il ritmo si ripete a ogni battito e a ogni battuta, favorendo i tempi più comuni.
+    let repeat = |bpm: f64| {
+        let beat = fps * 60.0 / bpm;
         let w = (bpm / 118.0).log2();
-        let prior = (-0.5 * w * w / (0.55 * 0.55)).exp();
-        let raw = comb(bpm, steps);
-        (raw, (raw + 0.5 * comb(bpm / 2.0, steps) + 0.5 * comb(bpm * 2.0, steps)) * prior)
+        let prior = (-0.5 * w * w / (0.8 * 0.8)).exp();
+        (0.1 + repeats(&soft, beat).max(0.0) + repeats(&soft, 4.0 * beat).max(0.0)) * prior
     };
-    let (mut best, mut best_score, mut total) = (0.0, -1.0, 0.0);
-    let candidates = 521; // da 60 a 190 BPM ogni 0,25
-    for i in 0..candidates {
-        let bpm = 60.0 + 0.25 * f64::from(i);
-        let (raw, s) = score(bpm, 24);
-        total += raw;
-        if s > best_score {
-            (best, best_score) = (bpm, s);
+    // Prima i candidati: le cime della curva da 60 a 190 BPM.
+    let curve: Vec<(f64, f64)> =
+        (0..=520).map(|i| 60.0 + 0.25 * f64::from(i)).map(|bpm| (bpm, repeat(bpm))).collect();
+    let mut peaks: Vec<f64> = Vec::new();
+    let mut ranked = curve;
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (bpm, _) in ranked {
+        if peaks.len() < 6 && peaks.iter().all(|p| (p - bpm).abs() > 3.0) {
+            peaks.push(bpm);
         }
     }
-    let centre = best;
-    for i in -25..=25 {
-        let bpm = centre + 0.02 * f64::from(i);
-        let (_, s) = score(bpm, 32);
-        if s > best_score {
-            (best, best_score) = (bpm, s);
+    // Poi la griglia su tutto il brano, a passi fini: anche 0,1 BPM di errore la fa scivolare.
+    let (mut best, mut best_score, mut peak) = (0.0, -1.0, 0.0);
+    for centre in peaks {
+        let (raw, bpm) = (-75..=75)
+            .map(|i| centre + 0.02 * f64::from(i))
+            .map(|bpm| (comb(bpm, 24), bpm))
+            .fold((0.0, centre), |a, b| if b.0 > a.0 { b } else { a });
+        // Un tempo vero regge anche alla metà e al doppio.
+        let score = (raw + 0.5 * comb(bpm / 2.0, 24) + 0.5 * comb(bpm * 2.0, 24)) * repeat(bpm);
+        if score > best_score {
+            (best, best_score, peak) = (bpm, score, raw);
         }
     }
-    let peak = comb(best, 32);
-    a.beat_confidence =
-        ((peak / (total / f64::from(candidates)) - 1.15) / 1.5).clamp(0.0, 1.0);
+    let usual = (0..27).map(|i| comb(60.0 + 4.87 * f64::from(i), 24)).sum::<f64>() / 27.0;
+    a.beat_confidence = ((peak / usual - 1.15) / 1.5).clamp(0.0, 1.0);
 
     // Ritocco di tempo e fase su tutto il brano.
     let (mut refined, mut phase, mut top) = (best, 0.0, -1.0);
