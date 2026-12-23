@@ -8,7 +8,7 @@ use slint::{
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     },
 };
-use std::{fs, io::BufWriter, path::Path, rc::Rc};
+use std::{fs, io::BufWriter, path::Path, rc::Rc, time::Duration};
 
 const SIZE: (u32, u32) = (1440, 900);
 
@@ -31,13 +31,17 @@ fn schermate() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schermate");
     fs::create_dir_all(&dir).unwrap();
     let shot = |name: &str| {
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
         let height = window.size().height;
         let mut pixels = vec![Rgb8Pixel::default(); (SIZE.0 * height) as usize];
-        assert!(window.draw_if_needed(|r| {
-            r.render(&mut pixels, SIZE.0 as usize);
-        }));
+        // Il primo giro fa partire le animazioni, il secondo le trova finite.
+        for wait in [0, 600] {
+            std::thread::sleep(Duration::from_millis(wait));
+            slint::platform::update_timers_and_animations();
+            window.request_redraw();
+            assert!(window.draw_if_needed(|r| {
+                r.render(&mut pixels, SIZE.0 as usize);
+            }));
+        }
         assert!(pixels.iter().any(|p| *p != pixels[0]), "{name} è vuota");
         let file = BufWriter::new(fs::File::create(dir.join(format!("{name}.png"))).unwrap());
         let mut png = png::Encoder::new(file, SIZE.0, height);
@@ -54,7 +58,15 @@ fn schermate() {
     app.set_page(Page::Dj);
     shot("dj");
     app.set_expanded(true);
-    shot("player-vinile");
+    // Il braccio a inizio, metà e fine brano, poi in pausa.
+    for (name, progress) in [("inizio", 0.0), ("meta", 0.5), ("fine", 0.98)] {
+        app.set_progress(progress);
+        shot(&format!("player-vinile-{name}"));
+    }
+    app.set_playing(false);
+    shot("player-vinile-pausa");
+    app.set_playing(true);
+    app.set_progress(0.38);
     app.global::<Look>().set_cover(CoverStyle::Rounded);
     app.invoke_song_changed(1);
     app.set_current(1);

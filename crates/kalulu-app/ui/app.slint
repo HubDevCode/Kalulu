@@ -1,8 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Brand, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
-import { Icon, Label, Muted, Heading, IconButton, PlayButton, Art, Cover, SongRow, Card, Panel, Chip, Bar } from "widgets.slint";
+import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave } from "theme.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Card, Panel, ButtonGroup, WaveBar, Slider } from "widgets.slint";
 
-export { Theme, Look, CoverStyle, Song, Item, Kind }
+export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
 export enum Page { home, dj }
 export enum Transition { none, crossfade, dj }
@@ -15,8 +15,9 @@ component NavItem inherits Rectangle {
     callback clicked;
     height: 40px;
     border-radius: self.height / 2;
-    opacity: root.enabled ? 1 : 0.55;
-    background: root.selected ? Brand.violet.with-alpha(32%) : touch.has-hover && root.enabled ? Theme.on-surface.with-alpha(8%) : transparent;
+    opacity: root.enabled ? 1 : 0.5;
+    background: root.selected ? Theme.secondary-container : Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover && root.enabled ? 8% : 0%);
+    animate background { duration: Theme.quick; }
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
@@ -24,17 +25,16 @@ component NavItem inherits Rectangle {
     HorizontalLayout {
         padding-left: 14px;
         spacing: 14px;
-        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.selected ? Theme.primary : Theme.on-surface; } }
-        Label { text: root.text; font-weight: root.selected ? 700 : 500; }
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; } }
+        Label { text: root.text; font-weight: root.selected ? 700 : 500; color: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
     }
     touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
 component NavGroup inherits Rectangle {
     in property <string> title;
-    border-radius: Theme.large;
-    border-width: 1px;
-    border-color: Theme.outline-variant.with-alpha(60%);
+    border-radius: Theme.medium;
+    background: Theme.container;
     VerticalLayout {
         padding: 8px;
         padding-top: 12px;
@@ -47,13 +47,12 @@ component NavGroup inherits Rectangle {
 component Sidebar inherits Rectangle {
     in-out property <Page> page;
     width: 256px;
-    background: Theme.container-low;
     VerticalLayout {
         spacing: 10px;
         Rectangle {
             height: 104px;
             border-bottom-right-radius: Theme.extra-large;
-            background: @linear-gradient(180deg, Theme.primary-container 0%, Theme.primary-container.with-alpha(45%) 100%);
+            background: Theme.glow;
             Rectangle {
                 x: 16px;
                 width: 60px; height: 60px;
@@ -64,7 +63,7 @@ component Sidebar inherits Rectangle {
                 Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
             }
             Image { x: 92px; y: 32px; width: 124px; source: @image-url("../assets/logo.png"); }
-            Muted { x: 92px; y: 60px; text: "Buonasera"; }
+            Muted { x: 92px; y: 60px; text: "Buonasera"; color: Theme.on-surface; }
         }
         groups := Flickable {
             vertical-stretch: 1;
@@ -138,12 +137,13 @@ component Home inherits ScrollView {
                     height: 72px;
                     preferred-width: 0;
                     horizontal-stretch: 1;
-                    border-radius: Theme.medium;
-                    background: tap.has-hover ? Theme.container-high : Theme.container;
+                    border-radius: Theme.small;
+                    background: tap.pressed ? Theme.container-highest : tap.has-hover ? Theme.container-high : Theme.container;
+                    animate background { duration: 150ms; }
                     HorizontalLayout {
                         padding: 8px;
                         spacing: 14px;
-                        Art { width: 56px; song: song; }
+                        Art { width: 56px; border-radius: Theme.cover; song: song; }
                         VerticalLayout {
                             alignment: center;
                             spacing: 3px;
@@ -211,7 +211,7 @@ component Deck inherits Panel {
         Muted { text: root.title; }
         HorizontalLayout {
             spacing: 16px;
-            Art { width: 84px; height: 84px; border-radius: Theme.medium; song: root.song; }
+            Art { width: 84px; height: 84px; border-radius: Theme.extra-small; song: root.song; }
             VerticalLayout {
                 alignment: center;
                 spacing: 6px;
@@ -222,9 +222,9 @@ component Deck inherits Panel {
                     spacing: 10px;
                     Label { text: root.tempo; font-weight: 600; }
                     Rectangle {
-                        border-radius: 6px;
-                        background: Theme.secondary-container;
-                        HorizontalLayout { padding: 5px; padding-left: 9px; padding-right: 9px; Label { text: root.key; font-size: 12px; font-weight: 700; color: Theme.on-secondary-container; } }
+                        border-radius: 8px;
+                        background: Theme.tertiary-container;
+                        HorizontalLayout { padding: 5px; padding-left: 9px; padding-right: 9px; Label { text: root.key; font-size: 12px; font-weight: 700; color: Theme.on-tertiary-container; } }
                     }
                 }
             }
@@ -239,7 +239,7 @@ component Deck inherits Panel {
                 width: max(1px, waves.width / root.wave.length - 2px);
                 height: waves.height * level;
                 border-radius: 1px;
-                background: mixed ? Brand.violet : Theme.primary.with-alpha(75%);
+                background: mixed ? Theme.tertiary : Theme.primary.with-alpha(75%);
             }
             Rectangle { x: waves.width * root.mark; width: 2px; background: Theme.on-surface; }
         }
@@ -255,8 +255,9 @@ component ModeCard inherits Panel {
     height: 112px;
     preferred-width: 0;
     horizontal-stretch: 1;
-    border-width: 2px;
-    border-color: root.selected ? Brand.violet : transparent;
+    background: root.selected ? Theme.secondary-container : tap.has-hover ? Theme.container-high : Theme.container;
+    animate background { duration: Theme.quick; }
+    property <color> ink: root.selected ? Theme.on-secondary-container : Theme.on-surface;
     accessible-role: button;
     accessible-label: root.title;
     accessible-checked: root.selected;
@@ -266,12 +267,12 @@ component ModeCard inherits Panel {
         spacing: 12px;
         HorizontalLayout {
             spacing: 12px;
-            Icon { source: root.icon; tint: root.selected ? Theme.primary : Theme.on-surface; }
-            Label { text: root.title; font-size: 16px; font-weight: 700; }
+            Icon { source: root.icon; tint: root.ink; }
+            Label { text: root.title; font-size: 16px; font-weight: 700; color: root.ink; }
         }
-        Muted { text: root.text; wrap: word-wrap; }
+        Muted { text: root.text; wrap: word-wrap; color: root.selected ? root.ink : Theme.on-surface-variant; }
     }
-    TouchArea { clicked => { root.clicked(); } }
+    tap := TouchArea { clicked => { root.clicked(); } }
 }
 
 component DjPage inherits ScrollView {
@@ -315,15 +316,7 @@ component DjPage inherits ScrollView {
                     padding: 20px;
                     spacing: 16px;
                     Label { text: "Stile"; font-size: 16px; font-weight: 700; }
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: 8px;
-                        for name[i] in ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Manuale"]: Chip {
-                            text: name;
-                            selected: root.preset == i;
-                            clicked => { root.preset = i; }
-                        }
-                    }
+                    ButtonGroup { options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Manuale"]; selected <=> root.preset; }
                 }
             }
         }
@@ -332,7 +325,7 @@ component DjPage inherits ScrollView {
                 padding: 20px;
                 spacing: 14px;
                 Label { text: "Durata: " + round(1 + root.crossfade * 14) + " secondi"; font-size: 16px; font-weight: 700; }
-                Bar { value <=> root.crossfade; }
+                Slider { value <=> root.crossfade; }
             }
         }
     }
@@ -341,33 +334,45 @@ component DjPage inherits ScrollView {
 component SidePanel inherits Rectangle {
     in property <[Song]> songs;
     in property <int> current;
+    in property <int> line;
     in property <bool> playing;
+    in property <float> progress;
     in property <[string]> lyrics;
     callback play(int);
     width: 336px;
-    background: @linear-gradient(180deg, Theme.primary-container.with-alpha(70%) 0%, Theme.container-low 55%);
+    border-radius: Theme.large;
+    background: @linear-gradient(180deg, Theme.glow 0%, Theme.container 55%);
+    clip: true;
     VerticalLayout {
         padding: 20px;
         spacing: 16px;
-        Cover { height: 264px; song: root.songs[root.current]; playing: root.playing; }
+        Cover { height: 264px; song: root.songs[root.current]; playing: root.playing; progress: root.progress; }
         VerticalLayout {
-            spacing: 6px;
+            spacing: 4px;
             Heading { text: root.songs[root.current].title; }
             Label { text: root.songs[root.current].artist; color: Theme.primary; }
         }
         VerticalLayout {
-            spacing: 6px;
+            spacing: 4px;
             for i in 3: Rectangle {
-                height: 34px;
-                border-radius: 17px;
-                background: i == 1 ? Theme.primary.with-alpha(18%) : transparent;
-                Label { width: parent.width - 20px; horizontal-alignment: center; text: root.lyrics[i + 2]; font-weight: 700; opacity: i == 1 ? 1 : 0.35; }
+                property <int> at: root.line + i - 1;
+                height: 36px;
+                border-radius: 18px;
+                background: i == 1 ? Theme.secondary-container : transparent;
+                Label {
+                    width: parent.width - 24px;
+                    horizontal-alignment: center;
+                    text: at >= 0 && at < root.lyrics.length ? root.lyrics[at] : "";
+                    font-weight: 700;
+                    color: i == 1 ? Theme.on-secondary-container : Theme.on-surface;
+                    opacity: i == 1 ? 1 : 0.38;
+                }
             }
         }
         VerticalLayout {
             vertical-stretch: 1;
             alignment: start;
-            Muted { text: "IN CODA"; font-weight: 700; height: 28px; }
+            Label { text: "In coda"; font-size: 16px; font-weight: 600; height: 32px; }
             for i in 4: SongRow {
                 property <int> at: mod(root.current + 1 + i, root.songs.length);
                 song: root.songs[at];
@@ -380,14 +385,29 @@ component SidePanel inherits Rectangle {
 component Transport inherits HorizontalLayout {
     in-out property <bool> playing;
     in property <length> size: 48px;
+    property <bool> shuffle;
+    property <bool> repeat;
     callback skip(int);
-    spacing: 10px;
+    spacing: 8px;
     alignment: center;
-    VerticalLayout { alignment: center; IconButton { label: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); } }
-    VerticalLayout { alignment: center; IconButton { label: "Precedente"; icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
-    PlayButton { width: root.size; playing: root.playing; clicked => { root.playing = !root.playing; } }
-    VerticalLayout { alignment: center; IconButton { label: "Successivo"; icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
-    VerticalLayout { alignment: center; IconButton { label: "Ripeti"; icon: @image-url("../assets/icons/repeat.svg"); } }
+    VerticalLayout { alignment: center; IconButton { label: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); selected: root.shuffle; clicked => { root.shuffle = !root.shuffle; } } }
+    VerticalLayout { alignment: center; IconButton { label: "Precedente"; filled: true; icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
+    PlayButton { size: root.size; playing: root.playing; clicked => { root.playing = !root.playing; } }
+    VerticalLayout { alignment: center; IconButton { label: "Successivo"; filled: true; icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
+    VerticalLayout { alignment: center; IconButton { label: "Ripeti"; icon: @image-url("../assets/icons/repeat.svg"); selected: root.repeat; clicked => { root.repeat = !root.repeat; } } }
+}
+
+component Timeline inherits HorizontalLayout {
+    in-out property <float> progress;
+    in property <int> seconds;
+    in property <bool> playing;
+    pure function clock(t: int) -> string {
+        return floor(t / 60) + ":" + (mod(t, 60) < 10 ? "0" : "") + mod(t, 60);
+    }
+    spacing: 12px;
+    Muted { width: 34px; horizontal-alignment: right; text: root.clock(floor(root.progress * root.seconds)); }
+    WaveBar { horizontal-stretch: 1; value <=> root.progress; moving: root.playing; }
+    Muted { width: 34px; text: root.clock(root.seconds); }
 }
 
 component PlayerBar inherits Rectangle {
@@ -395,17 +415,19 @@ component PlayerBar inherits Rectangle {
     in-out property <bool> playing;
     in-out property <float> progress;
     in-out property <bool> panel;
+    in property <int> seconds;
+    in-out property <bool> liked;
+    property <float> volume: 0.8;
     callback skip(int);
     callback expand;
-    height: 92px;
-    background: @linear-gradient(180deg, Theme.container-high 0%, Theme.container-low 100%);
+    height: 96px;
     HorizontalLayout {
         padding-left: 18px; padding-right: 18px;
         spacing: 24px;
         HorizontalLayout {
             width: 280px;
             spacing: 14px;
-            VerticalLayout { alignment: center; Art { width: 60px; height: 60px; song: root.song; } }
+            VerticalLayout { alignment: center; Art { width: 60px; height: 60px; border-radius: Theme.cover; song: root.song; } }
             VerticalLayout {
                 alignment: center;
                 spacing: 4px;
@@ -413,82 +435,156 @@ component PlayerBar inherits Rectangle {
                 Label { text: song.title; font-weight: 700; }
                 Muted { text: song.artist; }
             }
-            VerticalLayout { alignment: center; IconButton { label: "Mi piace"; icon: @image-url("../assets/icons/heart-line.svg"); } }
+            VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { root.liked = !root.liked; } } }
         }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
             Transport { playing <=> root.playing; skip(n) => { root.skip(n); } }
-            HorizontalLayout {
-                spacing: 12px;
-                Muted { text: "1:02"; }
-                Bar { horizontal-stretch: 1; value <=> root.progress; }
-                Muted { text: "2:44"; }
-            }
+            Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
         }
         HorizontalLayout {
             width: 280px;
             alignment: end;
-            VerticalLayout { alignment: center; IconButton { label: "Volume"; icon: @image-url("../assets/icons/volume.svg"); } }
-            VerticalLayout { alignment: center; IconButton { label: "Pannello laterale"; icon: @image-url("../assets/icons/sidebar.svg"); tint: root.panel ? Theme.primary : Theme.on-surface; clicked => { root.panel = !root.panel; } } }
+            spacing: 4px;
+            VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/volume.svg"); tint: Theme.on-surface-variant; } }
+            Rectangle { width: 4px; }
+            VerticalLayout { alignment: center; Slider { width: 110px; track: 8px; value <=> root.volume; } }
+            Rectangle { width: 4px; }
+            VerticalLayout { alignment: center; IconButton { label: "Pannello laterale"; icon: @image-url("../assets/icons/sidebar.svg"); selected: root.panel; clicked => { root.panel = !root.panel; } } }
             VerticalLayout { alignment: center; IconButton { label: "Schermo intero"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { root.expand(); } } }
         }
     }
 }
 
+component Tab inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 48px;
+    border-radius: 12px;
+    background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: 16px; padding-right: 16px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: root.icon; tint: root.selected ? Theme.primary : Theme.on-surface-variant; } }
+        Label { text: root.text; font-weight: 600; color: root.selected ? Theme.primary : Theme.on-surface-variant; }
+    }
+    if root.selected: Rectangle {
+        x: 16px;
+        y: parent.height - self.height;
+        width: parent.width - 32px;
+        height: 3px;
+        border-top-left-radius: 3px;
+        border-top-right-radius: 3px;
+        background: Theme.primary;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
 component FullPlayer inherits Rectangle {
-    in property <Song> song;
+    in property <[Song]> songs;
+    in property <int> current;
     in property <[string]> lyrics;
+    in property <int> line;
+    in property <int> seconds;
+    in-out property <bool> liked;
     in-out property <bool> playing;
     in-out property <float> progress;
+    property <Song> song: root.songs[root.current];
+    property <bool> queue;
     callback skip(int);
+    callback play(int);
     callback close;
-    background: @linear-gradient(200deg, Theme.primary-container 0%, Theme.surface 75%);
+    callback open-dj;
+    background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
     TouchArea { }
-    HorizontalLayout {
-        padding: 28px;
-        spacing: 28px;
-        VerticalLayout {
-            width: (root.width - 84px) * 48%;
-            spacing: 18px;
-            HorizontalLayout {
-                IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } }
-                Rectangle { }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Chip { text: "Copertina"; selected: Look.cover == CoverStyle.rounded; clicked => { Look.cover = CoverStyle.rounded; } }
-                    Chip { text: "Vinile"; selected: Look.cover == CoverStyle.vinyl; clicked => { Look.cover = CoverStyle.vinyl; } }
-                }
-            }
-            Cover { vertical-stretch: 1; song: root.song; playing: root.playing; }
-            VerticalLayout {
-                spacing: 6px;
-                Label { text: song.title; font-size: 32px; font-weight: 700; }
-                Label { text: song.artist; font-size: 18px; color: Theme.primary; }
-            }
-            HorizontalLayout {
-                spacing: 14px;
-                Muted { text: "1:02"; }
-                Bar { horizontal-stretch: 1; value <=> root.progress; }
-                Muted { text: "2:44"; }
-            }
-            Transport { size: 72px; playing <=> root.playing; skip(n) => { root.skip(n); } }
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        HorizontalLayout {
+            Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } }
+            Rectangle { }
+            Button { text: "Esci da schermo intero"; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { root.close(); } }
         }
-        Rectangle {
-            horizontal-stretch: 1;
-            border-radius: Theme.extra-large;
-            background: Theme.surface.with-alpha(45%);
-            VerticalLayout {
-                padding: 32px;
-                alignment: center;
-                spacing: 22px;
-                for line[i] in root.lyrics: Label {
-                    text: line;
-                    font-size: 28px;
-                    font-weight: 700;
-                    color: i == 3 ? Theme.primary : Theme.on-surface;
-                    opacity: i == 3 ? 1 : max(0.12, 0.6 - abs(i - 3) * 0.12);
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 28px;
+            left := VerticalLayout {
+                width: (root.width - 68px) * 46%;
+                padding-left: 16px;
+                spacing: 16px;
+                Rectangle { vertical-stretch: 2; }
+                // Piccola come nel concept: circa un terzo dell'altezza.
+                Cover {
+                    height: min(root.height * (Look.cover == CoverStyle.vinyl ? 32% : 36%), left.width * 60%);
+                    song: root.song;
+                    playing: root.playing;
+                    progress: root.progress;
+                }
+                Rectangle { vertical-stretch: 1; }
+                VerticalLayout {
+                    spacing: 6px;
+                    Muted { text: "124 BPM · 8A (Am)"; font-weight: 600; }
+                    Label { text: song.title; font-size: 32px; font-weight: 700; }
+                    Label { text: song.artist; font-size: 18px; color: Theme.primary; }
+                }
+                Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
+                Transport { size: 72px; playing <=> root.playing; skip(n) => { root.skip(n); } }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Button { text: "Avvia radio"; tonal: true; enabled: false; icon: @image-url("../assets/icons/radio.svg"); }
+                    IconButton { label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { root.liked = !root.liked; } }
+                    IconButton { label: "Vinile o copertina"; selected: Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { Look.cover = Look.cover == CoverStyle.vinyl ? CoverStyle.rounded : CoverStyle.vinyl; } }
+                    Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
+                }
+                Rectangle { vertical-stretch: 2; }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.extra-large;
+                background: Theme.surface.with-alpha(55%);
+                VerticalLayout {
+                    padding: 20px;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 4px;
+                        Tab { text: "Testi"; icon: @image-url("../assets/icons/lyrics.svg"); selected: !root.queue; clicked => { root.queue = false; } }
+                        Tab { text: "In coda"; icon: @image-url("../assets/icons/queue.svg"); selected: root.queue; clicked => { root.queue = true; } }
+                    }
+                    Rectangle { height: 1px; background: Theme.outline-variant; }
+                    if !root.queue: VerticalLayout {
+                        vertical-stretch: 1;
+                        padding: 16px;
+                        alignment: space-around;
+                        for text[i] in root.lyrics: Label {
+                            text: text;
+                            font-size: 28px;
+                            font-weight: 700;
+                            color: i == root.line ? Theme.primary : Theme.on-surface;
+                            opacity: i == root.line ? 1 : max(0.16, 0.64 - abs(i - root.line) * 0.1);
+                            animate color, opacity { duration: 300ms; }
+                        }
+                    }
+                    if root.queue: ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding-top: 12px;
+                            alignment: start;
+                            for i in root.songs.length - 1: SongRow {
+                                property <int> at: mod(root.current + 1 + i, root.songs.length);
+                                song: root.songs[at];
+                                clicked => { root.play(at); }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -502,8 +598,12 @@ export component App inherits Window {
     preferred-height: 900px;
     min-width: 1060px;
     min-height: 700px;
-    background: Theme.surface;
+    background: Theme.container-low;
     default-font-size: 14px;
+
+    property <float> blend: Theme.side;
+    animate blend { duration: 300ms; easing: ease-out; }
+    changed blend => { Theme.blend = root.blend; }
 
     in property <[Song]> songs;
     in property <[Item]> recent;
@@ -514,6 +614,10 @@ export component App inherits Window {
     in-out property <int> current;
     in-out property <bool> playing: true;
     in-out property <float> progress: 0.38;
+    // Durata d'esempio, finché non c'è il motore a dirla.
+    in property <int> seconds: 164;
+    property <int> line: min(root.lyrics.length - 1, floor(root.progress * root.lyrics.length));
+    in-out property <bool> liked;
     in-out property <Page> page;
     in-out property <bool> panel: true;
     in-out property <bool> expanded;
@@ -522,19 +626,34 @@ export component App inherits Window {
     function play(at: int) {
         root.current = at;
         root.playing = true;
+        root.progress = 0;
         root.song-changed(at);
     }
     function skip(by: int) {
         root.play(mod(root.current + by + root.songs.length, root.songs.length));
     }
 
+    Timer {
+        interval: 200ms;
+        running: root.playing;
+        triggered => {
+            root.progress += 0.2 / root.seconds;
+            if root.progress >= 1 { root.skip(1); }
+        }
+    }
+
     Rectangle {
         HorizontalLayout {
             y: 0;
+            spacing: 8px;
+            padding-right: 8px;
             height: root.height - bar.height;
             Sidebar { page <=> root.page; }
             Rectangle {
                 horizontal-stretch: 1;
+                border-radius: Theme.large;
+                clip: true;
+                background: Theme.surface;
                 if root.page == Page.home: Home { width: 100%; height: 100%; songs: root.songs; recent: root.recent; releases: root.releases; current: root.current; play(i) => { root.play(i); } }
                 if root.page == Page.dj: DjPage {
                     width: 100%; height: 100%;
@@ -544,7 +663,7 @@ export component App inherits Window {
                     wave-b: root.wave-b;
                 }
             }
-            if root.panel: SidePanel { songs: root.songs; current: root.current; playing: root.playing; lyrics: root.lyrics; play(i) => { root.play(i); } }
+            if root.panel: SidePanel { songs: root.songs; current: root.current; line: root.line; progress: root.progress; playing: root.playing; lyrics: root.lyrics; play(i) => { root.play(i); } }
         }
         bar := PlayerBar {
             y: root.height - self.height;
@@ -552,14 +671,22 @@ export component App inherits Window {
             playing <=> root.playing;
             progress <=> root.progress;
             panel <=> root.panel;
+            liked <=> root.liked;
+            seconds: root.seconds;
             skip(n) => { root.skip(n); }
             expand => { root.expanded = true; }
         }
     }
     if root.expanded: FullPlayer {
         width: 100%; height: 100%;
-        song: root.songs[root.current];
+        songs: root.songs;
+        current: root.current;
+        line: root.line;
+        seconds: root.seconds;
+        liked <=> root.liked;
         lyrics: root.lyrics;
+        play(i) => { root.play(i); }
+        open-dj => { root.page = Page.dj; root.expanded = false; }
         playing <=> root.playing;
         progress <=> root.progress;
         skip(n) => { root.skip(n); }

@@ -22,6 +22,20 @@ Impostazione `Stile copertina`, scelta anche nella configurazione iniziale con u
 
 Lo stile vale per player, album, menu, condivisione e libreria. Nelle righe degli elenchi e nel mini player resta sempre la copertina arrotondata, come nei concept. Se il sistema chiede meno animazioni, il disco sta fermo.
 
+## Material 3 Expressive
+
+Come Meld (`CommonTheme.kt`, `Shapes.kt`):
+
+- **Colori:** dalla copertina, specifica 2025. Variante `Neutral`, `TonalSpot` o `Vibrant` secondo quanto è acceso il colore. Gli sfondi usano sempre `TonalSpot`, per restare scuri come nei concept. Al cambio brano sfumano in 300 ms.
+- **Angoli:** 16, 20, 24, 28, 32; copertine piccole 8 e 12.
+- **Pulsanti:** tondi, si squadrano quando li premi o sono attivi. Play è tondo in pausa e squadrato in ascolto. Le scelte sono gruppi di pulsanti collegati.
+- **Barra del brano:** ondulata in ascolto, dritta in pausa.
+- **Viola di Kalulu:** solo attorno al logo.
+
+## Braccio del vinile
+
+In pausa sta fuori dal disco. In ascolto segue il minutaggio: bordo del disco a inizio brano, bordo della copertina alla fine. A schermo intero il vinile è alto il 32% della finestra.
+
 ## Forme nelle schede
 
 La forma dice subito che cos'è, senza leggere:

@@ -1,22 +1,81 @@
-use crate::Theme;
-use material_colors::{color::Rgb, theme::ThemeBuilder};
+use crate::Palette;
+use material_colors::{
+    color::Rgb,
+    dynamic_color::{SpecVersion, Variant},
+    hct::Hct,
+    theme::ThemeBuilder,
+};
 use slint::Color;
 
-/// Ricava i ruoli scuri di Material 3 da un colore della copertina.
-pub fn apply(theme: &Theme, seed: Color) {
-    let s = ThemeBuilder::with_source(Rgb::new(seed.red(), seed.green(), seed.blue())).build().schemes.dark;
+/// Ricava i ruoli scuri di Material 3 da un colore della copertina, con le regole di Meld:
+/// la variante dipende da quanto è acceso il colore e la specifica è quella del 2025.
+pub fn palette(seed: Color) -> Palette {
+    let seed = Rgb::new(seed.red(), seed.green(), seed.blue());
+    let scheme = |variant| {
+        ThemeBuilder::with_source(seed).variant(variant).spec_version(SpecVersion::Spec2025).build().schemes.dark
+    };
+    let s = scheme(variant(Hct::new(seed).get_chroma()));
+    // Gli sfondi restano quasi neri come nei concept: con `Vibrant` diventerebbero rossi o viola.
+    let calm = scheme(Variant::TonalSpot);
     let c = |c: Rgb| Color::from_rgb_u8(c.red, c.green, c.blue);
-    theme.set_primary(c(s.primary));
-    theme.set_on_primary(c(s.on_primary));
-    theme.set_primary_container(c(s.primary_container));
-    theme.set_on_primary_container(c(s.on_primary_container));
-    theme.set_secondary_container(c(s.secondary_container));
-    theme.set_on_secondary_container(c(s.on_secondary_container));
-    theme.set_surface(c(s.surface));
-    theme.set_container_low(c(s.surface_container_low));
-    theme.set_container(c(s.surface_container));
-    theme.set_container_high(c(s.surface_container_high));
-    theme.set_on_surface(c(s.on_surface));
-    theme.set_on_surface_variant(c(s.on_surface_variant));
-    theme.set_outline_variant(c(s.outline_variant));
+    Palette {
+        primary: c(s.primary),
+        on_primary: c(s.on_primary),
+        primary_container: c(s.primary_container),
+        on_primary_container: c(s.on_primary_container),
+        secondary_container: c(s.secondary_container),
+        on_secondary_container: c(s.on_secondary_container),
+        tertiary: c(s.tertiary),
+        tertiary_container: c(s.tertiary_container),
+        on_tertiary_container: c(s.on_tertiary_container),
+        surface: c(calm.surface),
+        container_low: c(calm.surface_container_low),
+        container: c(calm.surface_container),
+        container_high: c(calm.surface_container_high),
+        container_highest: c(calm.surface_container_highest),
+        on_surface: c(s.on_surface),
+        on_surface_variant: c(s.on_surface_variant),
+        outline_variant: c(s.outline_variant),
+    }
+}
+
+fn variant(chroma: f64) -> Variant {
+    match chroma {
+        c if c < 24.0 => Variant::Neutral,
+        c if c < 48.0 => Variant::TonalSpot,
+        _ => Variant::Vibrant,
+    }
+}
+
+/// Onda della barra di avanzamento, a tratti di 4 px.
+pub fn wave(width: f32, wavelength: f32, amplitude: f32, phase: f32) -> String {
+    use std::fmt::Write;
+    const STEP: f32 = 4.0;
+    let y = |x: f32| amplitude * ((x + phase) / wavelength.max(1.0) * std::f32::consts::TAU).sin();
+    let mut path = format!("M 0 {:.2}", y(0.0));
+    let mut x = 0.0;
+    while x < width {
+        x = (x + STEP).min(width);
+        let _ = write!(path, " L {x:.2} {:.2}", y(x));
+    }
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grey_covers_stay_neutral_and_bright_ones_vibrant() {
+        assert_eq!(variant(5.0), Variant::Neutral);
+        assert_eq!(variant(30.0), Variant::TonalSpot);
+        assert_eq!(variant(70.0), Variant::Vibrant);
+    }
+
+    #[test]
+    fn wave_covers_the_width() {
+        assert_eq!(wave(10.0, 40.0, 0.0, 0.0), "M 0 0.00 L 4.00 0.00 L 8.00 0.00 L 10.00 0.00");
+        assert!(wave(10.0, 40.0, 3.0, 10.0).starts_with("M 0 3.00"));
+        assert_eq!(wave(0.0, 40.0, 3.0, 0.0), "M 0 0.00");
+    }
 }
