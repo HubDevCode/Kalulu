@@ -1,191 +1,159 @@
 //! Motore YouTube di Kalulu, portato da InnerTubeX.
 //!
-//! Per ora c'è solo la via diretta senza account: si chiede il brano a più client,
-//! in ordine di priorità, e si usa il primo che dà un indirizzo audio che risponde.
-//! Mancano ancora SABR, token e decifrazione delle firme.
+//! [`YouTube::open`] trova l'audio di un brano e lo dà mentre si scarica; il resto è il catalogo:
+//! ricerca, home, album, artisti, playlist, code e radio.
 
+pub mod catalog;
+mod cipher;
 mod client;
 mod format;
+pub mod health;
+mod media;
+pub mod pages;
+mod player;
+mod resolve;
+mod sabr;
+mod session;
+mod token;
 
-pub use client::{CLIENTS, Client};
-pub use format::{AudioQuality, Format, best_audio};
+pub use catalog::Hints;
+pub use client::Client;
+pub use format::{AudioQuality, Format};
+pub use media::{Download, Failure, Reader};
+pub use player::{Reason, Tracking};
+pub use resolve::{Audio, Options, nonce, profile_of};
+pub use session::{Account, Locale};
+pub use token::{TokenProvider, Tokens};
 
-use serde::Deserialize;
-use serde_json::{Value, json};
-use std::io::Read;
+use serde_json::Value;
+use std::ops::Deref;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("rete: {0}")]
     Http(#[from] ureq::Error),
-    #[error("lettura dell'audio: {0}")]
-    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Cipher(#[from] cipher::Error),
     #[error("\"{0}\" non è un link o un codice di YouTube")]
     BadId(String),
     #[error("YouTube non ha dato i dati del visitatore")]
     NoVisitor,
+    #[error("{message}")]
+    Refused { reason: Reason, message: String },
     #[error("nessun client ha funzionato: {0}")]
     Unplayable(String),
+    #[error("{0}")]
+    Unexpected(String),
 }
 
-#[derive(Debug, Clone)]
-pub struct Stream {
-    pub title: String,
-    pub author: String,
-    pub client: &'static Client,
-    pub format: Format,
-    pub url: String,
-    pub size: u64,
+impl Error {
+    /// Problema di rete, non del brano: conviene riprovare più tardi e non saltare.
+    pub fn is_network(&self) -> bool {
+        matches!(self, Error::Http(e) if !matches!(e, ureq::Error::StatusCode(_)))
+    }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PlayerResponse {
-    playability_status: Playability,
-    #[serde(default)]
-    streaming_data: StreamingData,
-    video_details: Option<VideoDetails>,
+/// Copiarlo costa poco: le copie condividono sessione, salute dei client e player.
+#[derive(Clone)]
+pub struct YouTube(Arc<Inner>);
+
+pub struct Inner {
+    session: session::Session,
+    health: health::Health,
+    cipher: cipher::Cipher,
+    tokens: Mutex<Option<Arc<dyn TokenProvider>>>,
 }
 
-#[derive(Deserialize)]
-struct Playability {
-    status: String,
-    reason: Option<String>,
-}
+impl Deref for YouTube {
+    type Target = Inner;
 
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct StreamingData {
-    adaptive_formats: Vec<Format>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct VideoDetails {
-    video_id: String,
-    title: String,
-    author: String,
-}
-
-pub struct YouTube {
-    agent: ureq::Agent,
-    visitor: String,
+    fn deref(&self) -> &Inner {
+        &self.0
+    }
 }
 
 impl YouTube {
-    /// Apre una sessione anonima.
-    pub fn connect() -> Result<Self, Error> {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_connect(Some(std::time::Duration::from_secs(10)))
-            .timeout_global(Some(std::time::Duration::from_secs(60)))
-            .build()
-            .into();
-        let body = agent
-            .get("https://www.youtube.com/sw.js_data")
-            .header("User-Agent", client::WEB_AGENT)
-            .call()?
-            .body_mut()
-            .read_to_string()?;
-        let visitor = body
-            .find('[')
-            .and_then(|i| serde_json::from_str::<Value>(&body[i..]).ok())
-            .and_then(|v| find_visitor(&v))
-            .ok_or(Error::NoVisitor)?;
-        Ok(Self { agent, visitor })
+    /// Non usa la rete finché non serve. In `cache` tiene il player web tra un avvio e l'altro.
+    pub fn new(locale: Locale, cache: Option<PathBuf>) -> Self {
+        let session = session::Session::new(locale);
+        let cipher = cipher::Cipher::new(session.agent.clone(), cache);
+        Self(Arc::new(Inner {
+            session,
+            cipher,
+            health: Default::default(),
+            tokens: Default::default(),
+        }))
     }
 
-    /// Trova l'audio di un brano, provando i client uno dopo l'altro.
-    pub fn resolve(&self, video_id: &str, quality: AudioQuality) -> Result<Stream, Error> {
-        self.first_working(video_id, quality, Ok)
-    }
-
-    /// Trova e scarica un brano. Se un indirizzo smette di rispondere a metà, passa al client dopo.
-    pub fn fetch(&self, video_id: &str, quality: AudioQuality) -> Result<(Stream, Vec<u8>), Error> {
-        self.first_working(video_id, quality, |stream| {
-            let data = self.download(&stream).map_err(|e| e.to_string())?;
-            Ok((stream, data))
-        })
-    }
-
-    fn first_working<T>(
-        &self,
-        video_id: &str,
-        quality: AudioQuality,
-        then: impl Fn(Stream) -> Result<T, String>,
-    ) -> Result<T, Error> {
-        let mut failures = Vec::new();
-        for client in CLIENTS {
-            match self.try_client(client, video_id, quality).and_then(&then) {
-                Ok(found) => return Ok(found),
-                Err(why) => failures.push(format!("{} ({why})", client.id)),
+    /// Prepara in anticipo visitatore e player web, così il primo brano parte prima.
+    pub fn warm(&self) {
+        let youtube = self.clone();
+        std::thread::spawn(move || {
+            youtube.session.visitor().ok();
+            if let Ok(config) = youtube.session.watch_config("dQw4w9WgXcQ") {
+                youtube.cipher.warm(&config.player);
             }
-        }
-        Err(Error::Unplayable(failures.join(", ")))
+        });
+    }
+}
+
+impl Inner {
+    pub fn set_locale(&self, locale: Locale) {
+        self.session.set_locale(locale);
     }
 
-    fn try_client(&self, client: &'static Client, video_id: &str, quality: AudioQuality) -> Result<Stream, String> {
-        let response: PlayerResponse = self
-            .agent
-            .post("https://music.youtube.com/youtubei/v1/player?prettyPrint=false")
-            .header("User-Agent", client.user_agent)
-            .header("X-Goog-Api-Format-Version", "1")
-            .header("X-YouTube-Client-Name", client.number)
-            .header("X-YouTube-Client-Version", client.version)
-            .header("X-Goog-Visitor-Id", &self.visitor)
-            .header("Origin", "https://music.youtube.com")
-            .header("Referer", "https://music.youtube.com/")
-            .send_json(json!({
-                "context": client.context(&self.visitor),
-                "videoId": video_id,
-                "contentCheckOk": true,
-                "racyCheckOk": true,
-            }))
-            .and_then(|mut r| r.body_mut().read_json())
-            .map_err(|e| e.to_string())?;
-        let status = response.playability_status;
-        if status.status != "OK" {
-            return Err(status.reason.unwrap_or(status.status));
-        }
-        let details = response.video_details.ok_or("risposta senza dettagli")?;
-        // YouTube a volte risponde con un altro video al posto di quello chiesto.
-        if details.video_id != video_id {
-            return Err("risposta per un altro video".into());
-        }
-        let format = best_audio(&response.streaming_data.adaptive_formats, quality).ok_or("nessun indirizzo diretto")?;
-        let url = format.url.clone().ok_or("nessun indirizzo diretto")?;
-        // Un indirizzo può esserci e rispondere comunque 403: si prova prima di sceglierlo.
-        let probe = self.range(client, &url, 0, 1).map_err(|e| e.to_string())?;
-        let size = probe
-            .headers()
-            .get("content-range")
-            .and_then(|v| v.to_str().ok()?.rsplit('/').next()?.parse().ok())
-            .or(format.content_length)
-            .ok_or("lunghezza sconosciuta")?;
-        Ok(Stream { title: details.title, author: details.author, client, format: format.clone(), url, size })
+    pub fn locale(&self) -> Locale {
+        self.session.locale()
     }
 
-    fn range(&self, client: &Client, url: &str, from: u64, to: u64) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
-        self.agent
-            .get(url)
-            .header("User-Agent", client.user_agent)
-            .header("Range", format!("bytes={from}-{to}"))
-            .call()
+    pub fn set_account(&self, account: Option<Account>) {
+        self.session.set_account(account);
+        self.health.clear();
     }
 
-    /// Scarica l'audio a pezzi: chiederlo tutto insieme fa rallentare YouTube.
-    pub fn download(&self, stream: &Stream) -> Result<Vec<u8>, Error> {
-        const CHUNK: u64 = 1 << 20;
-        let mut data = Vec::with_capacity(stream.size as usize);
-        while (data.len() as u64) < stream.size {
-            let from = data.len() as u64;
-            let to = (from + CHUNK).min(stream.size) - 1;
-            let mut response = self.range(stream.client, &stream.url, from, to)?;
-            let got = response.body_mut().as_reader().take(to - from + 1).read_to_end(&mut data)?;
-            if got == 0 {
-                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
-            }
+    pub fn account(&self) -> Option<Account> {
+        self.session.account()
+    }
+
+    pub fn is_authenticated(&self) -> bool {
+        self.session.authenticated()
+    }
+
+    /// Codice dell'installazione da ritrovare al prossimo avvio.
+    pub fn visitor(&self) -> Option<String> {
+        self.session.known_visitor()
+    }
+
+    pub fn set_visitor(&self, visitor: Option<String>) {
+        self.session.set_visitor(visitor);
+    }
+
+    pub fn set_token_provider(&self, provider: Option<Arc<dyn TokenProvider>>) {
+        *self.tokens.lock().unwrap() = provider;
+    }
+
+    fn tokens(&self) -> Option<Arc<dyn TokenProvider>> {
+        self.tokens.lock().unwrap().clone()
+    }
+
+    /// Segnala che un profilo ha smesso di mandare audio durante l'ascolto.
+    pub fn report_failure(&self, profile: &str, forbidden: bool) {
+        if let Some(found) = profile_of(profile) {
+            let why = if forbidden {
+                health::Failure::Forbidden
+            } else {
+                health::Failure::Media
+            };
+            self.health.failure(found.id, why, None);
         }
-        Ok(data)
+    }
+
+    /// La rete è cambiata: errori e indirizzi di prima non valgono più.
+    pub fn network_changed(&self) {
+        self.health.clear();
+        self.session.forget_config();
     }
 }
 
@@ -199,9 +167,13 @@ fn find_visitor(v: &Value) -> Option<String> {
 
 /// Ricava il codice del video da un link di YouTube o YouTube Music.
 pub fn video_id(input: &str) -> Result<&str, Error> {
-    let valid = |s: &str| s.len() == 11 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    let valid = |s: &str| {
+        s.len() == 11
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
     let input = input.trim();
-    ["?v=", "&v=", "youtu.be/", "/shorts/", "/embed/"]
+    ["?v=", "&v=", "youtu.be/", "/shorts/", "/embed/", "/live/"]
         .iter()
         .find_map(|mark| input.split_once(mark))
         .map(|(_, rest)| rest.split(['?', '&', '/', '#']).next().unwrap_or(rest))
