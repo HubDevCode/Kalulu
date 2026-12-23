@@ -5,8 +5,10 @@
 //! 3. [`Mixer`] esegue la transizione campione per campione.
 
 mod analysis;
+mod limit;
 mod mix;
 mod plan;
+mod stretch;
 
 pub use analysis::{ANALYSIS_RATE, Analysis, analyze, camelot_distance};
 pub use mix::{Frame, Mixer, Source, VecSource};

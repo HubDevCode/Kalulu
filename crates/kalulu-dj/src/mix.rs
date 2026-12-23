@@ -1,4 +1,8 @@
-use crate::plan::{Style, Transition};
+use crate::{
+    limit::Limiter,
+    plan::{Style, Transition},
+    stretch::Stretch,
+};
 use std::f64::consts::{FRAC_PI_2, PI};
 
 /// Un istante di audio stereo.
@@ -147,56 +151,6 @@ impl Effects {
     }
 }
 
-/// Lettura a velocità variabile, con interpolazione cubica.
-struct Varispeed<S> {
-    src: S,
-    rate: f64,
-    history: [Frame; 4],
-    frac: f64,
-    /// Istanti di silenzio aggiunti dopo la fine, per svuotare l'interpolatore.
-    padding: usize,
-    active: bool,
-}
-
-impl<S: Source> Varispeed<S> {
-    fn new(mut src: S, rate: f64) -> Self {
-        let active = rate != 1.0;
-        let mut history = [[0.0; 2]; 4];
-        let mut padding = 0;
-        if active {
-            padding = 3 - src.read(&mut history[1..]);
-        }
-        Self { src, rate, history, frac: 0.0, padding, active }
-    }
-
-    fn read(&mut self, out: &mut [Frame]) -> usize {
-        if !self.active {
-            return self.src.read(out);
-        }
-        for (i, frame) in out.iter_mut().enumerate() {
-            while self.frac >= 1.0 {
-                self.frac -= 1.0;
-                self.history.rotate_left(1);
-                self.history[3] = [0.0; 2];
-                if self.padding > 0 || self.src.read(&mut self.history[3..]) == 0 {
-                    self.padding += 1;
-                }
-            }
-            if self.padding >= 3 {
-                return i;
-            }
-            let [p, q, r, s] = self.history;
-            let t = self.frac as f32;
-            *frame = std::array::from_fn(|c| {
-                let (p, q, r, s) = (p[c], q[c], r[c], s[c]);
-                q + 0.5 * t * (r - p + t * (2.0 * p - 5.0 * q + 4.0 * r - s + t * (3.0 * (q - r) + s - p)))
-            });
-            self.frac += self.rate;
-        }
-        out.len()
-    }
-}
-
 enum Phase {
     /// Suona il brano che esce, fino al punto di mix.
     Before(usize),
@@ -209,9 +163,46 @@ enum Phase {
 /// Suona il brano che esce, la transizione e poi quello che entra.
 /// Il brano che entra va dato già posizionato su [`Transition::in_offset`].
 pub struct Mixer<A, B> {
+    decks: Decks<A, B>,
+    limiter: Limiter,
+    ended: bool,
+}
+
+impl<A: Source, B: Source> Mixer<A, B> {
+    /// `until_mix` sono gli istanti che mancano al punto di mix nel brano che esce.
+    pub fn new(plan: Transition, out: A, incoming: B, sample_rate: u32, until_mix: usize) -> Self {
+        Self { decks: Decks::new(plan, out, incoming, sample_rate, until_mix), limiter: Limiter::new(sample_rate), ended: false }
+    }
+
+    pub fn is_mixing(&self) -> bool {
+        matches!(self.decks.phase, Phase::Mixing(_))
+    }
+}
+
+impl<A: Source, B: Source> Source for Mixer<A, B> {
+    fn read(&mut self, out: &mut [Frame]) -> usize {
+        let mut block = [[0.0; 2]; BLOCK];
+        for (i, frame) in out.iter_mut().enumerate() {
+            while !self.ended && self.limiter.hungry() {
+                let n = self.decks.read(&mut block);
+                self.ended = n < BLOCK;
+                let together = matches!(self.decks.phase, Phase::Mixing(_) | Phase::Settling(_));
+                block[..n].iter().for_each(|&f| self.limiter.push(f, together));
+            }
+            match self.limiter.pop() {
+                Some(f) => *frame = f,
+                None => return i,
+            }
+        }
+        out.len()
+    }
+}
+
+/// I due piatti, prima del limitatore.
+struct Decks<A, B> {
     plan: Transition,
     out: A,
-    incoming: Varispeed<B>,
+    incoming: Stretch<B>,
     out_fx: Effects,
     in_fx: Effects,
     phase: Phase,
@@ -223,14 +214,13 @@ pub struct Mixer<A, B> {
     out_buf: [Frame; BLOCK],
 }
 
-impl<A: Source, B: Source> Mixer<A, B> {
-    /// `until_mix` sono gli istanti che mancano al punto di mix nel brano che esce.
-    pub fn new(plan: Transition, out: A, incoming: B, sample_rate: u32, until_mix: usize) -> Self {
+impl<A: Source, B: Source> Decks<A, B> {
+    fn new(plan: Transition, out: A, incoming: B, sample_rate: u32, until_mix: usize) -> Self {
         let sr = f64::from(sample_rate);
         // Blocchi interi, così il risultato non dipende da quanto si legge alla volta.
         let blocks = |secs: f64| ((secs * sr) as usize).max(1).next_multiple_of(BLOCK);
         Self {
-            incoming: Varispeed::new(incoming, if plan.in_rate > 0.0 { plan.in_rate } else { 1.0 }),
+            incoming: Stretch::new(incoming, if plan.in_rate > 0.0 { plan.in_rate } else { 1.0 }, sample_rate),
             out_fx: Effects::new(sr, plan.beat),
             in_fx: Effects::new(sr, 0.0),
             phase: Phase::Before(until_mix),
@@ -243,10 +233,6 @@ impl<A: Source, B: Source> Mixer<A, B> {
             out,
             plan,
         }
-    }
-
-    pub fn is_mixing(&self) -> bool {
-        matches!(self.phase, Phase::Mixing(_))
     }
 
     fn mix_block(&mut self, frames: &mut [Frame], done: usize) {
@@ -266,9 +252,7 @@ impl<A: Source, B: Source> Mixer<A, B> {
             *f = [(i[0] + o[0]) as f32, (i[1] + o[1]) as f32];
         }
     }
-}
 
-impl<A: Source, B: Source> Source for Mixer<A, B> {
     fn read(&mut self, out: &mut [Frame]) -> usize {
         let mut filled = 0;
         while filled < out.len() {
@@ -297,6 +281,7 @@ impl<A: Source, B: Source> Source for Mixer<A, B> {
                         self.in_fx.set(Params { gain: self.in_gain + (1.0 - self.in_gain) * t, ..NEUTRAL });
                     }
                     if done >= self.ramp {
+                        self.incoming.release();
                         self.phase = Phase::After;
                         continue;
                     }
@@ -440,14 +425,35 @@ mod tests {
     }
 
     #[test]
-    fn la_velocita_cambia_e_poi_torna_normale() {
-        let p = Transition { in_rate: 1.1, ..plan(Style::Blend) };
+    fn la_velocita_cambia_ma_non_l_intonazione() {
         let sr = SR as usize;
-        let out = render(Mixer::new(p, tone(100.0, 10.0), tone(440.0, 20.0), SR, 6 * sr), 512);
-        let hz = |x: &[Frame]| x.windows(2).filter(|w| w[0][0] < 0.0 && w[1][0] >= 0.0).count();
-        // A mix quasi finito suona ancora veloce, dopo il ritorno è a 440 Hz.
-        assert!(hz(&out[12 * sr..13 * sr]).abs_diff(440) <= 1);
-        // 4 s a 1,1 e 1 s di ritorno consumano 0,45 s in più del brano nuovo.
-        assert!((out.len() as f64 / sr as f64 - 25.55).abs() < 0.02, "{}", out.len());
+        for (rate, length) in [(1.1, 25.55), (0.92, 26.36)] {
+            let p = Transition { in_rate: rate, ..plan(Style::Blend) };
+            let out = render(Mixer::new(p, tone(100.0, 10.0), tone(440.0, 20.0), SR, 6 * sr), 512);
+            let hz = |x: &[Frame]| x.windows(2).filter(|w| w[0][0] < 0.0 && w[1][0] >= 0.0).count();
+            // A mix quasi finito suona a un'altra velocità, dopo il ritorno a quella normale: sempre 440 Hz.
+            for at in [9 * sr + sr / 2, 12 * sr] {
+                assert!(hz(&out[at..at + sr]).abs_diff(440) <= 6, "{rate}: {} Hz", hz(&out[at..at + sr]));
+            }
+            // 4 s alla nuova velocità e 1 s di ritorno cambiano la durata del brano nuovo.
+            assert!((out.len() as f64 / sr as f64 - length).abs() < 0.03, "{rate}: {}", out.len());
+            let jump = out.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
+            assert!(jump < 0.3, "{rate}: scatto di {jump}");
+        }
+    }
+
+    #[test]
+    fn due_brani_forti_non_distorcono() {
+        let loud = |hz| {
+            let mut t = tone(hz, 12.0);
+            t.frames.iter_mut().for_each(|f| *f = f.map(|v| v * 3.2));
+            t
+        };
+        let sr = SR as usize;
+        let out = render(Mixer::new(plan(Style::Blend), loud(300.0), loud(440.0), SR, 6 * sr), 512);
+        let peak = |x: &[Frame]| x.iter().map(|f| f[0].abs()).fold(0.0, f32::max);
+        assert!(peak(&out[6 * sr..10 * sr]) <= crate::limit::CEILING + 1e-5);
+        // Da solo il brano resta com'era.
+        assert!(peak(&out[sr..5 * sr]) > 0.95);
     }
 }
