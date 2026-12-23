@@ -724,7 +724,9 @@ mod tests {
         let paused = s.engine.heard();
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(s.engine.heard(), paused);
-        assert_eq!(s.recording.lock().unwrap().last(), Some(&[0.0; 2]));
+        // Lo sfumare della pausa può lasciare un residuo che non si sente.
+        let last = *s.recording.lock().unwrap().last().unwrap();
+        assert!(last.iter().all(|x| x.abs() < 1e-6), "{last:?}");
         s.engine.set_playing(true);
         std::thread::sleep(Duration::from_millis(200));
         assert!(s.engine.heard().position_ms > paused.position_ms + 100);
