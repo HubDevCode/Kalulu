@@ -20,8 +20,9 @@ mod yt;
 
 type Res<T> = Result<T, Box<dyn Error>>;
 const RATE: u32 = 48_000;
-/// Secondi da tenere prima e dopo la transizione nel file di prova.
+/// Secondi da tenere prima e dopo la transizione nel file di prova; dopo servono a sentire il drop.
 const MARGIN: f64 = 15.0;
+const AFTER: f64 = 35.0;
 
 const USAGE: &str = "Uso:
   kalulu-prova scarica <brano> <file>
@@ -157,7 +158,7 @@ fn mix(a: &str, b: &str, out: &str, style: &str, model: Option<&str>) -> Res<()>
     one.drain(..mix_at - before);
     two.drain(..at(t.in_offset).min(two.len()));
     let [first, second] = parts;
-    let mut result = vec![[0.0; 2]; before + at(t.length + t.ramp + MARGIN)];
+    let mut result = vec![[0.0; 2]; before + at(t.length + t.ramp + AFTER)];
     let n = Mixer::with_parts(t, (VecSource::new(one), first), (VecSource::new(two), second), RATE, before, 0).read(&mut result);
     write_wav(out, &result[..n])?;
     println!("  scritto {out}: il mix comincia a {:.0} s", before as f64 / f64::from(RATE));
