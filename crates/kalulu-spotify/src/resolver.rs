@@ -2,7 +2,7 @@
 
 use crate::matching::{self, Candidate, Confidence, Query, Step};
 use crate::model::{Album, Artist, Track};
-use kalulu_data::Data;
+use kalulu_data::{Data, now_ms};
 use kalulu_youtube::pages::Song;
 use kalulu_youtube::{YouTube, pages};
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,37 @@ pub struct Stored {
     pub manual: bool,
     pub version: u32,
     pub query: Query,
+    /// Quando è stato trovato la prima volta.
+    #[serde(default)]
+    pub at: i64,
+}
+
+impl Stored {
+    /// Abbastanza sicuro da fidarsi anche nel verso opposto.
+    fn is_trusted(&self) -> bool {
+        self.manual || self.confidence == Confidence::High
+    }
+
+    fn track(self, id: &str) -> Track {
+        let query = self.query;
+        let artist = |name| Artist {
+            name,
+            ..Default::default()
+        };
+        Track {
+            id: id.into(),
+            name: query.title,
+            artists: query.artists.into_iter().map(artist).collect(),
+            album: query.album.map(|name| Album {
+                name,
+                ..Default::default()
+            }),
+            duration_ms: query.duration_ms.unwrap_or(0),
+            explicit: query.explicit == Some(true),
+            isrc: query.isrc,
+            playable: None,
+        }
+    }
 }
 
 /// Chi cerca su YouTube Music.
@@ -97,6 +128,8 @@ struct Inner {
     done: Condvar,
     slots: Mutex<usize>,
     free: Condvar,
+    /// Da ogni brano di YouTube a quelli di Spotify, letto dal disco la prima volta che serve.
+    links: Mutex<Option<HashMap<String, Vec<String>>>>,
 }
 
 impl Resolver {
@@ -108,6 +141,7 @@ impl Resolver {
             done: Condvar::new(),
             slots: Mutex::new(PARALLEL),
             free: Condvar::new(),
+            links: Mutex::default(),
         }))
     }
 
@@ -199,6 +233,7 @@ impl Resolver {
             manual: false,
             version: matching::VERSION,
             query,
+            at: now_ms(),
         };
         self.save(&track.id, &stored);
         match stored.song {
@@ -234,6 +269,81 @@ impl Resolver {
     fn save(&self, id: &str, stored: &Stored) {
         // Se il disco non va si perde solo il ricordo della ricerca.
         self.0.data.put(SPACE, id, stored).ok();
+        self.unlink(id);
+        if let (Some(links), Some(song)) = (&mut *self.0.links.lock().unwrap(), &stored.song) {
+            links.entry(song.id.clone()).or_default().push(id.into());
+        }
+    }
+
+    fn unlink(&self, id: &str) {
+        if let Some(links) = &mut *self.0.links.lock().unwrap() {
+            links.values_mut().for_each(|ids| ids.retain(|i| i != id));
+        }
+    }
+
+    /// I brani di Spotify abbinati a uno di YouTube, dall'ultimo.
+    fn linked(&self, video_id: &str) -> Vec<(String, Stored)> {
+        let ids = {
+            let mut links = self.0.links.lock().unwrap();
+            let links = links.get_or_insert_with(|| {
+                let mut links: HashMap<String, Vec<String>> = HashMap::new();
+                for (id, stored) in self.0.data.all::<Stored>(SPACE).unwrap_or_default() {
+                    if let Some(song) = stored.song {
+                        links.entry(song.id).or_default().push(id);
+                    }
+                }
+                links
+            });
+            links.get(video_id).cloned().unwrap_or_default()
+        };
+        ids.into_iter()
+            .rev()
+            .filter_map(|id| Some((id.clone(), self.stored(&id)?.0)))
+            .collect()
+    }
+
+    /// Come [`Resolver::track_of`], ma solo abbinamenti sicuri. Il primo è il migliore.
+    pub fn trusted_tracks_of(&self, video_id: &str) -> Vec<Track> {
+        let trusted = self
+            .linked(video_id)
+            .into_iter()
+            .filter(|(_, s)| s.is_trusted());
+        trusted.map(|(id, stored)| stored.track(&id)).collect()
+    }
+
+    /// Il brano di YouTube e il momento in cui è stato trovato, anche se l'abbinamento non è sicuro.
+    pub(crate) fn matched_at(&self, id: &str) -> Option<(String, i64)> {
+        let stored = self.stored(id)?.0;
+        Some((stored.song?.id, stored.at))
+    }
+
+    /// Ricorda un abbinamento trovato partendo da YouTube, se non ce n'è già uno.
+    pub(crate) fn remember(&self, track: &Track, song: &Song, score: f64) {
+        if self.stored(&track.id).is_none() {
+            let stored = Stored {
+                song: Some(song.clone()),
+                score,
+                confidence: Confidence::High,
+                manual: false,
+                version: matching::VERSION,
+                query: track.query(),
+                at: now_ms(),
+            };
+            self.save(&track.id, &stored);
+        }
+    }
+
+    /// Un brano arrivato senza durata o artisti non si può cercare: si completa da YouTube.
+    pub(crate) fn complete(&self, song: &Song) -> Song {
+        if song.duration.is_some() && !song.artists.is_empty() {
+            return song.clone();
+        }
+        self.0
+            .finder
+            .song(&song.id)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| song.clone())
     }
 
     /// Tutte le versioni trovate, per scegliere a mano. Le migliori per prime.
@@ -264,6 +374,7 @@ impl Resolver {
             manual: true,
             version: matching::VERSION,
             query: track.query(),
+            at: now_ms(),
         };
         self.save(&track.id, &stored);
     }
@@ -287,36 +398,15 @@ impl Resolver {
     /// Dimentica la scelta: la prossima volta si cerca di nuovo.
     pub fn forget(&self, id: &str) {
         self.0.data.delete(SPACE, Some(id)).ok();
+        self.unlink(id);
     }
 
     /// Il brano di Spotify che corrisponde a uno di YouTube già abbinato.
     pub fn track_of(&self, video_id: &str) -> Option<Track> {
-        let all = self.0.data.all::<Stored>(SPACE).ok()?;
-        let (id, stored) = all
+        self.linked(video_id)
             .into_iter()
-            .rev()
-            .find(|(_, s)| s.song.as_ref().is_some_and(|s| s.id == video_id))?;
-        let query = stored.query;
-        Some(Track {
-            id,
-            name: query.title,
-            artists: query
-                .artists
-                .into_iter()
-                .map(|name| Artist {
-                    name,
-                    ..Default::default()
-                })
-                .collect(),
-            album: query.album.map(|name| Album {
-                name,
-                ..Default::default()
-            }),
-            duration_ms: query.duration_ms.unwrap_or(0),
-            explicit: query.explicit == Some(true),
-            isrc: query.isrc,
-            playable: None,
-        })
+            .next()
+            .map(|(id, stored)| stored.track(&id))
     }
 }
 

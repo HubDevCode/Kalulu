@@ -2,7 +2,9 @@
 
 mod api;
 mod auth;
+mod dates;
 mod hashes;
+pub mod likes;
 pub mod matching;
 pub mod model;
 mod net;
@@ -12,5 +14,6 @@ mod resolver;
 
 pub use api::{Range, Save, Spotify};
 pub use auth::Session;
+pub use likes::{Likes, Link};
 pub use playback::{Pages, Playback, Request, Summary};
 pub use resolver::{Match, Resolver};
