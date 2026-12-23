@@ -1,0 +1,67 @@
+# Kalulu
+
+Client musicale scritto in Rust: la libreria di Spotify e l'audio di YouTube Music in un'unica app.
+
+È la riscrittura in Rust di [Meld](https://github.com/FrancescoGrazioso/Meld), con le stesse funzioni e la stessa logica, ma con una grafica propria.
+
+> **Stato:** progetto appena creato, non c'è ancora niente da avviare.
+
+## Obiettivi
+
+- **Stessa logica di Meld:** abbinamento dei brani, coda, precaricamento, crossfade, cache, like e gestione degli errori.
+- **Stessa velocità o migliore:** da misurare con Meld sugli stessi brani.
+- **Tutto in Rust**, grafica compresa. FFmpeg, PipeWire e la WebView di sistema restano librerie native, come in Meld.
+- **Mobile e desktop:** prima il desktop Linux, poi Android. Le altre piattaforme si valutano dopo.
+
+## Grafica
+
+La base è **Material 3**, come in Meld: ruoli di colore, tipografia, forme, stati e movimento. Serve a dare un formato coerente a tutta l'app.
+
+Lo stile viene dai disegni in `concept/`:
+
+1. I concept danno la direzione creativa: disposizione, carattere e idee. Vanno migliorati, non copiati al pixel.
+2. Material 3 dà le regole: dove il concept non dice niente, si segue Material 3.
+3. Mobile e desktop condividono colori, forme e componenti, ma ognuno ha la sua disposizione.
+
+Strumento previsto: [Slint](https://slint.dev), da confermare con una schermata di prova presa dai concept.
+
+## Cartelle
+
+| Cartella | Contenuto |
+|---|---|
+| `concept/mobile` | Concept per telefono |
+| `concept/desktop` | Concept per computer |
+| `riferimenti/` | Codice originale da consultare, escluso da git |
+
+## Tappe
+
+- [ ] **1. Motore audio:** da un link YouTube al suono (InnerTube, SABR, token, FFmpeg, PipeWire)
+- [ ] **2. Coda e riproduzione:** precaricamento, gapless, crossfade, cache, ripresa dopo gli errori
+- [ ] **3. Spotify:** accesso, libreria, ricerca, abbinamento, like
+- [ ] **4. Sistema grafico:** Material 3 adattato ai concept, colori, componenti
+- [ ] **5. Schermate desktop**
+- [ ] **6. Schermate mobile e Android**
+- [ ] **7. Resto di Meld:** testi, download, radio, file locali, Listen Together, scrobbling e altro
+- [ ] **8. Confronto con Meld:** velocità, memoria, funzioni mancanti
+
+## Riferimenti
+
+Versioni usate come base:
+
+- Meld: `dd113f85303f34f25b5cad2918c52a96e500cbc1`
+- [InnerTubeX](https://github.com/MetrolistGroup/innertubex): `e1909869d447f6bc8b570f61c03070e61ea974bc`
+
+Per riscaricarle:
+
+```sh
+git clone https://github.com/FrancescoGrazioso/Meld riferimenti/meld
+git clone https://github.com/MetrolistGroup/innertubex riferimenti/innertubex
+git -C riferimenti/meld checkout dd113f85303f34f25b5cad2918c52a96e500cbc1
+git -C riferimenti/innertubex checkout e1909869d447f6bc8b570f61c03070e61ea974bc
+```
+
+## Licenza e crediti
+
+GPL-3.0, la stessa di Meld e InnerTubeX: vedi [LICENSE](LICENSE). Kalulu deriva dal lavoro di Meld, [Metrolist](https://github.com/MetrolistGroup/Metrolist) e InnerTubeX.
+
+Non è affiliato a Spotify, YouTube o Google. Usa API non ufficiali, che possono smettere di funzionare.
