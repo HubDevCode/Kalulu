@@ -1,6 +1,13 @@
 //! Decodifica con le librerie di FFmpeg: da un file, anche mentre si scarica, a istanti stereo.
 
-#[allow(non_upper_case_globals, non_camel_case_types, non_snake_case, dead_code, clippy::all, unsafe_op_in_unsafe_fn)]
+#[allow(
+    non_upper_case_globals,
+    non_camel_case_types,
+    non_snake_case,
+    dead_code,
+    clippy::all,
+    unsafe_op_in_unsafe_fn
+)]
 mod ff {
     include!(concat!(env!("OUT_DIR"), "/ffmpeg.rs"));
 }
@@ -38,7 +45,12 @@ const IO: c_int = -5;
 
 unsafe extern "C" fn read(opaque: *mut c_void, buf: *mut u8, size: c_int) -> c_int {
     // SAFETY: `opaque` è l'`Input` di `Decoder::open`, vivo quanto il contesto; FFmpeg garantisce `size` byte.
-    let (input, buf) = unsafe { (&mut *opaque.cast::<Input>(), std::slice::from_raw_parts_mut(buf, size as usize)) };
+    let (input, buf) = unsafe {
+        (
+            &mut *opaque.cast::<Input>(),
+            std::slice::from_raw_parts_mut(buf, size as usize),
+        )
+    };
     match input.media.read(buf) {
         Ok(0) => EOF,
         Ok(n) => n as c_int,
@@ -109,7 +121,11 @@ impl Decoder {
         let len = media.seek(SeekFrom::End(0)).map_err(io_error)? as i64;
         media.seek(SeekFrom::Start(0)).map_err(io_error)?;
         let mut d = Self {
-            input: Box::into_raw(Box::new(Input { media, len, error: None })),
+            input: Box::into_raw(Box::new(Input {
+                media,
+                len,
+                error: None,
+            })),
             io: ptr::null_mut(),
             format: ptr::null_mut(),
             codec: ptr::null_mut(),
@@ -129,7 +145,15 @@ impl Decoder {
             ff::av_log_set_level(ff::AV_LOG_FATAL as c_int);
             const BUFFER: usize = 32 << 10;
             let buffer = ff::av_malloc(BUFFER).cast();
-            d.io = ff::avio_alloc_context(buffer, BUFFER as c_int, 0, d.input.cast(), Some(read), None, Some(seek));
+            d.io = ff::avio_alloc_context(
+                buffer,
+                BUFFER as c_int,
+                0,
+                d.input.cast(),
+                Some(read),
+                None,
+                Some(seek),
+            );
             d.format = ff::avformat_alloc_context();
             if d.io.is_null() || d.format.is_null() {
                 return Err(Error::Decode("memoria finita".into()));
@@ -139,12 +163,20 @@ impl Decoder {
             // Basta poco per riconoscere un file di YouTube: leggere di più ritarda la partenza.
             (*d.format).probesize = 128 << 10;
             // Se fallisce, `avformat_open_input` libera il contesto e azzera il puntatore.
-            let code = ff::avformat_open_input(&mut d.format, ptr::null(), ptr::null(), ptr::null_mut());
+            let code =
+                ff::avformat_open_input(&mut d.format, ptr::null(), ptr::null(), ptr::null_mut());
             d.check(code)?;
             let code = ff::avformat_find_stream_info(d.format, ptr::null_mut());
             d.check(code)?;
             let mut codec = ptr::null();
-            d.stream = ff::av_find_best_stream(d.format, ff::AVMediaType_AVMEDIA_TYPE_AUDIO, -1, -1, &mut codec, 0);
+            d.stream = ff::av_find_best_stream(
+                d.format,
+                ff::AVMediaType_AVMEDIA_TYPE_AUDIO,
+                -1,
+                -1,
+                &mut codec,
+                0,
+            );
             d.check(d.stream)?;
             for i in 0..(*d.format).nb_streams as usize {
                 let stream = *(*d.format).streams.add(i);
@@ -160,7 +192,10 @@ impl Decoder {
             if d.codec.is_null() || d.packet.is_null() || d.frame.is_null() {
                 return Err(Error::Decode("memoria finita".into()));
             }
-            d.check(ff::avcodec_parameters_to_context(d.codec, (*stream).codecpar))?;
+            d.check(ff::avcodec_parameters_to_context(
+                d.codec,
+                (*stream).codecpar,
+            ))?;
             (*d.codec).pkt_timebase = (*stream).time_base;
             d.check(ff::avcodec_open2(d.codec, codec, ptr::null_mut()))?;
         }
@@ -203,17 +238,25 @@ impl Decoder {
                 let room = ff::swr_get_out_samples(self.swr, frame.nb_samples).max(0) as usize;
                 let mut mono = vec![0f32; if channels == 1 { room } else { 0 }];
                 out.resize(base + room, [0.0; 2]);
-                let mut target: *mut u8 =
-                    if channels == 1 { mono.as_mut_ptr().cast() } else { out[base..].as_mut_ptr().cast() };
+                let target: *mut u8 = if channels == 1 {
+                    mono.as_mut_ptr().cast()
+                } else {
+                    out[base..].as_mut_ptr().cast()
+                };
                 let input = frame.extended_data as *mut *const u8;
-                let got = ff::swr_convert(self.swr, &mut target, room as c_int, input, frame.nb_samples);
+                let got =
+                    ff::swr_convert(self.swr, &target, room as c_int, input, frame.nb_samples);
                 let got = got.max(0) as usize;
                 for (frame, sample) in out[base..].iter_mut().zip(&mono) {
                     *frame = [*sample; 2];
                 }
                 out.truncate(base + got);
                 if let Some(target) = self.skip_to {
-                    let at = if frame.pts == i64::MIN { target } else { frame.pts as f64 * self.time_base - self.start() };
+                    let at = if frame.pts == i64::MIN {
+                        target
+                    } else {
+                        frame.pts as f64 * self.time_base - self.start()
+                    };
                     let early = ((target - at) * f64::from(self.rate)).round().max(0.0) as usize;
                     out.drain(base..base + early.min(got));
                     if early >= got {
@@ -230,7 +273,11 @@ impl Decoder {
         // SAFETY: il flusso scelto esiste.
         let start = unsafe { (**(*self.format).streams.add(self.stream as usize)).start_time };
         // Un inizio negativo è il ritardo del codec, che FFmpeg toglie già da sé.
-        if start <= 0 { 0.0 } else { start as f64 * self.time_base }
+        if start <= 0 {
+            0.0
+        } else {
+            start as f64 * self.time_base
+        }
     }
 
     /// Dà al codec il prossimo pacchetto del brano.
@@ -248,7 +295,11 @@ impl Decoder {
                 }
                 self.check(code)?;
                 let ours = (*self.packet).stream_index == self.stream;
-                let code = if ours { ff::avcodec_send_packet(self.codec, self.packet) } else { 0 };
+                let code = if ours {
+                    ff::avcodec_send_packet(self.codec, self.packet)
+                } else {
+                    0
+                };
                 ff::av_packet_unref(self.packet);
                 if !ours {
                     continue;
@@ -299,7 +350,12 @@ impl Decoder {
             // L'Opus ha bisogno di un po' di audio prima per assestarsi.
             let from = (target - 0.08).max(0.0) + self.start();
             let ts = (from / self.time_base) as i64;
-            let code = ff::av_seek_frame(self.format, self.stream, ts, ff::AVSEEK_FLAG_BACKWARD as c_int);
+            let code = ff::av_seek_frame(
+                self.format,
+                self.stream,
+                ts,
+                ff::AVSEEK_FLAG_BACKWARD as c_int,
+            );
             self.check(code)?;
             ff::avcodec_flush_buffers(self.codec);
             ff::swr_free(&mut self.swr);
@@ -329,7 +385,11 @@ impl Drop for Decoder {
 }
 
 /// Un canale solo di tutto il brano, alla frequenza dell'analisi.
-pub fn decode_mono(media: Box<dyn Media>, rate: u32, mut go: impl FnMut() -> bool) -> Result<Vec<f32>, Error> {
+pub fn decode_mono(
+    media: Box<dyn Media>,
+    rate: u32,
+    mut go: impl FnMut() -> bool,
+) -> Result<Vec<f32>, Error> {
     let mut decoder = Decoder::mono(media, rate)?;
     let (mut frames, mut samples) = (Vec::new(), Vec::new());
     while go() && decoder.next(&mut frames)? {
@@ -399,7 +459,11 @@ pub(crate) mod tests {
         struct Broken(Cursor<Vec<u8>>);
         impl Read for Broken {
             fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-                if self.0.position() > 100_000 { Err(std::io::Error::other("rete caduta")) } else { self.0.read(buf) }
+                if self.0.position() > 100_000 {
+                    Err(std::io::Error::other("rete caduta"))
+                } else {
+                    self.0.read(buf)
+                }
             }
         }
         impl Seek for Broken {
@@ -428,7 +492,11 @@ pub(crate) mod tests {
         let mut d = Decoder::open(Box::new(Cursor::new(data.clone()))).unwrap();
         let mut first = Vec::new();
         d.next(&mut first).unwrap();
-        println!("primo pezzo in {:?}, durata {:?}", start.elapsed(), d.duration_ms());
+        println!(
+            "primo pezzo in {:?}, durata {:?}",
+            start.elapsed(),
+            d.duration_ms()
+        );
         let mut whole = first;
         whole.extend(all(&mut d));
         println!("tutto in {:?}, {} istanti", start.elapsed(), whole.len());
@@ -443,13 +511,25 @@ pub(crate) mod tests {
             // Il contenitore segna i tempi al millisecondo: si accetta quello scarto e non di più.
             let difference = |lag: i64| {
                 let at = (at as i64 + 4800 + lag) as usize;
-                out[4800..9600].iter().zip(&whole[at..]).map(|(a, b)| f64::from((a[0] - b[0]).abs())).sum::<f64>()
+                out[4800..9600]
+                    .iter()
+                    .zip(&whole[at..])
+                    .map(|(a, b)| f64::from((a[0] - b[0]).abs()))
+                    .sum::<f64>()
             };
-            let lag = (-3000..3000).min_by(|a, b| difference(*a).total_cmp(&difference(*b))).unwrap();
+            let lag = (-3000..3000)
+                .min_by(|a, b| difference(*a).total_cmp(&difference(*b)))
+                .unwrap();
             println!("salto a {ms}: {:?}, scarto {lag} istanti", start.elapsed());
             assert!(lag.abs() <= 48);
         }
         let start = std::time::Instant::now();
-        println!("mono: {} campioni in {:?}", decode_mono(Box::new(Cursor::new(data)), 11_025, || true).unwrap().len(), start.elapsed());
+        println!(
+            "mono: {} campioni in {:?}",
+            decode_mono(Box::new(Cursor::new(data)), 11_025, || true)
+                .unwrap()
+                .len(),
+            start.elapsed()
+        );
     }
 }

@@ -6,7 +6,8 @@ fn main() {
     println!("cargo:rerun-if-changed=src/ffmpeg.h");
     let mut include = Vec::new();
     for lib in ["libavformat", "libavcodec", "libswresample", "libavutil"] {
-        let found = pkg_config::probe_library(lib).expect("servono le librerie di sviluppo di FFmpeg");
+        let found =
+            pkg_config::probe_library(lib).expect("servono le librerie di sviluppo di FFmpeg");
         include.extend(found.include_paths);
     }
     let bindings = bindgen::Builder::default()

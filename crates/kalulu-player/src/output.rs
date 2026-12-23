@@ -52,7 +52,11 @@ impl Default for Ring {
 
 impl Ring {
     pub fn space(&self) -> usize {
-        RING - self.written.load(Relaxed).saturating_sub(self.read.load(Acquire).max(self.discard.load(Relaxed))) as usize
+        RING - self
+            .written
+            .load(Relaxed)
+            .saturating_sub(self.read.load(Acquire).max(self.discard.load(Relaxed)))
+            as usize
     }
 
     /// Scrive tutto: chi chiama ha controllato [`Ring::space`].
@@ -71,7 +75,8 @@ impl Ring {
     /// Istante che si sta sentendo adesso.
     pub fn heard(&self) -> u64 {
         let read = self.read.load(Acquire).max(self.discard.load(Relaxed));
-        read.saturating_sub(self.delay.load(Relaxed)).max(self.discard.load(Relaxed))
+        read.saturating_sub(self.delay.load(Relaxed))
+            .max(self.discard.load(Relaxed))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -178,8 +183,14 @@ impl PipeWire {
                 }
             })
             .map_err(|e| Error(e.to_string()))?;
-        let output = Self { ring, commands, thread: Some(thread) };
-        opened.recv_timeout(Duration::from_secs(5)).map_err(|_| Error("PipeWire non risponde".into()))??;
+        let output = Self {
+            ring,
+            commands,
+            thread: Some(thread),
+        };
+        opened
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| Error("PipeWire non risponde".into()))??;
         Ok(output)
     }
 }
@@ -240,16 +251,25 @@ fn run(
         .process(|stream, (ring, voice)| {
             if let Ok(time) = stream.time() {
                 let rate = time.rate();
-                let delay = time.delay().max(0) as u64 * u64::from(rate.num) * u64::from(RATE) / u64::from(rate.denom.max(1));
+                let delay = time.delay().max(0) as u64 * u64::from(rate.num) * u64::from(RATE)
+                    / u64::from(rate.denom.max(1));
                 ring.delay.store(delay + time.queued() / 8, Relaxed);
             }
-            let Some(mut buffer) = stream.dequeue_buffer() else { return };
+            let Some(mut buffer) = stream.dequeue_buffer() else {
+                return;
+            };
             let wanted = buffer.requested() as usize;
-            let Some(data) = buffer.datas_mut().first_mut() else { return };
+            let Some(data) = buffer.datas_mut().first_mut() else {
+                return;
+            };
             let Some(bytes) = data.data() else { return };
             // SAFETY: ogni sequenza di byte è un f32 valido; la parte non allineata si lascia da parte.
             let (_, frames, _) = unsafe { bytes.align_to_mut::<Frame>() };
-            let n = if wanted > 0 { wanted.min(frames.len()) } else { frames.len() };
+            let n = if wanted > 0 {
+                wanted.min(frames.len())
+            } else {
+                frames.len()
+            };
             ring.pull(&mut frames[..n], voice);
             let chunk = data.chunk_mut();
             *chunk.offset_mut() = 0;
@@ -277,7 +297,9 @@ fn run(
     );
     let bytes = bytes.map_err(|_| pw::Error::CreationFailed)?.0.into_inner();
     let mut params = [Pod::from_bytes(&bytes).ok_or(pw::Error::CreationFailed)?];
-    let flags = pw::stream::StreamFlags::AUTOCONNECT | pw::stream::StreamFlags::MAP_BUFFERS | pw::stream::StreamFlags::RT_PROCESS;
+    let flags = pw::stream::StreamFlags::AUTOCONNECT
+        | pw::stream::StreamFlags::MAP_BUFFERS
+        | pw::stream::StreamFlags::RT_PROCESS;
     stream.connect(Direction::Output, None, flags, &mut params)?;
     ready.send(Ok(())).ok();
     main_loop.run();
@@ -298,7 +320,10 @@ impl Silent {
         let recorded = Arc::new(Mutex::new(Vec::new()));
         let (r, s, rec) = (ring.clone(), stop.clone(), recorded.clone());
         std::thread::spawn(move || {
-            let mut voice = Voice { volume: 1.0, ..Default::default() };
+            let mut voice = Voice {
+                volume: 1.0,
+                ..Default::default()
+            };
             let mut block = [[0.0; 2]; 480];
             let started = Instant::now();
             let mut done = 0.0;
@@ -313,7 +338,11 @@ impl Silent {
                 }
             }
         });
-        Self { ring, stop, recorded }
+        Self {
+            ring,
+            stop,
+            recorded,
+        }
     }
 
     pub fn recording(&self) -> Arc<Mutex<Vec<Frame>>> {
@@ -348,7 +377,10 @@ mod tests {
     #[test]
     fn apre_e_chiude_senza_schiocchi() {
         let ring = Ring::default();
-        let mut voice = Voice { volume: 1.0, ..Default::default() };
+        let mut voice = Voice {
+            volume: 1.0,
+            ..Default::default()
+        };
         ring.write(&[[0.5; 2]; 4000]);
         ring.set_playing(true);
         let mut all = pull(&ring, &mut voice, 1000);
@@ -363,7 +395,10 @@ mod tests {
         ring.write(&[[-0.5; 2]; 1000]);
         all.extend(pull(&ring, &mut voice, 900));
         assert!((all[2899][0] + 0.5).abs() < 1e-3);
-        let step = all.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
+        let step = all
+            .windows(2)
+            .map(|w| (w[1][0] - w[0][0]).abs())
+            .fold(0.0, f32::max);
         assert!(step < 0.01, "salto di {step}");
     }
 

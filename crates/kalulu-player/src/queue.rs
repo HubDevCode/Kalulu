@@ -74,7 +74,11 @@ impl Queue {
         playable
             .map(|song| {
                 self.next_key += 1;
-                Entry { key: self.next_key, song, suggested }
+                Entry {
+                    key: self.next_key,
+                    song,
+                    suggested,
+                }
             })
             .collect()
     }
@@ -89,7 +93,10 @@ impl Queue {
     }
 
     pub fn clear(&mut self) {
-        *self = Self { next_key: self.next_key, ..Default::default() };
+        *self = Self {
+            next_key: self.next_key,
+            ..Default::default()
+        };
     }
 
     pub fn go_to(&mut self, index: usize) -> Option<&Entry> {
@@ -117,7 +124,10 @@ impl Queue {
     pub fn add(&mut self, songs: Vec<Song>, no_duplicates: bool) {
         let songs = self.without_duplicates(songs, no_duplicates);
         let first = self.current.map_or(0, |i| i + 1);
-        let at = self.entries[first..].iter().position(|e| e.suggested).map_or(self.entries.len(), |i| first + i);
+        let at = self.entries[first..]
+            .iter()
+            .position(|e| e.suggested)
+            .map_or(self.entries.len(), |i| first + i);
         self.insert(songs, at);
     }
 
@@ -130,9 +140,12 @@ impl Queue {
     fn insert(&mut self, songs: Vec<Song>, at: usize) {
         // Nell'ordine originale vanno dopo lo stesso brano che li precede qui.
         let previous = at.checked_sub(1).map(|i| self.entries[i].key);
-        let place = previous.and_then(|k| self.original.iter().position(|o| *o == k)).map_or(0, |i| i + 1);
+        let place = previous
+            .and_then(|k| self.original.iter().position(|o| *o == k))
+            .map_or(0, |i| i + 1);
         let new = self.make(songs, false);
-        self.original.splice(place..place, new.iter().map(|e| e.key));
+        self.original
+            .splice(place..place, new.iter().map(|e| e.key));
         self.entries.splice(at..at, new);
         if self.current.is_none() && !self.entries.is_empty() {
             self.current = Some(0);
@@ -145,8 +158,10 @@ impl Queue {
         }
         let playing = self.current().map(|e| e.song.id.clone());
         let mut seen: HashSet<String> = HashSet::new();
-        let songs: Vec<Song> =
-            songs.into_iter().filter(|s| Some(&s.id) != playing.as_ref() && seen.insert(s.id.clone())).collect();
+        let songs: Vec<Song> = songs
+            .into_iter()
+            .filter(|s| Some(&s.id) != playing.as_ref() && seen.insert(s.id.clone()))
+            .collect();
         let old: Vec<usize> = (0..self.entries.len())
             .filter(|i| Some(*i) != self.current && seen.contains(&self.entries[*i].song.id))
             .collect();
@@ -160,7 +175,13 @@ impl Queue {
         }
         let playing = self.current().map(|e| e.key);
         let entry = self.entries.remove(from);
-        self.entries.insert(to, Entry { suggested: false, ..entry });
+        self.entries.insert(
+            to,
+            Entry {
+                suggested: false,
+                ..entry
+            },
+        );
         if !self.shuffled {
             self.original = self.entries.iter().map(|e| e.key).collect();
         }
@@ -169,19 +190,40 @@ impl Queue {
 
     /// Toglie dei posti. Se c'è anche quello attuale, il prossimo prende il suo posto.
     pub fn remove(&mut self, indices: &[usize]) -> Removal {
-        let gone: HashSet<usize> = indices.iter().copied().filter(|i| *i < self.entries.len()).collect();
+        let gone: HashSet<usize> = indices
+            .iter()
+            .copied()
+            .filter(|i| *i < self.entries.len())
+            .collect();
         let keys: HashSet<u64> = gone.iter().map(|i| self.entries[*i].key).collect();
         let playing = self.current().map(|e| e.key);
-        let mut removal = Removal { items: Vec::new(), original: Vec::new(), current: playing };
-        let before = self.current.map(|c| c - gone.iter().filter(|i| **i < c).count());
-        for (i, key) in self.original.iter().enumerate().filter(|(_, k)| keys.contains(k)) {
+        let mut removal = Removal {
+            items: Vec::new(),
+            original: Vec::new(),
+            current: playing,
+        };
+        let before = self
+            .current
+            .map(|c| c - gone.iter().filter(|i| **i < c).count());
+        for (i, key) in self
+            .original
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| keys.contains(k))
+        {
             removal.original.push((i, *key));
         }
         self.original.retain(|k| !keys.contains(k));
         for (i, entry) in std::mem::take(&mut self.entries).into_iter().enumerate() {
-            if gone.contains(&i) { removal.items.push((i, entry)) } else { self.entries.push(entry) }
+            if gone.contains(&i) {
+                removal.items.push((i, entry))
+            } else {
+                self.entries.push(entry)
+            }
         }
-        self.current = before.filter(|_| !self.entries.is_empty()).map(|c| c.min(self.entries.len() - 1));
+        self.current = before
+            .filter(|_| !self.entries.is_empty())
+            .map(|c| c.min(self.entries.len() - 1));
         removal
     }
 
@@ -192,10 +234,16 @@ impl Queue {
         for (i, key) in removal.original.iter().filter(|(_, k)| !known.contains(k)) {
             self.original.insert((*i).min(self.original.len()), *key);
         }
-        for (i, entry) in removal.items.into_iter().filter(|(_, e)| !known.contains(&e.key)) {
+        for (i, entry) in removal
+            .items
+            .into_iter()
+            .filter(|(_, e)| !known.contains(&e.key))
+        {
             self.entries.insert(i.min(self.entries.len()), entry);
         }
-        self.current = playing.and_then(|k| self.index_of(k)).or_else(|| removal.current.and_then(|k| self.index_of(k)));
+        self.current = playing
+            .and_then(|k| self.index_of(k))
+            .or_else(|| removal.current.and_then(|k| self.index_of(k)));
     }
 
     /// Mescola quelli che mancano, tenendo gli ascoltati al loro posto e i consigli in fondo; o rimette l'ordine di prima.
@@ -207,7 +255,8 @@ impl Queue {
         let rest = self.entries.split_off(first);
         self.shuffled = !self.shuffled;
         if self.shuffled {
-            let (suggested, mut chosen): (Vec<_>, Vec<_>) = rest.into_iter().partition(|e| e.suggested);
+            let (suggested, mut chosen): (Vec<_>, Vec<_>) =
+                rest.into_iter().partition(|e| e.suggested);
             shuffle(&mut chosen);
             self.entries.extend(chosen);
             self.entries.extend(suggested);
@@ -241,15 +290,19 @@ impl Queue {
     pub fn repaired(mut self) -> Self {
         let mut seen = HashSet::new();
         let playing = self.current().map(|e| e.key);
-        self.entries.retain(|e| seen.insert(e.key) && !e.song.id.is_empty() && !e.song.unavailable);
+        self.entries
+            .retain(|e| seen.insert(e.key) && !e.song.id.is_empty() && !e.song.unavailable);
         let keys: HashSet<u64> = self.entries.iter().map(|e| e.key).collect();
         let mut listed = HashSet::new();
-        self.original.retain(|k| keys.contains(k) && listed.insert(*k));
+        self.original
+            .retain(|k| keys.contains(k) && listed.insert(*k));
         if self.original.len() != self.entries.len() {
             self.original = self.entries.iter().map(|e| e.key).collect();
         }
         self.next_key = keys.iter().copied().max().unwrap_or(0).max(self.next_key);
-        self.current = playing.and_then(|k| self.index_of(k)).or((!self.entries.is_empty()).then_some(0));
+        self.current = playing
+            .and_then(|k| self.index_of(k))
+            .or((!self.entries.is_empty()).then_some(0));
         self
     }
 }
@@ -270,7 +323,11 @@ mod tests {
     use super::*;
 
     fn song(id: &str) -> Song {
-        Song { id: id.into(), title: id.into(), ..Default::default() }
+        Song {
+            id: id.into(),
+            title: id.into(),
+            ..Default::default()
+        }
     }
 
     fn songs(ids: &str) -> Vec<Song> {
@@ -338,12 +395,20 @@ mod tests {
         q.append(songs("XY"), true);
         q.toggle_shuffle();
         let mixed = ids(&q);
-        assert!(q.is_shuffled() && mixed.starts_with("abcd") && mixed.ends_with("XY") && !mixed.starts_with(all));
+        assert!(
+            q.is_shuffled()
+                && mixed.starts_with("abcd")
+                && mixed.ends_with("XY")
+                && !mixed.starts_with(all)
+        );
         let mut sorted: Vec<char> = mixed.chars().collect();
         sorted.sort_unstable();
         assert_eq!(sorted.len(), 22);
         q.toggle_shuffle();
-        assert_eq!((ids(&q).as_str(), playing(&q)), ("abcdefghijklmnopqrstXY", "d"));
+        assert_eq!(
+            (ids(&q).as_str(), playing(&q)),
+            ("abcdefghijklmnopqrstXY", "d")
+        );
     }
 
     #[test]

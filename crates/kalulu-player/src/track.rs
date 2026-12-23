@@ -3,6 +3,7 @@
 use crate::decoder::{Decoder, Error, Media, RATE};
 use kalulu_dj::{Frame, Source};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 /// Quanto audio si tiene pronto.
@@ -18,6 +19,8 @@ struct State {
     ended: bool,
     error: Option<Error>,
     duration_ms: Option<u64>,
+    /// Ultimi due istanti letti.
+    last: [Frame; 2],
     closed: bool,
 }
 
@@ -36,17 +39,22 @@ impl Shared {
 pub struct Track {
     shared: Arc<Shared>,
     /// Volume che pareggia i brani tra loro.
-    pub gain: f32,
+    gain: AtomicU32,
 }
-
 
 /// Avvisa chi scarica del punto in cui si sta per saltare.
 pub type SeekHint = Box<dyn Fn(u64) + Send>;
 
 impl Track {
     pub fn new(media: Box<dyn Media>, start_ms: u64, gain: f32, hint: SeekHint) -> Self {
-        let state = State { position: frames_of(start_ms), ..Default::default() };
-        let shared = Arc::new(Shared { state: Mutex::new(state), changed: Condvar::new() });
+        let state = State {
+            position: frames_of(start_ms),
+            ..Default::default()
+        };
+        let shared = Arc::new(Shared {
+            state: Mutex::new(state),
+            changed: Condvar::new(),
+        });
         let worker = shared.clone();
         std::thread::Builder::new()
             .name("kalulu-decodifica".into())
@@ -58,7 +66,18 @@ impl Track {
                 worker.changed.notify_all();
             })
             .expect("impossibile creare un thread");
-        Self { shared, gain }
+        Self {
+            shared,
+            gain: AtomicU32::new(gain.to_bits()),
+        }
+    }
+
+    pub fn gain(&self) -> f32 {
+        f32::from_bits(self.gain.load(Relaxed))
+    }
+
+    pub fn set_gain(&self, gain: f32) {
+        self.gain.store(gain.to_bits(), Relaxed);
     }
 
     /// Istanti pronti da leggere.
@@ -76,7 +95,13 @@ impl Track {
     pub fn wait_ready(&self, n: usize, limit: std::time::Duration) -> bool {
         let state = self.shared.lock();
         let waiting = |s: &mut State| s.seek.is_some() || (s.frames.len() < n && !s.ended);
-        !self.shared.changed.wait_timeout_while(state, limit, waiting).unwrap().1.timed_out()
+        !self
+            .shared
+            .changed
+            .wait_timeout_while(state, limit, waiting)
+            .unwrap()
+            .1
+            .timed_out()
     }
 
     pub fn finished(&self) -> bool {
@@ -97,10 +122,23 @@ impl Track {
         self.shared.lock().duration_ms
     }
 
+    /// Rimette indietro gli ultimi due istanti letti.
+    pub fn unread(&self) {
+        let mut state = self.shared.lock();
+        if state.seek.is_none() && state.position >= 2 {
+            let [a, b] = state.last;
+            state.frames.push_front(b);
+            state.frames.push_front(a);
+            state.position -= 2;
+        }
+    }
+
     pub fn seek(&self, ms: u64) {
         let mut state = self.shared.lock();
         let target = frames_of(ms);
-        let skip = target.checked_sub(state.position).filter(|s| *s < state.frames.len() as u64 && state.seek.is_none());
+        let skip = target
+            .checked_sub(state.position)
+            .filter(|s| *s < state.frames.len() as u64 && state.seek.is_none());
         if let Some(skip) = skip {
             // È già decodificato: niente da aspettare.
             state.frames.drain(..skip as usize);
@@ -128,10 +166,13 @@ impl Drop for Track {
 
 impl Source for &Track {
     fn read(&mut self, out: &mut [Frame]) -> usize {
+        let gain = self.gain();
         let mut state = self.shared.lock();
         let n = out.len().min(state.frames.len());
-        for (to, from) in out.iter_mut().zip(state.frames.drain(..n)) {
-            *to = from.map(|s| s * self.gain);
+        for to in &mut out[..n] {
+            let from = state.frames.pop_front().expect("contati sopra");
+            state.last = [state.last[1], from];
+            *to = from.map(|s| s * gain);
         }
         state.position += n as u64;
         self.shared.changed.notify_all();
@@ -149,7 +190,12 @@ impl Source for Shelf {
     }
 }
 
-fn decode(shared: &Shared, media: Box<dyn Media>, start_ms: u64, hint: &SeekHint) -> Result<(), Error> {
+fn decode(
+    shared: &Shared,
+    media: Box<dyn Media>,
+    start_ms: u64,
+    hint: &SeekHint,
+) -> Result<(), Error> {
     let mut decoder = Decoder::open(media)?;
     shared.lock().duration_ms = decoder.duration_ms();
     let mut seek = Some(start_ms).filter(|ms| *ms > 0);
@@ -166,14 +212,12 @@ fn decode(shared: &Shared, media: Box<dyn Media>, start_ms: u64, hint: &SeekHint
         let mut state = shared.lock();
         if state.generation == generation {
             state.frames.extend(&block);
-            match more {
-                Ok(more) => state.ended = !more,
-                Err(e) => return Err(e),
-            }
+            state.ended = !more?;
             shared.changed.notify_all();
         }
         // Fermo se c'è abbastanza audio o se il brano è finito, finché non si salta altrove.
-        let wait = |s: &mut State| !s.closed && s.seek.is_none() && (s.ended || s.frames.len() >= AHEAD);
+        let wait =
+            |s: &mut State| !s.closed && s.seek.is_none() && (s.ended || s.frames.len() >= AHEAD);
         state = shared.changed.wait_while(state, wait).unwrap();
         if state.closed {
             return Ok(());
@@ -195,7 +239,12 @@ pub(crate) mod tests {
     }
 
     pub fn track(seconds: u32, start_ms: u64) -> Track {
-        Track::new(Box::new(Cursor::new(wav(seconds))), start_ms, 1.0, Box::new(|_| {}))
+        Track::new(
+            Box::new(Cursor::new(wav(seconds))),
+            start_ms,
+            1.0,
+            Box::new(|_| {}),
+        )
     }
 
     pub fn second_of(frame: Frame) -> i32 {
@@ -233,12 +282,20 @@ pub(crate) mod tests {
         assert!(t.wait_ready(480, Duration::from_secs(5)));
         let mut out = vec![[0.0; 2]; 480];
         (&t).read(&mut out);
-        assert_eq!((second_of(out[0]), t.position(), t.duration_ms()), (7, 7 * 48_000 + 480, Some(10_000)));
+        assert_eq!(
+            (second_of(out[0]), t.position(), t.duration_ms()),
+            (7, 7 * 48_000 + 480, Some(10_000))
+        );
     }
 
     #[test]
     fn un_file_rovinato_finisce_con_errore() {
-        let t = Track::new(Box::new(Cursor::new(vec![9; 9000])), 0, 1.0, Box::new(|_| {}));
+        let t = Track::new(
+            Box::new(Cursor::new(vec![9; 9000])),
+            0,
+            1.0,
+            Box::new(|_| {}),
+        );
         assert!(t.wait_ready(1, Duration::from_secs(5)));
         assert!(t.finished() && t.error().is_some());
     }
