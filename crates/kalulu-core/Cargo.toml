@@ -1,0 +1,17 @@
+[package]
+name = "kalulu-core"
+description = "Quello che succede intorno alla musica: cronologia, resoconti, servizi e voti"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kalulu-data = { path = "../kalulu-data" }
+kalulu-home = { path = "../kalulu-home" }
+kalulu-player = { path = "../kalulu-player" }
+kalulu-services = { path = "../kalulu-services" }
+kalulu-youtube.workspace = true
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"

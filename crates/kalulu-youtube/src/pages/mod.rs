@@ -158,7 +158,7 @@ pub struct SongTabs {
     pub related: Option<String>,
 }
 
-const MAX_PAGES: usize = 50;
+pub const MAX_PAGES: usize = 50;
 
 impl YouTube {
     pub(crate) fn browse(

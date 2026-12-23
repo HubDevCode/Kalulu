@@ -2654,6 +2654,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-core"
+version = "0.1.0"
+dependencies = [
+ "kalulu-data",
+ "kalulu-home",
+ "kalulu-player",
+ "kalulu-services",
+ "kalulu-youtube",
+ "serde",
+ "tempfile",
+]
+
+[[package]]
 name = "kalulu-data"
 version = "0.1.0"
 dependencies = [

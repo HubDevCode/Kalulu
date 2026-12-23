@@ -119,6 +119,7 @@ pub struct State {
     pub source: Option<u64>,
     /// Da dove viene la coda, per esempio il nome della playlist.
     pub title: Option<String>,
+    pub speed: f64,
     /// Cambia ogni volta che chi ascolta sceglie qualcosa, ma non se il cambio arriva da una stanza.
     pub choice: u64,
     /// Comanda qualcun altro: vedi [`Player::enter_room`].
@@ -144,6 +145,9 @@ pub enum Event {
     Started {
         song: Song,
         tracking: Option<Tracking>,
+        /// Client e formato con cui è stato aperto, per il resoconto a YouTube.
+        profile: Option<String>,
+        itag: u32,
     },
     /// Si è smesso di ascoltare un brano: per cronologia, statistiche e scrobbling.
     Listened {
@@ -919,6 +923,7 @@ impl Core {
                 _ => None,
             },
             title: self.title.clone(),
+            speed: self.settings.speed,
             choice: self.choice,
             locked: self.is_guest(),
         };
@@ -1642,11 +1647,10 @@ impl Core {
         let Some(slot) = self.current.as_ref().filter(|_| self.listening.is_none()) else {
             return;
         };
-        let tracking = slot
-            .loaded
-            .as_ref()
-            .and_then(|l| l.opened.tracking())
-            .cloned();
+        let opened = slot.loaded.as_ref().map(|l| &l.opened);
+        let tracking = opened.and_then(|o| o.tracking()).cloned();
+        let profile = opened.and_then(|o| o.profile()).map(String::from);
+        let itag = opened.map_or(0, |o| o.meta.itag);
         let song = slot.entry.song.clone();
         self.listening = Some(Listening {
             song: song.clone(),
@@ -1656,7 +1660,12 @@ impl Core {
             duration_ms: slot.duration_ms(),
             tracking: tracking.clone(),
         });
-        self.shared.emit(&Event::Started { song, tracking });
+        self.shared.emit(&Event::Started {
+            song,
+            tracking,
+            profile,
+            itag: itag.max(0) as u32,
+        });
     }
 
     fn finish_listening(&mut self) {
