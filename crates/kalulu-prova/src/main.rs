@@ -23,6 +23,7 @@ const USAGE: &str = "Uso:
   kalulu-prova scarica <brano> <file>
   kalulu-prova analizza <brano>
   kalulu-prova client <brano> [PROFILO…]
+  kalulu-prova catalogo home|cerca|radio|album|artista|playlist|pagina|testo [COSA]
   kalulu-prova mixa <brano A> <brano B> <uscita.wav> [dissolvenza|smooth|beat|long|quick]
 
 <brano> è un link di YouTube o un file audio.";
@@ -36,6 +37,8 @@ fn main() -> ExitCode {
         ["mixa", a, b, out] => mix(a, b, out, "long"),
         ["mixa", a, b, out, style] => mix(a, b, out, style),
         ["client", song, ref only @ ..] => video_id(song).map(|id| yt::clients(id, only)).map_err(Into::into),
+        ["catalogo", what] => yt::pages(what, "").map_err(Into::into),
+        ["catalogo", what, arg] => yt::pages(what, arg).map_err(Into::into),
         _ => Err(USAGE.into()),
     };
     match result {

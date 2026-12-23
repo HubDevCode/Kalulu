@@ -41,7 +41,6 @@ pub(crate) struct VideoDetails {
     pub length_seconds: String,
     pub is_live: bool,
     pub music_video_type: Option<String>,
-    pub thumbnail: crate::pages::Thumbnails,
 }
 
 #[derive(Debug, Default, Deserialize)]
