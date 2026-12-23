@@ -391,6 +391,11 @@ impl Resolver {
         Ok(song)
     }
 
+    /// Quanto è sicuro l'abbinamento salvato.
+    pub(crate) fn stored_confidence(&self, id: &str) -> Option<Confidence> {
+        Some(self.stored(id)?.0.confidence)
+    }
+
     pub fn is_manual(&self, id: &str) -> bool {
         self.stored(id).is_some_and(|(s, _)| s.manual)
     }

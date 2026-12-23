@@ -64,10 +64,10 @@ impl Net {
             liked.insert(
                 0,
                 Entry {
-                    uid: None,
                     uri,
                     added_at: Some(at),
                     track: Some(track(*n)),
+                    ..Default::default()
                 },
             );
         }

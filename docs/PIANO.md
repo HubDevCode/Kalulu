@@ -31,5 +31,22 @@ La logica non dipende dalla grafica: espone stato, comandi ed eventi.
 
 ## Stato
 
-- [x] Audio diretto da YouTube senza account (`kalulu-youtube`)
+Fatto e provato dal vivo (senza account):
+
 - [x] Analisi, piano e mix di base (`kalulu-dj`)
+- [x] YouTube: client, firme, parametro `n`, SABR, ripieghi, ricerca, sfoglia, home, code, radio; l'audio parte mentre si scarica (`kalulu-youtube`)
+- [x] Player: FFmpeg, PipeWire, coda, precaricamento, gapless, dissolvenza, mix DJ, normalizzazione, cache, MPRIS (`kalulu-player`)
+
+Fatto e provato solo con dati finti:
+
+- [x] Dati: libreria, playlist, cronologia, statistiche, impostazioni, backup, lettura del database di Meld (`kalulu-data`)
+- [x] Spotify: accesso, libreria, ricerca, modifiche alle playlist, abbinamento, coda, "mi piace", home, mix da quello che si ascolta (`kalulu-spotify`)
+
+Manca:
+
+- [ ] YouTube: token PO, azioni con l'account (mi piace, iscrizioni, playlist, cronologia), podcast, versione audio dei video, dirette
+- [ ] Player: tempo e tono, equalizzatore, salvataggio della coda ogni tanto (oggi lo fa chi chiama `session()`)
+- [ ] Spotify: conversione di una lista in playlist locale, liste tenute scaricate
+- [ ] Home e libreria unite, testi, e tutta la tappa 7
+
+Da provare con un account vero, che qui non c'era: tutto l'accesso a Spotify e a Google.

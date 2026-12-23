@@ -91,6 +91,9 @@ pub struct Entry {
     pub uri: Option<String>,
     pub added_at: Option<String>,
     pub track: Option<Track>,
+    /// Appena aggiunto: non ha ancora un `uid`.
+    #[serde(skip)]
+    pub waiting: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
