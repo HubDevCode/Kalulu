@@ -165,6 +165,22 @@ component Choices inherits Flickable {
 
 export component MixEditor inherits Panel {
     property <int> lane: -1;
+    // Il brano di sotto sale al posto di quello di sopra: da 0 a 1.
+    property <int> moves: Mixing.moves;
+    property <bool> moving;
+    property <duration> since;
+    property <float> pace: root.moving ? clamp((animation-tick() - root.since) / 500ms, 0, 1) : 1;
+    property <float> arrived: 1 - pow(1 - root.pace, 3);
+    changed moves => {
+        root.lane = -1;
+        root.since = animation-tick();
+        root.moving = true;
+    }
+    Timer {
+        interval: 550ms;
+        running: root.moving;
+        triggered => { root.moving = false; }
+    }
     property <[[string]]> names: [
         ["Dissolvenza morbida", "Dissolvenza lineare", "Entra, poi esce", "Sovrapposti", "Stacco a metà", "Stacco alla fine"],
         ["Nessuno", "Scambio bassi al centro", "Scambio bassi all'inizio", "Scambio bassi alla fine", "Scambio graduale", "Tre bande"],
@@ -174,13 +190,29 @@ export component MixEditor inherits Panel {
     VerticalLayout {
         padding: Look.compact ? 16px : 20px;
         spacing: 14px;
-        TrackLine { song: Mixing.live ? Player.songs[Player.current - 1] : Player.song; info: Player.deck; }
-        Overview { info: Player.deck; from-mark: true; }
+        top-line := Rectangle {
+            z: 1;
+            height: 52px;
+            TrackLine {
+                y: (bottom-line.y - top-line.y) * (1 - root.arrived);
+                width: 100%;
+                height: 52px;
+                song: Mixing.live ? Player.songs[Player.current - 1] : Player.song;
+                info: Player.deck;
+            }
+        }
+        Rectangle {
+            height: 28px;
+            opacity: root.arrived;
+            Overview { width: 100%; info: Player.deck; from-mark: true; }
+        }
         if !Mixing.ready: Rectangle {
+            opacity: root.arrived;
             height: 120px;
             Muted { width: parent.width; horizontal-alignment: center; wrap: word-wrap; text: "La transizione compare quando il brano in ascolto e il prossimo sono stati analizzati"; }
         }
         if Mixing.ready: stage := Rectangle {
+            opacity: root.arrived;
             property <length> lane-height: Look.compact ? 118px : 150px;
             property <length> left: self.width * (1 - Mixing.span) / 2;
             property <length> inside: self.width * Mixing.span;
@@ -222,8 +254,16 @@ export component MixEditor inherits Panel {
                 IconButton { label: "Transizione più lunga"; filled: true; enabled: !Mixing.live && Mixing.bars < 32; icon: @image-url("../assets/icons/add.svg"); clicked => { Mixing.set-bars(Mixing.bars * 2); } }
             }
         }
-        Overview { info: Player.next-deck; }
-        TrackLine { song: Mixing.live ? Player.song : Player.songs[Player.current + 1]; info: Player.next-deck; }
+        Rectangle {
+            height: 28px;
+            opacity: root.arrived;
+            Overview { width: 100%; info: Player.next-deck; }
+        }
+        bottom-line := Rectangle {
+            height: 52px;
+            opacity: root.arrived;
+            TrackLine { width: 100%; height: 52px; song: Mixing.live ? Player.song : Player.songs[Player.current + 1]; info: Player.next-deck; }
+        }
         if Mixing.ready: VerticalLayout {
             spacing: 14px;
             Choices {

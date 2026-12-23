@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// Brani mostrati alla volta in una pagina lunga.
 const STEP: usize = 100;
@@ -94,6 +94,11 @@ pub struct Engine {
     /// La transizione mostrata nel DJ Mixer.
     view: Rc<RefCell<Option<View>>>,
     edits: RefCell<HashMap<(String, String), Edit>>,
+    /// Il secondo brano della coppia mostrata nel DJ Mixer.
+    shown_next: RefCell<Option<String>>,
+    /// La coppia mostrata resta ferma: si sta mescolando o ha appena finito.
+    frozen: Cell<bool>,
+    mix_ended: Cell<Option<Instant>>,
     /// Quanti cambi ci sono stati: una risposta vecchia non sostituisce quella nuova.
     opening: Cell<u64>,
     searching: Cell<u64>,
@@ -209,6 +214,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         playing: Default::default(),
         view: Default::default(),
         edits: Default::default(),
+        shown_next: Default::default(),
+        frozen: Default::default(),
+        mix_ended: Default::default(),
         opening: Default::default(),
         searching: Default::default(),
         search_timer: Default::default(),
@@ -520,33 +528,60 @@ impl Engine {
 
     fn show_position(&self) {
         let at = self.player.position();
-        let mut finished = false;
         self.ui(|app| {
             let ui = app.global::<Player>();
             if !ui.get_dragging() {
                 let seconds = at.ms as f64 / 1000.0;
                 let mixing = app.global::<Mixing>();
-                let playhead = |v: &View| at.mix.map_or_else(|| v.playhead(seconds), |p| v.mixing(f64::from(p)));
+                let playhead = |v: &View| at.mix.map_or_else(|| if mixing.get_live() { v.mixing(1.0) } else { v.playhead(seconds) }, |p| v.mixing(f64::from(p)));
                 mixing.set_playhead(self.view.borrow().as_ref().map_or(-1.0, playhead));
-                // Finita la transizione si passa alla prossima coppia.
-                finished = mixing.get_live() && at.mix.is_none();
                 ui.set_progress(if at.duration_ms == 0 { 0.0 } else { at.ms as f32 / at.duration_ms as f32 });
             }
         });
-        if finished {
+        // Finita la transizione si passa alla prossima coppia.
+        if self.frozen.get() && at.mix.is_none() {
             self.show_decks();
         }
     }
 
+    /// Se continuare a mostrare la stessa coppia: finché i brani si mescolano e ancora un secondo.
+    /// `is_next` dice se quello in ascolto è già il secondo della coppia.
+    fn keep_pair(&self, is_next: bool) -> bool {
+        const REST: Duration = Duration::from_secs(1);
+        let mixing = self.player.position().mix.is_some();
+        let keep = if mixing {
+            self.mix_ended.set(None);
+            self.shown_next.borrow().is_some()
+        } else {
+            let ended = self.mix_ended.get().unwrap_or_else(Instant::now);
+            self.mix_ended.set(Some(ended));
+            // Se si è saltati a un altro brano non c'è niente da aspettare.
+            self.frozen.get() && is_next && ended.elapsed() < REST
+        };
+        self.frozen.set(keep);
+        keep
+    }
+
     /// Che cosa sa il DJ dei due brani e come li unirà.
     fn show_decks(&self) {
-        // Mentre due brani si mescolano si continua a vedere la loro transizione.
-        let live = self.view.borrow().is_some() && self.player.position().mix.is_some();
-        self.ui(|app| app.global::<Mixing>().set_live(live));
-        if live {
+        let state = self.state.borrow();
+        let is_next = {
+            let shown = self.shown_next.borrow();
+            shown.is_some() && state.song.as_ref().map(|s| &s.id) == shown.as_ref()
+        };
+        let frozen = self.keep_pair(is_next);
+        self.ui(|app| {
+            let mixing = app.global::<Mixing>();
+            if mixing.get_live() && !frozen && is_next {
+                mixing.set_playhead(-1.0);
+                mixing.set_moves(mixing.get_moves().wrapping_add(1));
+            }
+            mixing.set_live(frozen && is_next);
+        });
+        if frozen {
             return;
         }
-        let state = self.state.borrow();
+        self.shown_next.replace(state.queue.upcoming().first().map(|e| e.song.id.clone()));
         let analysis = |id: Option<&str>| id.and_then(|id| self.player.analysis(id));
         let now = analysis(state.song.as_ref().map(|s| s.id.as_str()));
         let next = analysis(state.queue.upcoming().first().map(|e| e.song.id.as_str()));
@@ -612,7 +647,7 @@ impl Engine {
 
     fn set_edit(&self, edit: Option<Edit>) {
         // Quella che sta già suonando non si cambia più.
-        if self.player.position().mix.is_some() {
+        if self.frozen.get() || self.player.position().mix.is_some() {
             return;
         }
         let Some((from, to)) = self.pair() else { return };

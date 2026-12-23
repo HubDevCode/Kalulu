@@ -52,6 +52,7 @@ Fonti: [assistenza](https://support.spotify.com/ng/article/mixed-playlists/), [a
 - `Analysis::wave` tiene bassi, medi e alti 45 volte al secondo. Le analisi fatte prima vanno rifatte: succede da solo.
 - Durata da 1 a 32 battute. Trascinando un'onda ci si sposta di un battito alla volta.
 - La modifica si salva subito per quella coppia di brani, in quell'ordine; "Automatica" la toglie.
+- Mentre due brani si mescolano la pagina resta ferma sulla loro transizione. Un secondo dopo la fine il secondo brano sale al posto del primo e sotto compare il prossimo.
 - Senza analisi, o con la modalità DJ spenta, la modifica non si applica.
 
 Il mix deve sempre poter ripiegare: se manca l'analisi si usa la dissolvenza, se manca l'audio l'attacco diretto. La musica non si ferma mai per colpa del DJ.

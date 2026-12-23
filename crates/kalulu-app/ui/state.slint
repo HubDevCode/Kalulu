@@ -58,6 +58,8 @@ export global Mixing {
     in property <bool> ready;
     // I due brani si stanno mescolando adesso: il brano in ascolto è già il secondo.
     in property <bool> live;
+    // Cresce quando, finita la transizione, il secondo brano prende il posto del primo.
+    in property <int> moves;
     // Cresce a ogni cambiamento: ridisegna onde e linee.
     in property <int> revision;
     in property <int> bars: 8;
