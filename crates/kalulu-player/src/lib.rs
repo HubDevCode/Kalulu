@@ -1,4 +1,5 @@
 pub mod cache;
+pub mod capture;
 pub mod decoder;
 pub mod engine;
 pub mod equalizer;

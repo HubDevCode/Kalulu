@@ -148,7 +148,7 @@ struct Voice {
 
 #[derive(Debug, Clone, thiserror::Error)]
 #[error("uscita audio: {0}")]
-pub struct Error(String);
+pub struct Error(pub(crate) String);
 
 /// Dove va l'audio. Quella finta serve ai test e a chi non ha PipeWire.
 pub trait Output: Send {
@@ -212,6 +212,32 @@ impl Drop for PipeWire {
             thread.join().ok();
         }
     }
+}
+
+/// Il formato audio come lo vuole PipeWire: f32 a uno o due canali.
+pub(crate) fn format(rate: u32, channels: u32) -> Result<Vec<u8>, pw::Error> {
+    let mut info = audio::AudioInfoRaw::new();
+    info.set_format(audio::AudioFormat::F32LE);
+    info.set_rate(rate);
+    info.set_channels(channels);
+    let mut position = [0; audio::MAX_CHANNELS];
+    if channels == 2 {
+        position[0] = spa::sys::SPA_AUDIO_CHANNEL_FL;
+        position[1] = spa::sys::SPA_AUDIO_CHANNEL_FR;
+    } else {
+        position[0] = spa::sys::SPA_AUDIO_CHANNEL_MONO;
+    }
+    info.set_position(position);
+    let object = spa::pod::Object {
+        type_: spa::utils::SpaTypes::ObjectParamFormat.as_raw(),
+        id: spa::param::ParamType::EnumFormat.as_raw(),
+        properties: info.into(),
+    };
+    let bytes = spa::pod::serialize::PodSerializer::serialize(
+        std::io::Cursor::new(Vec::new()),
+        &spa::pod::Value::Object(object),
+    );
+    Ok(bytes.map_err(|_| pw::Error::CreationFailed)?.0.into_inner())
 }
 
 fn run(
@@ -280,24 +306,7 @@ fn run(
         })
         .register()?;
 
-    let mut info = audio::AudioInfoRaw::new();
-    info.set_format(audio::AudioFormat::F32LE);
-    info.set_rate(RATE);
-    info.set_channels(2);
-    let mut position = [0; audio::MAX_CHANNELS];
-    position[0] = spa::sys::SPA_AUDIO_CHANNEL_FL;
-    position[1] = spa::sys::SPA_AUDIO_CHANNEL_FR;
-    info.set_position(position);
-    let object = spa::pod::Object {
-        type_: spa::utils::SpaTypes::ObjectParamFormat.as_raw(),
-        id: spa::param::ParamType::EnumFormat.as_raw(),
-        properties: info.into(),
-    };
-    let bytes = spa::pod::serialize::PodSerializer::serialize(
-        std::io::Cursor::new(Vec::new()),
-        &spa::pod::Value::Object(object),
-    );
-    let bytes = bytes.map_err(|_| pw::Error::CreationFailed)?.0.into_inner();
+    let bytes = format(RATE, 2)?;
     let mut params = [Pod::from_bytes(&bytes).ok_or(pw::Error::CreationFailed)?];
     let flags = pw::stream::StreamFlags::AUTOCONNECT
         | pw::stream::StreamFlags::MAP_BUFFERS
