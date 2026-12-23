@@ -391,6 +391,33 @@ export component ButtonGroup inherits HorizontalLayout {
     }
 }
 
+export component Switch inherits Rectangle {
+    in-out property <bool> on;
+    in property <string> label;
+    width: 52px;
+    height: 32px;
+    border-radius: 16px;
+    border-width: 2px;
+    border-color: root.on ? Theme.primary : Theme.on-surface-variant;
+    background: root.on ? Theme.primary : Theme.container-highest;
+    animate background, border-color { duration: Theme.quick; }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.on = !root.on; }
+    Rectangle {
+        property <length> size: touch.pressed ? 28px : root.on ? 24px : 16px;
+        x: (root.on ? 36px : 16px) - self.width / 2;
+        width: self.size;
+        height: self.size;
+        border-radius: self.width / 2;
+        background: root.on ? Theme.on-primary : Theme.on-surface-variant;
+        animate x, size { duration: Theme.quick; easing: ease-out-back; }
+        if root.on: Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/check.svg"); tint: Theme.primary; }
+    }
+    touch := TouchArea { clicked => { root.on = !root.on; } }
+}
+
 // Le due barre hanno la stessa impugnatura e si trascinano allo stesso modo.
 component Seek inherits Rectangle {
     in-out property <float> value;
@@ -417,11 +444,11 @@ export component WaveBar inherits Seek {
     in property <bool> moving;
     height: 24px;
     property <length> phase;
-    property <length> swell: root.moving ? 3px : 0px;
+    property <length> swell: root.moving && Look.wavy ? 3px : 0px;
     animate swell { duration: 400ms; easing: ease-out; }
     Timer {
         interval: 33ms;
-        running: root.moving;
+        running: root.moving && Look.wavy;
         triggered => { root.phase = mod((root.phase + 1.32px) / 1px, 40) * 1px; }
     }
     // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.

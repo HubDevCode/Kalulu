@@ -1,11 +1,13 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave } from "theme.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Card, Panel, ButtonGroup, WaveBar, Slider } from "widgets.slint";
+import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, SettingsPage, Setup } from "settings.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Card, Panel, WaveBar, Slider } from "widgets.slint";
 
 export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
-export enum Page { home, dj }
-export enum Transition { none, crossfade, dj }
+export { Transition, Mix }
+
+export enum Page { home, dj, settings }
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -98,7 +100,7 @@ component Sidebar inherits Rectangle {
         VerticalLayout {
             padding: 10px;
             NavItem { text: "Novità"; icon: @image-url("../assets/icons/bell.svg"); enabled: false; }
-            NavItem { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); enabled: false; }
+            NavItem { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); selected: root.page == Page.settings; clicked => { root.page = Page.settings; } }
         }
     }
 }
@@ -246,56 +248,19 @@ component Deck inherits Panel {
     }
 }
 
-component ModeCard inherits Panel {
-    in property <image> icon;
-    in property <string> title;
-    in property <string> text;
-    in property <bool> selected;
-    callback clicked;
-    height: 112px;
-    preferred-width: 0;
-    horizontal-stretch: 1;
-    background: root.selected ? Theme.secondary-container : tap.has-hover ? Theme.container-high : Theme.container;
-    animate background { duration: Theme.quick; }
-    property <color> ink: root.selected ? Theme.on-secondary-container : Theme.on-surface;
-    accessible-role: button;
-    accessible-label: root.title;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.clicked(); }
-    VerticalLayout {
-        padding: 20px;
-        spacing: 12px;
-        HorizontalLayout {
-            spacing: 12px;
-            Icon { source: root.icon; tint: root.ink; }
-            Label { text: root.title; font-size: 16px; font-weight: 700; color: root.ink; }
-        }
-        Muted { text: root.text; wrap: word-wrap; color: root.selected ? root.ink : Theme.on-surface-variant; }
-    }
-    tap := TouchArea { clicked => { root.clicked(); } }
-}
-
 component DjPage inherits ScrollView {
     in property <Song> playing;
     in property <Song> next;
     in property <[float]> wave-a;
     in property <[float]> wave-b;
-    in-out property <Transition> mode: Transition.dj;
-    property <int> preset: 2;
-    property <float> crossfade: 0.4;
     content-width: self.visible-width;
     VerticalLayout {
         padding: 28px;
         spacing: 20px;
         alignment: start;
         Label { text: "DJ Mixer"; font-size: 30px; font-weight: 700; }
-        HorizontalLayout {
-            spacing: 12px;
-            ModeCard { title: "Nessuna"; text: "Un brano dopo l'altro, senza pause"; icon: @image-url("../assets/icons/queue.svg"); selected: root.mode == Transition.none; clicked => { root.mode = Transition.none; } }
-            ModeCard { title: "Dissolvenza"; text: "Un brano sfuma nel successivo"; icon: @image-url("../assets/icons/shuffle.svg"); selected: root.mode == Transition.crossfade; clicked => { root.mode = Transition.crossfade; } }
-            ModeCard { title: "DJ Mixer"; text: "Mixa a tempo, con bassi, filtri ed eco"; icon: @image-url("../assets/icons/dj.svg"); selected: root.mode == Transition.dj; clicked => { root.mode = Transition.dj; } }
-        }
-        if root.mode == Transition.dj: VerticalLayout {
+        TransitionChoice { }
+        if Mix.mode == Transition.dj: VerticalLayout {
             spacing: 20px;
             HorizontalLayout {
                 spacing: 12px;
@@ -316,17 +281,12 @@ component DjPage inherits ScrollView {
                     padding: 20px;
                     spacing: 16px;
                     Label { text: "Stile"; font-size: 16px; font-weight: 700; }
-                    ButtonGroup { options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Manuale"]; selected <=> root.preset; }
+                    StyleChoice { }
                 }
             }
         }
-        if root.mode == Transition.crossfade: Panel {
-            VerticalLayout {
-                padding: 20px;
-                spacing: 14px;
-                Label { text: "Durata: " + round(1 + root.crossfade * 14) + " secondi"; font-size: 16px; font-weight: 700; }
-                Slider { value <=> root.crossfade; }
-            }
+        if Mix.mode == Transition.crossfade: Panel {
+            CrossfadeLength { padding: 20px; }
         }
     }
 }
@@ -621,6 +581,9 @@ export component App inherits Window {
     in-out property <Page> page;
     in-out property <bool> panel: true;
     in-out property <bool> expanded;
+    // Configurazione iniziale: al primo avvio e quando la si riapre dalle impostazioni.
+    in-out property <bool> setup;
+    in-out property <int> setup-step;
     callback song-changed(int);
 
     function play(at: int) {
@@ -655,6 +618,7 @@ export component App inherits Window {
                 clip: true;
                 background: Theme.surface;
                 if root.page == Page.home: Home { width: 100%; height: 100%; songs: root.songs; recent: root.recent; releases: root.releases; current: root.current; play(i) => { root.play(i); } }
+                if root.page == Page.settings: SettingsPage { width: 100%; height: 100%; song: root.songs[root.current]; setup => { root.setup = true; } }
                 if root.page == Page.dj: DjPage {
                     width: 100%; height: 100%;
                     playing: root.songs[root.current];
@@ -691,5 +655,11 @@ export component App inherits Window {
         progress <=> root.progress;
         skip(n) => { root.skip(n); }
         close => { root.expanded = false; }
+    }
+    if root.setup: Setup {
+        width: 100%; height: 100%;
+        song: root.songs[root.current];
+        step <=> root.setup-step;
+        done => { root.setup = false; root.setup-step = 0; }
     }
 }

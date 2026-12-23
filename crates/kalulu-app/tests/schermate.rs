@@ -57,6 +57,14 @@ fn schermate() {
     window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
     app.set_page(Page::Dj);
     shot("dj");
+    app.set_page(Page::Settings);
+    shot("impostazioni");
+    app.set_setup(true);
+    for step in 0..5 {
+        app.set_setup_step(step);
+        shot(&format!("configurazione-{}", step + 1));
+    }
+    app.set_setup(false);
     app.set_expanded(true);
     // Il braccio a inizio, metà e fine brano, poi in pausa.
     for (name, progress) in [("inizio", 0.0), ("meta", 0.5), ("fine", 0.98)] {
