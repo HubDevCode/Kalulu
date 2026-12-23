@@ -9,7 +9,7 @@ use crate::queue::{Entry, Queue, Removal};
 use crate::recovery::Recovery;
 use crate::sleep::{SleepTimer, Until};
 use crate::track::Track;
-use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode};
+use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode, Transition};
 use kalulu_youtube::pages::Song;
 use kalulu_youtube::{Failure, Tracking};
 use serde::{Deserialize, Serialize};
@@ -125,6 +125,8 @@ pub enum Event {
         duration_ms: u64,
         tracking: Option<Tracking>,
     },
+    /// È arrivata un'analisi o è cambiato il passaggio al prossimo brano.
+    Dj,
 }
 
 /// Da dove arrivano i brani dopo quelli dati.
@@ -157,6 +159,9 @@ pub struct Player {
 
 struct Shared {
     engine: Engine,
+    library: Arc<dyn Library>,
+    analyses: Mutex<HashMap<String, Arc<Analysis>>>,
+    transition: Mutex<Option<Transition>>,
     state: Mutex<Arc<State>>,
     /// Posizione quando il motore non sta suonando il brano attuale.
     resume_ms: AtomicU64,
@@ -177,6 +182,33 @@ impl Shared {
         }
     }
 
+    /// Dalla memoria, o dal disco se il brano è già stato analizzato.
+    fn analysis(&self, id: &str) -> Option<Arc<Analysis>> {
+        if let Some(known) = self.analyses.lock().unwrap().get(id) {
+            return Some(known.clone());
+        }
+        let analysis = Arc::new(self.library.analysis(id)?);
+        self.remember(id, analysis.clone());
+        Some(analysis)
+    }
+
+    fn remember(&self, id: &str, analysis: Arc<Analysis>) {
+        let mut all = self.analyses.lock().unwrap();
+        if all.len() >= 64 {
+            all.clear();
+        }
+        all.insert(id.into(), analysis);
+    }
+
+    fn set_transition(&self, new: Option<Transition>) {
+        let mut transition = self.transition.lock().unwrap();
+        if *transition != new {
+            *transition = new;
+            drop(transition);
+            self.emit(&Event::Dj);
+        }
+    }
+
     fn emit(&self, event: &Event) {
         self.listeners
             .lock()
@@ -190,6 +222,9 @@ impl Player {
         let (engine, events) = Engine::start(output);
         let shared = Arc::new(Shared {
             engine,
+            library: library.clone(),
+            analyses: Mutex::default(),
+            transition: Mutex::default(),
             state: Mutex::new(Arc::new(State {
                 volume: 1.0,
                 ..Default::default()
@@ -222,7 +257,6 @@ impl Player {
             fetching: false,
             fetch_failed: None,
             recommended: VecDeque::new(),
-            analyses: HashMap::new(),
             sleep: None,
             listening: None,
         };
@@ -274,6 +308,16 @@ impl Player {
     }
 
     /// Ogni ascoltatore riceve tutti gli eventi da adesso in poi.
+    /// Tempo, tonalità ed energia di un brano, se è già stato analizzato.
+    pub fn analysis(&self, song_id: &str) -> Option<Arc<Analysis>> {
+        self.shared.analysis(song_id)
+    }
+
+    /// Come si passerà al prossimo brano. `None` se non è pronto o se si attacca senza mix.
+    pub fn next_transition(&self) -> Option<Transition> {
+        self.shared.transition.lock().unwrap().clone()
+    }
+
     pub fn subscribe(&self) -> Receiver<Event> {
         let (sender, receiver) = channel();
         self.shared.listeners.lock().unwrap().push(sender);
@@ -542,7 +586,6 @@ struct Core {
     fetch_failed: Option<u64>,
     /// Ultimi consigli dati, per non ripetersi.
     recommended: VecDeque<String>,
-    analyses: HashMap<String, Arc<Analysis>>,
     sleep: Option<SleepTimer>,
     listening: Option<Listening>,
 }
@@ -574,6 +617,9 @@ impl Core {
     }
 
     fn publish(&mut self) {
+        if self.next.is_none() {
+            self.shared.set_transition(None);
+        }
         let mut state = self.shared.state.lock().unwrap();
         let queue = if self.queue_changed {
             Arc::new(self.queue.clone())
@@ -730,6 +776,9 @@ impl Core {
                     }
                 };
                 let track = Arc::new(Track::new(media, slot.start_ms, gain, Box::new(hint)));
+                if self.shared.analysis(&slot.entry.song.id).is_some() {
+                    self.shared.emit(&Event::Dj);
+                }
                 slot.loaded = Some(Loaded {
                     opened,
                     track,
@@ -1049,13 +1098,13 @@ impl Core {
         let transition = if album || a.key == b.key {
             None
         } else {
-            let analysis = |e: &Entry| self.analyses.get(&e.song.id).map(Arc::as_ref);
+            let analysis = |e: &Entry| self.shared.analysis(&e.song.id);
             let mut settings = self.settings.transition.clone();
             // Il volume è già pareggiato.
             settings.loudness_match &= self.settings.loudness.is_none();
             let shortest = current.duration_ms().min(next.duration_ms()) as f64 / 1000.0;
-            kalulu_dj::plan(analysis(a), analysis(b), &settings)
-                .map(|t| kalulu_dj::Transition {
+            kalulu_dj::plan(analysis(a).as_deref(), analysis(b).as_deref(), &settings)
+                .map(|t| Transition {
                     length: t.length.min(shortest / 2.0),
                     ..t
                 })
@@ -1065,6 +1114,7 @@ impl Core {
             key: next.deck,
             track: loaded.track.clone(),
         };
+        self.shared.set_transition(transition.clone());
         self.shared.engine.set_next(Some(Next { deck, transition }));
     }
 
@@ -1086,7 +1136,7 @@ impl Core {
             ready.push((slot.entry.song.clone(), loaded.opened.clone()));
         }
         for (song, opened) in ready {
-            let analyze = analyze && !self.analyses.contains_key(&song.id);
+            let analyze = analyze && self.shared.analysis(&song.id).is_none();
             let library = self.library.clone();
             let id = song.id.clone();
             let work = move || {
@@ -1094,14 +1144,14 @@ impl Core {
                 let media = opened.media().ok().filter(|_| analyze)?;
                 let samples =
                     crate::decoder::decode_mono(media, ANALYSIS_RATE as u32, || true).ok()?;
-                Some(kalulu_dj::analyze(&samples))
+                let analysis = kalulu_dj::analyze(&samples);
+                library.keep_analysis(&song.id, &analysis);
+                Some(analysis)
             };
             self.background(work, move |c, analysis: Option<Analysis>| {
                 if let Some(analysis) = analysis {
-                    if c.analyses.len() >= 64 {
-                        c.analyses.clear();
-                    }
-                    c.analyses.insert(id, Arc::new(analysis));
+                    c.shared.remember(&id, Arc::new(analysis));
+                    c.shared.emit(&Event::Dj);
                     c.plan();
                 }
             });
@@ -1556,8 +1606,32 @@ mod tests {
             ..quiet()
         });
         s.player.play(songs("a8 b8"), 0, None);
-        assert_eq!([s.started(), s.started()], ["a8", "b8"]);
+        assert_eq!(s.started(), "a8");
+        assert!(s.player.next_transition().is_none());
+        while s.player.next_transition().is_none() {
+            s.events.recv_timeout(Duration::from_secs(20)).unwrap();
+        }
+        assert_eq!(s.player.next_transition().unwrap().length, 2.0);
+        assert_eq!(s.started(), "b8");
         assert!(s.player.position().mix.is_some());
+    }
+
+    #[test]
+    fn col_dj_i_brani_si_analizzano() {
+        let transition = kalulu_dj::Settings {
+            mode: Mode::Dj,
+            ..Default::default()
+        };
+        let s = scene(Settings {
+            transition,
+            ..quiet()
+        });
+        s.player.play(songs("a9 b9"), 0, None);
+        while s.player.analysis("a9").is_none() {
+            s.events.recv_timeout(Duration::from_secs(20)).unwrap();
+        }
+        assert!((s.player.analysis("a9").unwrap().duration - 9.0).abs() < 0.2);
+        assert!(s.player.analysis("zz").is_none());
     }
 
     #[test]
