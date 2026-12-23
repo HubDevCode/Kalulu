@@ -13,6 +13,9 @@ pub struct Entry {
     /// Aggiunto dai consigli, non da chi ascolta.
     #[serde(default)]
     pub suggested: bool,
+    /// Chi lo ha portato, se la coda si riempie un po' alla volta da fuori.
+    #[serde(default)]
+    pub source: Option<u64>,
 }
 
 /// Si salva così com'è per ritrovare la coda al prossimo avvio.
@@ -78,6 +81,7 @@ impl Queue {
                     key: self.next_key,
                     song,
                     suggested,
+                    source: None,
                 }
             })
             .collect()
@@ -150,6 +154,38 @@ impl Queue {
         if self.current.is_none() && !self.entries.is_empty() {
             self.current = Some(0);
         }
+    }
+
+    /// Una coda che si riempie da fuori: i primi brani.
+    pub fn start_source(&mut self, source: u64, songs: Vec<Song>, shuffled: bool) {
+        self.set(songs, 0);
+        self.entries
+            .iter_mut()
+            .for_each(|e| e.source = Some(source));
+        self.shuffled = shuffled && !self.entries.is_empty();
+    }
+
+    /// Altri brani della stessa fonte: davanti ai suoi (quelli che vengono prima) o dopo i brani scelti.
+    /// L'ordine lo decide la fonte, anche col casuale.
+    pub fn feed(&mut self, source: u64, songs: Vec<Song>, front: bool) {
+        let playing = self.current().map(|e| e.key);
+        let at = if front {
+            self.entries.iter().position(|e| e.source == Some(source))
+        } else {
+            let first = self.current.map_or(0, |i| i + 1);
+            let suggested = self.entries[first..].iter().position(|e| e.suggested);
+            suggested.map(|i| first + i)
+        };
+        let known = self.next_key;
+        self.insert(songs, at.unwrap_or(self.entries.len()));
+        for entry in self.entries.iter_mut().filter(|e| e.key > known) {
+            entry.source = Some(source);
+        }
+        self.current = playing.and_then(|k| self.index_of(k)).or(self.current);
+    }
+
+    pub fn has_source(&self, source: u64) -> bool {
+        self.entries.iter().any(|e| e.source == Some(source))
     }
 
     fn without_duplicates(&mut self, songs: Vec<Song>, active: bool) -> Vec<Song> {
@@ -346,6 +382,37 @@ mod tests {
 
     fn playing(q: &Queue) -> &str {
         &q.current().unwrap().song.id
+    }
+
+    #[test]
+    fn una_fonte_riempie_la_coda_intorno_al_brano() {
+        let make = |ids: &[&str]| -> Vec<Song> {
+            let song = |id: &&str| Song {
+                id: (*id).into(),
+                ..Default::default()
+            };
+            ids.iter().map(song).collect()
+        };
+        let mut q = Queue::default();
+        q.start_source(7, make(&["c"]), false);
+        q.append(make(&["consiglio"]), true);
+        q.feed(7, make(&["d", "e"]), false);
+        q.feed(7, make(&["a", "b"]), true);
+        let ids = |q: &Queue| {
+            q.entries()
+                .iter()
+                .map(|e| e.song.id.clone())
+                .collect::<String>()
+        };
+        assert_eq!(ids(&q), "abcdeconsiglio");
+        assert_eq!(q.current().unwrap().song.id, "c");
+        assert_eq!(
+            q.entries().iter().filter(|e| e.source == Some(7)).count(),
+            5
+        );
+        q.toggle_shuffle();
+        q.toggle_shuffle();
+        assert_eq!(ids(&q), "abcdeconsiglio");
     }
 
     #[test]

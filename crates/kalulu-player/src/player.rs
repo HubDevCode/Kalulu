@@ -95,6 +95,8 @@ pub struct State {
     pub repeat: Repeat,
     pub volume: f32,
     pub sleep: Option<Until>,
+    /// Fonte che deve ancora finire di riempire la coda.
+    pub source: Option<u64>,
 }
 
 /// Dove siamo adesso.
@@ -136,6 +138,8 @@ pub enum Continuation {
     List(String),
     /// Resto di una radio.
     Radio(String),
+    /// I brani li porta qualcun altro con [`Player::feed`]: finché non ha finito non si chiedono consigli.
+    Source(u64),
 }
 
 /// La sessione da ritrovare al prossimo avvio.
@@ -332,6 +336,69 @@ impl Player {
             c.playing = true;
             c.queue_changed = true;
             c.load(0);
+        });
+    }
+
+    /// Aspetta che il player abbia fatto `job`. Falso se il player non c'è più.
+    fn ask(&self, job: impl FnOnce(&mut Core) -> bool + Send + 'static) -> bool {
+        let (sender, answer) = channel();
+        self.act(move |c| {
+            sender.send(job(c)).ok();
+        });
+        answer.recv().unwrap_or(false)
+    }
+
+    /// Comincia una coda che poi si riempie con [`Player::feed`]. Falso se dopo `before` è partita un'altra coda.
+    pub fn play_source(
+        &self,
+        source: u64,
+        songs: Vec<Song>,
+        shuffle: bool,
+        before: Arc<Queue>,
+    ) -> bool {
+        self.ask(move |c| {
+            let now = c.queue.entries();
+            let same = |e: &Entry| now.iter().any(|n| n.key == e.key);
+            if !before.is_empty() && !now.is_empty() && !before.entries().iter().any(same) {
+                return false;
+            }
+            c.queue.start_source(source, songs, shuffle);
+            c.more = Some(Continuation::Source(source));
+            c.playing = true;
+            c.queue_changed = true;
+            c.load(0);
+            true
+        })
+    }
+
+    /// Altri brani della fonte. Falso se intanto la coda è diventata un'altra.
+    pub fn feed(&self, source: u64, songs: Vec<Song>, front: bool) -> bool {
+        self.ask(move |c| {
+            if c.more != Some(Continuation::Source(source)) || !c.queue.has_source(source) {
+                return false;
+            }
+            let waiting = c.is_waiting();
+            c.queue.feed(source, songs, front);
+            c.queue_changed = true;
+            if waiting {
+                c.skip_next();
+            }
+            true
+        })
+    }
+
+    /// La fonte ha finito: da qui in poi la coda va avanti come le altre.
+    pub fn end_source(&self, source: u64) {
+        self.act(move |c| {
+            if c.more == Some(Continuation::Source(source)) {
+                c.more = None;
+                if c.is_waiting() {
+                    c.skip_next();
+                }
+                if c.is_waiting() && !c.fetching {
+                    c.stop_with("Non ci sono altri brani".into());
+                }
+            }
         });
     }
 
@@ -651,6 +718,10 @@ impl Core {
             repeat: self.repeat,
             volume: self.volume,
             sleep: self.sleep.as_ref().map(|s| s.until),
+            source: match self.more {
+                Some(Continuation::Source(source)) => Some(source),
+                _ => None,
+            },
         };
         if **state != new {
             *state = Arc::new(new);
@@ -875,7 +946,10 @@ impl Core {
     fn skip_next(&mut self) {
         match self.following(true) {
             Some(index) => self.go_to(index),
-            None if self.settings.autoplay && !self.queue.is_empty() => {
+            None if !self.queue.is_empty()
+                && (self.settings.autoplay
+                    || matches!(self.more, Some(Continuation::Source(_)))) =>
+            {
                 // Si passa al primo consiglio appena arriva.
                 self.playing = true;
                 self.shared.engine.stop();
@@ -1002,7 +1076,12 @@ impl Core {
         }
         match following {
             Some(index) => self.go_to(index),
-            None if self.playing && self.settings.autoplay => self.skip_next(),
+            None if self.playing
+                && (self.settings.autoplay
+                    || matches!(self.more, Some(Continuation::Source(_)))) =>
+            {
+                self.skip_next();
+            }
             None => {
                 self.finish_listening();
                 self.playing = false;
@@ -1218,7 +1297,7 @@ impl Core {
             .entries()
             .last()
             .cloned()
-            .filter(|_| !self.fetching)
+            .filter(|_| !self.fetching && !matches!(self.more, Some(Continuation::Source(_))))
         else {
             return;
         };
@@ -1275,17 +1354,21 @@ impl Core {
         self.background(work, move |c, result| c.on_radio(key, result));
     }
 
+    /// La coda è finita e si aspetta il prossimo brano, che non è ancora arrivato.
+    fn is_waiting(&self) -> bool {
+        self.status == Status::Loading
+            && self.listening.is_none()
+            && self.queue.upcoming().is_empty()
+            && self.current.as_ref().is_none_or(|s| s.loaded.is_some())
+    }
+
     fn on_radio(&mut self, seed: u64, result: Result<More, OpenError>) {
         self.fetching = false;
         // Intanto potrebbe essere partita un'altra coda.
         if self.queue.entries().last().is_none_or(|e| e.key != seed) {
             return;
         }
-        // Chi ha premuto "avanti" sull'ultimo brano sta aspettando.
-        let waiting = self.status == Status::Loading
-            && self.listening.is_none()
-            && self.queue.upcoming().is_empty();
-        let waiting = waiting && self.current.as_ref().is_none_or(|s| s.loaded.is_some());
+        let waiting = self.is_waiting();
         match result {
             Ok(more) if !more.songs.is_empty() => {
                 self.recommended
@@ -1385,7 +1468,10 @@ impl Core {
     /// Dopo il brano attuale ci sono solo consigli.
     fn at_last_chosen(&self) -> bool {
         self.queue.upcoming().iter().all(|e| e.suggested)
-            && !matches!(self.more, Some(Continuation::List(_)))
+            && !matches!(
+                self.more,
+                Some(Continuation::List(_) | Continuation::Source(_))
+            )
     }
 
     fn sleep_check(&mut self) {
@@ -1664,6 +1750,24 @@ mod tests {
         s.player
             .play(songs("a30"), 0, Some(Continuation::List("pagina2".into())));
         s.wait("pagina", |st| st.queue.entries().len() == 3);
+    }
+
+    #[test]
+    fn aspetta_i_brani_di_una_fonte() {
+        let s = scene(quiet());
+        let before = s.player.state().queue.clone();
+        assert!(s.player.play_source(9, songs("b2"), false, before.clone()));
+        assert_eq!(s.started(), "b2");
+        assert!(s.player.feed(9, songs("a2"), true));
+        s.wait("attesa del prossimo", |s| s.status == Status::Loading);
+        assert!(s.player.feed(9, songs("c2"), false));
+        assert_eq!(s.started(), "c2");
+        s.player.end_source(9);
+        s.wait("fine", |s| s.status == Status::Paused && s.source.is_none());
+        assert!(!s.player.feed(9, songs("d2"), false));
+        let old = s.player.state().queue.clone();
+        s.player.play(songs("x9"), 0, None);
+        assert!(!s.player.play_source(10, songs("d2"), false, old));
     }
 
     #[test]
