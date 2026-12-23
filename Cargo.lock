@@ -2752,6 +2752,7 @@ version = "0.1.0"
 dependencies = [
  "kalulu-dj",
  "kalulu-player",
+ "kalulu-token",
  "kalulu-youtube",
 ]
 
@@ -2801,6 +2802,18 @@ dependencies = [
  "kalulu-youtube",
  "serde",
  "tungstenite",
+]
+
+[[package]]
+name = "kalulu-token"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "kalulu-youtube",
+ "libloading",
+ "regex",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

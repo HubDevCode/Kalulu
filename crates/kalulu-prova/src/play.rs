@@ -1,7 +1,9 @@
 //! Ascolto dal terminale: serve a provare il player vero, con rete e PipeWire.
 
 use kalulu_dj::Mode;
-use kalulu_player::{Event, Mpris, Online, Player, Settings, Silent, Output, PipeWire, cache::AudioCache};
+use kalulu_player::{
+    Event, Mpris, Online, Output, PipeWire, Player, Settings, Silent, cache::AudioCache,
+};
 use kalulu_youtube::pages::Song;
 use kalulu_youtube::{Locale, YouTube, video_id};
 use std::io::BufRead;
@@ -28,7 +30,13 @@ pub fn run(mode: &str, output: &str, songs: &[&str]) -> crate::Res<()> {
     };
     let player = Player::new(library, output, settings);
     let _mpris = Mpris::start(player.clone(), || {}, || std::process::exit(0));
-    let songs = songs.iter().map(|s| video_id(s).map(|id| Song { id: id.into(), title: id.into(), ..Default::default() }));
+    let songs = songs.iter().map(|s| {
+        video_id(s).map(|id| Song {
+            id: id.into(),
+            title: id.into(),
+            ..Default::default()
+        })
+    });
     let songs = songs.collect::<Result<Vec<_>, _>>()?;
     let start = Instant::now();
     let events = player.subscribe();
@@ -38,14 +46,30 @@ pub fn run(mode: &str, output: &str, songs: &[&str]) -> crate::Res<()> {
         loop {
             let ms = start.elapsed().as_millis();
             match events.recv_timeout(Duration::from_secs(2)) {
-                Ok(Event::State(s)) => println!("{ms:>7} {:?}, {} in coda, {} ms", s.status, s.queue.entries().len(), s.duration_ms),
+                Ok(Event::State(s)) => println!(
+                    "{ms:>7} {:?}, {} in coda, {} ms",
+                    s.status,
+                    s.queue.entries().len(),
+                    s.duration_ms
+                ),
                 Ok(Event::Started { song, .. }) => println!("{ms:>7} parte {}", song.title),
-                Ok(Event::Listened { song, heard_ms, .. }) => println!("{ms:>7} ascoltato {} per {heard_ms} ms", song.title),
-                Ok(Event::Dj) => println!("{ms:>7} prossimo passaggio: {:?}", watched.next_transition().map(|t| t.style)),
+                Ok(Event::Listened { song, heard_ms, .. }) => {
+                    println!("{ms:>7} ascoltato {} per {heard_ms} ms", song.title)
+                }
+                Ok(Event::Dj) => println!(
+                    "{ms:>7} prossimo passaggio: {:?}",
+                    watched.next_transition().map(|t| t.style)
+                ),
                 Err(_) => {
                     let p = watched.position();
-                    let mix = p.mix.map_or(String::new(), |m| format!(", mix {:.0}%", m * 100.0));
-                    println!("{ms:>7} a {} ms, scaricato {:.0}%{mix}", p.ms, p.loaded * 100.0);
+                    let mix = p
+                        .mix
+                        .map_or(String::new(), |m| format!(", mix {:.0}%", m * 100.0));
+                    println!(
+                        "{ms:>7} a {} ms, scaricato {:.0}%{mix}",
+                        p.ms,
+                        p.loaded * 100.0
+                    );
                 }
             }
         }

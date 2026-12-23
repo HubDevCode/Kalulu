@@ -7,5 +7,6 @@ license.workspace = true
 
 [dependencies]
 kalulu-dj.workspace = true
+kalulu-token = { path = "../kalulu-token" }
 kalulu-youtube.workspace = true
 kalulu-player = { path = "../kalulu-player" }
