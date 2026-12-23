@@ -1,0 +1,14 @@
+[package]
+name = "kalulu-together"
+description = "Ascolto insieme: stanze compatibili con Metrolist e Meld"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+flate2 = "1"
+kalulu-data = { path = "../kalulu-data" }
+kalulu-player = { path = "../kalulu-player" }
+kalulu-youtube.workspace = true
+serde = { version = "1", features = ["derive"] }
+tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
