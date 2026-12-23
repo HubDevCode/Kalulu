@@ -201,6 +201,31 @@ pub const IOS_PRODUCER: Client = Client {
     model: "iPhone16,2",
     ..BASE
 };
+/// Elenca i sottotitoli anche senza account.
+pub const IOS: Client = Client {
+    name: "IOS",
+    version: "21.26.4",
+    number: 5,
+    user_agent: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    os: "iPhone",
+    os_version: "18.3.2.22D82",
+    make: "Apple",
+    model: "iPhone16,2",
+    agent_in_context: true,
+    ..BASE
+};
+/// L'unico che riceve i testi con i tempi e l'etichetta dei brani fatti con l'AI.
+pub const ANDROID_MUSIC: Client = Client {
+    name: "ANDROID_MUSIC",
+    version: "8.25.52",
+    number: 21,
+    user_agent: "com.google.android.apps.youtube.music/8.25.52 (Linux; U; Android 14) gzip",
+    os: "Android",
+    os_version: "14",
+    android_sdk: "34",
+    music_endpoint: true,
+    ..BASE
+};
 pub const VISIONOS_SABR: Client = sabr(VISIONOS);
 pub const WEB_REMIX_SABR: Client = sabr(WEB_REMIX);
 pub const WEB_SABR: Client = sabr(WEB);

@@ -1,7 +1,7 @@
 //! Il catalogo di YouTube Music: home, ricerca, album, artisti, playlist, code e radio.
 
 mod item;
-mod json;
+pub(crate) mod json;
 
 pub use item::*;
 

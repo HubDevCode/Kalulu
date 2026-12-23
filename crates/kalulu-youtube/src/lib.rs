@@ -3,7 +3,9 @@
 //! [`YouTube::open`] trova l'audio di un brano e lo dà mentre si scarica; il resto è il catalogo:
 //! ricerca, home, album, artisti, playlist, code e radio.
 
+mod captions;
 pub mod catalog;
+pub use captions::{Caption, Cue};
 mod cipher;
 mod client;
 mod format;

@@ -43,12 +43,14 @@ Fatto e provato solo con dati finti:
 - [x] Spotify: accesso, libreria, ricerca, modifiche alle playlist, abbinamento, coda, "mi piace", home, mix da quello che si ascolta (`kalulu-spotify`)
 
 - [x] Home unita con le regole di Meld (provata dal vivo senza account) e libreria mescolata (`kalulu-home`)
+- [x] Testi: 10 fonti, tempi per parola, videoclip riadattati, modifica a mano, pronuncia, traduzione (`kalulu-lyrics`; dal vivo rispondono tutte tranne SimpMusic, che dà 403)
 
 Manca:
 
 - [ ] YouTube: token PO, azioni con l'account (mi piace, iscrizioni, playlist, cronologia), podcast, versione audio dei video, dirette
 - [ ] Player: tempo e tono, equalizzatore, salvataggio della coda ogni tanto (oggi lo fa chi chiama `session()`)
 - [ ] Spotify: conversione di una lista in playlist locale, liste tenute scaricate
-- [ ] Testi e tutta la tappa 7
+- [ ] Testi: Lyprio (vuole una chiave privata di Metrolist), DeepL senza chiave, pronuncia del thai senza rete, scelta dei modelli AI dal loro elenco
+- [ ] Tutta la tappa 7
 
 Da provare con un account vero, che qui non c'era: tutto l'accesso a Spotify e a Google.
