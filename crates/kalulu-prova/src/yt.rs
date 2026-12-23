@@ -57,10 +57,8 @@ pub fn pages(what: &str, arg: &str) -> Result<(), kalulu_youtube::Error> {
             let page = if what == "home" { yt.home(None)? } else { yt.page(arg, None)? };
             println!("{:?}, filtri: {:?}", page.title, page.chips.iter().map(|c| &c.title).collect::<Vec<_>>());
             sections(&page.sections);
-            if let Some(next) = page.next {
-                println!("  pagina dopo:");
-                sections(&yt.more_sections(&next)?.sections);
-            }
+            println!("  pagina dopo:");
+            sections(&yt.more_sections(&page)?.sections);
         }
         "cerca" => {
             for group in yt.search(arg)? {

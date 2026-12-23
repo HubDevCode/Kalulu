@@ -47,6 +47,8 @@ pub struct Page {
     pub chips: Vec<Chip>,
     pub sections: Vec<Section>,
     pub next: Option<String>,
+    /// Il visitatore a cui è legato `next`.
+    pub visitor: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -189,9 +191,12 @@ impl YouTube {
         Ok(parse_page(&self.browse(id, params, login)?))
     }
 
-    /// Le sezioni che vengono dopo, con il codice `next` della pagina.
-    pub fn more_sections(&self, token: &str) -> Result<Page, Error> {
-        Ok(parse_page(&self.browse_next(token)?))
+    /// Le sezioni che vengono dopo una pagina. Vuota se era l'ultima.
+    pub fn more_sections(&self, page: &Page) -> Result<Page, Error> {
+        let Some(token) = &page.next else { return Ok(Page::default()) };
+        let body = json!({ "continuation": token });
+        let response = self.session.post_as(&WEB_REMIX, "browse", body, true, page.visitor.as_deref())?;
+        Ok(Page { visitor: page.visitor.clone(), ..parse_page(&response) })
     }
 
     /// Gli elementi che vengono dopo in una sezione, un album o una playlist.
@@ -660,11 +665,13 @@ fn parse_page(response: &Value) -> Page {
     let next = lists.iter().find_map(|l| continuation(&l["continuations"]));
     let title = text(&header(response)["title"])
         .or_else(|| text(&response["microformat"]["microformatDataRenderer"]["title"]));
+    let visitor = str_of(&response["responseContext"], "visitorData").map(Into::into);
     Page {
         title,
         chips,
         sections,
         next,
+        visitor,
     }
 }
 

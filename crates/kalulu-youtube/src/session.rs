@@ -288,20 +288,29 @@ impl Session {
     }
 
     /// Una richiesta a InnerTube. `login` la firma con l'account, se il client lo accetta.
-    pub fn post(
+    pub fn post(&self, client: &Client, endpoint: &str, body: Value, login: bool) -> Result<Value, Error> {
+        self.post_as(client, endpoint, body, login, None)
+    }
+
+    /// Come `post`, ma con un altro visitatore: le pagine successive vogliono quello della prima.
+    pub fn post_as(
         &self,
         client: &Client,
         endpoint: &str,
         mut body: Value,
         login: bool,
+        visitor: Option<&str>,
     ) -> Result<Value, Error> {
         body["context"] = self.context(client);
+        if let Some(visitor) = visitor {
+            body["context"]["client"]["visitorData"] = visitor.into();
+        }
         let text = self.post_text(client, endpoint, &body, login)?;
         serde_json::from_str(&text)
             .map_err(|_| Error::Unexpected("risposta di YouTube non leggibile".into()))
     }
 
-    pub fn post_text(
+    fn post_text(
         &self,
         client: &Client,
         endpoint: &str,
@@ -334,7 +343,7 @@ impl Session {
             .header("X-Origin", origin)
             .header("Referer", referer)
             .header("Accept-Language", state.locale.accept_language());
-        if let Some(visitor) = &state.visitor {
+        if let Some(visitor) = body["context"]["client"]["visitorData"].as_str() {
             request = request.header("X-Goog-Visitor-Id", visitor);
         }
         if client.login {

@@ -1,0 +1,17 @@
+[package]
+name = "kalulu-player"
+description = "Riproduzione: decodifica, uscita audio, coda, transizioni e ripresa dagli errori"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kalulu-dj = { path = "../kalulu-dj" }
+kalulu-youtube = { path = "../kalulu-youtube" }
+pipewire = { version = "0.10", features = ["v0_3_49"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[build-dependencies]
+bindgen = { version = "0.72", default-features = false, features = ["runtime"] }
+pkg-config = "0.3"
