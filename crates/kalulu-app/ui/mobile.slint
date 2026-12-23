@@ -55,10 +55,10 @@ export component MobileBars inherits Rectangle {
                 alignment: center;
                 spacing: 2px;
                 Label { text: Player.song.title; font-weight: 700; }
-                Muted { text: Player.song.artist; }
+                Muted { text: Player.note != "" ? Player.note : Player.song.artist; }
             }
-            VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.liked = !Player.liked; } } }
-            VerticalLayout { alignment: center; PlayButton { size: 44px; playing: Player.playing; clicked => { Player.playing = !Player.playing; } } }
+            VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
+            VerticalLayout { alignment: center; PlayButton { size: 44px; playing: Player.playing; clicked => { Player.toggle(); } } }
         }
         Rectangle {
             x: 28px; y: 73px;
@@ -165,7 +165,7 @@ export component MobilePlayer inherits Rectangle {
                 padding: 12px;
                 IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
                 Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
-                IconButton { label: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.menu = true; } }
+                IconButton { label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu(Player.song); } }
             }
             art := Rectangle {
                 vertical-stretch: 1;
@@ -189,12 +189,12 @@ export component MobilePlayer inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 4px;
                         Label { text: Player.song.title; font-size: 24px; font-weight: 700; }
-                        Label { text: Player.song.artist; font-size: 16px; color: Theme.primary; }
+                        Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 16px; color: Theme.primary; }
                     }
-                    VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.liked = !Player.liked; } } }
+                    VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
                 }
                 Timeline { progress <=> Player.progress; seconds: Player.seconds; playing: Player.playing; }
-                Transport { size: 76px; side: 56px; playing <=> Player.playing; skip(n) => { Player.skip(n); } }
+                Transport { size: 76px; side: 56px; playing: Player.playing; skip(n) => { Player.skip(n); } }
                 HorizontalLayout {
                     alignment: space-between;
                     Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
@@ -214,7 +214,7 @@ export component MobilePlayer inherits Rectangle {
                 background: Theme.secondary-container;
                 Rectangle { y: 8px; width: 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(40%); }
                 Label { x: 24px; y: 20px; text: "Testi"; font-weight: 600; color: Theme.on-secondary-container; }
-                Label { x: 24px; y: 44px; width: parent.width - 88px; text: Player.lyrics[Player.line]; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
+                Label { x: 24px; y: 44px; width: parent.width - 88px; text: Player.lyrics.length == 0 ? "Nessun testo per questo brano" : Player.lyrics[max(0, Player.line)]; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
                 Icon { x: parent.width - 46px; source: @image-url("../assets/icons/fullscreen.svg"); tint: Theme.on-secondary-container; }
                 SwipeGestureHandler {
                     handle-swipe-up: true;
@@ -243,9 +243,9 @@ export component MobilePlayer inherits Rectangle {
                     font-weight: 700;
                     wrap: word-wrap;
                     color: i == Player.line ? Theme.primary : Theme.on-surface;
-                    opacity: i == Player.line ? 1 : max(0.24, 0.64 - abs(i - Player.line) * 0.1);
+                    opacity: !Player.synced || i == Player.line ? 1 : max(0.24, 0.64 - abs(i - Player.line) * 0.1);
                     animate color, opacity { duration: 300ms; }
-                    TouchArea { clicked => { Player.progress = i / Player.lyrics.length; } }
+                    TouchArea { enabled: Player.synced; clicked => { Player.seek(i / Player.lyrics.length); } }
                 }
             }
         }
@@ -260,8 +260,8 @@ export component MobilePlayer inherits Rectangle {
             VerticalLayout {
                 padding: 8px;
                 alignment: start;
-                for i in Player.songs.length - 1: SongRow {
-                    property <int> at: mod(Player.current + 1 + i, Player.songs.length);
+                for i in Player.upcoming: SongRow {
+                    property <int> at: Player.current + 1 + i;
                     song: Player.songs[self.at];
                     clicked => { Player.play(at); }
                 }
@@ -270,7 +270,7 @@ export component MobilePlayer inherits Rectangle {
     }
     Sheet {
         width: 100%; height: 100%;
-        title: Player.song.title;
+        title: Nav.subject.title;
         tall: min(root.height - 24px, 640px);
         open <=> Nav.menu;
         ScrollView {
@@ -279,14 +279,14 @@ export component MobilePlayer inherits Rectangle {
             VerticalLayout {
                 padding: 8px;
                 alignment: start;
-                MenuRow { text: Player.liked ? "Togli dai preferiti" : "Mi piace"; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.liked = !Player.liked; } }
-                MenuRow { text: "Avvia radio"; enabled: false; icon: @image-url("../assets/icons/radio.svg"); }
-                MenuRow { text: "Riproduci dopo"; enabled: false; icon: @image-url("../assets/icons/play-next.svg"); }
-                MenuRow { text: "Aggiungi alla coda"; enabled: false; icon: @image-url("../assets/icons/queue.svg"); }
+                if Nav.subject.id == Player.song.id: MenuRow { text: Player.liked ? "Togli dai preferiti" : "Mi piace"; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+                MenuRow { text: "Avvia radio"; icon: @image-url("../assets/icons/radio.svg"); clicked => { Player.radio(Nav.subject); Nav.menu = false; } }
+                MenuRow { text: "Riproduci dopo"; icon: @image-url("../assets/icons/play-next.svg"); clicked => { Player.play-next(Nav.subject); Nav.menu = false; } }
+                MenuRow { text: "Aggiungi alla coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Player.enqueue(Nav.subject); Nav.menu = false; } }
                 MenuRow { text: "Aggiungi a una playlist"; enabled: false; icon: @image-url("../assets/icons/playlist-add.svg"); }
                 MenuRow { text: "Scarica"; enabled: false; icon: @image-url("../assets/icons/download.svg"); }
                 MenuRow { text: "Condividi"; enabled: false; icon: @image-url("../assets/icons/share.svg"); }
-                MenuRow { text: "Vai all'artista"; icon: @image-url("../assets/icons/artist.svg"); clicked => { Nav.show({ kind: Kind.artist, song: { title: Player.song.artist, artist: "Artista", tint: Player.song.tint, shade: Player.song.shade } }); } }
+                MenuRow { text: "Vai all'artista"; icon: @image-url("../assets/icons/artist.svg"); clicked => { Nav.show-artist(Nav.subject); } }
                 MenuRow { text: "DJ Mixer"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
                 MenuRow { text: "Equalizzatore"; enabled: false; icon: @image-url("../assets/icons/equalizer.svg"); }
                 MenuRow { text: "Timer di spegnimento"; enabled: false; icon: @image-url("../assets/icons/sleep.svg"); }
@@ -340,7 +340,7 @@ export component Drawer inherits Rectangle {
                     MenuRow { text: "Podcast"; enabled: false; icon: @image-url("../assets/icons/podcast.svg"); }
                     MenuRow { text: "Ascolta insieme"; enabled: false; icon: @image-url("../assets/icons/group.svg"); }
                     MenuRow { text: "Equalizzatore"; enabled: false; icon: @image-url("../assets/icons/equalizer.svg"); }
-                    MenuRow { text: "Cronologia"; enabled: false; icon: @image-url("../assets/icons/history.svg"); }
+                    MenuRow { text: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { Nav.show({ kind: Kind.playlist, song: { id: "history", title: "Cronologia", tint: #7a5af0, shade: #1d1040 } }); } }
                     MenuRow { text: "Novità"; enabled: false; icon: @image-url("../assets/icons/bell.svg"); }
                     MenuRow { text: "Impostazioni"; selected: Nav.page == Page.settings; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.go(Page.settings); } }
                 }

@@ -75,6 +75,10 @@ export struct Song {
     artist: string,
     tint: color,
     shade: color,
+    id: string,
+    // Indirizzo della copertina, e l'immagine quando è arrivata.
+    art: string,
+    cover: image,
 }
 
 // Decide la forma nelle schede: l'album ha il vinile che spunta, l'artista è un cerchio.
@@ -83,6 +87,20 @@ export enum Kind { song, album, artist, playlist }
 export struct Item {
     kind: Kind,
     song: Song,
+}
+
+export struct Row {
+    title: string,
+    items: [Item],
+}
+
+// Ciò che il DJ sa di un brano.
+export struct DeckInfo {
+    tempo: string,
+    key: string,
+    wave: [float],
+    // Punto della transizione, da 0 a 1.
+    mark: float,
 }
 
 export enum CoverStyle { rounded, vinyl }

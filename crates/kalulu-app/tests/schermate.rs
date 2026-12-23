@@ -24,7 +24,7 @@ impl Platform for Headless {
 fn schermate() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
-    let app = kalulu_app::window().unwrap();
+    let app = kalulu_app::example().unwrap();
     app.show().unwrap();
     window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
 
@@ -50,7 +50,7 @@ fn schermate() {
         png.write_header().unwrap().write_image_data(&bytes).unwrap();
     };
     let (player, nav, look) = (app.global::<Player>(), app.global::<Nav>(), app.global::<Look>());
-    let album = app.global::<Catalog>().get_releases().row_data(1).unwrap();
+    let album = app.global::<Catalog>().get_sections().row_data(0).unwrap().items.row_data(1).unwrap();
     let artist = app.global::<Catalog>().get_recent().row_data(1).unwrap();
 
     shot("home");

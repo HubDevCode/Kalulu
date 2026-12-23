@@ -2421,6 +2421,7 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png",
@@ -2596,10 +2597,18 @@ dependencies = [
 name = "kalulu-app"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "image",
+ "kalulu-data",
+ "kalulu-dj",
+ "kalulu-player",
+ "kalulu-youtube",
  "material-colors",
  "png",
+ "serde",
  "slint",
  "slint-build",
+ "ureq",
 ]
 
 [[package]]

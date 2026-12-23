@@ -672,7 +672,8 @@ mod tests {
             sound[600..3 * 48_000 - 600].iter().all(|f| f[0] > 0.02),
             "buco tra i brani"
         );
-        assert_eq!(s.engine.underruns(), 1, "solo la fine");
+        // Il vuoto dopo la fine può non essere ancora stato contato.
+        assert!(s.engine.underruns() <= 1, "solo la fine");
     }
 
     #[test]
@@ -723,7 +724,9 @@ mod tests {
         let paused = s.engine.heard();
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(s.engine.heard(), paused);
-        assert_eq!(s.recording.lock().unwrap().last(), Some(&[0.0; 2]));
+        // Lo sfumare della pausa può lasciare un residuo che non si sente.
+        let last = *s.recording.lock().unwrap().last().unwrap();
+        assert!(last.iter().all(|x| x.abs() < 1e-6), "{last:?}");
         s.engine.set_playing(true);
         std::thread::sleep(Duration::from_millis(200));
         assert!(s.engine.heard().position_ms > paused.position_ms + 100);

@@ -31,6 +31,16 @@ export component Stave inherits Rectangle {
     }
 }
 
+// Che cosa non va, con un tasto per riprovare.
+export component Problem inherits Panel {
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 12px;
+        VerticalLayout { horizontal-stretch: 1; alignment: center; Label { text: Catalog.problem; wrap: word-wrap; } }
+        VerticalLayout { alignment: center; Button { text: "Riprova"; tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { Catalog.retry(); } } }
+    }
+}
+
 export component TopBar inherits Rectangle {
     in property <string> title;
     in property <bool> back;
@@ -75,7 +85,8 @@ export component MobileHome inherits Rectangle {
             padding-bottom: 16px;
             spacing: 24px;
             alignment: start;
-            VerticalLayout {
+            if Catalog.problem != "": HorizontalLayout { padding-left: 16px; padding-right: 16px; Problem { } }
+            if Catalog.quick.length > 0: VerticalLayout {
                 spacing: 8px;
                 HorizontalLayout { padding-left: 16px; padding-bottom: 4px; Heading { text: "Accesso rapido"; } }
                 quick := Flickable {
@@ -89,7 +100,8 @@ export component MobileHome inherits Rectangle {
                             spacing: 8px;
                             for c in 3: Rectangle {
                                 property <int> at: c * 2 + r;
-                                property <Song> song: Player.songs[self.at];
+                                property <Song> song: Catalog.quick[self.at];
+                                visible: self.at < Catalog.quick.length;
                                 width: 188px;
                                 height: 64px;
                                 border-radius: Theme.small;
@@ -105,14 +117,14 @@ export component MobileHome inherits Rectangle {
                                         Muted { text: song.artist; }
                                     }
                                 }
-                                tap := TouchArea { clicked => { Player.play(at); } }
+                                tap := TouchArea { clicked => { Player.start({ kind: Kind.song, song: song }); } }
                             }
                         }
                     }
                 }
             }
-            StripShelf { title: "Continua ad ascoltare"; items: Catalog.recent; }
-            VerticalLayout {
+            if Catalog.recent.length > 0: StripShelf { title: "Continua ad ascoltare"; items: Catalog.recent; }
+            if Catalog.picks.length > 0: VerticalLayout {
                 spacing: 8px;
                 HorizontalLayout { padding-left: 16px; padding-right: 16px; Heading { text: "Scelte rapide"; } }
                 picks := Flickable {
@@ -125,18 +137,19 @@ export component MobileHome inherits Rectangle {
                         for c in 3: VerticalLayout {
                             width: picks.column;
                             for r in 4: SongRow {
-                                property <int> at: mod(c * 4 + r, Player.songs.length);
-                                song: Player.songs[self.at];
-                                current: self.at == Player.current;
+                                property <int> at: c * 4 + r;
+                                visible: self.at < Catalog.picks.length;
+                                song: Catalog.picks[self.at];
+                                current: self.song.id == Player.song.id;
                                 more: true;
-                                clicked => { Player.play(at); }
-                                menu => { Player.play(at); Nav.menu = true; }
+                                clicked => { Player.start({ kind: Kind.song, song: self.song }); }
+                                menu => { Nav.open-menu(self.song); }
                             }
                         }
                     }
                 }
             }
-            StripShelf { title: "Nuove uscite"; items: Catalog.releases; }
+            for section in Catalog.sections: StripShelf { title: section.title; items: section.items; }
         }
     }
     // Resta ferma mentre la pagina scorre.
@@ -146,9 +159,9 @@ export component MobileHome inherits Rectangle {
         background: Theme.surface.with-alpha(94%);
         IconButton { x: 8px; label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } }
         Image { y: 14px; width: 118px; source: @image-url("../assets/logo.png"); }
-        Muted { y: 36px; text: "Buonasera"; }
+        Muted { y: 36px; text: Nav.greeting; }
         IconButton { x: parent.width - 88px; label: "Novità"; enabled: false; icon: @image-url("../assets/icons/bell.svg"); }
-        IconButton { x: parent.width - 48px; label: "Cronologia"; enabled: false; icon: @image-url("../assets/icons/history.svg"); }
+        IconButton { x: parent.width - 48px; label: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { Nav.show({ kind: Kind.playlist, song: { id: "history", title: "Cronologia", tint: #7a5af0, shade: #1d1040 } }); } }
     }
 }
 
@@ -161,7 +174,7 @@ component GenreTile inherits Rectangle {
     accessible-role: button;
     accessible-label: item.song.title;
     accessible-action-default => { Nav.show(root.item); }
-    Label { x: 16px; y: 14px; width: root.width - 90px; text: item.song.title; font-size: 16px; font-weight: 700; color: white; }
+    Label { x: 16px; y: 14px; width: root.width - 74px; text: item.song.title; font-size: 15px; font-weight: 700; color: white; }
     Art {
         x: root.width - 66px;
         y: 28px;
@@ -272,11 +285,13 @@ export component SearchPage inherits Rectangle {
             VerticalLayout {
                 padding: 8px;
                 alignment: start;
-                for song in Catalog.results: SongRow {
-                    song: song;
-                    clicked => { Player.start({ kind: Kind.song, song: song }); }
+                for item in Catalog.results: SongRow {
+                    song: item.song;
+                    more: item.kind == Kind.song && Look.compact;
+                    clicked => { Nav.show(item); }
+                    menu => { Nav.open-menu(item.song); }
                 }
-                if Catalog.results.length == 0: Muted { height: 80px; horizontal-alignment: center; text: "Nessun risultato"; }
+                if Catalog.results.length == 0: Muted { height: 80px; horizontal-alignment: center; text: Catalog.searching ? "Cerco…" : Catalog.problem != "" ? Catalog.problem : "Nessun risultato"; }
             }
         }
     }
@@ -432,24 +447,26 @@ export component CollectionPage inherits Rectangle {
             HorizontalLayout {
                 alignment: center;
                 spacing: 12px;
-                VerticalLayout { alignment: center; IconButton { label: "Salva"; filled: true; enabled: false; icon: @image-url("../assets/icons/heart-line.svg"); } }
+                VerticalLayout { alignment: center; IconButton { label: "Salva"; filled: true; enabled: Catalog.can-save; selected: Catalog.saved; icon: Catalog.saved ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Catalog.save(); } } }
                 VerticalLayout { alignment: center; IconButton { label: "Scarica"; filled: true; enabled: false; icon: @image-url("../assets/icons/download.svg"); } }
-                PlayButton { size: 64px; clicked => { Player.start(root.item); } }
-                VerticalLayout { alignment: center; IconButton { label: "Casuale"; filled: !self.selected; selected: Player.shuffle; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Player.shuffle = !Player.shuffle; } } }
+                PlayButton { size: 64px; clicked => { Catalog.play(0); } }
+                VerticalLayout { alignment: center; IconButton { label: "Casuale"; filled: !self.selected; selected: Player.shuffle; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Player.toggle-shuffle(); } } }
                 VerticalLayout { alignment: center; IconButton { label: "Avvia radio"; filled: true; enabled: false; icon: @image-url("../assets/icons/radio.svg"); } }
             }
-            if root.artist: HorizontalLayout { padding-left: 16px; Heading { text: "Brani più ascoltati"; } }
+            if Catalog.loading || Catalog.error != "": Muted { height: 80px; horizontal-alignment: center; text: Catalog.loading ? "Carico…" : Catalog.error; }
+            if root.artist && Catalog.songs.length > 0: HorizontalLayout { padding-left: 16px; Heading { text: "Brani più ascoltati"; } }
             VerticalLayout {
                 padding-left: 8px; padding-right: 8px;
-                for song[i] in Player.songs: SongRow {
+                for song[i] in Catalog.songs: SongRow {
                     song: song;
-                    height: root.artist && i >= 5 ? 0px : 64px;
-                    visible: self.height > 0px;
-                    current: i == Player.current;
-                    clicked => { Player.play(i); }
+                    current: self.song.id == Player.song.id;
+                    more: Look.compact;
+                    clicked => { Catalog.play(i); }
+                    menu => { Nav.open-menu(song); }
                 }
+                if Catalog.has-more: HorizontalLayout { alignment: center; padding: 12px; Button { text: "Mostra altri"; tonal: true; icon: @image-url("../assets/icons/down.svg"); clicked => { Catalog.more(); } } }
             }
-            if root.artist: StripShelf { title: "Album"; items: Catalog.releases; }
+            for section in Catalog.related: StripShelf { title: section.title; items: section.items; }
         }
     }
     IconButton { x: 8px; y: 12px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }

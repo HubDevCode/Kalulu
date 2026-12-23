@@ -41,6 +41,7 @@ pub fn run(mode: &str, output: &str, songs: &[&str]) -> crate::Res<()> {
                 Ok(Event::State(s)) => println!("{ms:>7} {:?}, {} in coda, {} ms", s.status, s.queue.entries().len(), s.duration_ms),
                 Ok(Event::Started { song, .. }) => println!("{ms:>7} parte {}", song.title),
                 Ok(Event::Listened { song, heard_ms, .. }) => println!("{ms:>7} ascoltato {} per {heard_ms} ms", song.title),
+                Ok(Event::Dj) => println!("{ms:>7} prossimo passaggio: {:?}", watched.next_transition().map(|t| t.style)),
                 Err(_) => {
                     let p = watched.position();
                     let mix = p.mix.map_or(String::new(), |m| format!(", mix {:.0}%", m * 100.0));

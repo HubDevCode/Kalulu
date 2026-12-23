@@ -1,5 +1,3 @@
-use slint::ComponentHandle;
-
-fn main() -> Result<(), slint::PlatformError> {
-    kalulu_app::window()?.run()
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    kalulu_app::run()
 }
