@@ -5,9 +5,21 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "kalulu"
+path = "src/main.rs"
+
 [dependencies]
-material-colors = "0.5"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+kalulu-data = { path = "../kalulu-data" }
+kalulu-dj.workspace = true
+kalulu-player = { path = "../kalulu-player" }
+kalulu-youtube.workspace = true
+material-colors = { version = "0.5", features = ["quantize"] }
+serde = { version = "1", features = ["derive"] }
 slint = { version = "1.19", features = ["renderer-software"] }
+ureq = "3"
 
 [build-dependencies]
 slint-build = "1.19"

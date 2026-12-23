@@ -1,46 +1,85 @@
-import { Song, Item, Kind } from "theme.slint";
+import { Song, Item, Kind, Row, DeckInfo } from "theme.slint";
 
 export enum Page { home, search, library, dj, settings, collection }
 
 // Ciò che suona. È lo stesso per desktop e mobile: il motore si collega solo qui.
 export global Player {
+    // La coda.
     in property <[Song]> songs;
-    in-out property <int> current;
-    in-out property <bool> playing: true;
-    in-out property <float> progress: 0.38;
-    // Durata d'esempio, finché non c'è il motore a dirla.
-    in property <int> seconds: 164;
-    in-out property <bool> liked;
-    in-out property <bool> shuffle;
-    in-out property <bool> repeat;
+    in property <int> current;
+    in-out property <bool> playing;
+    in-out property <float> progress;
+    // Si sta trascinando la barra: il motore non deve spostarla.
+    in-out property <bool> dragging;
+    in property <int> seconds;
+    in property <bool> liked;
+    in property <bool> shuffle;
+    // 0 mai, 1 tutta la coda, 2 il brano.
+    in property <int> repeat;
+    in-out property <float> volume: 1;
     in property <[string]> lyrics;
-    in property <[float]> wave-a;
-    in property <[float]> wave-b;
-    out property <Song> song: root.songs[root.current];
-    out property <int> line: min(root.lyrics.length - 1, floor(root.progress * root.lyrics.length));
-    callback song-changed(int);
+    // I testi hanno i tempi: la riga cantata si accende.
+    in property <bool> synced;
+    // Copertina grande del brano, quando è arrivata.
+    in property <image> cover;
+    // Caricamento o errore, al posto dell'artista.
+    in property <string> note;
+    in property <DeckInfo> deck;
+    in property <DeckInfo> next-deck;
+    in property <string> mix-title;
+    in property <string> mix-note;
+
+    property <Song> queued: root.songs[root.current];
+    out property <Song> song: root.songs.length == 0
+        ? { title: "Niente in ascolto", artist: "Scegli un brano", tint: #7a5af0, shade: #1d1040 }
+        : { id: queued.id, title: queued.title, artist: queued.artist, tint: queued.tint, shade: queued.shade, art: queued.art,
+            cover: root.cover.width > 0 ? root.cover : queued.cover };
+    // Quanti brani mostrare dopo quello attuale.
+    out property <int> upcoming: clamp(root.songs.length - root.current - 1, 0, 50);
+    out property <int> line: root.synced ? min(root.lyrics.length - 1, floor(root.progress * root.lyrics.length)) : -1;
+
+    callback toggle();
+    callback seek(float);
+    callback play(int);
+    callback skip(int);
+    callback like();
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback set-volume(float);
     // Un album, un artista, una playlist o un brano da far partire.
     callback start(Item);
-
-    public function play(at: int) {
-        root.current = at;
-        root.playing = true;
-        root.progress = 0;
-        root.song-changed(at);
-    }
-    public function skip(by: int) {
-        root.play(mod(root.current + by + root.songs.length, root.songs.length));
-    }
+    callback radio(Song);
+    callback play-next(Song);
+    callback enqueue(Song);
 }
 
 // Ciò che si sfoglia.
 export global Catalog {
+    in property <[Song]> quick;
+    in property <[Song]> picks;
     in property <[Item]> recent;
-    in property <[Item]> releases;
+    in property <[Row]> sections;
     in property <[Item]> library;
     in property <[Item]> genres;
-    in property <[Song]> results;
+    in property <[Item]> results;
+    in property <bool> searching;
+    // Che cosa non va, da dire nella home e nella ricerca.
+    in property <string> problem;
     callback search(string);
+    callback retry();
+
+    // La pagina aperta: album, playlist, artista o genere.
+    in property <[Song]> songs;
+    in property <[Row]> related;
+    in property <bool> loading;
+    in property <string> error;
+    in property <bool> has-more;
+    in property <bool> can-save;
+    in property <bool> saved;
+    callback open(Item);
+    callback play(int);
+    callback more();
+    callback save();
 }
 
 export global Nav {
@@ -51,11 +90,18 @@ export global Nav {
     in-out property <bool> expanded;
     in-out property <bool> drawer;
     in-out property <bool> menu;
+    // Il brano a cui si riferisce il menu.
+    in-out property <Song> subject;
     in-out property <bool> lyrics;
     in-out property <bool> queue;
+    in property <string> greeting: "Ciao";
     // Configurazione iniziale: al primo avvio e quando la si riapre dalle impostazioni.
     in-out property <bool> setup;
     in-out property <int> setup-step;
+    // Una scelta delle impostazioni è cambiata.
+    callback settings-changed();
+    callback setup-done();
+    callback show-artist(Song);
 
     public function go(page: Page) {
         root.page = page;
@@ -72,7 +118,12 @@ export global Nav {
             if root.page != Page.collection { root.previous = root.page; }
             root.item = item;
             root.go(Page.collection);
+            Catalog.open(item);
         }
+    }
+    public function open-menu(song: Song) {
+        root.subject = song;
+        root.menu = true;
     }
     public function back() {
         root.go(root.previous);

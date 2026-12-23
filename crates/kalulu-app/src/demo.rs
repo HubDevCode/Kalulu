@@ -1,7 +1,7 @@
-//! Brani, testi e forme d'onda inventati, da togliere quando si collega il motore.
+//! Brani, testi e forme d'onda inventati, per le immagini delle schermate.
 
-use crate::{App, Catalog, Item, Kind, Player, Song};
-use slint::{Color, ComponentHandle, Model, ModelRc, VecModel};
+use crate::{App, Catalog, DeckInfo, Item, Kind, Player, Row, Song, recolor};
+use slint::{Color, ComponentHandle, ModelRc, VecModel};
 
 const SONGS: [(&str, &str, u32, u32); 12] = [
     ("Luci di mezzanotte", "Vera Nova", 0xd9583a, 0x3a1420),
@@ -36,6 +36,8 @@ pub fn fill(app: &App) {
         artist: artist.into(),
         tint: color(tint),
         shade: color(shade),
+        id: title.into(),
+        ..Song::default()
     });
     let items = |list: &[(Kind, usize, &str, &str)]| {
         let item = |&(kind, at, title, note): &(Kind, usize, &str, &str)| Item {
@@ -52,13 +54,13 @@ pub fn fill(app: &App) {
         (Kind::Song, 5, "Corri piano", "Leo Brando"),
         (Kind::Artist, 2, "Quartiere 9", "Artista"),
     ]));
-    catalog.set_releases(items(&[
+    catalog.set_sections(ModelRc::new(VecModel::from(vec![Row { title: "Nuove uscite".into(), items: items(&[
         (Kind::Playlist, 9, "Mix di nuove uscite", "Per te"),
         (Kind::Album, 1, "Bassa marea", "Marea"),
         (Kind::Album, 3, "Fuori stagione", "Alba Conti"),
         (Kind::Album, 11, "Domenica", "I Satelliti · Singolo"),
         (Kind::Album, 7, "Linea 9", "Quartiere 9 · EP"),
-    ]));
+    ]) }])));
     catalog.set_library(items(&[
         (Kind::Playlist, 5, "Brani che ti piacciono", "Playlist · 264 brani"),
         (Kind::Album, 4, "Orbite", "Album · I Satelliti"),
@@ -80,28 +82,30 @@ pub fn fill(app: &App) {
         (Kind::Playlist, 1, "Classifiche", ""),
     ]));
     let weak = app.as_weak();
-    let all = songs.to_vec();
-    catalog.on_search(move |text| {
-        let Some(app) = weak.upgrade() else { return };
-        let text = text.trim().to_lowercase();
-        let found = |s: &&Song| {
-            !text.is_empty() && (s.title.to_lowercase().contains(&text) || s.artist.to_lowercase().contains(&text))
-        };
-        let results: Vec<_> = all.iter().filter(found).cloned().collect();
-        app.global::<Catalog>().set_results(ModelRc::new(VecModel::from(results)));
-    });
-    let weak = app.as_weak();
-    player.on_start(move |item| {
+    player.on_play(move |at| {
         let Some(app) = weak.upgrade() else { return };
         let player = app.global::<Player>();
-        // I dati finti riconoscono il brano dai colori.
-        let at = player.get_songs().iter().position(|s| s.tint == item.song.tint);
-        player.invoke_play(at.unwrap_or(0) as i32);
+        player.set_current(at);
+        player.set_progress(0.0);
+        recolor(&app, player.get_song().tint);
     });
-    player.set_songs(ModelRc::new(VecModel::from(songs.to_vec())));
+    let all = ModelRc::new(VecModel::from(songs.to_vec()));
+    catalog.set_quick(all.clone());
+    catalog.set_picks(all.clone());
+    catalog.set_songs(all.clone());
+    catalog.set_related(catalog.get_sections());
+    player.set_songs(all);
+    player.set_playing(true);
+    player.set_progress(0.38);
+    player.set_seconds(164);
+    player.set_synced(true);
     player.set_lyrics(ModelRc::new(VecModel::from(LYRICS.map(Into::into).to_vec())));
-    player.set_wave_a(wave(1.0));
-    player.set_wave_b(wave(4.0));
+    let deck = |tempo: &str, key: &str, seed, mark| DeckInfo { tempo: tempo.into(), key: key.into(), wave: wave(seed), mark };
+    player.set_deck(deck("124 BPM", "8A · Am", 1.0, 0.8));
+    player.set_next_deck(deck("126 BPM", "9A · Em", 4.0, 0.2));
+    player.set_mix_title("Mix a tempo · 124 → 126 BPM · 8A → 9A · 64 battiti".into());
+    player.set_mix_note("I bassi si scambiano a metà, poi il brano che esce si assottiglia".into());
+    recolor(app, songs[0].tint);
 }
 
 fn wave(seed: f32) -> ModelRc<f32> {

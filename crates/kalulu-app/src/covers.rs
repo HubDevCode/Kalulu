@@ -1,0 +1,228 @@
+//! Copertine: scaricate in pochi thread, tenute sul disco e ridotte alla misura che serve.
+
+use material_colors::{
+    color::Rgb,
+    quantize::{Quantizer, QuantizerCelebi},
+    score::Score,
+};
+use slint::{Color, Image, Rgb8Pixel, SharedPixelBuffer};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
+
+/// Lato delle copertine nelle liste e nelle schede.
+pub const SMALL: u32 = 226;
+/// Lato della copertina del brano in ascolto.
+pub const LARGE: u32 = 640;
+const WORKERS: usize = 6;
+const MAX_BYTES: u64 = 10 << 20;
+const DISK_LIMIT: u64 = 100 << 20;
+const MEMORY_LIMIT: usize = 400;
+
+#[derive(Clone)]
+pub struct Cover {
+    pub image: Image,
+    pub tint: Color,
+    pub shade: Color,
+}
+
+type Key = (String, u32);
+
+/// Una copertina pronta, ancora fuori dal thread della grafica.
+struct Loaded {
+    key: Key,
+    pixels: Option<SharedPixelBuffer<Rgb8Pixel>>,
+    tint: Rgb,
+}
+
+#[derive(Default)]
+struct Queue {
+    todo: VecDeque<Key>,
+    done: Vec<Loaded>,
+}
+
+pub struct Covers {
+    queue: Arc<(Mutex<Queue>, Condvar)>,
+    ready: HashMap<Key, Cover>,
+    /// Chieste, e quelle che non esistono: non si richiedono.
+    asked: HashSet<Key>,
+}
+
+impl Covers {
+    /// `notify` parte da un altro thread quando c'è qualcosa da prendere con [`Covers::collect`].
+    pub fn new(dir: PathBuf, notify: impl Fn() + Send + Sync + 'static) -> Self {
+        let queue = Arc::new((Mutex::new(Queue::default()), Condvar::new()));
+        let notify = Arc::new(notify);
+        let agent = ureq::Agent::new_with_config(
+            ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build(),
+        );
+        std::fs::create_dir_all(&dir).ok();
+        for i in 0..WORKERS {
+            let (queue, notify, agent, dir) = (queue.clone(), notify.clone(), agent.clone(), dir.clone());
+            std::thread::spawn(move || {
+                if i == 0 {
+                    trim(&dir, DISK_LIMIT);
+                }
+                loop {
+                    let key = {
+                        let mut q = queue.1.wait_while(queue.0.lock().unwrap(), |q| q.todo.is_empty()).unwrap();
+                        q.todo.pop_front().unwrap()
+                    };
+                    let loaded = load(&agent, &dir, key);
+                    let mut q = queue.0.lock().unwrap();
+                    q.done.push(loaded);
+                    // Se ce n'erano già altre, l'avviso è ancora in viaggio.
+                    if q.done.len() == 1 {
+                        drop(q);
+                        notify();
+                    }
+                }
+            });
+        }
+        Self { queue, ready: HashMap::new(), asked: HashSet::new() }
+    }
+
+    pub fn get(&self, url: &str, side: u32) -> Option<&Cover> {
+        self.ready.get(&(url.to_owned(), side))
+    }
+
+    /// Chiede una copertina, se non c'è già. Quelle urgenti passano davanti.
+    pub fn ask(&mut self, url: &str, side: u32, urgent: bool) {
+        let key = (url.to_owned(), side);
+        if !url.starts_with("https://") || self.ready.contains_key(&key) || !self.asked.insert(key.clone()) {
+            return;
+        }
+        let mut q = self.queue.0.lock().unwrap();
+        if urgent { q.todo.push_front(key) } else { q.todo.push_back(key) }
+        self.queue.1.notify_one();
+    }
+
+    /// Prende quelle arrivate. Vero se ce n'è almeno una.
+    pub fn collect(&mut self) -> bool {
+        let done = std::mem::take(&mut self.queue.0.lock().unwrap().done);
+        // Chi è sullo schermo tiene la sua copia: qui si può ricominciare da capo.
+        if self.ready.len() + done.len() > MEMORY_LIMIT {
+            for key in self.ready.drain().map(|(key, _)| key) {
+                self.asked.remove(&key);
+            }
+        }
+        let mut any = false;
+        for l in done {
+            if let Some(pixels) = l.pixels {
+                let cover = Cover {
+                    image: Image::from_rgb8(pixels),
+                    tint: Color::from_rgb_u8(l.tint.red, l.tint.green, l.tint.blue),
+                    shade: Color::from_rgb_u8(l.tint.red / 4, l.tint.green / 4, l.tint.blue / 4),
+                };
+                self.ready.insert(l.key, cover);
+                any = true;
+            }
+        }
+        any
+    }
+}
+
+fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    let file = dir.join(format!("{:016x}", hasher.finish()));
+    let stored = std::fs::read(&file).ok();
+    let fresh = stored.is_none();
+    let data = stored.or_else(|| {
+        let mut response = agent.get(sized(&key.0, key.1)).call().ok()?;
+        response.body_mut().with_config().limit(MAX_BYTES).read_to_vec().ok()
+    });
+    let picture = data.as_ref().and_then(|d| image::load_from_memory(d).ok());
+    if picture.is_none() && !fresh {
+        std::fs::remove_file(&file).ok();
+    }
+    let Some(picture) = picture else {
+        return Loaded { key, pixels: None, tint: Rgb::new(0, 0, 0) };
+    };
+    if let (true, Some(data)) = (fresh, &data) {
+        std::fs::write(&file, data).ok();
+    }
+    let square = picture.resize_to_fill(key.1, key.1, image::imageops::FilterType::Triangle).into_rgb8();
+    let tint = main_color(&square);
+    let pixels = SharedPixelBuffer::clone_from_slice(square.as_raw(), key.1, key.1);
+    Loaded { key, pixels: Some(pixels), tint }
+}
+
+/// Il colore da cui nasce il tema, scelto come fa Android: il più adatto, non il più diffuso.
+fn main_color(picture: &image::RgbImage) -> Rgb {
+    let small = image::imageops::thumbnail(picture, 64, 64);
+    let pixels: Vec<Rgb> = small.pixels().map(|p| Rgb::new(p[0], p[1], p[2])).collect();
+    let found = QuantizerCelebi::quantize(&pixels, 128).color_to_count;
+    let common = found.iter().max_by_key(|(_, n)| **n).map(|(c, _)| *c);
+    Score::score(&found, Some(1), common, None).first().copied().unwrap_or(Rgb::new(122, 90, 240))
+}
+
+/// L'indirizzo della copertina alla misura voluta; quelle dei video ne hanno una sola.
+fn sized(url: &str, side: u32) -> String {
+    let resizable = url.contains("googleusercontent.com/") || url.contains("ggpht.com/");
+    match url.rfind('=') {
+        Some(at) if resizable && !url[at..].contains('/') => format!("{}=w{side}-h{side}-l90-rj", &url[..at]),
+        _ => url.into(),
+    }
+}
+
+/// Toglie le copertine più vecchie finché la cartella non rientra nel limite.
+fn trim(dir: &Path, limit: u64) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut files: Vec<_> = entries
+        .flatten()
+        .filter_map(|e| {
+            let m = e.metadata().ok().filter(|m| m.is_file())?;
+            Some((m.modified().ok()?, m.len(), e.path()))
+        })
+        .collect();
+    files.sort();
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    for (_, len, path) in files {
+        if total <= limit {
+            break;
+        }
+        std::fs::remove_file(path).ok();
+        total -= len;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_for_the_right_size() {
+        assert_eq!(
+            sized("https://lh3.googleusercontent.com/abc=w60-h60-l90-rj", 226),
+            "https://lh3.googleusercontent.com/abc=w226-h226-l90-rj"
+        );
+        let video = "https://i.ytimg.com/vi/abc/hq720.jpg?sqp=xyz";
+        assert_eq!(sized(video, 226), video);
+    }
+
+    #[test]
+    fn picks_the_vivid_color_over_the_grey_background() {
+        let picture = image::RgbImage::from_fn(64, 64, |x, _| {
+            image::Rgb(if x < 44 { [40, 40, 40] } else { [210, 40, 60] })
+        });
+        let c = main_color(&picture);
+        assert!(c.red > 150 && c.green < 90, "{c:?}");
+    }
+
+    #[test]
+    fn trims_the_oldest_files() {
+        let dir = std::env::temp_dir().join(format!("kalulu-copertine-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (i, name) in ["a", "b", "c"].iter().enumerate() {
+            let file = std::fs::File::create(dir.join(name)).unwrap();
+            file.set_len(10).unwrap();
+            file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(i as u64)).unwrap();
+        }
+        trim(&dir, 20);
+        assert!(!dir.join("a").exists() && dir.join("b").exists() && dir.join("c").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

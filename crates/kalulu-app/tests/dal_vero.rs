@@ -1,0 +1,159 @@
+//! L'app col motore vero, senza finestra: rete, audio a volume zero e immagini in `target/dal-vero`.
+//! `XDG_CONFIG_HOME=… XDG_DATA_HOME=… XDG_CACHE_HOME=… cargo test --test dal_vero -- --ignored --nocapture`
+
+use kalulu_app::{App, Catalog, Kind, Nav, Page, Player};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::{EventLoopProxy, Platform, WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, EventLoopError, Model, PhysicalSize, PlatformError, Rgb8Pixel};
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+type Job = Box<dyn FnOnce() + Send>;
+
+struct Screenless {
+    window: Rc<MinimalSoftwareWindow>,
+    jobs: Sender<Job>,
+}
+
+struct Proxy(Sender<Job>);
+
+impl EventLoopProxy for Proxy {
+    fn quit_event_loop(&self) -> Result<(), EventLoopError> {
+        Ok(())
+    }
+    fn invoke_from_event_loop(&self, job: Job) -> Result<(), EventLoopError> {
+        self.0.send(job).map_err(|_| EventLoopError::EventLoopTerminated)
+    }
+}
+
+impl Platform for Screenless {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+        Ok(self.window.clone())
+    }
+    fn new_event_loop_proxy(&self) -> Option<Box<dyn EventLoopProxy>> {
+        Some(Box::new(Proxy(self.jobs.clone())))
+    }
+}
+
+struct Stage {
+    window: Rc<MinimalSoftwareWindow>,
+    jobs: Receiver<Job>,
+    start: Instant,
+}
+
+impl Stage {
+    fn turn(&self) {
+        if let Ok(job) = self.jobs.recv_timeout(Duration::from_millis(10)) {
+            job();
+        }
+        slint::platform::update_timers_and_animations();
+    }
+
+    fn wait(&self, what: &str, limit: u64, ready: impl Fn() -> bool) {
+        let from = Instant::now();
+        while !ready() {
+            assert!(from.elapsed() < Duration::from_secs(limit), "{what}: troppo tempo");
+            self.turn();
+        }
+        println!("{:>6} ms  {what} in {} ms", self.start.elapsed().as_millis(), from.elapsed().as_millis());
+    }
+
+    fn rest(&self, ms: u64) {
+        let from = Instant::now();
+        while from.elapsed() < Duration::from_millis(ms) {
+            self.turn();
+        }
+    }
+
+    fn shot(&self, name: &str) {
+        let size = self.window.size();
+        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
+        self.window.request_redraw();
+        self.window.draw_if_needed(|r| {
+            r.render(&mut pixels, size.width as usize);
+        });
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/dal-vero");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();
+        let mut png = png::Encoder::new(std::io::BufWriter::new(file), size.width, size.height);
+        png.set_color(png::ColorType::Rgb);
+        let bytes: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+        png.write_header().unwrap().write_image_data(&bytes).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "usa la rete e l'audio"]
+fn plays_searches_and_browses() {
+    for variable in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"] {
+        assert!(std::env::var_os(variable).is_some(), "{variable} deve puntare a una cartella di prova");
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let (jobs, receiver) = channel();
+    slint::platform::set_platform(Box::new(Screenless { window: window.clone(), jobs })).unwrap();
+    let stage = Stage { window: window.clone(), jobs: receiver, start: Instant::now() };
+    let app: App = kalulu_app::open().unwrap();
+    app.show().unwrap();
+    window.set_size(PhysicalSize::new(1440, 900));
+    window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+    let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
+    player.invoke_set_volume(0.0);
+    nav.set_setup(false);
+
+    stage.wait("home", 20, || catalog.get_sections().row_count() > 0);
+    stage.rest(3000);
+    stage.shot("home");
+
+    catalog.invoke_search("daft punk discovery".into());
+    stage.wait("ricerca", 15, || catalog.get_results().row_count() > 0);
+    let results = catalog.get_results();
+    let first = |kind| results.iter().find(|i| i.kind == kind).unwrap_or_else(|| panic!("manca {kind:?}"));
+    let (album, song) = (first(Kind::Album), first(Kind::Song));
+
+    player.invoke_start(song);
+    stage.wait("brano che suona", 20, || player.get_playing() && player.get_note().is_empty() && player.get_progress() > 0.0);
+    let before = player.get_progress();
+    stage.rest(2000);
+    assert!(player.get_progress() > before, "il brano non avanza");
+    stage.wait("coda della radio", 15, || player.get_songs().row_count() > 5);
+    stage.wait("copertina grande", 15, || player.get_cover().size().width > 0);
+    player.invoke_seek(0.5);
+    stage.wait("salto a metà", 15, || player.get_progress() > 0.49);
+    stage.rest(1500);
+    stage.shot("in-ascolto");
+    player.invoke_toggle();
+    stage.wait("pausa", 3, || !player.get_playing());
+    player.invoke_like();
+    stage.wait("mi piace in libreria", 5, || {
+        player.get_liked() && catalog.get_library().row_data(0).is_some_and(|i| i.song.artist.contains("1 brano"))
+    });
+
+    nav.invoke_show(album);
+    stage.wait("album", 15, || catalog.get_songs().row_count() > 3);
+    stage.rest(1500);
+    stage.shot("album");
+    let title = catalog.get_songs().row_data(2).unwrap().title;
+    catalog.invoke_play(2);
+    stage.wait("terzo brano dell'album", 20, || player.get_song().title == title && player.get_playing() && player.get_note().is_empty());
+    player.invoke_skip(1);
+    stage.wait("brano dopo", 20, || player.get_current() == 3 && player.get_note().is_empty());
+
+    let song = player.get_song();
+    nav.invoke_show_artist(song);
+    stage.wait("artista", 15, || nav.get_item().kind == Kind::Artist && catalog.get_related().row_count() > 0);
+    stage.rest(2000);
+    window.set_size(PhysicalSize::new(412, 915));
+    stage.rest(600);
+    stage.shot("mobile-artista");
+    nav.invoke_go(Page::Home);
+    stage.rest(600);
+    stage.shot("mobile-home");
+    nav.invoke_go(Page::Search);
+    stage.rest(600);
+    stage.shot("mobile-cerca");
+    nav.set_expanded(true);
+    stage.rest(900);
+    stage.shot("mobile-player");
+    kalulu_app::close();
+}
