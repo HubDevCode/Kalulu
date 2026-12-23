@@ -184,6 +184,7 @@ fn entry(raw: &Value, key: &str) -> Entry {
         added_at: text(&raw["addedAt"], "isoString"),
         track: track(data, uri.as_deref(), None),
         uri,
+        waiting: None,
     }
 }
 

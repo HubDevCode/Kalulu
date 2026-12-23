@@ -1,0 +1,13 @@
+[package]
+name = "kalulu-home"
+description = "Home e libreria: ordine delle righe, doppioni e contenuti nascosti"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kalulu-data = { path = "../kalulu-data" }
+kalulu-spotify = { path = "../kalulu-spotify" }
+kalulu-youtube.workspace = true
+serde = { version = "1", features = ["derive"] }
+ureq = "3"

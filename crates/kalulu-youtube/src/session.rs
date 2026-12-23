@@ -288,7 +288,13 @@ impl Session {
     }
 
     /// Una richiesta a InnerTube. `login` la firma con l'account, se il client lo accetta.
-    pub fn post(&self, client: &Client, endpoint: &str, body: Value, login: bool) -> Result<Value, Error> {
+    pub fn post(
+        &self,
+        client: &Client,
+        endpoint: &str,
+        body: Value,
+        login: bool,
+    ) -> Result<Value, Error> {
         self.post_as(client, endpoint, body, login, None)
     }
 
@@ -318,7 +324,8 @@ impl Session {
         login: bool,
     ) -> Result<String, Error> {
         let state = self.state.lock().unwrap().clone();
-        let origin = if endpoint == "player" || client.name == "WEB_REMIX" {
+        let origin = if endpoint == "player" || matches!(client.name, "WEB_REMIX" | "ANDROID_MUSIC")
+        {
             client.origin()
         } else {
             plain_origin(client)
@@ -334,7 +341,10 @@ impl Session {
         };
         let mut request = self
             .agent
-            .post(format!("{origin}/youtubei/v1/{endpoint}?prettyPrint=false"))
+            .post(format!(
+                "{origin}/youtubei/v1/{endpoint}{}prettyPrint=false",
+                if endpoint.contains('?') { '&' } else { '?' }
+            ))
             .header("User-Agent", client.user_agent)
             .header("X-Goog-Api-Format-Version", "1")
             .header("X-YouTube-Client-Name", client.number.to_string())

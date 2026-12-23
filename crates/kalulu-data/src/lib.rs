@@ -14,6 +14,7 @@ pub use playlists::{Playlist, PlaylistEntry};
 pub use store::SettingsFile;
 
 use kalulu_youtube::pages::Song;
+pub use rusqlite::Error;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
