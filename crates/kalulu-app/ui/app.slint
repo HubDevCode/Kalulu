@@ -1,13 +1,14 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave } from "theme.slint";
 import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, SettingsPage, Setup } from "settings.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Card, Panel, WaveBar, Slider } from "widgets.slint";
+import { Player, Catalog, Nav, Page } from "state.slint";
+import { SearchPage, LibraryPage, CollectionPage, MobileHome } from "pages.slint";
+import { MobileBars, MobilePlayer, Drawer } from "mobile.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, Tab } from "widgets.slint";
 
 export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
-export { Transition, Mix }
-
-export enum Page { home, dj, settings }
+export { Transition, Mix, Player, Catalog, Nav, Page }
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -79,7 +80,7 @@ component Sidebar inherits Rectangle {
             NavGroup {
                 title: "Scopri";
                 NavItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: root.page == Page.home; clicked => { root.page = Page.home; } }
-                NavItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); enabled: false; }
+                NavItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: root.page == Page.search; clicked => { root.page = Page.search; } }
                 NavItem { text: "Radio"; icon: @image-url("../assets/icons/radio.svg"); enabled: false; }
                 NavItem { text: "Podcast"; icon: @image-url("../assets/icons/podcast.svg"); enabled: false; }
             }
@@ -93,7 +94,7 @@ component Sidebar inherits Rectangle {
             }
             NavGroup {
                 title: "Libreria";
-                NavItem { text: "Playlist e album"; icon: @image-url("../assets/icons/library.svg"); enabled: false; }
+                NavItem { text: "Playlist e album"; icon: @image-url("../assets/icons/library.svg"); selected: root.page == Page.library; clicked => { root.page = Page.library; } }
             }
         }
         }
@@ -103,17 +104,6 @@ component Sidebar inherits Rectangle {
             NavItem { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); selected: root.page == Page.settings; clicked => { root.page = Page.settings; } }
         }
     }
-}
-
-component Shelf inherits VerticalLayout {
-    in property <string> title;
-    in property <string> note;
-    spacing: 12px;
-    HorizontalLayout {
-        Heading { text: root.title; horizontal-stretch: 1; }
-        Muted { text: root.note; }
-    }
-    @children
 }
 
 // Stesso ordine delle righe di Meld (HomeShelfBuilder).
@@ -165,6 +155,8 @@ component Home inherits ScrollView {
                 for i in min(root.cards, root.recent.length): Card {
                     width: root.card-width;
                     item: root.recent[i];
+                    clicked => { Nav.show(self.item); }
+                    start => { Player.start(self.item); }
                 }
             }
         }
@@ -193,6 +185,8 @@ component Home inherits ScrollView {
                 for i in min(root.cards, root.releases.length): Card {
                     width: root.card-width;
                     item: root.releases[i];
+                    clicked => { Nav.show(self.item); }
+                    start => { Player.start(self.item); }
                 }
             }
         }
@@ -255,25 +249,25 @@ component DjPage inherits ScrollView {
     in property <[float]> wave-b;
     content-width: self.visible-width;
     VerticalLayout {
-        padding: 28px;
+        padding: Look.compact ? 16px : 28px;
         spacing: 20px;
         alignment: start;
         Label { text: "DJ Mixer"; font-size: 30px; font-weight: 700; }
         TransitionChoice { }
         if Mix.mode == Transition.dj: VerticalLayout {
             spacing: 20px;
-            HorizontalLayout {
+            GridLayout {
                 spacing: 12px;
-                Deck { preferred-width: 0; horizontal-stretch: 1; title: "In riproduzione"; song: root.playing; tempo: "124 BPM"; key: "8A · Am"; wave: root.wave-a; mark: 0.8; }
-                Deck { preferred-width: 0; horizontal-stretch: 1; title: "Dopo"; song: root.next; tempo: "126 BPM"; key: "9A · Em"; wave: root.wave-b; mark: 0.2; from-mark: true; }
+                Deck { row: 0; col: 0; preferred-width: 0; horizontal-stretch: 1; title: "In riproduzione"; song: root.playing; tempo: "124 BPM"; key: "8A · Am"; wave: root.wave-a; mark: 0.8; }
+                Deck { row: Look.compact ? 1 : 0; col: Look.compact ? 0 : 1; preferred-width: 0; horizontal-stretch: 1; title: "Dopo"; song: root.next; tempo: "126 BPM"; key: "9A · Em"; wave: root.wave-b; mark: 0.2; from-mark: true; }
             }
             Panel {
                 VerticalLayout {
                     padding: 20px;
                     spacing: 10px;
                     Muted { text: "Prossima transizione"; }
-                    Label { text: "Mix a tempo · 124 → 126 BPM · 8A → 9A · 64 battiti"; font-size: 17px; font-weight: 700; }
-                    Muted { text: "I bassi si scambiano a metà, poi il brano che esce si assottiglia"; }
+                    Label { text: "Mix a tempo · 124 → 126 BPM · 8A → 9A · 64 battiti"; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+                    Muted { text: "I bassi si scambiano a metà, poi il brano che esce si assottiglia"; wrap: word-wrap; }
                 }
             }
             Panel {
@@ -342,34 +336,6 @@ component SidePanel inherits Rectangle {
     }
 }
 
-component Transport inherits HorizontalLayout {
-    in-out property <bool> playing;
-    in property <length> size: 48px;
-    property <bool> shuffle;
-    property <bool> repeat;
-    callback skip(int);
-    spacing: 8px;
-    alignment: center;
-    VerticalLayout { alignment: center; IconButton { label: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); selected: root.shuffle; clicked => { root.shuffle = !root.shuffle; } } }
-    VerticalLayout { alignment: center; IconButton { label: "Precedente"; filled: true; icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
-    PlayButton { size: root.size; playing: root.playing; clicked => { root.playing = !root.playing; } }
-    VerticalLayout { alignment: center; IconButton { label: "Successivo"; filled: true; icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
-    VerticalLayout { alignment: center; IconButton { label: "Ripeti"; icon: @image-url("../assets/icons/repeat.svg"); selected: root.repeat; clicked => { root.repeat = !root.repeat; } } }
-}
-
-component Timeline inherits HorizontalLayout {
-    in-out property <float> progress;
-    in property <int> seconds;
-    in property <bool> playing;
-    pure function clock(t: int) -> string {
-        return floor(t / 60) + ":" + (mod(t, 60) < 10 ? "0" : "") + mod(t, 60);
-    }
-    spacing: 12px;
-    Muted { width: 34px; horizontal-alignment: right; text: root.clock(floor(root.progress * root.seconds)); }
-    WaveBar { horizontal-stretch: 1; value <=> root.progress; moving: root.playing; }
-    Muted { width: 34px; text: root.clock(root.seconds); }
-}
-
 component PlayerBar inherits Rectangle {
     in property <Song> song;
     in-out property <bool> playing;
@@ -416,36 +382,6 @@ component PlayerBar inherits Rectangle {
             VerticalLayout { alignment: center; IconButton { label: "Schermo intero"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { root.expand(); } } }
         }
     }
-}
-
-component Tab inherits Rectangle {
-    in property <image> icon;
-    in property <string> text;
-    in property <bool> selected;
-    callback clicked;
-    height: 48px;
-    border-radius: 12px;
-    background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
-    accessible-role: tab;
-    accessible-label: root.text;
-    accessible-item-selected: root.selected;
-    accessible-action-default => { root.clicked(); }
-    row := HorizontalLayout {
-        padding-left: 16px; padding-right: 16px;
-        spacing: 8px;
-        VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: root.icon; tint: root.selected ? Theme.primary : Theme.on-surface-variant; } }
-        Label { text: root.text; font-weight: 600; color: root.selected ? Theme.primary : Theme.on-surface-variant; }
-    }
-    if root.selected: Rectangle {
-        x: 16px;
-        y: parent.height - self.height;
-        width: parent.width - 32px;
-        height: 3px;
-        border-top-left-radius: 3px;
-        border-top-right-radius: 3px;
-        background: Theme.primary;
-    }
-    touch := TouchArea { clicked => { root.clicked(); } }
 }
 
 component FullPlayer inherits Rectangle {
@@ -556,8 +492,8 @@ export component App inherits Window {
     icon: @image-url("../assets/coniglio.png");
     preferred-width: 1440px;
     preferred-height: 900px;
-    min-width: 1060px;
-    min-height: 700px;
+    min-width: 340px;
+    min-height: 560px;
     background: Theme.container-low;
     default-font-size: 14px;
 
@@ -565,101 +501,80 @@ export component App inherits Window {
     animate blend { duration: 300ms; easing: ease-out; }
     changed blend => { Theme.blend = root.blend; }
 
-    in property <[Song]> songs;
-    in property <[Item]> recent;
-    in property <[Item]> releases;
-    in property <[string]> lyrics;
-    in property <[float]> wave-a;
-    in property <[float]> wave-b;
-    in-out property <int> current;
-    in-out property <bool> playing: true;
-    in-out property <float> progress: 0.38;
-    // Durata d'esempio, finché non c'è il motore a dirla.
-    in property <int> seconds: 164;
-    property <int> line: min(root.lyrics.length - 1, floor(root.progress * root.lyrics.length));
-    in-out property <bool> liked;
-    in-out property <Page> page;
-    in-out property <bool> panel: true;
-    in-out property <bool> expanded;
-    // Configurazione iniziale: al primo avvio e quando la si riapre dalle impostazioni.
-    in-out property <bool> setup;
-    in-out property <int> setup-step;
-    callback song-changed(int);
+    // Sotto questa larghezza l'app diventa quella del telefono.
+    property <bool> compact: root.width < 700px;
+    changed compact => { Look.compact = root.compact; }
+    init => { Look.compact = root.compact; }
+    property <bool> panel: true;
+    property <bool> side-panel: root.panel && root.width >= 1060px;
 
-    function play(at: int) {
-        root.current = at;
-        root.playing = true;
-        root.progress = 0;
-        root.song-changed(at);
-    }
-    function skip(by: int) {
-        root.play(mod(root.current + by + root.songs.length, root.songs.length));
-    }
-
+    // Finge il tempo che passa, finché non c'è il motore.
     Timer {
         interval: 200ms;
-        running: root.playing;
+        running: Player.playing;
         triggered => {
-            root.progress += 0.2 / root.seconds;
-            if root.progress >= 1 { root.skip(1); }
+            Player.progress += 0.2 / Player.seconds;
+            if Player.progress >= 1 { Player.skip(1); }
         }
     }
 
-    Rectangle {
-        HorizontalLayout {
-            y: 0;
-            spacing: 8px;
-            padding-right: 8px;
-            height: root.height - bar.height;
-            Sidebar { page <=> root.page; }
-            Rectangle {
-                horizontal-stretch: 1;
-                border-radius: Theme.large;
-                clip: true;
-                background: Theme.surface;
-                if root.page == Page.home: Home { width: 100%; height: 100%; songs: root.songs; recent: root.recent; releases: root.releases; current: root.current; play(i) => { root.play(i); } }
-                if root.page == Page.settings: SettingsPage { width: 100%; height: 100%; song: root.songs[root.current]; setup => { root.setup = true; } }
-                if root.page == Page.dj: DjPage {
-                    width: 100%; height: 100%;
-                    playing: root.songs[root.current];
-                    next: root.songs[mod(root.current + 1, root.songs.length)];
-                    wave-a: root.wave-a;
-                    wave-b: root.wave-b;
-                }
-            }
-            if root.panel: SidePanel { songs: root.songs; current: root.current; line: root.line; progress: root.progress; playing: root.playing; lyrics: root.lyrics; play(i) => { root.play(i); } }
-        }
-        bar := PlayerBar {
-            y: root.height - self.height;
-            song: root.songs[root.current];
-            playing <=> root.playing;
-            progress <=> root.progress;
-            panel <=> root.panel;
-            liked <=> root.liked;
-            seconds: root.seconds;
-            skip(n) => { root.skip(n); }
-            expand => { root.expanded = true; }
+    if !root.compact: Sidebar { x: 0; y: 0; height: root.height - 96px; page <=> Nav.page; }
+    pane := Rectangle {
+        x: root.compact ? 0px : 264px;
+        y: 0;
+        width: root.width - self.x - (root.compact ? 0px : root.side-panel ? 352px : 8px);
+        height: root.height - (root.compact ? 144px : 96px);
+        border-radius: root.compact ? 0px : Theme.large;
+        clip: true;
+        background: Theme.surface;
+        if Nav.page == Page.home && !root.compact: Home { width: 100%; height: 100%; songs: Player.songs; recent: Catalog.recent; releases: Catalog.releases; current: Player.current; play(i) => { Player.play(i); } }
+        if Nav.page == Page.home && root.compact: MobileHome { width: 100%; height: 100%; }
+        if Nav.page == Page.search: SearchPage { width: 100%; height: 100%; }
+        if Nav.page == Page.library: LibraryPage { width: 100%; height: 100%; }
+        if Nav.page == Page.collection: CollectionPage { width: 100%; height: 100%; }
+        if Nav.page == Page.settings: SettingsPage { width: 100%; height: 100%; song: Player.song; setup => { Nav.setup = true; } }
+        if Nav.page == Page.dj: DjPage {
+            width: 100%; height: 100%;
+            playing: Player.song;
+            next: Player.songs[mod(Player.current + 1, Player.songs.length)];
+            wave-a: Player.wave-a;
+            wave-b: Player.wave-b;
         }
     }
-    if root.expanded: FullPlayer {
-        width: 100%; height: 100%;
-        songs: root.songs;
-        current: root.current;
-        line: root.line;
-        seconds: root.seconds;
-        liked <=> root.liked;
-        lyrics: root.lyrics;
-        play(i) => { root.play(i); }
-        open-dj => { root.page = Page.dj; root.expanded = false; }
-        playing <=> root.playing;
-        progress <=> root.progress;
-        skip(n) => { root.skip(n); }
-        close => { root.expanded = false; }
+    if root.side-panel && !root.compact: SidePanel { x: root.width - self.width - 8px; y: 0; height: pane.height; songs: Player.songs; current: Player.current; line: Player.line; progress: Player.progress; playing: Player.playing; lyrics: Player.lyrics; play(i) => { Player.play(i); } }
+    if !root.compact: PlayerBar {
+        y: root.height - self.height;
+        song: Player.song;
+        playing <=> Player.playing;
+        progress <=> Player.progress;
+        panel <=> root.panel;
+        liked <=> Player.liked;
+        seconds: Player.seconds;
+        skip(n) => { Player.skip(n); }
+        expand => { Nav.expanded = true; }
     }
-    if root.setup: Setup {
+    if Nav.expanded && !root.compact: FullPlayer {
         width: 100%; height: 100%;
-        song: root.songs[root.current];
-        step <=> root.setup-step;
-        done => { root.setup = false; root.setup-step = 0; }
+        songs: Player.songs;
+        current: Player.current;
+        line: Player.line;
+        seconds: Player.seconds;
+        liked <=> Player.liked;
+        lyrics: Player.lyrics;
+        play(i) => { Player.play(i); }
+        open-dj => { Nav.go(Page.dj); }
+        playing <=> Player.playing;
+        progress <=> Player.progress;
+        skip(n) => { Player.skip(n); }
+        close => { Nav.expanded = false; }
+    }
+    if root.compact: MobileBars { y: root.height - self.height; }
+    if root.compact: Drawer { width: 100%; height: 100%; }
+    if root.compact: MobilePlayer { width: 100%; height: 100%; }
+    if Nav.setup: Setup {
+        width: 100%; height: 100%;
+        song: Player.song;
+        step <=> Nav.setup-step;
+        done => { Nav.setup = false; Nav.setup-step = 0; }
     }
 }

@@ -63,11 +63,15 @@ Foto tonda e sfumatura dal suo colore; Riproduci, Casuale, Avvia radio; poi bran
 
 ## Mobile
 
-- Barra in basso con Home, Cerca, Libreria; sopra, il mini player.
-- Menu laterale con profilo, amici, novità, cronologia, impostazioni.
-- Cerca: il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
-- Player: i testi sono un pannello in basso che si apre a tutto schermo.
-- DJ Mixer raggiungibile dal player e dal menu laterale.
+Stessa finestra e stesso stato del desktop: sotto i 700 px di larghezza l'app prende la forma del telefono (`Look.compact`). Regge fino a 360x640.
+
+- **In basso:** mini player (trascina su per aprirlo, di lato per cambiare brano) e barra con Home, Cerca, Libreria.
+- **Menu laterale:** DJ Mixer, impostazioni e le altre voci.
+- **Cerca:** il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
+- **Libreria:** con lo stile vinile i dischi si alternano a destra e a sinistra.
+- **Player:** testi, coda e menu del brano sono pannelli che salgono dal basso.
+
+`state.slint` è l'unico punto in cui il motore si collega: `Player` (ciò che suona), `Catalog` (ciò che si sfoglia), `Nav` (dove si è). Le voci spente aspettano la loro funzione nel motore.
 
 ## Ordine della home (da `HomeShelfBuilder.kt`)
 

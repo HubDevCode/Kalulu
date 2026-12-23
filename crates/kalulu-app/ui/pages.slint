@@ -1,0 +1,456 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
+import { Player, Catalog, Nav, Page } from "state.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Vinyl, SongRow, Card, Panel, ButtonGroup, Shelf } from "widgets.slint";
+
+// Lo spartito dei concept, appena visibile dietro a ricerca e libreria.
+export component Stave inherits Rectangle {
+    pure function line(at: float, i: int) -> float { return root.height / 1px * (at + i * 0.024); }
+    clip: true;
+    for i in 5: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        stroke: Theme.on-surface.with-alpha(7%);
+        stroke-width: 1px;
+        MoveTo { x: 0; y: root.line(24%, i); }
+        CubicTo {
+            control-1-x: root.width / 1px * 0.3; control-1-y: root.line(4%, i);
+            control-2-x: root.width / 1px * 0.45; control-2-y: root.line(70%, i);
+            x: root.width / 1px; y: root.line(46%, i);
+        }
+    }
+    for at in [{ x: 0.14, y: 0.18 }, { x: 0.36, y: 0.24 }, { x: 0.58, y: 0.42 }, { x: 0.82, y: 0.45 }]: Icon {
+        x: root.width * at.x;
+        y: root.height * at.y;
+        width: 34px;
+        height: 34px;
+        source: @image-url("../assets/icons/note.svg");
+        tint: Theme.on-surface.with-alpha(9%);
+    }
+}
+
+export component TopBar inherits Rectangle {
+    in property <string> title;
+    in property <bool> back;
+    height: 64px;
+    if root.back: IconButton { x: 8px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    Heading { x: root.back ? 60px : 16px; width: root.width - 76px; text: root.title; }
+    @children
+}
+
+// Riga di schede che scorre di lato.
+component CardStrip inherits Flickable {
+    in property <[Item]> items;
+    in property <length> size: 156px;
+    height: root.size + 60px;
+    content-width: strip.preferred-width;
+    content-height: self.height;
+    strip := HorizontalLayout {
+        padding-left: 8px; padding-right: 8px;
+        for item in root.items: Card {
+            width: root.size;
+            item: item;
+            clicked => { Nav.show(item); }
+            start => { Player.start(item); }
+        }
+    }
+}
+
+component StripShelf inherits VerticalLayout {
+    in property <string> title;
+    in property <[Item]> items;
+    spacing: 4px;
+    HorizontalLayout { padding-left: 16px; Heading { text: root.title; } }
+    CardStrip { items: root.items; }
+}
+
+// Home del telefono: stesso ordine di righe del desktop e di Meld.
+export component MobileHome inherits Rectangle {
+    ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            padding-top: 72px;
+            padding-bottom: 16px;
+            spacing: 24px;
+            alignment: start;
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout { padding-left: 16px; padding-bottom: 4px; Heading { text: "Accesso rapido"; } }
+                quick := Flickable {
+                    height: 136px;
+                    content-width: rows.preferred-width;
+                    content-height: self.height;
+                    rows := VerticalLayout {
+                        spacing: 8px;
+                        for r in 2: HorizontalLayout {
+                            padding-left: 16px; padding-right: 16px;
+                            spacing: 8px;
+                            for c in 3: Rectangle {
+                                property <int> at: c * 2 + r;
+                                property <Song> song: Player.songs[self.at];
+                                width: 188px;
+                                height: 64px;
+                                border-radius: Theme.small;
+                                background: tap.pressed ? Theme.container-highest : Theme.container;
+                                HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 10px;
+                                    Art { width: 48px; border-radius: Theme.cover; song: song; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Label { text: song.title; font-weight: 600; }
+                                        Muted { text: song.artist; }
+                                    }
+                                }
+                                tap := TouchArea { clicked => { Player.play(at); } }
+                            }
+                        }
+                    }
+                }
+            }
+            StripShelf { title: "Continua ad ascoltare"; items: Catalog.recent; }
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout { padding-left: 16px; padding-right: 16px; Heading { text: "Scelte rapide"; } }
+                picks := Flickable {
+                    property <length> column: root.width * 86%;
+                    height: 256px;
+                    content-width: self.column * 3 + 16px;
+                    content-height: self.height;
+                    HorizontalLayout {
+                        padding-left: 8px; padding-right: 8px;
+                        for c in 3: VerticalLayout {
+                            width: picks.column;
+                            for r in 4: SongRow {
+                                property <int> at: mod(c * 4 + r, Player.songs.length);
+                                song: Player.songs[self.at];
+                                current: self.at == Player.current;
+                                more: true;
+                                clicked => { Player.play(at); }
+                                menu => { Player.play(at); Nav.menu = true; }
+                            }
+                        }
+                    }
+                }
+            }
+            StripShelf { title: "Nuove uscite"; items: Catalog.releases; }
+        }
+    }
+    // Resta ferma mentre la pagina scorre.
+    Rectangle {
+        y: 0;
+        height: 64px;
+        background: Theme.surface.with-alpha(94%);
+        IconButton { x: 8px; label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } }
+        Image { y: 14px; width: 118px; source: @image-url("../assets/logo.png"); }
+        Muted { y: 36px; text: "Buonasera"; }
+        IconButton { x: parent.width - 88px; label: "Novità"; enabled: false; icon: @image-url("../assets/icons/bell.svg"); }
+        IconButton { x: parent.width - 48px; label: "Cronologia"; enabled: false; icon: @image-url("../assets/icons/history.svg"); }
+    }
+}
+
+component GenreTile inherits Rectangle {
+    in property <Item> item;
+    height: 92px;
+    border-radius: Theme.small;
+    clip: true;
+    background: item.song.tint.mix(#000000, 72%);
+    accessible-role: button;
+    accessible-label: item.song.title;
+    accessible-action-default => { Nav.show(root.item); }
+    Label { x: 16px; y: 14px; width: root.width - 90px; text: item.song.title; font-size: 16px; font-weight: 700; color: white; }
+    Art {
+        x: root.width - 66px;
+        y: 28px;
+        width: 72px;
+        height: 72px;
+        border-radius: Theme.cover;
+        song: item.song;
+        transform-rotation: 22deg;
+    }
+    tap := TouchArea { clicked => { Nav.show(root.item); } }
+    if tap.pressed: Rectangle { background: #ffffff20; }
+}
+
+export component SearchPage inherits Rectangle {
+    property <bool> open;
+    property <int> columns: max(2, floor(root.width / 210px));
+    background: Theme.surface;
+    Stave { }
+
+    // Il coniglio riconosce il brano che si sente attorno.
+    VerticalLayout {
+        y: 84px;
+        height: root.height - 84px - 150px;
+        alignment: center;
+        spacing: 24px;
+        Heading { text: "Tocca per riconoscere un brano"; horizontal-alignment: center; }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                property <length> size: clamp(root.height * 32%, 120px, 230px);
+                width: self.size;
+                height: self.size;
+                border-radius: self.size / 2;
+                background: Theme.container;
+                for scale in [0.95, 0.87]: Rectangle {
+                    width: parent.size * scale; height: self.width;
+                    border-radius: self.width / 2;
+                    border-width: 1px;
+                    border-color: Theme.primary.with-alpha(35%);
+                }
+                Rectangle {
+                    width: parent.size * 78%; height: self.width;
+                    border-radius: self.width / 2;
+                    clip: true;
+                    Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
+                }
+                // Si accende col riconoscimento, nella tappa 7 del motore.
+                accessible-role: button;
+                accessible-label: "Riconosci un brano";
+                accessible-enabled: false;
+            }
+        }
+    }
+
+    // Generi: un pannello che sale dal basso.
+    sheet := Rectangle {
+        x: Look.compact ? 0px : 28px;
+        y: root.open ? 84px : root.height - 150px;
+        animate y { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        width: root.width - self.x * 2;
+        height: root.height - 84px;
+        border-top-left-radius: Theme.large;
+        border-top-right-radius: Theme.large;
+        background: Theme.container;
+        clip: true;
+        VerticalLayout {
+            SwipeGestureHandler {
+                handle-swipe-up: true;
+                handle-swipe-down: true;
+                swiped => { root.open = self.current-position.y < self.pressed-position.y; }
+                VerticalLayout {
+                    Rectangle {
+                        height: 56px;
+                        Rectangle { y: 10px; width: 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(50%); }
+                        Label { x: 20px; y: 24px; text: "Sfoglia i generi"; font-size: 16px; font-weight: 600; }
+                        TouchArea { clicked => { root.open = !root.open; } }
+                    }
+                }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                VerticalLayout {
+                    padding: 16px;
+                    padding-top: 4px;
+                    alignment: start;
+                    spacing: 12px;
+                    for r in ceil(Catalog.genres.length / root.columns): HorizontalLayout {
+                        spacing: 12px;
+                        for c in root.columns: Rectangle {
+                            preferred-width: 0;
+                            horizontal-stretch: 1;
+                            height: 92px;
+                            if r * root.columns + c < Catalog.genres.length: GenreTile { width: 100%; item: Catalog.genres[r * root.columns + c]; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if input.text != "": Rectangle {
+        background: Theme.surface;
+        ScrollView {
+            y: 80px;
+            height: root.height - 80px;
+            content-width: self.visible-width;
+            VerticalLayout {
+                padding: 8px;
+                alignment: start;
+                for song in Catalog.results: SongRow {
+                    song: song;
+                    clicked => { Player.start({ kind: Kind.song, song: song }); }
+                }
+                if Catalog.results.length == 0: Muted { height: 80px; horizontal-alignment: center; text: "Nessun risultato"; }
+            }
+        }
+    }
+
+    // Campo di ricerca di Material 3.
+    Rectangle {
+        x: 16px;
+        y: 16px;
+        width: min(root.width - 32px, 640px);
+        height: 56px;
+        border-radius: 28px;
+        background: Theme.container-high;
+        Icon { x: 18px; source: @image-url("../assets/icons/search.svg"); tint: Theme.on-surface-variant; }
+        input := TextInput {
+            x: 54px;
+            width: parent.width - 108px;
+            vertical-alignment: center;
+            single-line: true;
+            font-size: 16px;
+            color: Theme.on-surface;
+            selection-background-color: Theme.primary;
+            selection-foreground-color: Theme.on-primary;
+            accessible-role: text-input;
+            accessible-label: "Cerca";
+            edited => { Catalog.search(self.text); }
+        }
+        if input.text == "": Muted { x: 54px; font-size: 16px; text: "Brani, album, artisti"; }
+        if input.text != "": IconButton {
+            x: parent.width - 48px;
+            label: "Cancella";
+            icon: @image-url("../assets/icons/close.svg");
+            clicked => { input.text = ""; Catalog.search(""); }
+        }
+    }
+}
+
+component LibraryRow inherits Rectangle {
+    in property <Item> item;
+    in property <bool> flipped;
+    height: 92px;
+    border-radius: Theme.medium;
+    background: Theme.on-surface.with-alpha(tap.pressed ? 12% : tap.has-hover ? 8% : 0%);
+    accessible-role: button;
+    accessible-label: item.song.title;
+    accessible-action-default => { Nav.show(root.item); }
+    if Look.cover == CoverStyle.vinyl: Vinyl {
+        x: root.flipped ? root.width - 88px : 8px;
+        width: 80px; height: 80px;
+        song: item.song;
+        arm: false;
+    }
+    if Look.cover != CoverStyle.vinyl: Art {
+        x: root.flipped ? root.width - 84px : 12px;
+        width: 72px; height: 72px;
+        border-radius: item.kind == Kind.artist ? 36px : Theme.cover;
+        song: item.song;
+    }
+    VerticalLayout {
+        x: root.flipped ? 16px : 104px;
+        width: root.width - 120px;
+        alignment: center;
+        spacing: 4px;
+        Label { text: item.song.title; font-size: 16px; font-weight: 600; horizontal-alignment: root.flipped ? right : left; }
+        Muted { text: item.song.artist; horizontal-alignment: root.flipped ? right : left; }
+    }
+    tap := TouchArea { clicked => { Nav.show(root.item); } }
+}
+
+export component LibraryPage inherits Rectangle {
+    property <int> filter;
+    property <int> columns: max(2, floor((root.width - 40px) / 190px));
+    pure function shown(kind: Kind) -> bool {
+        return root.filter == 0 || (root.filter == 1 && kind == Kind.playlist) || (root.filter == 2 && kind == Kind.album) || (root.filter == 3 && kind == Kind.artist);
+    }
+    background: Theme.surface;
+    Stave { }
+    VerticalLayout {
+        TopBar {
+            title: "La tua libreria";
+            IconButton { x: parent.width - 48px; label: "Cerca"; icon: @image-url("../assets/icons/search.svg"); clicked => { Nav.go(Page.search); } }
+        }
+        Flickable {
+            height: 48px;
+            content-width: chips.preferred-width;
+            content-height: self.height;
+            chips := HorizontalLayout {
+                padding-left: 16px; padding-right: 16px;
+                VerticalLayout { alignment: start; ButtonGroup { options: ["Tutto", "Playlist", "Album", "Artisti"]; selected <=> root.filter; } }
+            }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                padding: 8px;
+                alignment: start;
+                // Sul telefono i dischi si alternano a destra e a sinistra, come nel concept.
+                if Look.compact: VerticalLayout {
+                    for item[i] in Catalog.library: Rectangle {
+                        height: root.shown(item.kind) ? 92px : 0px;
+                        clip: true;
+                        LibraryRow { width: 100%; item: item; flipped: root.filter == 0 && mod(i, 2) == 1; }
+                    }
+                }
+                if !Look.compact: VerticalLayout {
+                    padding: 12px;
+                    for r in ceil(Catalog.library.length / root.columns): HorizontalLayout {
+                        alignment: start;
+                        for c in root.columns: Rectangle {
+                            property <int> at: r * root.columns + c;
+                            property <bool> there: self.at < Catalog.library.length && root.shown(Catalog.library[self.at].kind);
+                            width: self.there ? card.width : 0px;
+                            height: card.height;
+                            visible: self.there;
+                            card := Card {
+                                width: (root.width - 40px) / root.columns;
+                                item: Catalog.library[parent.at];
+                                clicked => { Nav.show(self.item); }
+                                start => { Player.start(self.item); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Album, playlist e artista: copertina grande in alto, comandi e brani.
+export component CollectionPage inherits Rectangle {
+    property <Item> item: Nav.item;
+    property <bool> artist: item.kind == Kind.artist;
+    background: @linear-gradient(180deg, item.song.tint.mix(Theme.surface, 48%) 0%, Theme.surface 62%);
+    ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            padding-top: 64px;
+            padding-bottom: 16px;
+            spacing: 16px;
+            alignment: start;
+            Rectangle {
+                height: clamp(root.width * 52%, 160px, 240px);
+                if root.artist: Art { width: self.height; height: 100%; border-radius: self.height / 2; song: item.song; }
+                if !root.artist && Look.cover == CoverStyle.vinyl: Vinyl { width: 100%; height: 100%; song: item.song; arm: false; playing: Player.playing && Player.song.tint == item.song.tint; }
+                if !root.artist && Look.cover != CoverStyle.vinyl: Art { width: self.height; height: 100%; border-radius: Theme.large; song: item.song; }
+            }
+            VerticalLayout {
+                padding-left: 16px; padding-right: 16px;
+                spacing: 4px;
+                Label { text: item.song.title; font-size: 28px; font-weight: 700; horizontal-alignment: center; }
+                Muted { text: item.song.artist; font-size: 14px; horizontal-alignment: center; }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 12px;
+                VerticalLayout { alignment: center; IconButton { label: "Salva"; filled: true; enabled: false; icon: @image-url("../assets/icons/heart-line.svg"); } }
+                VerticalLayout { alignment: center; IconButton { label: "Scarica"; filled: true; enabled: false; icon: @image-url("../assets/icons/download.svg"); } }
+                PlayButton { size: 64px; clicked => { Player.start(root.item); } }
+                VerticalLayout { alignment: center; IconButton { label: "Casuale"; filled: !self.selected; selected: Player.shuffle; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Player.shuffle = !Player.shuffle; } } }
+                VerticalLayout { alignment: center; IconButton { label: "Avvia radio"; filled: true; enabled: false; icon: @image-url("../assets/icons/radio.svg"); } }
+            }
+            if root.artist: HorizontalLayout { padding-left: 16px; Heading { text: "Brani più ascoltati"; } }
+            VerticalLayout {
+                padding-left: 8px; padding-right: 8px;
+                for song[i] in Player.songs: SongRow {
+                    song: song;
+                    height: root.artist && i >= 5 ? 0px : 64px;
+                    visible: self.height > 0px;
+                    current: i == Player.current;
+                    clicked => { Player.play(i); }
+                }
+            }
+            if root.artist: StripShelf { title: "Album"; items: Catalog.releases; }
+        }
+    }
+    IconButton { x: 8px; y: 12px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+}

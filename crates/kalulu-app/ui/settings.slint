@@ -33,9 +33,9 @@ component Option inherits Panel {
 component ModeCard inherits Option {
     in property <image> icon;
     in property <string> text;
-    height: 112px;
+    height: Look.compact ? 92px : 112px;
     VerticalLayout {
-        padding: 20px;
+        padding: Look.compact ? 16px : 20px;
         spacing: 12px;
         HorizontalLayout {
             spacing: 12px;
@@ -46,11 +46,11 @@ component ModeCard inherits Option {
     }
 }
 
-export component TransitionChoice inherits HorizontalLayout {
+export component TransitionChoice inherits GridLayout {
     spacing: 12px;
-    ModeCard { title: "Nessuna"; text: "Un brano dopo l'altro, senza pause"; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
-    ModeCard { title: "Dissolvenza"; text: "Un brano sfuma nel successivo"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
-    ModeCard { title: "DJ Mixer"; text: "Mixa a tempo, con bassi, filtri ed eco"; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
+    ModeCard { row: Look.compact ? 0 : 0; col: Look.compact ? 0 : 0; title: "Nessuna"; text: "Un brano dopo l'altro, senza pause"; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
+    ModeCard { row: Look.compact ? 1 : 0; col: Look.compact ? 0 : 1; title: "Dissolvenza"; text: "Un brano sfuma nel successivo"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
+    ModeCard { row: Look.compact ? 2 : 0; col: Look.compact ? 0 : 2; title: "DJ Mixer"; text: "Mixa a tempo, con bassi, filtri ed eco"; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
 }
 
 export component CrossfadeLength inherits VerticalLayout {
@@ -59,13 +59,22 @@ export component CrossfadeLength inherits VerticalLayout {
     Slider { value <=> Mix.crossfade; }
 }
 
-export component StyleChoice inherits ButtonGroup {
-    options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Manuale"];
-    selected <=> Mix.preset;
+// Sul telefono non ci stanno tutti: si scorre di lato.
+export component StyleChoice inherits Flickable {
+    height: 40px;
+    horizontal-stretch: 1;
+    content-width: group.preferred-width;
+    content-height: 40px;
+    group := ButtonGroup {
+        width: self.preferred-width;
+        options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Manuale"];
+        selected <=> Mix.preset;
+    }
 }
 
 export component CoverChoice inherits HorizontalLayout {
     in property <Song> song;
+    property <length> preview: Look.compact ? 96px : 150px;
     spacing: 12px;
     first := Option {
         title: "Copertina";
@@ -74,7 +83,7 @@ export component CoverChoice inherits HorizontalLayout {
         VerticalLayout {
             padding: 20px;
             spacing: 16px;
-            Rectangle { height: 150px; Art { width: 150px; height: 150px; border-radius: Theme.medium; song: root.song; } }
+            Rectangle { height: root.preview; Art { width: root.preview; height: root.preview; border-radius: Theme.medium; song: root.song; } }
             Label { text: "Copertina"; font-size: 16px; font-weight: 600; horizontal-alignment: center; color: first.ink; }
         }
     }
@@ -85,7 +94,7 @@ export component CoverChoice inherits HorizontalLayout {
         VerticalLayout {
             padding: 20px;
             spacing: 16px;
-            Vinyl { height: 150px; song: root.song; playing: true; progress: 0.3; }
+            Vinyl { height: root.preview; song: root.song; playing: true; progress: 0.3; }
             Label { text: "Vinile"; font-size: 16px; font-weight: 600; horizontal-alignment: center; color: second.ink; }
         }
     }
@@ -101,7 +110,7 @@ component SwitchRow inherits HorizontalLayout {
         alignment: center;
         spacing: 4px;
         Label { text: root.title; font-size: 16px; font-weight: 600; }
-        Muted { text: root.text; }
+        Muted { text: root.text; wrap: word-wrap; }
     }
     VerticalLayout { alignment: center; Switch { label: root.title; on <=> root.on; } }
 }
@@ -118,7 +127,7 @@ export component SettingsPage inherits ScrollView {
     callback setup;
     content-width: self.visible-width;
     VerticalLayout {
-        padding: 28px;
+        padding: Look.compact ? 16px : 28px;
         spacing: 24px;
         alignment: start;
         Label { text: "Impostazioni"; font-size: 32px; font-weight: 700; }
@@ -133,7 +142,7 @@ export component SettingsPage inherits ScrollView {
             Label { text: "Passaggio tra i brani"; font-size: 16px; font-weight: 600; }
             TransitionChoice { }
             if Mix.mode == Transition.crossfade: CrossfadeLength { }
-            if Mix.mode == Transition.dj: HorizontalLayout { StyleChoice { } }
+            if Mix.mode == Transition.dj: StyleChoice { }
         }
         HorizontalLayout {
             alignment: start;
@@ -163,12 +172,12 @@ export component Setup inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Rectangle {
-                width: min(760px, root.width - 80px);
-                height: 560px;
+                width: min(760px, root.width - (Look.compact ? 24px : 80px));
+                height: Look.compact ? root.height - 24px : 560px;
                 border-radius: Theme.extra-large;
                 background: Theme.container;
                 VerticalLayout {
-                    padding: 36px;
+                    padding: Look.compact ? 24px : 36px;
                     spacing: 12px;
                     HorizontalLayout {
                         alignment: start;
@@ -182,7 +191,7 @@ export component Setup inherits Rectangle {
                         }
                     }
                     Rectangle { height: 8px; }
-                    Label { text: root.titles[root.step]; font-size: 32px; font-weight: 700; }
+                    Label { text: root.titles[root.step]; font-size: Look.compact ? 28px : 32px; font-weight: 700; wrap: word-wrap; }
                     Muted { text: root.texts[root.step]; font-size: 16px; wrap: word-wrap; }
                     Rectangle {
                         vertical-stretch: 1;
@@ -198,7 +207,7 @@ export component Setup inherits Rectangle {
                             spacing: 20px;
                             TransitionChoice { }
                             if Mix.mode == Transition.crossfade: CrossfadeLength { }
-                            if Mix.mode == Transition.dj: HorizontalLayout { StyleChoice { } }
+                            if Mix.mode == Transition.dj: StyleChoice { }
                         }
                         if root.step == 3: VerticalLayout {
                             alignment: center;

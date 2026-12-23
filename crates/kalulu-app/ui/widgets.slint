@@ -1,4 +1,5 @@
 import { Theme, Song, Item, Kind, CoverStyle, Look, Wave } from "theme.slint";
+import { Player } from "state.slint";
 
 export component Icon inherits Image {
     in property <color> tint: Theme.on-surface;
@@ -181,7 +182,9 @@ export component Vinyl inherits Rectangle {
         property <length> py: disc.y + d * 0.2;
         property <length> hx: px + cos(swing) * d * 0.49;
         property <length> hy: py + sin(swing) * d * 0.49;
-        width: 100%;
+        // Più largo del disco: il perno sporge e Slint taglia ciò che esce dal riquadro.
+        x: 0;
+        width: root.width + d * 0.3;
         height: 100%;
         Path {
             x: -self.stroke-width / 2; y: self.x;
@@ -244,7 +247,10 @@ export component Cover inherits Rectangle {
 export component SongRow inherits Rectangle {
     in property <Song> song;
     in property <bool> current;
+    // Mostra i tre puntini.
+    in property <bool> more;
     callback clicked;
+    callback menu;
     height: 64px;
     border-radius: Theme.extra-small;
     background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
@@ -259,8 +265,15 @@ export component SongRow inherits Rectangle {
             Label { text: song.title; font-weight: 500; color: root.current ? Theme.primary : Theme.on-surface; }
             Muted { text: song.artist; }
         }
+        if root.more: Rectangle { width: 40px; }
     }
     touch := TouchArea { clicked => { root.clicked(); } }
+    if root.more: IconButton {
+        x: root.width - self.width - 4px;
+        label: "Altro";
+        icon: @image-url("../assets/icons/more.svg");
+        clicked => { root.menu(); }
+    }
 }
 
 // Copertina di un album col vinile che spunta a destra.
@@ -307,6 +320,8 @@ component Sleeve inherits Rectangle {
 export component Card inherits Rectangle {
     in property <Item> item;
     callback clicked;
+    // Il tasto play sulla copertina: fa partire senza aprire.
+    callback start;
     property <length> side: self.width - 16px;
     width: 168px;
     height: root.side + 76px;
@@ -339,7 +354,7 @@ export component Card inherits Rectangle {
         x: root.width - self.width - 14px;
         y: root.side - self.height + 2px;
         size: 44px;
-        clicked => { root.clicked(); }
+        clicked => { root.start(); }
     }
 }
 
@@ -511,4 +526,74 @@ export component Slider inherits Seek {
         border-radius: 2px;
         background: Theme.primary;
     }
+}
+
+export component Shelf inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: 12px;
+    HorizontalLayout {
+        Heading { text: root.title; horizontal-stretch: 1; }
+        Muted { text: root.note; }
+    }
+    @children
+}
+
+
+export component Transport inherits HorizontalLayout {
+    in-out property <bool> playing;
+    in property <length> size: 48px;
+    in property <length> side: 40px;
+    callback skip(int);
+    spacing: 8px;
+    alignment: center;
+    VerticalLayout { alignment: center; IconButton { label: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Player.shuffle; clicked => { Player.shuffle = !Player.shuffle; } } }
+    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Precedente"; filled: true; icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
+    PlayButton { size: root.size; playing: root.playing; clicked => { root.playing = !root.playing; } }
+    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Successivo"; filled: true; icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
+    VerticalLayout { alignment: center; IconButton { label: "Ripeti"; icon: @image-url("../assets/icons/repeat.svg"); selected: Player.repeat; clicked => { Player.repeat = !Player.repeat; } } }
+}
+
+export component Timeline inherits HorizontalLayout {
+    in-out property <float> progress;
+    in property <int> seconds;
+    in property <bool> playing;
+    pure function clock(t: int) -> string {
+        return floor(t / 60) + ":" + (mod(t, 60) < 10 ? "0" : "") + mod(t, 60);
+    }
+    spacing: 12px;
+    Muted { width: 34px; horizontal-alignment: right; text: root.clock(floor(root.progress * root.seconds)); }
+    WaveBar { horizontal-stretch: 1; value <=> root.progress; moving: root.playing; }
+    Muted { width: 34px; text: root.clock(root.seconds); }
+}
+
+
+export component Tab inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 48px;
+    border-radius: 12px;
+    background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: 16px; padding-right: 16px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: root.icon; tint: root.selected ? Theme.primary : Theme.on-surface-variant; } }
+        Label { text: root.text; font-weight: 600; color: root.selected ? Theme.primary : Theme.on-surface-variant; }
+    }
+    if root.selected: Rectangle {
+        x: 16px;
+        y: parent.height - self.height;
+        width: parent.width - 32px;
+        height: 3px;
+        border-top-left-radius: 3px;
+        border-top-right-radius: 3px;
+        background: Theme.primary;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
 }

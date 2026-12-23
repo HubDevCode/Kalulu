@@ -88,6 +88,8 @@ export struct Item {
 export enum CoverStyle { rounded, vinyl }
 
 export global Look {
+    // Finestra stretta, da telefono.
+    in-out property <bool> compact;
     in-out property <CoverStyle> cover: CoverStyle.vinyl;
     // Barra del brano ondulata in ascolto.
     in-out property <bool> wavy: true;

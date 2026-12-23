@@ -1,8 +1,8 @@
 //! Disegna le schermate in PNG senza aprire finestre: `target/schermate/*.png`.
 
-use kalulu_app::{CoverStyle, Look, Page};
+use kalulu_app::{Catalog, CoverStyle, Look, Nav, Page, Player};
 use slint::{
-    ComponentHandle, PhysicalSize, PlatformError, Rgb8Pixel,
+    ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
     platform::{
         Platform, WindowAdapter,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
@@ -31,52 +31,98 @@ fn schermate() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schermate");
     fs::create_dir_all(&dir).unwrap();
     let shot = |name: &str| {
-        let height = window.size().height;
-        let mut pixels = vec![Rgb8Pixel::default(); (SIZE.0 * height) as usize];
+        let size = window.size();
+        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
         // Il primo giro fa partire le animazioni, il secondo le trova finite.
-        for wait in [0, 600] {
+        for wait in [0, 450] {
             std::thread::sleep(Duration::from_millis(wait));
             slint::platform::update_timers_and_animations();
             window.request_redraw();
             assert!(window.draw_if_needed(|r| {
-                r.render(&mut pixels, SIZE.0 as usize);
+                r.render(&mut pixels, size.width as usize);
             }));
         }
         assert!(pixels.iter().any(|p| *p != pixels[0]), "{name} è vuota");
         let file = BufWriter::new(fs::File::create(dir.join(format!("{name}.png"))).unwrap());
-        let mut png = png::Encoder::new(file, SIZE.0, height);
+        let mut png = png::Encoder::new(file, size.width, size.height);
         png.set_color(png::ColorType::Rgb);
         let bytes: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
         png.write_header().unwrap().write_image_data(&bytes).unwrap();
     };
+    let (player, nav, look) = (app.global::<Player>(), app.global::<Nav>(), app.global::<Look>());
+    let album = app.global::<Catalog>().get_releases().row_data(1).unwrap();
+    let artist = app.global::<Catalog>().get_recent().row_data(1).unwrap();
 
     shot("home");
     // Più alta, per vedere anche le righe in basso.
     window.set_size(PhysicalSize::new(SIZE.0, 1240));
     shot("home-intera");
     window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
-    app.set_page(Page::Dj);
+    for (name, page) in [("cerca", Page::Search), ("libreria", Page::Library)] {
+        nav.set_page(page);
+        shot(name);
+    }
+    nav.invoke_show(album.clone());
+    shot("album");
+    nav.set_page(Page::Dj);
     shot("dj");
-    app.set_page(Page::Settings);
+    nav.set_page(Page::Settings);
     shot("impostazioni");
-    app.set_setup(true);
+    nav.set_setup(true);
     for step in 0..5 {
-        app.set_setup_step(step);
+        nav.set_setup_step(step);
         shot(&format!("configurazione-{}", step + 1));
     }
-    app.set_setup(false);
-    app.set_expanded(true);
+    nav.set_setup(false);
+    nav.set_expanded(true);
     // Il braccio a inizio, metà e fine brano, poi in pausa.
     for (name, progress) in [("inizio", 0.0), ("meta", 0.5), ("fine", 0.98)] {
-        app.set_progress(progress);
+        player.set_progress(progress);
         shot(&format!("player-vinile-{name}"));
     }
-    app.set_playing(false);
+    player.set_playing(false);
     shot("player-vinile-pausa");
-    app.set_playing(true);
-    app.set_progress(0.38);
-    app.global::<Look>().set_cover(CoverStyle::Rounded);
-    app.invoke_song_changed(1);
-    app.set_current(1);
+    player.set_playing(true);
+    player.set_progress(0.38);
+    look.set_cover(CoverStyle::Rounded);
+    player.invoke_play(1);
     shot("player-copertina");
+
+    // Telefono.
+    look.set_cover(CoverStyle::Vinyl);
+    player.set_progress(0.38);
+    nav.invoke_go(Page::Home);
+    window.set_size(PhysicalSize::new(412, 915));
+    for (name, page) in [
+        ("home", Page::Home),
+        ("cerca", Page::Search),
+        ("libreria", Page::Library),
+        ("dj", Page::Dj),
+        ("impostazioni", Page::Settings),
+    ] {
+        nav.invoke_go(page);
+        shot(&format!("mobile-{name}"));
+    }
+    nav.invoke_show(album);
+    shot("mobile-album");
+    nav.invoke_show(artist);
+    shot("mobile-artista");
+    nav.set_drawer(true);
+    shot("mobile-menu-laterale");
+    nav.set_drawer(false);
+    nav.set_expanded(true);
+    shot("mobile-player");
+    nav.set_menu(true);
+    shot("mobile-menu-brano");
+    nav.set_menu(false);
+    nav.set_lyrics(true);
+    shot("mobile-testi");
+    nav.set_lyrics(false);
+    nav.set_setup(true);
+    nav.set_setup_step(2);
+    shot("mobile-configurazione");
+    nav.set_setup(false);
+    // Lo schermo più piccolo da reggere.
+    window.set_size(PhysicalSize::new(360, 640));
+    shot("mobile-player-piccolo");
 }

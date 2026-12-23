@@ -15,7 +15,7 @@ pub fn window() -> Result<App, slint::PlatformError> {
     });
     demo::fill(&app);
     let weak = app.as_weak();
-    app.on_song_changed(move |at| {
+    app.global::<Player>().on_song_changed(move |at| {
         if let Some(app) = weak.upgrade() {
             recolor(&app, at);
         }
@@ -26,7 +26,7 @@ pub fn window() -> Result<App, slint::PlatformError> {
 
 /// Prende i colori dell'app dalla copertina del brano.
 fn recolor(app: &App, at: i32) {
-    if let Some(song) = usize::try_from(at).ok().and_then(|i| app.get_songs().row_data(i)) {
+    if let Some(song) = usize::try_from(at).ok().and_then(|i| app.global::<Player>().get_songs().row_data(i)) {
         let theme = app.global::<Theme>();
         let palette = theme::palette(song.tint);
         if theme.get_side() == 0.0 {
