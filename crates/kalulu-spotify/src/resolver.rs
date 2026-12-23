@@ -52,6 +52,8 @@ pub struct Stored {
 /// Chi cerca su YouTube Music.
 pub trait Finder: Send + Sync {
     fn search(&self, step: &Step) -> Result<Vec<Song>, String>;
+    /// Un brano dal suo codice.
+    fn song(&self, id: &str) -> Result<Option<Song>, String>;
 }
 
 impl Finder for YouTube {
@@ -75,6 +77,11 @@ impl Finder for YouTube {
                 }
             })
             .collect())
+    }
+
+    fn song(&self, id: &str) -> Result<Option<Song>, String> {
+        let found = self.songs(&[id]).map_err(|e| e.to_string())?;
+        Ok(found.into_iter().find(|s| s.id == id))
     }
 }
 
@@ -261,6 +268,18 @@ impl Resolver {
         self.save(&track.id, &stored);
     }
 
+    /// Come [`Resolver::choose`], con un link o un codice di YouTube. `None` se non porta a un brano.
+    pub fn choose_link(&self, track: &Track, link: &str) -> Result<Option<Song>, String> {
+        let Ok(id) = kalulu_youtube::video_id(link) else {
+            return Ok(None);
+        };
+        let song = self.0.finder.song(id)?;
+        if let Some(song) = &song {
+            self.choose(track, Some(song.clone()));
+        }
+        Ok(song)
+    }
+
     pub fn is_manual(&self, id: &str) -> bool {
         self.stored(id).is_some_and(|(s, _)| s.manual)
     }
@@ -333,6 +352,13 @@ mod tests {
             };
             Ok(vec![song("live", "Uno (Live)"), song("giusto", "Uno")])
         }
+
+        fn song(&self, id: &str) -> Result<Option<Song>, String> {
+            Ok(Some(Song {
+                id: id.into(),
+                ..Default::default()
+            }))
+        }
     }
 
     fn resolver(fail: usize) -> (Resolver, Arc<Fake>) {
@@ -358,6 +384,21 @@ mod tests {
             duration_ms: 200_000,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn sceglie_da_un_link() {
+        let (r, _) = resolver(0);
+        let one = track("1", "Uno");
+        assert_eq!(r.choose_link(&one, "ciao").unwrap(), None);
+        assert_eq!(
+            r.choose_link(&one, "https://youtu.be/abcdefghijk")
+                .unwrap()
+                .unwrap()
+                .id,
+            "abcdefghijk"
+        );
+        assert_eq!(r.resolve(&one).song().unwrap().id, "abcdefghijk");
     }
 
     #[test]

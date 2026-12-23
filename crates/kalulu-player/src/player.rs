@@ -343,7 +343,10 @@ impl Player {
     fn ask(&self, job: impl FnOnce(&mut Core) -> bool + Send + 'static) -> bool {
         let (sender, answer) = channel();
         self.act(move |c| {
-            sender.send(job(c)).ok();
+            let done = job(c);
+            // Chi aspetta deve trovare lo stato già aggiornato.
+            c.publish();
+            sender.send(done).ok();
         });
         answer.recv().unwrap_or(false)
     }
