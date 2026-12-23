@@ -7,6 +7,7 @@ use sha1::{Digest, Sha1};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use ureq::RequestBuilder;
 
 /// Lingua e paese dei contenuti, come li vuole YouTube (`it`, `IT`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -316,6 +317,62 @@ impl Session {
             .map_err(|_| Error::Unexpected("risposta di YouTube non leggibile".into()))
     }
 
+    /// Manda un file o un'immagine a YouTube, sempre con l'account.
+    pub fn upload(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        body: impl ureq::AsSendBody,
+    ) -> Result<ureq::http::Response<ureq::Body>, Error> {
+        let state = self.state.lock().unwrap().clone();
+        let account = state.account.as_ref().ok_or(Error::SignedOut)?;
+        let origin = client::WEB_REMIX.origin();
+        let request = self
+            .agent
+            .post(url)
+            .config()
+            .timeout_global(Some(Duration::from_secs(600)))
+            .build()
+            .header("Origin", origin)
+            .header("X-Origin", origin)
+            .header("Referer", format!("{origin}/"));
+        let mut request = sign(request, account, origin, &state.locale);
+        for (name, value) in headers {
+            request = request.header(*name, value);
+        }
+        Ok(request.send(body)?)
+    }
+
+    /// Un indirizzo delle statistiche di ascolto.
+    pub fn ping(&self, client: &Client, url: &str, query: &[(&str, String)]) -> Result<(), Error> {
+        let state = self.state.lock().unwrap().clone();
+        let origin = if client.name == "WEB_REMIX" {
+            client.origin()
+        } else {
+            "https://www.youtube.com"
+        };
+        let mut request = self
+            .agent
+            .get(url)
+            .query_pairs(query.iter().map(|(k, v)| (*k, v.as_str())))
+            .header("User-Agent", client.user_agent)
+            .header("X-Goog-Api-Format-Version", "1")
+            .header("X-YouTube-Client-Name", client.number.to_string())
+            .header("X-YouTube-Client-Version", client.version)
+            .header("Origin", origin)
+            .header("X-Origin", origin)
+            .header("Referer", format!("{origin}/"))
+            .header("Accept-Language", state.locale.accept_language());
+        if let Some(visitor) = &state.visitor {
+            request = request.header("X-Goog-Visitor-Id", visitor);
+        }
+        if let Some(account) = state.account.as_ref().filter(|_| client.login) {
+            request = sign(request, account, origin, &state.locale);
+        }
+        request.call()?;
+        Ok(())
+    }
+
     fn post_text(
         &self,
         client: &Client,
@@ -358,21 +415,7 @@ impl Session {
         }
         if client.login {
             match state.account.as_ref().filter(|_| login) {
-                Some(account) => {
-                    request = request
-                        .header("Cookie", account.cookie_with(&state.locale))
-                        .header("X-Goog-AuthUser", account.auth_user.to_string());
-                    if let Some(id) = &account.delegated_id {
-                        request = request.header("X-Goog-PageId", id);
-                    }
-                    let now = SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_secs();
-                    if let Some(proof) = account.authorization(origin, now) {
-                        request = request.header("Authorization", proof);
-                    }
-                }
+                Some(account) => request = sign(request, account, origin, &state.locale),
                 None => request = request.header("Cookie", pref_cookie("", &state.locale)),
             }
         }
@@ -382,6 +425,29 @@ impl Session {
             .with_config()
             .limit(MAX_REPLY)
             .read_to_string()?)
+    }
+}
+
+/// Aggiunge l'account a una richiesta.
+fn sign<B>(
+    request: RequestBuilder<B>,
+    account: &Account,
+    origin: &str,
+    locale: &Locale,
+) -> RequestBuilder<B> {
+    let mut request = request
+        .header("Cookie", account.cookie_with(locale))
+        .header("X-Goog-AuthUser", account.auth_user.to_string());
+    if let Some(id) = &account.delegated_id {
+        request = request.header("X-Goog-PageId", id);
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    match account.authorization(origin, now) {
+        Some(proof) => request.header("Authorization", proof),
+        None => request,
     }
 }
 

@@ -3,26 +3,32 @@
 //! [`YouTube::open`] trova l'audio di un brano e lo dà mentre si scarica; il resto è il catalogo:
 //! ricerca, home, album, artisti, playlist, code e radio.
 
+mod account;
 mod captions;
 pub mod catalog;
+pub use account::*;
 pub use captions::{Caption, Cue};
 mod cipher;
 mod client;
 mod format;
 pub mod health;
 mod media;
+pub mod names;
 pub mod pages;
 mod player;
+mod report;
 mod resolve;
 mod sabr;
 mod session;
 mod token;
+mod versions;
 
 pub use catalog::Hints;
 pub use client::Client;
 pub use format::{AudioQuality, Format};
 pub use media::{Download, Failure, Reader};
 pub use player::{Reason, Tracking};
+pub use report::Reporter;
 pub use resolve::{Audio, Options, nonce, profile_of};
 pub use session::{Account, Locale};
 pub use token::{TokenProvider, Tokens};
@@ -46,6 +52,8 @@ pub enum Error {
     Refused { reason: Reason, message: String },
     #[error("nessun client ha funzionato: {0}")]
     Unplayable(String),
+    #[error("bisogna accedere di nuovo a YouTube")]
+    SignedOut,
     #[error("{0}")]
     Unexpected(String),
 }

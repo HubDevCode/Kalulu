@@ -161,7 +161,12 @@ pub struct SongTabs {
 const MAX_PAGES: usize = 50;
 
 impl YouTube {
-    fn browse(&self, id: &str, params: Option<&str>, login: bool) -> Result<Value, Error> {
+    pub(crate) fn browse(
+        &self,
+        id: &str,
+        params: Option<&str>,
+        login: bool,
+    ) -> Result<Value, Error> {
         let mut body = json!({ "browseId": id });
         if let Some(params) = params {
             body["params"] = params.into();
@@ -169,7 +174,7 @@ impl YouTube {
         self.session.post(&WEB_REMIX, "browse", body, login)
     }
 
-    fn browse_next(&self, token: &str) -> Result<Value, Error> {
+    pub(crate) fn browse_next(&self, token: &str) -> Result<Value, Error> {
         self.session
             .post(&WEB_REMIX, "browse", json!({ "continuation": token }), true)
     }
@@ -427,7 +432,7 @@ impl YouTube {
     }
 }
 
-fn into_song(item: Item) -> Option<Song> {
+pub(crate) fn into_song(item: Item) -> Option<Song> {
     match item {
         Item::Song(s) | Item::Episode(s) => Some(s),
         _ => None,
@@ -442,7 +447,7 @@ pub fn playlist_browse_id(id: &str) -> String {
 }
 
 /// I contenitori di sezioni di una risposta: colonna principale, laterale o pagina successiva.
-fn section_lists(response: &Value) -> Vec<&Value> {
+pub(crate) fn section_lists(response: &Value) -> Vec<&Value> {
     let contents = &response["contents"];
     let mut lists = Vec::new();
     for columns in [
@@ -467,7 +472,7 @@ fn section_lists(response: &Value) -> Vec<&Value> {
 }
 
 /// Le sezioni una per una, aprendo quelle annidate.
-fn flat_sections<'a>(lists: &[&'a Value]) -> Vec<&'a Value> {
+pub(crate) fn flat_sections<'a>(lists: &[&'a Value]) -> Vec<&'a Value> {
     let mut out = Vec::new();
     for section in lists.iter().flat_map(|l| list(&l["contents"])) {
         match &section["itemSectionRenderer"]["contents"] {
@@ -488,14 +493,14 @@ const SHELVES: [&str; 7] = [
     "musicCardShelfRenderer",
 ];
 
-fn shelf(section: &Value) -> Option<(&'static str, &Value)> {
+pub(crate) fn shelf(section: &Value) -> Option<(&'static str, &Value)> {
     SHELVES
         .iter()
         .map(|k| (*k, &section[*k]))
         .find(|(_, v)| v.is_object())
 }
 
-fn shelf_items(shelf: &Value) -> &[Value] {
+pub(crate) fn shelf_items(shelf: &Value) -> &[Value] {
     let contents = list(&shelf["contents"]);
     if contents.is_empty() {
         list(&shelf["items"])
@@ -569,7 +574,7 @@ fn parse_section(section: &Value) -> Option<Section> {
     })
 }
 
-fn shelf_next(shelf: &Value) -> Option<String> {
+pub(crate) fn shelf_next(shelf: &Value) -> Option<String> {
     continuation(&shelf["continuations"]).or_else(|| {
         shelf_items(shelf)
             .last()
@@ -617,7 +622,7 @@ fn card_item(card: &Value) -> Option<Item> {
     item(&row)
 }
 
-fn header(response: &Value) -> &Value {
+pub(crate) fn header(response: &Value) -> &Value {
     let header = &response["header"];
     let editable = &header["musicEditablePlaylistDetailHeaderRenderer"]["header"];
     let tab = &response["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]
@@ -689,7 +694,7 @@ fn parse_page(response: &Value) -> Page {
 }
 
 /// La pagina dopo di un elenco, in una delle tante forme che usa YouTube.
-fn parse_more(response: &Value) -> Items {
+pub(crate) fn parse_more(response: &Value) -> Items {
     let mut out = Items::default();
     let contents = &response["continuationContents"];
     for key in [
@@ -851,7 +856,7 @@ fn parse_suggestions(response: &Value) -> Suggestions {
     }
 }
 
-fn watch_next(response: &Value) -> &Value {
+pub(crate) fn watch_next(response: &Value) -> &Value {
     &response["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]["watchNextTabbedResultsRenderer"]
 }
 
