@@ -1,0 +1,236 @@
+//! Da dove arriva l'audio: file sul disco, cache o YouTube.
+
+use crate::cache::{AudioCache, Meta};
+use crate::decoder::Media;
+use kalulu_youtube::pages::Song;
+use kalulu_youtube::{AudioQuality, Failure, Options, Tracking, YouTube};
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum OpenError {
+    /// Non è colpa del brano: si riprova quando torna la rete.
+    #[error("manca la connessione")]
+    Network,
+    #[error("{0}")]
+    Refused(String),
+}
+
+pub enum Body {
+    File(PathBuf),
+    Stream(Box<kalulu_youtube::Audio>),
+}
+
+/// Un brano pronto da ascoltare, anche se non ancora tutto scaricato.
+pub struct Opened {
+    pub meta: Meta,
+    pub body: Body,
+}
+
+impl Opened {
+    pub fn media(&self) -> std::io::Result<Box<dyn Media>> {
+        Ok(match &self.body {
+            Body::File(path) => Box::new(std::fs::File::open(path)?),
+            Body::Stream(audio) => Box::new(audio.download.reader()),
+        })
+    }
+
+    pub fn is_complete(&self) -> bool {
+        match &self.body {
+            Body::File(_) => true,
+            Body::Stream(audio) => audio.download.is_complete(),
+        }
+    }
+
+    /// Parte già pronta, da 0 a 1.
+    pub fn progress(&self) -> f64 {
+        match &self.body {
+            Body::File(_) => 1.0,
+            Body::Stream(audio) => audio.download.progress(),
+        }
+    }
+
+    pub fn failure(&self) -> Option<Failure> {
+        match &self.body {
+            Body::File(_) => None,
+            Body::Stream(audio) => audio.download.failure(),
+        }
+    }
+
+    pub fn profile(&self) -> Option<&str> {
+        match &self.body {
+            Body::File(_) => None,
+            Body::Stream(audio) => Some(&audio.profile),
+        }
+    }
+
+    pub fn tracking(&self) -> Option<&Tracking> {
+        match &self.body {
+            Body::File(_) => None,
+            Body::Stream(audio) => audio.tracking.as_ref(),
+        }
+    }
+}
+
+/// Altri brani simili a quello dato.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct More {
+    pub songs: Vec<Song>,
+    pub next: Option<String>,
+}
+
+/// Quello che il player chiede al resto del programma. Le chiamate possono durare e girano fuori dal suo thread.
+pub trait Library: Send + Sync {
+    fn open(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError>;
+    /// Consigli da mettere in coda dopo questo brano.
+    fn radio(&self, song: &Song) -> Result<More, OpenError>;
+    /// La pagina dopo di una radio.
+    fn radio_more(&self, token: &str) -> Result<More, OpenError>;
+    /// La pagina dopo di un album o di una playlist.
+    fn list_more(&self, token: &str) -> Result<More, OpenError>;
+    /// Il brano è tutto qui: si può tenere per la prossima volta.
+    fn keep(&self, _: &Song, _: &Opened) {}
+    /// L'audio si è interrotto. Senza `Failure` è il file a essere rovinato.
+    fn failed(&self, _: &Song, _: &Opened, _: Option<&Failure>) {}
+}
+
+/// Dice dove si trova un brano scaricato o locale, se c'è.
+pub type Files = Box<dyn Fn(&Song) -> Option<(Meta, PathBuf)> + Send + Sync>;
+/// Toglie i brani bloccati dai consigli.
+pub type Filter = Box<dyn Fn(Vec<Song>) -> Vec<Song> + Send + Sync>;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Preferences {
+    pub quality: AudioQuality,
+    /// Byte concessi alla cache; `None` senza limite, zero per spegnerla.
+    pub cache_limit: Option<u64>,
+    /// Consigli sul singolo brano invece del mix di YouTube.
+    pub classic_radio: bool,
+}
+
+/// La libreria vera: prima il disco, poi YouTube.
+pub struct Online {
+    youtube: YouTube,
+    pub cache: AudioCache,
+    files: Files,
+    filter: Filter,
+    preferences: std::sync::Mutex<Preferences>,
+}
+
+impl Online {
+    pub fn new(youtube: YouTube, cache: AudioCache, files: Files, filter: Filter) -> Arc<Self> {
+        Arc::new(Self {
+            youtube,
+            cache,
+            files,
+            filter,
+            preferences: Default::default(),
+        })
+    }
+
+    pub fn set_preferences(&self, preferences: Preferences) {
+        *self.preferences.lock().unwrap() = preferences;
+    }
+
+    pub fn preferences(&self) -> Preferences {
+        *self.preferences.lock().unwrap()
+    }
+}
+
+fn refused(error: kalulu_youtube::Error) -> OpenError {
+    if error.is_network() {
+        OpenError::Network
+    } else {
+        OpenError::Refused(error.to_string())
+    }
+}
+
+impl Library for Online {
+    fn open(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError> {
+        if let Some((meta, path)) = (self.files)(song).or_else(|| self.cache.find(&song.id)) {
+            return Ok(Opened {
+                meta,
+                body: Body::File(path),
+            });
+        }
+        let options = Options {
+            quality: self.preferences().quality,
+            excluded: excluded.clone(),
+            ..Default::default()
+        };
+        let audio = self.youtube.open(&song.id, &options).map_err(refused)?;
+        let format = &audio.format;
+        let meta = Meta {
+            title: audio.title.clone(),
+            author: audio.author.clone(),
+            duration_ms: audio.duration_ms,
+            loudness_db: audio.loudness_db,
+            itag: format.itag,
+            mime_type: format.mime_type.clone(),
+            bitrate: format.bitrate,
+            len: audio.download.len(),
+        };
+        Ok(Opened {
+            meta,
+            body: Body::Stream(Box::new(audio)),
+        })
+    }
+
+    fn radio(&self, song: &Song) -> Result<More, OpenError> {
+        let radio = self
+            .youtube
+            .radio(&song.id, self.preferences().classic_radio)
+            .map_err(refused)?;
+        Ok(More {
+            songs: (self.filter)(radio.songs),
+            next: radio.next,
+        })
+    }
+
+    fn radio_more(&self, token: &str) -> Result<More, OpenError> {
+        let radio = self.youtube.radio_more(token).map_err(refused)?;
+        Ok(More {
+            songs: (self.filter)(radio.songs),
+            next: radio.next,
+        })
+    }
+
+    fn list_more(&self, token: &str) -> Result<More, OpenError> {
+        let page = self.youtube.more_items(token).map_err(refused)?;
+        let songs = page.items.into_iter().filter_map(|i| match i {
+            kalulu_youtube::pages::Item::Song(song) => Some(song),
+            _ => None,
+        });
+        Ok(More {
+            songs: songs.collect(),
+            next: page.next,
+        })
+    }
+
+    fn keep(&self, song: &Song, opened: &Opened) {
+        let limit = self.preferences().cache_limit;
+        let Body::Stream(audio) = &opened.body else {
+            return;
+        };
+        if limit == Some(0) || audio.muxed {
+            return;
+        }
+        if let Some(data) = audio.download.bytes() {
+            // Se il disco è pieno si ascolta lo stesso.
+            self.cache.store(&song.id, &opened.meta, &data, limit).ok();
+        }
+    }
+
+    fn failed(&self, song: &Song, opened: &Opened, failure: Option<&Failure>) {
+        match (failure, opened.profile()) {
+            (Some(Failure::Network(_)), _) => self.youtube.network_changed(),
+            (failure, Some(profile)) => {
+                self.youtube
+                    .report_failure(profile, matches!(failure, Some(Failure::Forbidden)));
+            }
+            // La prossima volta si riscarica.
+            (_, None) => self.cache.remove(&song.id),
+        }
+    }
+}

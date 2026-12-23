@@ -6,7 +6,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64 = "0.22"
+regex = "1"
+rquickjs = { version = "0.9", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha1 = "0.10"
 thiserror = "2"
 ureq = { version = "3", features = ["json"] }
+url = "2"

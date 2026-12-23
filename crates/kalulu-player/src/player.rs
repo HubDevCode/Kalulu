@@ -1,0 +1,1670 @@
+//! Il player: tiene insieme coda, brani aperti e motore. La grafica usa solo questo.
+
+use crate::decoder::RATE;
+use crate::engine::{self, Deck, Engine, Heard, Next};
+use crate::gain::{Loudness, normalization, same_album};
+use crate::library::{Library, More, OpenError, Opened};
+use crate::output::Output;
+use crate::queue::{Entry, Queue, Removal};
+use crate::recovery::Recovery;
+use crate::sleep::{SleepTimer, Until};
+use crate::track::Track;
+use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode};
+use kalulu_youtube::pages::Song;
+use kalulu_youtube::{Failure, Tracking};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+const TICK: Duration = Duration::from_millis(500);
+/// Quando manca meno di così si prepara il prossimo, anche se questo sta ancora scaricando.
+const PREPARE_MS: u64 = 30_000;
+/// Il prossimo si prepara prima se questo è già tutto qui e lo si sta davvero ascoltando.
+const SETTLED_MS: u64 = 5_000;
+/// Un errore così vicino alla fine è solo la fine.
+const END_TOLERANCE_MS: u64 = 2_000;
+const RESTART_MS: u64 = 3_000;
+/// Brani che restano quando si chiede la pagina dopo.
+const LOW_QUEUE: usize = 5;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Repeat {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// Nessuna transizione, dissolvenza o mix da DJ.
+    pub transition: kalulu_dj::Settings,
+    /// I brani dello stesso album si attaccano senza transizione.
+    pub gapless_albums: bool,
+    /// `None` lascia il volume originale.
+    pub loudness: Option<Loudness>,
+    /// A coda finita continua con brani simili.
+    pub autoplay: bool,
+    pub skip_on_error: bool,
+    /// Salta i silenzi lunghi dentro ai brani.
+    pub skip_silence: bool,
+    pub no_duplicates: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            transition: Default::default(),
+            gapless_albums: true,
+            loudness: Some(Loudness::default()),
+            autoplay: true,
+            skip_on_error: false,
+            skip_silence: false,
+            no_duplicates: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Status {
+    #[default]
+    Stopped,
+    Loading,
+    Playing,
+    Paused,
+    Buffering,
+    Reconnecting,
+    Failed(String),
+}
+
+/// Tutto quello che la grafica deve sapere, tranne la posizione che cambia di continuo.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct State {
+    pub status: Status,
+    /// Chi ascolta vuole sentire musica, anche se in questo momento si sta caricando.
+    pub playing: bool,
+    pub queue: Arc<Queue>,
+    pub song: Option<Song>,
+    pub duration_ms: u64,
+    /// Formato e bitrate di quello che si sente, per la schermata dei dettagli.
+    pub quality: Option<(String, u32)>,
+    pub repeat: Repeat,
+    pub volume: f32,
+    pub sleep: Option<Until>,
+}
+
+/// Dove siamo adesso.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Position {
+    pub ms: u64,
+    pub duration_ms: u64,
+    /// Parte scaricata, da 0 a 1.
+    pub loaded: f64,
+    /// Punto della transizione in corso, da 0 a 1.
+    pub mix: Option<f32>,
+    pub sleep_left: Option<Duration>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Event {
+    State(Arc<State>),
+    /// È cominciato un brano nuovo.
+    Started {
+        song: Song,
+        tracking: Option<Tracking>,
+    },
+    /// Si è smesso di ascoltare un brano: per cronologia, statistiche e scrobbling.
+    Listened {
+        song: Song,
+        started: SystemTime,
+        heard_ms: u64,
+        duration_ms: u64,
+        tracking: Option<Tracking>,
+    },
+}
+
+/// Da dove arrivano i brani dopo quelli dati.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Continuation {
+    /// Resto di un album o di una playlist.
+    List(String),
+    /// Resto di una radio.
+    Radio(String),
+}
+
+/// La sessione da ritrovare al prossimo avvio.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Session {
+    pub queue: Queue,
+    pub position_ms: u64,
+    pub repeat: Repeat,
+    pub more: Option<Continuation>,
+}
+
+type Job = Box<dyn FnOnce(&mut Core) + Send>;
+
+/// Copiarlo costa poco: tutte le copie comandano lo stesso player.
+#[derive(Clone)]
+pub struct Player {
+    jobs: Sender<Job>,
+    shared: Arc<Shared>,
+}
+
+struct Shared {
+    engine: Engine,
+    state: Mutex<Arc<State>>,
+    /// Posizione quando il motore non sta suonando il brano attuale.
+    resume_ms: AtomicU64,
+    /// Numero del brano attuale nel motore.
+    deck: AtomicU64,
+    opened: Mutex<Option<Arc<Opened>>>,
+    sleep_left: Mutex<Option<Duration>>,
+    listeners: Mutex<Vec<Sender<Event>>>,
+}
+
+impl Shared {
+    fn position_ms(&self) -> u64 {
+        let heard = self.engine.heard();
+        if heard.key == Some(self.deck.load(Relaxed)) {
+            heard.position_ms
+        } else {
+            self.resume_ms.load(Relaxed)
+        }
+    }
+
+    fn emit(&self, event: &Event) {
+        self.listeners
+            .lock()
+            .unwrap()
+            .retain(|l| l.send(event.clone()).is_ok());
+    }
+}
+
+impl Player {
+    pub fn new(library: Arc<dyn Library>, output: Box<dyn Output>, settings: Settings) -> Self {
+        let (engine, events) = Engine::start(output);
+        let shared = Arc::new(Shared {
+            engine,
+            state: Mutex::new(Arc::new(State {
+                volume: 1.0,
+                ..Default::default()
+            })),
+            resume_ms: AtomicU64::new(0),
+            deck: AtomicU64::new(0),
+            opened: Mutex::new(None),
+            sleep_left: Mutex::new(None),
+            listeners: Mutex::new(Vec::new()),
+        });
+        let (jobs, receiver) = channel::<Job>();
+        let mut core = Core {
+            library,
+            jobs: jobs.clone(),
+            shared: shared.clone(),
+            settings: settings.clone(),
+            queue: Queue::default(),
+            queue_changed: true,
+            repeat: Repeat::Off,
+            volume: 1.0,
+            playing: false,
+            status: Status::Stopped,
+            current: None,
+            next: None,
+            next_failed: None,
+            serial: 0,
+            recovery: Recovery::default(),
+            retry_at: None,
+            more: None,
+            fetching: false,
+            fetch_failed: None,
+            recommended: VecDeque::new(),
+            analyses: HashMap::new(),
+            sleep: None,
+            listening: None,
+        };
+        core.apply(settings);
+        let forward = jobs.clone();
+        let spawn = |name: &str, f: Box<dyn FnOnce() + Send>| {
+            std::thread::Builder::new()
+                .name(name.into())
+                .spawn(f)
+                .expect("impossibile creare un thread");
+        };
+        spawn("kalulu-player", Box::new(move || core.run(receiver)));
+        spawn(
+            "kalulu-eventi",
+            Box::new(move || {
+                for event in events {
+                    if forward.send(Box::new(move |c| c.on_engine(event))).is_err() {
+                        return;
+                    }
+                }
+            }),
+        );
+        Self { jobs, shared }
+    }
+
+    fn act(&self, job: impl FnOnce(&mut Core) + Send + 'static) {
+        self.jobs.send(Box::new(job)).ok();
+    }
+
+    pub fn state(&self) -> Arc<State> {
+        self.shared.state.lock().unwrap().clone()
+    }
+
+    pub fn position(&self) -> Position {
+        let heard: Heard = self.shared.engine.heard();
+        Position {
+            ms: self.shared.position_ms(),
+            duration_ms: self.state().duration_ms,
+            loaded: self
+                .shared
+                .opened
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map_or(0.0, |o| o.progress()),
+            mix: heard.mix.map(|m| m.1),
+            sleep_left: *self.shared.sleep_left.lock().unwrap(),
+        }
+    }
+
+    /// Ogni ascoltatore riceve tutti gli eventi da adesso in poi.
+    pub fn subscribe(&self) -> Receiver<Event> {
+        let (sender, receiver) = channel();
+        self.shared.listeners.lock().unwrap().push(sender);
+        receiver
+    }
+
+    /// Ascolta questi brani a partire da `start`. `more` dice come continuare dopo l'ultimo.
+    pub fn play(&self, songs: Vec<Song>, start: usize, more: Option<Continuation>) {
+        self.act(move |c| {
+            c.queue.set(songs, start);
+            c.more = more;
+            c.playing = true;
+            c.queue_changed = true;
+            c.load(0);
+        });
+    }
+
+    /// Ascolta un brano e poi quelli simili.
+    pub fn play_radio(&self, song: Song) {
+        self.play(vec![song], 0, None);
+        self.act(|c| c.fetch_radio());
+    }
+
+    pub fn resume(&self) {
+        self.act(|c| c.set_playing(true));
+    }
+
+    pub fn pause(&self) {
+        self.act(|c| c.set_playing(false));
+    }
+
+    pub fn toggle(&self) {
+        self.act(|c| c.set_playing(!c.playing));
+    }
+
+    pub fn next(&self) {
+        self.act(|c| c.skip_next());
+    }
+
+    /// Torna all'inizio del brano, o a quello prima se è appena cominciato.
+    pub fn previous(&self) {
+        self.act(|c| {
+            let index = c.queue.current_index().unwrap_or(0);
+            let last = c.queue.entries().len().saturating_sub(1);
+            let previous = index
+                .checked_sub(1)
+                .or((c.repeat == Repeat::All && last > 0).then_some(last));
+            match previous.filter(|_| c.shared.position_ms() <= RESTART_MS) {
+                Some(index) => c.go_to(index),
+                None => c.seek(0),
+            }
+        });
+    }
+
+    pub fn play_index(&self, index: usize) {
+        self.act(move |c| {
+            c.playing = true;
+            c.go_to(index);
+        });
+    }
+
+    pub fn seek(&self, ms: u64) {
+        self.act(move |c| c.seek(ms));
+    }
+
+    pub fn stop(&self) {
+        self.act(|c| {
+            c.finish_listening();
+            c.shared.engine.stop();
+            c.queue.clear();
+            c.queue_changed = true;
+            (c.current, c.next, c.more, c.playing, c.status) =
+                (None, None, None, false, Status::Stopped);
+            c.show_opened();
+        });
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        self.act(move |c| {
+            c.volume = volume.clamp(0.0, 1.0);
+            c.sleep_check();
+        });
+    }
+
+    pub fn set_repeat(&self, repeat: Repeat) {
+        self.act(move |c| {
+            c.repeat = repeat;
+            c.drop_next();
+        });
+    }
+
+    pub fn cycle_repeat(&self) {
+        self.act(|c| {
+            c.repeat = match c.repeat {
+                Repeat::Off => Repeat::All,
+                Repeat::All => Repeat::One,
+                Repeat::One => Repeat::Off,
+            };
+            c.drop_next();
+        });
+    }
+
+    pub fn toggle_shuffle(&self) {
+        self.edit(|q| q.toggle_shuffle());
+    }
+
+    /// Cambia la coda. Se il brano attuale sparisce si passa a quello che ha preso il suo posto.
+    fn edit(&self, change: impl FnOnce(&mut Queue) + Send + 'static) {
+        self.act(move |c| c.edit(change));
+    }
+
+    pub fn play_next(&self, songs: Vec<Song>) {
+        self.act(move |c| {
+            let unique = c.settings.no_duplicates;
+            c.enqueue(move |q| q.play_next(songs, unique));
+        });
+    }
+
+    pub fn add_to_queue(&self, songs: Vec<Song>) {
+        self.act(move |c| {
+            let unique = c.settings.no_duplicates;
+            c.enqueue(move |q| q.add(songs, unique));
+        });
+    }
+
+    pub fn move_song(&self, from: usize, to: usize) {
+        self.edit(move |q| q.move_to(from, to));
+    }
+
+    /// Toglie dei brani; con quello che arriva si può annullare.
+    pub fn remove(&self, indices: Vec<usize>) -> Receiver<Removal> {
+        let (sender, receiver) = channel();
+        self.edit(move |q| drop(sender.send(q.remove(&indices))));
+        receiver
+    }
+
+    pub fn restore(&self, removal: Removal) {
+        self.edit(move |q| q.restore(removal));
+    }
+
+    /// Lascia solo il brano attuale.
+    pub fn clear_upcoming(&self) {
+        self.act(|c| {
+            c.more = None;
+            c.edit(|q| q.replace_upcoming(Vec::new(), false));
+        });
+    }
+
+    pub fn set_settings(&self, settings: Settings) {
+        self.act(move |c| c.apply(settings));
+    }
+
+    pub fn sleep(&self, until: Until, fade: bool) {
+        self.act(move |c| {
+            c.sleep = Some(SleepTimer::new(until, fade, Instant::now()));
+            c.sleep_check();
+        });
+    }
+
+    pub fn cancel_sleep(&self) {
+        self.act(|c| c.cancel_sleep());
+    }
+
+    /// La sessione adesso, da salvare ogni tanto e alla chiusura.
+    pub fn session(&self) -> Session {
+        let (sender, receiver) = channel();
+        self.act(move |c| {
+            let position_ms = c.shared.position_ms();
+            sender
+                .send(Session {
+                    queue: c.queue.clone(),
+                    position_ms,
+                    repeat: c.repeat,
+                    more: c.more.clone(),
+                })
+                .ok();
+        });
+        receiver.recv().unwrap_or_default()
+    }
+
+    /// Rimette la coda di prima, in pausa e senza ancora chiedere niente alla rete.
+    pub fn restore_session(&self, session: Session) {
+        self.act(move |c| {
+            c.queue = session.queue.repaired();
+            c.queue_changed = true;
+            c.repeat = session.repeat;
+            c.more = session.more;
+            c.playing = false;
+            c.current = None;
+            c.shared.resume_ms.store(session.position_ms, Relaxed);
+            c.status = if c.queue.is_empty() {
+                Status::Stopped
+            } else {
+                Status::Paused
+            };
+        });
+    }
+}
+
+/// Un posto nella coda che si sta aprendo o è pronto.
+struct Slot {
+    entry: Entry,
+    /// Numero dell'apertura: una risposta vecchia non ne trova uno uguale.
+    deck: u64,
+    start_ms: u64,
+    loaded: Option<Loaded>,
+}
+
+struct Loaded {
+    opened: Arc<Opened>,
+    track: Arc<Track>,
+    /// Già messo in cache e analizzato, o in corso.
+    processed: bool,
+}
+
+impl Slot {
+    fn duration_ms(&self) -> u64 {
+        let known = u64::from(self.entry.song.duration.unwrap_or(0)) * 1000;
+        let Some(loaded) = &self.loaded else {
+            return known;
+        };
+        let meta = if loaded.opened.meta.duration_ms > 0 {
+            loaded.opened.meta.duration_ms
+        } else {
+            known
+        };
+        match loaded.track.duration_ms() {
+            // Certi file dicono il doppio della durata vera.
+            Some(ms) if meta > 0 && ms.abs_diff(meta * 2) <= 2000.min(meta / 100) => meta,
+            Some(ms) => ms,
+            None => meta,
+        }
+    }
+}
+
+struct Listening {
+    song: Song,
+    started: SystemTime,
+    heard_ms: u64,
+    last_ms: u64,
+    duration_ms: u64,
+    tracking: Option<Tracking>,
+}
+
+struct Core {
+    library: Arc<dyn Library>,
+    jobs: Sender<Job>,
+    shared: Arc<Shared>,
+    settings: Settings,
+    queue: Queue,
+    queue_changed: bool,
+    repeat: Repeat,
+    volume: f32,
+    playing: bool,
+    status: Status,
+    current: Option<Slot>,
+    next: Option<Slot>,
+    /// Posto che non si è riusciti a preparare: si riprova solo quando tocca a lui.
+    next_failed: Option<u64>,
+    serial: u64,
+    recovery: Recovery,
+    retry_at: Option<Instant>,
+    more: Option<Continuation>,
+    fetching: bool,
+    /// Brano per cui non sono arrivati consigli.
+    fetch_failed: Option<u64>,
+    /// Ultimi consigli dati, per non ripetersi.
+    recommended: VecDeque<String>,
+    analyses: HashMap<String, Arc<Analysis>>,
+    sleep: Option<SleepTimer>,
+    listening: Option<Listening>,
+}
+
+impl Core {
+    fn run(mut self, jobs: Receiver<Job>) {
+        loop {
+            let busy = self.playing && self.current.is_some()
+                || self.sleep.is_some()
+                || self.retry_at.is_some();
+            let wait = if busy {
+                TICK
+            } else {
+                Duration::from_secs(3600)
+            };
+            match jobs.recv_timeout(wait) {
+                Ok(job) => {
+                    job(&mut self);
+                    while let Ok(job) = jobs.try_recv() {
+                        job(&mut self);
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+            self.tick();
+            self.publish();
+        }
+    }
+
+    fn publish(&mut self) {
+        let mut state = self.shared.state.lock().unwrap();
+        let queue = if self.queue_changed {
+            Arc::new(self.queue.clone())
+        } else {
+            state.queue.clone()
+        };
+        self.queue_changed = false;
+        let meta = self
+            .current
+            .as_ref()
+            .and_then(|s| s.loaded.as_ref())
+            .map(|l| &l.opened.meta);
+        let song = self.queue.current().map(|e| e.song.clone());
+        let new = State {
+            status: self.status.clone(),
+            playing: self.playing,
+            duration_ms: self
+                .current
+                .as_ref()
+                .map(Slot::duration_ms)
+                .unwrap_or_else(|| {
+                    song.as_ref()
+                        .and_then(|s| s.duration)
+                        .map_or(0, |s| u64::from(s) * 1000)
+                }),
+            song,
+            quality: meta.map(|m| (m.mime_type.clone(), m.bitrate)),
+            queue,
+            repeat: self.repeat,
+            volume: self.volume,
+            sleep: self.sleep.as_ref().map(|s| s.until),
+        };
+        if **state != new {
+            *state = Arc::new(new);
+            let event = Event::State(state.clone());
+            drop(state);
+            self.shared.emit(&event);
+        }
+    }
+
+    fn show_opened(&self) {
+        let opened = self
+            .current
+            .as_ref()
+            .and_then(|s| s.loaded.as_ref())
+            .map(|l| l.opened.clone());
+        *self.shared.opened.lock().unwrap() = opened;
+        self.shared
+            .deck
+            .store(self.current.as_ref().map_or(0, |s| s.deck), Relaxed);
+    }
+
+    // ---- Brano attuale ----
+
+    fn go_to(&mut self, index: usize) {
+        if self.queue.go_to(index).is_some() {
+            self.queue_changed = true;
+            self.load(0);
+        }
+    }
+
+    /// Fa partire il posto attuale della coda, usando quello già preparato se è lui.
+    fn load(&mut self, start_ms: u64) {
+        self.finish_listening();
+        self.retry_at = None;
+        self.recovery.new_song();
+        let Some(entry) = self.queue.current().cloned() else {
+            self.shared.engine.stop();
+            (self.current, self.next, self.playing, self.status) =
+                (None, None, false, Status::Stopped);
+            self.show_opened();
+            return;
+        };
+        match self.next.take().filter(|s| s.entry.key == entry.key) {
+            Some(mut slot) => {
+                slot.start_ms = start_ms;
+                self.current = Some(slot);
+                self.start_current();
+            }
+            None => self.open_current(entry, start_ms),
+        }
+    }
+
+    /// Chiede di aprire il brano; nel frattempo c'è silenzio.
+    fn open_current(&mut self, entry: Entry, start_ms: u64) {
+        self.shared.engine.stop();
+        self.current = Some(self.open(entry, start_ms));
+        self.shared.resume_ms.store(start_ms, Relaxed);
+        self.status = Status::Loading;
+        self.show_opened();
+    }
+
+    fn open(&mut self, entry: Entry, start_ms: u64) -> Slot {
+        self.serial += 1;
+        let deck = self.serial;
+        let (library, song, excluded) = (
+            self.library.clone(),
+            entry.song.clone(),
+            self.recovery.excluded.clone(),
+        );
+        self.background(
+            move || library.open(&song, &excluded),
+            move |c, result| c.on_opened(deck, result),
+        );
+        Slot {
+            entry,
+            deck,
+            start_ms,
+            loaded: None,
+        }
+    }
+
+    /// Fa un lavoro lungo in un altro thread e poi ne usa il risultato qui.
+    fn background<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+        done: impl FnOnce(&mut Core, T) + Send + 'static,
+    ) {
+        let jobs = self.jobs.clone();
+        std::thread::Builder::new()
+            .name("kalulu-lavoro".into())
+            .spawn(move || {
+                let result = work();
+                jobs.send(Box::new(move |c| done(c, result))).ok();
+            })
+            .expect("impossibile creare un thread");
+    }
+
+    fn on_opened(&mut self, deck: u64, result: Result<Opened, OpenError>) {
+        let is_current = self.current.as_ref().is_some_and(|s| s.deck == deck);
+        if !is_current && self.next.as_ref().is_none_or(|s| s.deck != deck) {
+            return;
+        }
+        let result = result.and_then(|opened| match opened.media() {
+            Ok(media) => Ok((opened, media)),
+            Err(e) => Err(OpenError::Refused(e.to_string())),
+        });
+        match result {
+            Ok((opened, media)) => {
+                let opened = Arc::new(opened);
+                let slot = if is_current {
+                    &mut self.current
+                } else {
+                    &mut self.next
+                }
+                .as_mut()
+                .expect("trovato sopra");
+                let gain = normalization(opened.meta.loudness_db, self.settings.loudness);
+                // Finché il brano suona, lo scarico deve restare vivo: lo tiene chi lo decodifica.
+                let keep = opened.clone();
+                let hint = move |ms| {
+                    if let crate::library::Body::Stream(audio) = &keep.body {
+                        audio.download.seek_hint(ms);
+                    }
+                };
+                let track = Arc::new(Track::new(media, slot.start_ms, gain, Box::new(hint)));
+                slot.loaded = Some(Loaded {
+                    opened,
+                    track,
+                    processed: false,
+                });
+                if is_current {
+                    self.start_current()
+                } else {
+                    self.plan()
+                }
+            }
+            Err(error) if is_current => {
+                let position = self.current.as_ref().map_or(0, |s| s.start_ms);
+                match error {
+                    OpenError::Network => self.wait_network(position),
+                    // La libreria ha già provato tutti i client: riaprire non serve.
+                    OpenError::Refused(message) => self.fail(message),
+                }
+            }
+            Err(_) => self.next_failed = self.next.take().map(|s| s.entry.key),
+        }
+    }
+
+    /// Passa al motore il brano attuale, se è pronto.
+    fn start_current(&mut self) {
+        let Some(slot) = &self.current else { return };
+        let engine = &self.shared.engine;
+        if let Some(loaded) = &slot.loaded {
+            if loaded.track.position() != slot.start_ms * u64::from(RATE) / 1000 {
+                loaded.track.seek(slot.start_ms);
+            }
+            engine.play(Deck {
+                key: slot.deck,
+                track: loaded.track.clone(),
+            });
+            engine.set_playing(self.playing);
+            self.status = if self.playing {
+                Status::Playing
+            } else {
+                Status::Paused
+            };
+        } else {
+            engine.stop();
+            self.status = Status::Loading;
+        }
+        self.shared.resume_ms.store(slot.start_ms, Relaxed);
+        self.show_opened();
+        self.plan();
+    }
+
+    fn set_playing(&mut self, playing: bool) {
+        self.playing = playing && !self.queue.is_empty();
+        if !self.playing {
+            self.retry_at = None;
+            self.shared.engine.set_playing(false);
+            if self.status != Status::Stopped {
+                self.status = Status::Paused;
+            }
+            return;
+        }
+        let loaded = self.current.as_ref().is_some_and(|s| s.loaded.is_some());
+        if loaded && !matches!(self.status, Status::Failed(_)) {
+            self.shared.engine.set_playing(true);
+            self.status = Status::Playing;
+        } else if self
+            .current
+            .as_ref()
+            .is_none_or(|_| loaded || self.status != Status::Loading)
+        {
+            // Una coda ritrovata all'avvio, o un brano che si era fermato per un errore.
+            self.load(self.shared.position_ms());
+        }
+    }
+
+    fn seek(&mut self, ms: u64) {
+        let duration = self.current.as_ref().map_or(0, Slot::duration_ms);
+        let ms = if duration > 0 {
+            ms.min(duration.saturating_sub(200))
+        } else {
+            ms
+        };
+        self.shared.resume_ms.store(ms, Relaxed);
+        if let Some(slot) = &mut self.current {
+            slot.start_ms = ms;
+            if slot.loaded.is_some() {
+                self.shared.engine.seek(ms);
+            }
+        }
+        if let Some(listening) = &mut self.listening {
+            listening.last_ms = ms;
+        }
+    }
+
+    fn skip_next(&mut self) {
+        match self.following(true) {
+            Some(index) => self.go_to(index),
+            None if self.settings.autoplay && !self.queue.is_empty() => {
+                // Si passa al primo consiglio appena arriva.
+                self.playing = true;
+                self.shared.engine.stop();
+                self.finish_listening();
+                self.status = Status::Loading;
+                self.fetch_radio();
+            }
+            None => {}
+        }
+    }
+
+    /// Posto che viene dopo quello attuale. Il brano ripetuto conta solo quando finisce da sé.
+    fn following(&self, manual: bool) -> Option<usize> {
+        let index = self.queue.current_index()?;
+        if self.repeat == Repeat::One && !manual {
+            return Some(index);
+        }
+        let next = index + 1;
+        if next < self.queue.entries().len() {
+            Some(next)
+        } else {
+            (self.repeat == Repeat::All).then_some(0)
+        }
+    }
+
+    // ---- Errori ----
+
+    fn wait_network(&mut self, position_ms: u64) {
+        self.shared.resume_ms.store(position_ms, Relaxed);
+        match self.recovery.network_retry(Instant::now()) {
+            Some(at) => {
+                self.retry_at = Some(at);
+                self.status = Status::Reconnecting;
+            }
+            None => self.stop_with("Manca la connessione".into()),
+        }
+    }
+
+    fn reopen(&mut self) {
+        let position = self.shared.resume_ms.load(Relaxed);
+        if let Some(entry) = self.queue.current().cloned() {
+            let status = self.status.clone();
+            self.open_current(entry, position);
+            if status == Status::Reconnecting {
+                self.status = status;
+            }
+        }
+    }
+
+    fn fail(&mut self, message: String) {
+        let skip = self.settings.skip_on_error && self.playing && self.repeat != Repeat::One;
+        match self.following(true).filter(|_| skip) {
+            Some(index) if self.recovery.may_skip() => self.go_to(index),
+            _ => self.stop_with(message),
+        }
+    }
+
+    fn stop_with(&mut self, message: String) {
+        self.shared.engine.stop();
+        self.playing = false;
+        self.status = Status::Failed(message);
+    }
+
+    // ---- Motore ----
+
+    fn on_engine(&mut self, event: engine::Event) {
+        let current = self.current.as_ref().map(|s| s.deck);
+        match event {
+            engine::Event::Started(deck) => {
+                if self.next.as_ref().is_some_and(|s| s.deck == deck) {
+                    self.finish_listening();
+                    self.current = self.next.take();
+                    self.recovery.new_song();
+                    let key = self.current.as_ref().map(|s| s.entry.key);
+                    match key.and_then(|k| self.queue.index_of(k)) {
+                        Some(index) => drop(self.queue.go_to(index)),
+                        // Tolto dalla coda quando la transizione era già cominciata.
+                        None => return self.load(0),
+                    }
+                    self.queue_changed = true;
+                    self.show_opened();
+                } else if current != Some(deck) {
+                    return;
+                }
+                self.start_listening();
+                if self.playing {
+                    self.status = Status::Playing;
+                }
+            }
+            engine::Event::Buffering(buffering) => {
+                if self.playing && matches!(self.status, Status::Playing | Status::Buffering) {
+                    self.status = if buffering {
+                        Status::Buffering
+                    } else {
+                        Status::Playing
+                    };
+                }
+            }
+            engine::Event::Ended(deck) if current == Some(deck) => self.on_end(),
+            engine::Event::Failed {
+                key,
+                position_ms,
+                error,
+                read,
+            } if current == Some(key) => {
+                self.on_failure(position_ms, error, read);
+            }
+            _ => {}
+        }
+    }
+
+    fn on_end(&mut self) {
+        let last_chosen = self.at_last_chosen();
+        let sleeping = self
+            .sleep
+            .as_ref()
+            .is_some_and(|s| s.check(Instant::now(), None, last_chosen).stop_at_end);
+        let following = self.following(false);
+        if sleeping {
+            self.cancel_sleep();
+            self.finish_listening();
+            self.playing = false;
+            self.shared.engine.set_playing(false);
+        }
+        match following {
+            Some(index) => self.go_to(index),
+            None if self.playing && self.settings.autoplay => self.skip_next(),
+            None => {
+                self.finish_listening();
+                self.playing = false;
+                self.shared.engine.set_playing(false);
+                self.shared.resume_ms.store(0, Relaxed);
+                self.current = None;
+                self.show_opened();
+                self.status = Status::Paused;
+            }
+        }
+    }
+
+    fn on_failure(&mut self, position_ms: u64, error: String, read: bool) {
+        let Some(slot) = &self.current else { return };
+        let duration = slot.duration_ms();
+        if duration > 0 && position_ms + END_TOLERANCE_MS >= duration {
+            return self.on_end();
+        }
+        let Some(loaded) = &slot.loaded else { return };
+        let failure = loaded.opened.failure();
+        self.library
+            .failed(&slot.entry.song, &loaded.opened, failure.as_ref());
+        let profile = loaded.opened.profile().map(String::from);
+        self.shared.resume_ms.store(position_ms, Relaxed);
+        if read && matches!(failure, Some(Failure::Network(_))) {
+            return self.wait_network(position_ms);
+        }
+        if self.recovery.may_retry(Instant::now()) {
+            self.recovery.excluded.extend(profile);
+            self.reopen();
+        } else {
+            self.fail(error);
+        }
+    }
+
+    // ---- Prossimo brano ----
+
+    fn drop_next(&mut self) {
+        if self.next.take().is_some() {
+            self.shared.engine.set_next(None);
+        }
+    }
+
+    /// Prepara il prossimo, se è ora e se è ancora quello giusto.
+    fn prepare(&mut self) {
+        let following = self
+            .following(false)
+            .and_then(|i| self.queue.get(i))
+            .cloned();
+        if let Some(slot) = &self.next {
+            if following.as_ref().is_some_and(|e| e.key == slot.entry.key) {
+                return;
+            }
+            self.drop_next();
+        }
+        let (Some(entry), Some(slot)) = (following, &self.current) else {
+            return;
+        };
+        let Some(loaded) = slot.loaded.as_ref().filter(|_| self.playing) else {
+            return;
+        };
+        if self.next_failed == Some(entry.key) {
+            return;
+        }
+        let position = self.shared.position_ms();
+        let left = slot.duration_ms().saturating_sub(position);
+        let settled = position >= slot.start_ms + SETTLED_MS && loaded.opened.is_complete();
+        if settled || slot.duration_ms() > 0 && left < PREPARE_MS + self.transition_ms() {
+            self.next = Some(self.open(entry, 0));
+        }
+    }
+
+    fn transition_ms(&self) -> u64 {
+        let t = &self.settings.transition;
+        let seconds = match t.mode {
+            Mode::Off => 0.0,
+            Mode::Crossfade => t.crossfade,
+            Mode::Dj => t.mix_length,
+        };
+        (seconds * 1000.0) as u64
+    }
+
+    /// Decide come passare al prossimo e lo dice al motore. Si può rifare quando arrivano le analisi.
+    fn plan(&mut self) {
+        let (Some(current), Some(next)) = (&self.current, &self.next) else {
+            return;
+        };
+        let (Some(_), Some(loaded)) = (&current.loaded, &next.loaded) else {
+            return;
+        };
+        let (a, b) = (&current.entry, &next.entry);
+        let album = self.settings.gapless_albums && same_album(&a.song, &b.song);
+        let transition = if album || a.key == b.key {
+            None
+        } else {
+            let analysis = |e: &Entry| self.analyses.get(&e.song.id).map(Arc::as_ref);
+            let mut settings = self.settings.transition.clone();
+            // Il volume è già pareggiato.
+            settings.loudness_match &= self.settings.loudness.is_none();
+            let shortest = current.duration_ms().min(next.duration_ms()) as f64 / 1000.0;
+            kalulu_dj::plan(analysis(a), analysis(b), &settings)
+                .map(|t| kalulu_dj::Transition {
+                    length: t.length.min(shortest / 2.0),
+                    ..t
+                })
+                .filter(|t| t.length > 0.0)
+        };
+        let deck = Deck {
+            key: next.deck,
+            track: loaded.track.clone(),
+        };
+        self.shared.engine.set_next(Some(Next { deck, transition }));
+    }
+
+    /// Mette in cache e analizza i brani finiti di scaricare.
+    fn process_complete(&mut self) {
+        let transition = &self.settings.transition;
+        let analyze = transition.mode == Mode::Dj
+            || transition.mode == Mode::Crossfade && transition.skip_silence;
+        let mut ready = Vec::new();
+        for slot in [&mut self.current, &mut self.next].into_iter().flatten() {
+            let Some(loaded) = slot
+                .loaded
+                .as_mut()
+                .filter(|l| !l.processed && l.opened.is_complete())
+            else {
+                continue;
+            };
+            loaded.processed = true;
+            ready.push((slot.entry.song.clone(), loaded.opened.clone()));
+        }
+        for (song, opened) in ready {
+            let analyze = analyze && !self.analyses.contains_key(&song.id);
+            let library = self.library.clone();
+            let id = song.id.clone();
+            let work = move || {
+                library.keep(&song, &opened);
+                let media = opened.media().ok().filter(|_| analyze)?;
+                let samples =
+                    crate::decoder::decode_mono(media, ANALYSIS_RATE as u32, || true).ok()?;
+                Some(kalulu_dj::analyze(&samples))
+            };
+            self.background(work, move |c, analysis: Option<Analysis>| {
+                if let Some(analysis) = analysis {
+                    if c.analyses.len() >= 64 {
+                        c.analyses.clear();
+                    }
+                    c.analyses.insert(id, Arc::new(analysis));
+                    c.plan();
+                }
+            });
+        }
+    }
+
+    // ---- Coda ----
+
+    fn edit(&mut self, change: impl FnOnce(&mut Queue)) {
+        let before = self.queue.current().map(|e| e.key);
+        change(&mut self.queue);
+        self.queue_changed = true;
+        if self.queue.current().map(|e| e.key) != before && before.is_some() {
+            self.load(0);
+        }
+    }
+
+    /// Come `edit`, ma se non c'era niente in coda comincia a suonare.
+    fn enqueue(&mut self, change: impl FnOnce(&mut Queue)) {
+        let empty = self.queue.is_empty();
+        self.edit(change);
+        if empty && !self.queue.is_empty() {
+            self.playing = true;
+            self.load(0);
+        }
+    }
+
+    /// Chiede altri brani se ne restano pochi.
+    fn refill(&mut self) {
+        if self.fetching || self.queue.is_empty() || self.queue.upcoming().len() >= LOW_QUEUE {
+            return;
+        }
+        let library = self.library.clone();
+        match self.more.clone() {
+            Some(Continuation::List(token)) => {
+                self.fetching = true;
+                self.background(move || library.list_more(&token), Self::on_list);
+            }
+            Some(Continuation::Radio(_)) if self.repeat == Repeat::Off => self.fetch_radio(),
+            // I consigli si chiedono quando il brano è avviato, non appena si apre la coda.
+            None if self.settings.autoplay
+                && self.repeat == Repeat::Off
+                && self.queue.upcoming().is_empty()
+                && self.shared.position_ms() >= SETTLED_MS =>
+            {
+                self.fetch_radio();
+            }
+            _ => {}
+        }
+    }
+
+    fn on_list(&mut self, result: Result<More, OpenError>) {
+        self.fetching = false;
+        let Ok(more) = result else { return };
+        self.more = more.next.map(Continuation::List);
+        self.queue.append(more.songs, false);
+        self.queue_changed = true;
+    }
+
+    /// Aggiunge consigli in fondo alla coda, evitando i brani già sentiti o già consigliati.
+    fn fetch_radio(&mut self) {
+        let Some(seed) = self
+            .queue
+            .entries()
+            .last()
+            .cloned()
+            .filter(|_| !self.fetching)
+        else {
+            return;
+        };
+        if self.fetch_failed == Some(seed.key) && self.status != Status::Loading {
+            return;
+        }
+        self.fetching = true;
+        let library = self.library.clone();
+        let mut token = match &self.more {
+            Some(Continuation::Radio(token)) => Some(token.clone()),
+            _ => None,
+        };
+        let queued: HashSet<String> = self
+            .queue
+            .entries()
+            .iter()
+            .map(|e| e.song.id.clone())
+            .collect();
+        let recent: HashSet<String> = self.recommended.iter().cloned().collect();
+        let key = seed.key;
+        let work = move || {
+            // Consigli già dati ma non in coda: meglio di niente.
+            let mut spare = Vec::new();
+            for _ in 0..10 {
+                let page = match &token {
+                    Some(token) => library.radio_more(token)?,
+                    None => library.radio(&seed.song)?,
+                };
+                let mut seen = queued.clone();
+                let songs = page
+                    .songs
+                    .into_iter()
+                    .filter(|s| !s.unavailable && seen.insert(s.id.clone()));
+                let (known, fresh): (Vec<_>, Vec<_>) = songs.partition(|s| recent.contains(&s.id));
+                if !fresh.is_empty() {
+                    return Ok(More {
+                        songs: fresh,
+                        next: page.next,
+                    });
+                }
+                if spare.is_empty() {
+                    spare = known;
+                }
+                token = page.next;
+                if token.is_none() {
+                    break;
+                }
+            }
+            Ok(More {
+                songs: spare,
+                next: token,
+            })
+        };
+        self.background(work, move |c, result| c.on_radio(key, result));
+    }
+
+    fn on_radio(&mut self, seed: u64, result: Result<More, OpenError>) {
+        self.fetching = false;
+        // Intanto potrebbe essere partita un'altra coda.
+        if self.queue.entries().last().is_none_or(|e| e.key != seed) {
+            return;
+        }
+        // Chi ha premuto "avanti" sull'ultimo brano sta aspettando.
+        let waiting = self.status == Status::Loading
+            && self.listening.is_none()
+            && self.queue.upcoming().is_empty();
+        let waiting = waiting && self.current.as_ref().is_none_or(|s| s.loaded.is_some());
+        match result {
+            Ok(more) if !more.songs.is_empty() => {
+                self.recommended
+                    .extend(more.songs.iter().map(|s| s.id.clone()));
+                let excess = self.recommended.len().saturating_sub(500);
+                self.recommended.drain(..excess);
+                self.more = more.next.map(Continuation::Radio);
+                self.queue.append(more.songs, true);
+                self.queue_changed = true;
+                if waiting {
+                    self.skip_next();
+                }
+            }
+            result => {
+                self.fetch_failed = Some(seed);
+                self.more = None;
+                if waiting {
+                    let message = result
+                        .err()
+                        .map_or_else(|| "Non ci sono altri brani".into(), |e| e.to_string());
+                    self.stop_with(message);
+                }
+            }
+        }
+    }
+
+    // ---- Cose periodiche ----
+
+    fn tick(&mut self) {
+        if self.retry_at.is_some_and(|at| at <= Instant::now()) {
+            self.retry_at = None;
+            self.reopen();
+        }
+        self.sleep_check();
+        if self.status == Status::Playing {
+            self.count_listening();
+        }
+        self.process_complete();
+        self.prepare();
+        if self.playing {
+            self.refill();
+        }
+    }
+
+    fn count_listening(&mut self) {
+        let position = self.shared.position_ms();
+        let duration = self.current.as_ref().map_or(0, Slot::duration_ms);
+        let Some(listening) = &mut self.listening else {
+            return;
+        };
+        listening.duration_ms = duration;
+        // Un salto non è ascolto.
+        let step = position.saturating_sub(listening.last_ms);
+        if step < 5000 {
+            listening.heard_ms += step;
+        }
+        listening.last_ms = position;
+        self.recovery.progress(position);
+    }
+
+    fn start_listening(&mut self) {
+        let Some(slot) = self.current.as_ref().filter(|_| self.listening.is_none()) else {
+            return;
+        };
+        let tracking = slot
+            .loaded
+            .as_ref()
+            .and_then(|l| l.opened.tracking())
+            .cloned();
+        let song = slot.entry.song.clone();
+        self.listening = Some(Listening {
+            song: song.clone(),
+            started: SystemTime::now(),
+            heard_ms: 0,
+            last_ms: self.shared.position_ms(),
+            duration_ms: slot.duration_ms(),
+            tracking: tracking.clone(),
+        });
+        self.shared.emit(&Event::Started { song, tracking });
+    }
+
+    fn finish_listening(&mut self) {
+        let Some(l) = self.listening.take() else {
+            return;
+        };
+        let (song, started, heard_ms, duration_ms, tracking) =
+            (l.song, l.started, l.heard_ms, l.duration_ms, l.tracking);
+        self.shared.emit(&Event::Listened {
+            song,
+            started,
+            heard_ms,
+            duration_ms,
+            tracking,
+        });
+    }
+
+    /// Dopo il brano attuale ci sono solo consigli.
+    fn at_last_chosen(&self) -> bool {
+        self.queue.upcoming().iter().all(|e| e.suggested)
+            && !matches!(self.more, Some(Continuation::List(_)))
+    }
+
+    fn sleep_check(&mut self) {
+        let mut gain = 1.0;
+        let mut left = None;
+        if let Some(timer) = &self.sleep {
+            let duration = self.current.as_ref().map_or(0, Slot::duration_ms);
+            let song_left = (duration > 0)
+                .then(|| Duration::from_millis(duration.saturating_sub(self.shared.position_ms())));
+            let action = timer.check(Instant::now(), song_left, self.at_last_chosen());
+            (gain, left) = (action.gain, action.remaining);
+            self.shared.engine.stop_at_end(action.stop_at_end);
+            if action.pause {
+                self.set_playing(false);
+                return self.cancel_sleep();
+            }
+        }
+        *self.shared.sleep_left.lock().unwrap() = left;
+        self.shared.engine.set_volume(self.volume * gain);
+    }
+
+    fn cancel_sleep(&mut self) {
+        self.sleep = None;
+        self.shared.engine.stop_at_end(false);
+        self.sleep_check();
+    }
+
+    fn apply(&mut self, settings: Settings) {
+        self.settings = settings;
+        self.shared.engine.skip_silence(self.settings.skip_silence);
+        for loaded in [&self.current, &self.next]
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.loaded.as_ref())
+        {
+            loaded.track.set_gain(normalization(
+                loaded.opened.meta.loudness_db,
+                self.settings.loudness,
+            ));
+        }
+        for loaded in [&mut self.current, &mut self.next]
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.loaded.as_mut())
+        {
+            // Con il mix da DJ servono le analisi che prima non si facevano.
+            loaded.processed = false;
+        }
+        self.plan();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cache::Meta;
+    use crate::library::Body;
+    use crate::output::Silent;
+    use crate::track::tests::wav;
+    use std::sync::atomic::AtomicBool;
+
+    /// Brani finti su disco: il codice dice quanti secondi durano ("a3" dura tre secondi).
+    struct Shelf {
+        dir: tempfile::TempDir,
+        offline: AtomicBool,
+        opened: Mutex<Vec<String>>,
+    }
+
+    impl Library for Shelf {
+        fn open(&self, song: &Song, _: &HashSet<String>) -> Result<Opened, OpenError> {
+            self.opened.lock().unwrap().push(song.id.clone());
+            if self.offline.load(Relaxed) {
+                return Err(OpenError::Network);
+            }
+            let seconds = song.id[1..]
+                .parse()
+                .map_err(|_| OpenError::Refused("bloccato".into()))?;
+            let path = self.dir.path().join(&song.id);
+            std::fs::write(&path, wav(seconds)).unwrap();
+            let meta = Meta {
+                duration_ms: u64::from(seconds) * 1000,
+                ..Default::default()
+            };
+            Ok(Opened {
+                meta,
+                body: Body::File(path),
+            })
+        }
+
+        fn radio(&self, _: &Song) -> Result<More, OpenError> {
+            Ok(More {
+                songs: songs("a2 r2 s2"),
+                next: None,
+            })
+        }
+
+        fn radio_more(&self, _: &str) -> Result<More, OpenError> {
+            Ok(More::default())
+        }
+
+        fn list_more(&self, token: &str) -> Result<More, OpenError> {
+            assert_eq!(token, "pagina2");
+            Ok(More {
+                songs: songs("x2 y2"),
+                next: None,
+            })
+        }
+    }
+
+    fn songs(ids: &str) -> Vec<Song> {
+        ids.split(' ')
+            .map(|id| Song {
+                id: id.into(),
+                title: id.into(),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    struct Scene {
+        player: Player,
+        shelf: Arc<Shelf>,
+        events: Receiver<Event>,
+    }
+
+    fn scene(settings: Settings) -> Scene {
+        let dir = tempfile::tempdir().unwrap();
+        let shelf = Arc::new(Shelf {
+            dir,
+            offline: AtomicBool::new(false),
+            opened: Mutex::default(),
+        });
+        let player = Player::new(shelf.clone(), Box::new(Silent::new(2.0, false)), settings);
+        let events = player.subscribe();
+        Scene {
+            player,
+            shelf,
+            events,
+        }
+    }
+
+    fn quiet() -> Settings {
+        Settings {
+            autoplay: false,
+            ..Default::default()
+        }
+    }
+
+    impl Scene {
+        fn started(&self) -> String {
+            loop {
+                match self
+                    .events
+                    .recv_timeout(Duration::from_secs(20))
+                    .expect("nessun brano")
+                {
+                    Event::Started { song, .. } => return song.id,
+                    _ => continue,
+                }
+            }
+        }
+
+        fn wait(&self, what: &str, done: impl Fn(&State) -> bool) {
+            let start = Instant::now();
+            while !done(&self.player.state()) {
+                assert!(
+                    start.elapsed() < Duration::from_secs(20),
+                    "{what}: {:?}",
+                    self.player.state().status
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+
+    #[test]
+    fn suona_la_coda_e_racconta_l_ascolto() {
+        let s = scene(quiet());
+        s.player.play(songs("a2 b3 c2"), 1, None);
+        assert_eq!([s.started(), s.started()], ["b3", "c2"]);
+        s.wait("fine", |st| !st.playing);
+        assert_eq!(s.player.state().status, Status::Paused);
+        assert_eq!(*s.shelf.opened.lock().unwrap(), ["b3", "c2"]);
+        s.player.previous();
+        s.wait("indietro", |st| {
+            st.song.as_ref().is_some_and(|x| x.id == "b3")
+        });
+    }
+
+    #[test]
+    fn conta_quanto_si_ascolta() {
+        let s = scene(quiet());
+        s.player.play(songs("a60"), 0, None);
+        assert_eq!(s.started(), "a60");
+        s.player.seek(56_000);
+        let heard = loop {
+            if let Event::Listened {
+                heard_ms,
+                duration_ms: 60_000,
+                ..
+            } = s.events.recv_timeout(Duration::from_secs(20)).unwrap()
+            {
+                break heard_ms;
+            }
+        };
+        assert!((1500..6000).contains(&heard), "{heard}");
+    }
+
+    #[test]
+    fn dissolvenza_tra_i_brani() {
+        let transition = kalulu_dj::Settings {
+            mode: Mode::Crossfade,
+            crossfade: 2.0,
+            ..Default::default()
+        };
+        let s = scene(Settings {
+            transition,
+            ..quiet()
+        });
+        s.player.play(songs("a8 b8"), 0, None);
+        assert_eq!([s.started(), s.started()], ["a8", "b8"]);
+        assert!(s.player.position().mix.is_some());
+    }
+
+    #[test]
+    fn ripete_il_brano_e_la_coda() {
+        let s = scene(quiet());
+        s.player.set_repeat(Repeat::One);
+        s.player.play(songs("a2 b2"), 0, None);
+        assert_eq!([s.started(), s.started()], ["a2", "a2"]);
+        s.player.set_repeat(Repeat::All);
+        assert_eq!([s.started(), s.started()], ["b2", "a2"]);
+    }
+
+    #[test]
+    fn a_coda_finita_continua_con_i_consigli() {
+        let s = scene(Settings::default());
+        s.player.play(songs("a2"), 0, None);
+        assert_eq!([s.started(), s.started()], ["a2", "r2"]);
+        let state = s.player.state();
+        assert_eq!(
+            state.queue.entries().len(),
+            3,
+            "il brano di partenza non si ripete"
+        );
+        assert!(state.queue.entries()[1].suggested);
+    }
+
+    #[test]
+    fn carica_la_pagina_dopo_della_playlist() {
+        let s = scene(quiet());
+        s.player
+            .play(songs("a30"), 0, Some(Continuation::List("pagina2".into())));
+        s.wait("pagina", |st| st.queue.entries().len() == 3);
+    }
+
+    #[test]
+    fn un_brano_bloccato_si_salta_solo_se_richiesto() {
+        let s = scene(Settings {
+            skip_on_error: true,
+            ..quiet()
+        });
+        s.player.play(songs("rotto b2"), 0, None);
+        assert_eq!(s.started(), "b2");
+        s.player.set_settings(quiet());
+        s.player.play(songs("rotto b2"), 0, None);
+        s.wait("errore", |st| {
+            st.status == Status::Failed("bloccato".into())
+        });
+        assert!(!s.player.state().playing);
+    }
+
+    #[test]
+    fn aspetta_la_rete_e_riprende() {
+        let s = scene(quiet());
+        s.shelf.offline.store(true, Relaxed);
+        s.player.play(songs("a30"), 0, None);
+        s.wait("senza rete", |st| st.status == Status::Reconnecting);
+        s.shelf.offline.store(false, Relaxed);
+        assert_eq!(s.started(), "a30");
+    }
+
+    #[test]
+    fn ritrova_la_sessione_in_pausa() {
+        let s = scene(quiet());
+        s.player.play(songs("a30 b30"), 1, None);
+        assert_eq!(s.started(), "b30");
+        s.player.seek(12_000);
+        s.player.pause();
+        s.wait("pausa", |st| st.status == Status::Paused);
+        std::thread::sleep(Duration::from_millis(100));
+        let session = s.player.session();
+        assert!(
+            (12_000..13_000).contains(&session.position_ms),
+            "{}",
+            session.position_ms
+        );
+        let json = serde_json::to_string(&session).unwrap();
+        let t = scene(quiet());
+        t.player
+            .restore_session(serde_json::from_str(&json).unwrap());
+        t.wait("coda", |st| st.queue.entries().len() == 2);
+        assert!(t.shelf.opened.lock().unwrap().is_empty());
+        assert_eq!(t.player.position().ms, session.position_ms);
+        t.player.resume();
+        assert_eq!(t.started(), "b30");
+        assert!(t.player.position().ms >= session.position_ms);
+    }
+
+    #[test]
+    fn togliere_il_brano_attuale_fa_partire_il_successivo() {
+        let s = scene(quiet());
+        s.player.play(songs("a30 b30"), 0, None);
+        assert_eq!(s.started(), "a30");
+        let removal = s.player.remove(vec![0]).recv().unwrap();
+        assert_eq!(s.started(), "b30");
+        s.player.restore(removal);
+        s.wait("annulla", |st| {
+            st.queue.entries().len() == 2 && st.queue.current_index() == Some(1)
+        });
+    }
+
+    #[test]
+    fn si_ferma_a_fine_brano_col_timer() {
+        let s = scene(quiet());
+        s.player.play(songs("a3 b3"), 0, None);
+        s.player.sleep(Until::EndOfSong, true);
+        assert_eq!(s.started(), "a3");
+        s.wait("spento", |st| !st.playing && st.sleep.is_none());
+        assert_eq!(s.player.state().song.as_ref().unwrap().id, "b3");
+    }
+}

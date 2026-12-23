@@ -3,7 +3,7 @@
 //! La decodifica passa dal comando `ffmpeg`: nell'app vera userà la libreria.
 
 use kalulu_dj::{ANALYSIS_RATE, Analysis, Frame, Mixer, Mode, Preset, Settings, Source, VecSource, analyze, plan};
-use kalulu_youtube::{AudioQuality, YouTube, video_id};
+use kalulu_youtube::{Locale, Options, YouTube, video_id};
 use std::{
     error::Error,
     io::Write,
@@ -11,6 +11,9 @@ use std::{
     process::{Command, ExitCode, Stdio},
     time::Instant,
 };
+
+mod play;
+mod yt;
 
 type Res<T> = Result<T, Box<dyn Error>>;
 const RATE: u32 = 48_000;
@@ -20,6 +23,9 @@ const MARGIN: f64 = 15.0;
 const USAGE: &str = "Uso:
   kalulu-prova scarica <brano> <file>
   kalulu-prova analizza <brano>
+  kalulu-prova client <brano> [PROFILO…]
+  kalulu-prova catalogo home|cerca|radio|album|artista|playlist|pagina|testo [COSA]
+  kalulu-prova suona niente|dissolvenza|dj <nodo PipeWire>|-|muto <brano…>
   kalulu-prova mixa <brano A> <brano B> <uscita.wav> [dissolvenza|smooth|beat|long|quick]
 
 <brano> è un link di YouTube o un file audio.";
@@ -32,6 +38,10 @@ fn main() -> ExitCode {
         ["analizza", song] => load(song).and_then(|d| study(&d)).map(|a| describe(&a)),
         ["mixa", a, b, out] => mix(a, b, out, "long"),
         ["mixa", a, b, out, style] => mix(a, b, out, style),
+        ["client", song, ref only @ ..] => video_id(song).map(|id| yt::clients(id, only)).map_err(Into::into),
+        ["catalogo", what] => yt::pages(what, "").map_err(Into::into),
+        ["catalogo", what, arg] => yt::pages(what, arg).map_err(Into::into),
+        ["suona", mode, output, ref songs @ ..] if !songs.is_empty() => play::run(mode, output, songs),
         _ => Err(USAGE.into()),
     };
     match result {
@@ -48,13 +58,14 @@ fn load(song: &str) -> Res<Vec<u8>> {
         return Ok(std::fs::read(song)?);
     }
     let start = Instant::now();
-    let yt = YouTube::connect()?;
-    let session = start.elapsed();
-    let (stream, data) = yt.fetch(video_id(song)?, AudioQuality::High)?;
+    let audio = YouTube::new(Locale::system(), None).open(video_id(song)?, &Options::default())?;
+    let first = start.elapsed();
+    audio.download.wait_complete(std::time::Duration::from_secs(60)).map_err(|e| e.to_string())?;
+    let data = audio.download.bytes().ok_or("audio incompleto")?;
     println!(
-        "{} – {}\n  client {}, itag {}, {} kbps, {:.1} MB\n  sessione {} ms, trovato e scaricato {} ms",
-        stream.author, stream.title, stream.client.id, stream.format.itag, stream.format.bitrate / 1000,
-        data.len() as f64 / 1e6, session.as_millis(), (start.elapsed() - session).as_millis(),
+        "{} – {}\n  client {}, itag {}, {} kbps, {:.1} MB\n  primi byte {} ms, tutto {} ms",
+        audio.author, audio.title, audio.profile, audio.format.itag, audio.format.bitrate / 1000,
+        data.len() as f64 / 1e6, first.as_millis(), start.elapsed().as_millis(),
     );
     Ok(data)
 }
