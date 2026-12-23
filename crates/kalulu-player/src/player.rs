@@ -2,6 +2,7 @@
 
 use crate::decoder::RATE;
 use crate::engine::{self, Deck, Engine, Heard, Next};
+use crate::equalizer::{Equalizer, Spectrum};
 use crate::gain::{Loudness, normalization, same_album};
 use crate::library::{Library, More, OpenError, Opened};
 use crate::output::Output;
@@ -53,6 +54,12 @@ pub struct Settings {
     /// Salta i silenzi lunghi dentro ai brani.
     pub skip_silence: bool,
     pub no_duplicates: bool,
+    /// Da 0,5 a 2.
+    pub speed: f64,
+    /// Con `linked_pitch` segue la velocità, come su un disco.
+    pub pitch: f64,
+    pub linked_pitch: bool,
+    pub equalizer: Equalizer,
 }
 
 impl Default for Settings {
@@ -65,6 +72,10 @@ impl Default for Settings {
             skip_on_error: false,
             skip_silence: false,
             no_duplicates: false,
+            speed: 1.0,
+            pitch: 1.0,
+            linked_pitch: false,
+            equalizer: Default::default(),
         }
     }
 }
@@ -311,7 +322,11 @@ impl Player {
         }
     }
 
-    /// Ogni ascoltatore riceve tutti gli eventi da adesso in poi.
+    /// Le frequenze della musica, da disegnare dietro all'equalizzatore.
+    pub fn spectrum(&self) -> Arc<Spectrum> {
+        self.shared.engine.spectrum().clone()
+    }
+
     /// Tempo, tonalità ed energia di un brano, se è già stato analizzato.
     pub fn analysis(&self, song_id: &str) -> Option<Arc<Analysis>> {
         self.shared.analysis(song_id)
@@ -322,6 +337,7 @@ impl Player {
         self.shared.transition.lock().unwrap().clone()
     }
 
+    /// Ogni ascoltatore riceve tutti gli eventi da adesso in poi.
     pub fn subscribe(&self) -> Receiver<Event> {
         let (sender, receiver) = channel();
         self.shared.listeners.lock().unwrap().push(sender);
@@ -1503,8 +1519,28 @@ impl Core {
     }
 
     fn apply(&mut self, settings: Settings) {
+        let speed = |s: &Settings| (s.speed, s.pitch, s.linked_pitch);
+        let new_speed = speed(&settings) != speed(&self.settings);
+        let new_equalizer = settings.equalizer != self.settings.equalizer;
         self.settings = settings;
-        self.shared.engine.skip_silence(self.settings.skip_silence);
+        let (engine, settings) = (&self.shared.engine, &self.settings);
+        engine.skip_silence(settings.skip_silence);
+        if new_speed {
+            let pitch = if settings.linked_pitch {
+                settings.speed
+            } else {
+                settings.pitch
+            };
+            engine.set_speed(settings.speed, pitch);
+        }
+        if new_equalizer {
+            engine.set_equalizer(
+                settings
+                    .equalizer
+                    .enabled
+                    .then(|| settings.equalizer.current.clone()),
+            );
+        }
         for loaded in [&self.current, &self.next]
             .into_iter()
             .flatten()
