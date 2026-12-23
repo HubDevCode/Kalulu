@@ -68,8 +68,7 @@ impl View {
 
     /// Come `playhead`, dal punto della transizione in corso; con l'eco dura otto battiti di più.
     pub fn mixing(&self, progress: f64) -> f32 {
-        let tail = if self.plan.style == Style::Echo { self.plan.beat * 8.0 } else { 0.0 };
-        self.playhead(self.start() + progress * (self.plan.length + tail))
+        self.playhead(self.start() + progress * (self.plan.length + self.plan.tail()))
     }
 
     /// Punto di partenza per le modifiche: stesso momento e linee simili a quelle del DJ.
@@ -79,6 +78,7 @@ impl View {
             curves: self.plan.curves.unwrap_or(Look::Blend.curves()),
             start: Some(self.start()),
             entry: Some(self.plan.in_offset),
+            technique: Some(self.plan.style).filter(|s| matches!(s, Style::Drop | Style::Mashup)),
         }
     }
 
@@ -95,7 +95,7 @@ impl View {
         if deck == 0 { edit.start = to } else { edit.entry = to }
     }
 
-    /// Bande da 0 a 2, linee da 3 a 7: vedi `Mixing.shape`.
+    /// Bande da 0 a 2, linee da 3 a 9: vedi `Mixing.shape`.
     pub fn shape(&self, deck: usize, lane: i32, w: f32, h: f32) -> String {
         if w < 1.0 || h < 1.0 {
             return String::new();
@@ -112,6 +112,8 @@ impl View {
         let (song, start, rate) =
             if deck == 0 { (&self.a, self.start(), 1.0) } else { (&self.b, self.plan.in_offset, self.plan.in_rate) };
         let window = self.plan.length / SPAN * rate;
+        // Il brano che entra può cominciare dopo l'inizio della transizione.
+        let start = if deck == 0 { start } else { start - self.plan.in_delay * rate };
         let from = start - window * (1.0 - SPAN) / 2.0;
         let columns = (w / STEP) as usize + 1;
         let index = |i: usize| (from + window * i as f64 / (columns - 1).max(1) as f64) * WAVE_RATE as f64;
@@ -147,6 +149,8 @@ impl View {
                 4 => l.bass,
                 5 => l.mid,
                 6 => l.treble,
+                8 => l.voice,
+                9 => l.base,
                 // Spento sta a metà altezza.
                 _ => 0.5 + l.effect / 2.0,
             }
@@ -162,6 +166,8 @@ impl View {
                     5 => l.mid == first.mid,
                     6 => l.treble == first.treble,
                     7 => l.effect == first.effect,
+                    8 => l.voice == first.voice,
+                    9 => l.base == first.base,
                     _ => false,
                 }
             })
@@ -195,7 +201,11 @@ pub fn show(ui: &Mixing, view: Option<&View>, edit: Option<&Edit>) {
     ui.set_bars(bars as i32);
     let grid: Vec<f32> = (1..bars).map(|i| i as f32 / bars as f32).collect();
     ui.set_grid(ModelRc::new(VecModel::from(grid)));
-    let look = edit.map_or(Some(0), |e| Look::ALL.iter().position(|l| l.curves() == e.curves).map(|i| i as i32 + 1));
+    let look = edit.map_or(Some(0), |e| match e.technique {
+        Some(Style::Drop) => Some(Look::ALL.len() as i32 + 1),
+        Some(_) => Some(Look::ALL.len() as i32 + 2),
+        None => Look::ALL.iter().position(|l| l.curves() == e.curves).map(|i| i as i32 + 1),
+    });
     ui.set_look(look.unwrap_or(-1));
     let curves = edit.map(|e| e.curves).unwrap_or_default();
     let at = |i: Option<usize>| i.unwrap_or(0) as i32;
@@ -241,7 +251,7 @@ pub fn example() -> View {
         })
     };
     let (a, b) = (song(0.3), song(1.1));
-    let edit = Edit { bars: 8, curves: Look::Rise.curves(), start: Some(170.0), entry: Some(12.0) };
+    let edit = Edit { bars: 8, curves: Look::Rise.curves(), start: Some(170.0), entry: Some(12.0), technique: None };
     let settings = kalulu_dj::Settings { mode: kalulu_dj::Mode::Dj, ..Default::default() };
     let plan = kalulu_dj::plan_edited(Some(&a), Some(&b), &settings, &edit).expect("c'è l'analisi");
     View::new(plan, a, b)
@@ -255,7 +265,7 @@ mod tests {
     fn drawings_stay_inside_and_idle_lines_disappear() {
         let v = example();
         for deck in 0..2 {
-            for lane in 0..8 {
+            for lane in 0..10 {
                 let path = v.shape(deck, lane, 300.0, 100.0);
                 let numbers: Vec<f32> = path.split_whitespace().filter_map(|n| n.parse().ok()).collect();
                 for p in numbers.as_chunks::<2>().0 {

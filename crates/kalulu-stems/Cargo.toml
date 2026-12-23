@@ -1,0 +1,13 @@
+[package]
+name = "kalulu-stems"
+description = "Separa batteria, basso, strumenti e voce sul computer, con il modello aperto HT-Demucs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kalulu-dj.workspace = true
+kalulu-player = { path = "../kalulu-player" }
+ort = "=2.0.0-rc.15"
+sha2 = "0.10"
+ureq = "3"

@@ -21,6 +21,8 @@ debug = false
 
 [profile.dev.package.kalulu-dj]
 opt-level = 2
+[profile.dev.package.kalulu-stems]
+opt-level = 2
 [profile.dev.package.rustfft]
 opt-level = 3
 debug = false

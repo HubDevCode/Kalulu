@@ -9,10 +9,12 @@ pub mod player;
 pub mod queue;
 pub mod recovery;
 pub mod sleep;
+pub mod split;
 pub mod track;
 
 pub use library::{Library, More, Online, OpenError, Opened, Preferences};
 pub use mpris::Mpris;
 pub use output::{Output, PipeWire, Silent};
+pub use split::{SPLIT_RATE, Splitter};
 pub use queue::{Entry, Queue};
 pub use player::{Continuation, Event, Player, Position, Repeat, Session, Settings, State, Status};

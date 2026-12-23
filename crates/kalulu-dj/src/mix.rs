@@ -1,6 +1,7 @@
 use crate::{
     edit::{Curves, Effect, EqCurve, VolumeCurve},
     limit::Limiter,
+    parts::{PARTS, Part, Parted, VOICE},
     plan::{Style, Transition},
     stretch::Stretch,
 };
@@ -188,7 +189,7 @@ enum Phase {
 /// Suona il brano che esce, la transizione e poi quello che entra.
 /// Il brano che entra va dato già posizionato su [`Transition::in_offset`].
 pub struct Mixer<A, B> {
-    decks: Decks<A, B>,
+    decks: Decks<Parted<A>, Parted<B>>,
     limiter: Limiter,
     ended: bool,
 }
@@ -196,6 +197,17 @@ pub struct Mixer<A, B> {
 impl<A: Source, B: Source> Mixer<A, B> {
     /// `until_mix` sono gli istanti che mancano al punto di mix nel brano che esce.
     pub fn new(plan: Transition, out: A, incoming: B, sample_rate: u32, until_mix: usize) -> Self {
+        Self::with_parts(plan, (out, None), (incoming, None), sample_rate, until_mix, 0)
+    }
+
+    /// Come `new`, con le parti separate di ciascun brano, se ci sono.
+    /// `late` sono gli istanti del brano che esce già passati dal punto di mix.
+    pub fn with_parts(
+        plan: Transition, (out, out_parts): (A, Option<Part>), (incoming, in_parts): (B, Option<Part>),
+        sample_rate: u32, until_mix: usize, late: usize,
+    ) -> Self {
+        let out = Parted::new(out, out_parts, plan.clone(), 0, sample_rate, late as i64 - until_mix as i64);
+        let incoming = Parted::new(incoming, in_parts, plan.clone(), 1, sample_rate, 0);
         Self { decks: Decks::new(plan, out, incoming, sample_rate, until_mix), limiter: Limiter::new(sample_rate), ended: false }
     }
 
@@ -232,6 +244,8 @@ struct Decks<A, B> {
     in_fx: Effects,
     phase: Phase,
     total: usize,
+    /// Istanti di silenzio prima del brano che entra.
+    delay: usize,
     tail: usize,
     ramp: usize,
     in_gain: f64,
@@ -250,7 +264,8 @@ impl<A: Source, B: Source> Decks<A, B> {
             in_fx: Effects::new(sr, 0.0),
             phase: Phase::Before(until_mix),
             total: blocks(plan.length),
-            tail: if plan.style == Style::Echo { blocks(plan.beat * 8.0) } else { 0 },
+            delay: (plan.in_delay.max(0.0) * sr) as usize / BLOCK * BLOCK,
+            tail: if plan.tail() > 0.0 { blocks(plan.tail()) } else { 0 },
             ramp: blocks(plan.ramp),
             in_gain: 10f64.powf(plan.in_gain_db.clamp(-9.0, 9.0) / 20.0),
             out_ended: false,
@@ -266,7 +281,7 @@ impl<A: Source, B: Source> Decks<A, B> {
             self.out_fx.set(out);
             self.in_fx.set(incoming);
         }
-        let n = self.incoming.read(frames);
+        let n = if done < self.delay { 0 } else { self.incoming.read(frames) };
         frames[n..].fill([0.0; 2]);
         let buf = &mut self.out_buf[..frames.len()];
         let n = if self.out_ended { 0 } else { self.out.read(buf) };
@@ -408,11 +423,14 @@ pub struct Lane {
     pub treble: f64,
     /// Da -1 (tutto ovattato) a 1 (solo gli alti); 0 è spento. Per l'eco sale quando si sente.
     pub effect: f64,
+    /// Voce e resto del brano, da 0 a 1; si muovono solo se le parti sono separate.
+    pub voice: f64,
+    pub base: f64,
 }
 
 /// Linee del brano che esce e di quello che entra a `t`, da 0 a 1. Sono quelle che si sentono davvero.
 pub fn automation(plan: &Transition, t: f64) -> [Lane; 2] {
-    let lane = |p: Params| {
+    let lane = |p: Params, parts: [f64; PARTS]| {
         let band = |db: f64| (1.0 + db / -SWAP_DB).clamp(0.0, 1.0);
         let octaves = |hz: f64| (hz / 20.0).max(1.0).ln() / (18_000f64 / 20.0).ln();
         let high = if p.high_pass > 20.0 { octaves(p.high_pass) } else { 0.0 };
@@ -423,10 +441,40 @@ pub fn automation(plan: &Transition, t: f64) -> [Lane; 2] {
             mid: band(p.mid_db),
             treble: band(p.treble_db),
             effect: (high - low + p.echo_send).clamp(-1.0, 1.0),
+            voice: parts[VOICE],
+            base: parts[..VOICE].iter().sum::<f64>() / VOICE as f64,
         }
     };
-    let (out, inc) = params(plan, 1.0, t.clamp(0.0, 1.0));
-    [lane(out), lane(inc)]
+    let t = t.clamp(0.0, 1.0);
+    let (out, inc) = params(plan, 1.0, t);
+    let levels = if plan.parts { part_levels(plan, t) } else { [[1.0; PARTS]; 2] };
+    [lane(out, levels[0]), lane(inc, levels[1])]
+}
+
+/// Quanto si sentono batteria, basso, strumenti e voce dei due brani al punto `t`.
+pub(crate) fn part_levels(plan: &Transition, t: f64) -> [[f64; PARTS]; 2] {
+    let beat = if plan.length > 0.0 { plan.beat / plan.length } else { 0.0 };
+    let swap = |at: f64, beats: f64| smooth(ramp(t, at - beat * beats / 2.0, at + beat * beats / 2.0));
+    match plan.style {
+        Style::Drop => {
+            // La base si ferma un battito prima, la voce tiene ancora mezza battuta sopra al brano nuovo.
+            let cut = plan.in_delay / plan.length;
+            let base = 1.0 - ramp(t, cut - beat, cut - beat * 0.9);
+            let voice = 1.0 - smooth(ramp(t, cut + beat, cut + 3.0 * beat));
+            [[base, base, base, voice], [1.0; PARTS]]
+        }
+        Style::Mashup => {
+            let (new, old) = (smooth(ramp(t, 0.0, 0.2)), swap(0.25, 1.0));
+            let voice = swap(0.75, 2.0);
+            [[1.0 - old, 1.0 - old, 1.0 - smooth(ramp(t, 0.1, 0.25)), 1.0 - voice], [new, old, new, voice]]
+        }
+        // Mai due cantanti insieme: la voce nuova aspetta che finisca la vecchia.
+        Style::Blend => {
+            let voice = swap(0.5, 2.0);
+            [[1.0, 1.0, 1.0, 1.0 - voice], [1.0, 1.0, 1.0, voice]]
+        }
+        _ => [[1.0; PARTS]; 2],
+    }
 }
 
 /// I due piatti (uscita, entrata) al punto `t` della transizione; oltre 1 resta solo la coda dell'eco.
@@ -465,6 +513,27 @@ fn params(plan: &Transition, in_gain: f64, t: f64) -> (Params, Params) {
             out.high_pass = 20.0 + 600.0 * ramp(t, 0.0, 1.0) * k;
             inc.gain = smooth(ramp(t, 0.49, 0.5));
         }
+        Style::Drop => {
+            // Sale il filtro, stacco, resta l'eco dell'ultima frase; il nuovo attacca pieno.
+            let cut = plan.in_delay / plan.length;
+            let blink = beat / 8.0;
+            // Con le parti separate il volume segue la voce, che dura un po' di più.
+            out.dry = if plan.parts {
+                1.0 - ramp(t, cut + 3.0 * beat, cut + 3.0 * beat + blink)
+            } else {
+                1.0 - ramp(t, cut - beat, cut - beat + blink)
+            };
+            out.high_pass = 20.0 * 25f64.powf(ramp(t, 0.0, cut - beat) * k);
+            let last = if plan.parts { cut + beat } else { cut - beat };
+            out.echo_send = 0.5 * k * ramp(t, last - beat, last - beat / 2.0) * out.dry;
+            out.echo_feedback = 0.5 * (1.0 - ramp(t, 0.8, 1.6));
+            inc.gain = ramp(t, cut - blink / 4.0, cut);
+        }
+        Style::Mashup => {
+            out.echo_send = 0.6 * k * ramp(t, 0.75 - 2.0 * beat, 0.75 - beat) * (1.0 - ramp(t, 0.75 + beat, 0.75 + 2.0 * beat));
+            out.echo_feedback = 0.45;
+            out.gain = 1.0 - smooth(ramp(t, 0.85, 1.0));
+        }
         Style::Fade => {
             inc.gain = rise(t.min(1.0));
             out.gain = fall(t);
@@ -483,7 +552,7 @@ mod tests {
     fn plan(style: Style) -> Transition {
         Transition {
             style, out_start: None, length: 4.0, in_offset: 0.0, in_rate: 1.0, ramp: 1.0,
-            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0, curves: None,
+            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0, curves: None, in_delay: 0.0, parts: false,
         }
     }
 
@@ -517,6 +586,56 @@ mod tests {
             let jump = out.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
             assert!(jump < 0.3, "{style:?}: scatto di {jump}");
         }
+    }
+
+    /// Due brani finti con un tono diverso per ogni parte.
+    fn with_parts(style: Style, on: bool) -> (Vec<Frame>, Transition) {
+        let p = Transition { parts: true, in_delay: if style == Style::Drop { 1.0 } else { 0.0 }, ..plan(style) };
+        let sr = SR as usize;
+        let part = |hz: f64, secs: f64| tone(hz, secs).frames.iter().map(|f| f.map(|v| v * 0.3)).collect::<Vec<Frame>>();
+        let song = |base: f64, secs: f64, from: usize| {
+            let all = [1.0, 1.7, 2.3, 3.1].map(|m| part(base * m, secs));
+            let mix: Vec<Frame> = (0..all[0].len()).map(|i| std::array::from_fn(|c| all.iter().map(|p| p[i][c]).sum())).collect();
+            let cut = |v: &Vec<Frame>| v[from..].to_vec();
+            let parts = crate::Parts::new(&mix[from..], [cut(&all[0]), cut(&all[1]), cut(&all[3])]);
+            (VecSource::new(mix), on.then(|| (std::sync::Arc::new(parts), 1.0)))
+        };
+        let mixer = Mixer::with_parts(p.clone(), song(200.0, 10.0, 6 * sr), song(330.0, 12.0, 0), SR, 6 * sr, 0);
+        (render(mixer, 500), p)
+    }
+
+    #[test]
+    fn le_parti_si_muovono_da_sole_e_senza_scatti() {
+        for style in [Style::Drop, Style::Mashup, Style::Blend] {
+            let (out, p) = with_parts(style, true);
+            let (whole, _) = with_parts(style, false);
+            let sr = SR as usize;
+            // Prima della transizione e alla fine il brano è identico a quello intero.
+            assert_eq!(out[..5 * sr], whole[..5 * sr], "{style:?}");
+            assert_eq!(out[out.len() - sr..], whole[whole.len() - sr..], "{style:?}");
+            assert_ne!(out[7 * sr..8 * sr], whole[7 * sr..8 * sr], "{style:?}");
+            let jump = out.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
+            assert!(jump < 0.3, "{style:?}: scatto di {jump}");
+            let [[.., first], [.., second]] = [part_levels(&p, 0.0)[0], part_levels(&p, 1.0)[1]];
+            assert_eq!((first, second), (1.0, 1.0));
+        }
+        // Le due voci non si sovrappongono mai a volume pieno.
+        let (_, p) = with_parts(Style::Mashup, true);
+        assert!((0..=100).all(|i| part_levels(&p, f64::from(i) / 100.0).iter().map(|d| d[VOICE]).sum::<f64>() < 1.01));
+        let half = part_levels(&p, 0.5);
+        assert_eq!((half[0], half[1]), ([0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0, 0.0]));
+    }
+
+    #[test]
+    fn nel_drop_c_e_un_vuoto_prima_dell_attacco() {
+        let sr = SR as usize;
+        let p = Transition { in_delay: 1.0, ..plan(Style::Drop) };
+        let out = render(Mixer::new(p, tone(300.0, 10.0), tone(440.0, 12.0), SR, 6 * sr), 512);
+        let level = |a: f64, b: f64| {
+            let w = &out[(a * sr as f64) as usize..(b * sr as f64) as usize];
+            (w.iter().map(|f| f[0] * f[0]).sum::<f32>() / w.len() as f32).sqrt()
+        };
+        assert!(level(6.7, 6.98) < 0.6 * level(5.0, 6.0) && level(7.05, 7.5) > 0.9 * level(5.0, 6.0));
     }
 
     /// Ogni combinazione di linee fatte a mano.

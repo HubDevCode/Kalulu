@@ -14,11 +14,13 @@ use kalulu_youtube::pages::{self as yt, Item as Found};
 use kalulu_youtube::{Error, Locale, YouTube};
 use serde::{Deserialize, Serialize};
 use slint::{Color, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
+use kalulu_stems as stems;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// Brani mostrati alla volta in una pagina lunga.
@@ -31,11 +33,12 @@ const DAY_MS: i64 = 86_400_000;
 /// Righe della home caricate da YouTube.
 const HOME_ROWS: usize = 12;
 const AUDIO_CACHE: u64 = 1 << 30;
-const PRESETS: [Preset; 5] =
-    [Preset::Smooth, Preset::BeatMatch, Preset::LongMix, Preset::QuickMix, Preset::Manual];
+const PRESETS: [Preset; 6] =
+    [Preset::Smooth, Preset::BeatMatch, Preset::LongMix, Preset::QuickMix, Preset::Club, Preset::Manual];
 
 /// Nell'ordine dei pulsanti; il primo, "Automatica", è `None`.
-const TECHNIQUES: [Style; 4] = [Style::Blend, Style::Filter, Style::Echo, Style::Fade];
+const TECHNIQUES: [Style; 6] =
+    [Style::Blend, Style::Drop, Style::Mashup, Style::Filter, Style::Echo, Style::Fade];
 
 const LIKED: &str = "liked";
 const DOWNLOADED: &str = "downloaded";
@@ -49,13 +52,15 @@ struct Saved {
     vinyl: bool,
     wavy: bool,
     setup_done: bool,
+    /// Voce e base separate nei mix.
+    parts: bool,
 }
 
 impl Default for Saved {
     fn default() -> Self {
         let mut player = sound::Settings::default();
         player.transition.mode = Mode::Dj;
-        Self { player, volume: 1.0, vinyl: true, wavy: true, setup_done: false }
+        Self { player, volume: 1.0, vinyl: true, wavy: true, setup_done: false, parts: false }
     }
 }
 
@@ -99,6 +104,9 @@ pub struct Engine {
     /// La coppia mostrata resta ferma: si sta mescolando o ha appena finito.
     frozen: Cell<bool>,
     mix_ended: Cell<Option<Instant>>,
+    /// Dove sta il modello che separa le voci, e lo scaricamento in corso.
+    models: PathBuf,
+    fetching: RefCell<Option<Arc<AtomicBool>>>,
     /// Quanti cambi ci sono stati: una risposta vecchia non sostituisce quella nuova.
     opening: Cell<u64>,
     searching: Cell<u64>,
@@ -217,6 +225,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         shown_next: Default::default(),
         frozen: Default::default(),
         mix_ended: Default::default(),
+        models: cache.join("modelli"),
+        fetching: Default::default(),
         opening: Default::default(),
         searching: Default::default(),
         search_timer: Default::default(),
@@ -233,6 +243,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     engine.load_edits();
+    engine.switch_parts();
     engine.player.restore_session(engine.session_file.load());
     engine.load_home();
     engine.load_library();
@@ -282,6 +293,9 @@ fn connect(app: &App) {
     player.on_play_next(|song| with(|e| e.with_song(&song, |s| e.player.play_next(vec![s]))));
     player.on_enqueue(|song| with(|e| e.with_song(&song, |s| e.player.add_to_queue(vec![s]))));
 
+    let mix = app.global::<Mix>();
+    mix.on_parts_changed(|| with(|e| e.switch_parts()));
+
     let mixing = app.global::<Mixing>();
     let view = ENGINE.with_borrow(|e| e.as_ref().map(|e| e.view.clone())).unwrap_or_default();
     mixing.on_shape(move |deck, lane, w, h, _| {
@@ -290,11 +304,19 @@ fn connect(app: &App) {
     mixing.on_set_bars(|bars| with(|e| e.change_mix(|edit, _| edit.bars = bars.clamp(1, 32) as u32)));
     mixing.on_choose_look(|i| {
         with(|e| match usize::try_from(i - 1).ok().and_then(|i| kalulu_dj::Look::ALL.get(i)) {
-            Some(look) => e.change_mix(|edit, _| edit.curves = look.curves()),
+            Some(look) => e.change_mix(|edit, _| (edit.curves, edit.technique) = (look.curves(), None)),
+            // I punti di prima non vanno bene per queste: li sceglie il DJ.
+            None if i > 0 => {
+                let style = if i as usize == kalulu_dj::Look::ALL.len() + 1 { Style::Drop } else { Style::Mashup };
+                e.set_edit(Some(Edit { bars: 16, technique: Some(style), ..Default::default() }))
+            }
             None => e.set_edit(None),
         })
     });
-    mixing.on_choose(|lane, i| with(|e| e.change_mix(|edit, _| mixing::choose(&mut edit.curves, lane, i as usize))));
+    mixing.on_choose(|lane, i| with(|e| e.change_mix(|edit, _| {
+        edit.technique = None;
+        mixing::choose(&mut edit.curves, lane, i as usize)
+    })));
     mixing.on_nudge(|deck, beats| with(|e| e.change_mix(|edit, view| view.nudge(edit, deck as usize, beats))));
     mixing.on_listen(|| {
         with(|e| {
@@ -369,6 +391,7 @@ impl Engine {
         mix.set_loudness(transition.loudness_match);
         mix.set_outros(transition.mix_outros);
         mix.set_gapless(saved.player.gapless_albums);
+        mix.set_parts(saved.parts);
         show_tuning(&mix, transition);
         app.global::<Player>().set_volume(saved.volume);
         nav.set_setup(!saved.setup_done);
@@ -427,6 +450,65 @@ impl Engine {
                 e.save_settings();
             })
         });
+    }
+
+    /// Accende o spegne la separazione di voce e base; se manca il modello lo scarica.
+    fn switch_parts(&self) {
+        let Some(app) = self.app.upgrade() else { return };
+        let mix = app.global::<Mix>();
+        let on = mix.get_parts();
+        self.saved.borrow_mut().parts = on;
+        self.save_settings();
+        if let Some(stop) = self.fetching.take() {
+            stop.store(true, Relaxed);
+        }
+        let ready = |e: &Engine, model: stems::Model| {
+            e.player.set_splitter(Some(Arc::new(model)));
+            e.note_parts("Pronto. Lavora sul computer, senza mandare niente in rete");
+        };
+        if !on {
+            self.player.set_splitter(None);
+            self.note_parts("Mashup veri e mai due voci insieme. Scarica una volta un modello da 166 MB");
+            return;
+        }
+        if let Some(model) = stems::Model::find(&self.models) {
+            return ready(self, model);
+        }
+        self.note_parts("Scarico il modello…");
+        let stop = Arc::new(AtomicBool::new(false));
+        self.fetching.replace(Some(stop.clone()));
+        let dir = self.models.clone();
+        std::thread::spawn(move || {
+            let mut shown = 0;
+            let result = stems::Model::download(&dir, |part| {
+                let percent = (part * 100.0) as i32;
+                if percent > shown && !stop.load(Relaxed) {
+                    shown = percent;
+                    on_screen(move |e| e.note_parts(&format!("Scarico il modello: {percent} %")));
+                }
+                !stop.load(Relaxed)
+            });
+            on_screen(move |e| {
+                if stop.load(Relaxed) {
+                    return;
+                }
+                e.fetching.take();
+                match result {
+                    Ok(model) => ready(e, model),
+                    Err(error) => {
+                        eprintln!("modello: {error}");
+                        e.saved.borrow_mut().parts = false;
+                        e.save_settings();
+                        e.ui(|app| app.global::<Mix>().set_parts(false));
+                        e.note_parts("Non sono riuscito a scaricare il modello. Riprova più tardi");
+                    }
+                }
+            });
+        });
+    }
+
+    fn note_parts(&self, text: &str) {
+        self.ui(|app| app.global::<Mix>().set_parts_note(text.into()));
     }
 
     fn save_settings(&self) {
@@ -591,16 +673,25 @@ impl Engine {
             let marks = match (&mix, &now, &next) {
                 (Some(t), Some(a), Some(b)) => (
                     t.out_start.unwrap_or(a.duration - t.length) / a.duration.max(1.0),
-                    (t.in_offset + t.length * t.in_rate) / b.duration.max(1.0),
+                    t.in_end() / b.duration.max(1.0),
                 ),
                 _ => (1.0, 0.0),
             };
             ui.set_deck(mixing::deck(now.as_deref(), marks.0));
             ui.set_next_deck(mixing::deck(next.as_deref(), marks.1));
-            let (title, about) = match (&mix, &now, &next) {
+            let (title, mut about) = match (&mix, &now, &next) {
                 (Some(t), Some(a), Some(b)) => describe(t, a, b),
                 _ => Default::default(),
             };
+            let wanted = self.pair().and_then(|p| self.edits.borrow().get(&p).and_then(|e| e.technique));
+            if wanted == Some(Style::Mashup) && mix.as_ref().is_some_and(|t| t.style != Style::Mashup) {
+                about = if app.global::<Mix>().get_parts() {
+                    "Per il mashup servono tempi vicini e un attimo per separare voce e base: intanto ecco questo"
+                } else {
+                    "Per il mashup accendi \"Voce e base separate\" qui sotto: intanto ecco questo"
+                }
+                .into();
+            }
             ui.set_mix_title(title.into());
             ui.set_mix_note(about.into());
             let new = match (mix, now, next) {
@@ -1181,6 +1272,8 @@ fn describe(t: &kalulu_dj::Transition, a: &Analysis, b: &Analysis) -> (String, S
         Style::Fade => ("Dissolvenza", "Un brano sfuma mentre l'altro cresce"),
         Style::Blend => ("Mix a tempo", "I bassi si scambiano a metà, poi il brano che esce si assottiglia"),
         Style::Filter => ("Mix con filtro", "Il brano che esce si assottiglia mentre quello che entra si apre"),
+        Style::Drop => ("Drop", "Il brano che esce si ferma sul momento forte, resta la voce, e l'altro sale verso il suo drop"),
+        Style::Mashup => ("Mashup", "La voce del brano che esce canta sulla base di quello che entra"),
         Style::Echo => ("Uscita in eco", "Il brano che esce si spegne in un'eco a tempo"),
     };
     let mut parts = vec![name.to_owned()];

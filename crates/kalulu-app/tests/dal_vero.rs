@@ -129,7 +129,7 @@ fn plays_searches_and_browses() {
     // Le regolazioni a mano cambiano davvero il prossimo passaggio.
     let mix = app.global::<Mix>();
     let automatic = mix.get_length();
-    mix.set_technique(4);
+    mix.set_technique(6);
     mix.set_length(0.1);
     mix.invoke_tune();
     stage.wait("tecnica scelta a mano", 5, || player.get_mix_title().starts_with("Dissolvenza"));
@@ -153,6 +153,26 @@ fn plays_searches_and_browses() {
     stage.rest(400);
     stage.shot("editor");
     window.set_size(PhysicalSize::new(1440, 900));
+    // Se nella cache c'è già il modello, si provano anche voce e base separate.
+    let model = std::env::var("XDG_CACHE_HOME").is_ok_and(|c| std::path::Path::new(&c).join("kalulu/modelli/htdemucs.onnx").exists());
+    if model {
+        mix.set_parts(true);
+        mix.invoke_parts_changed();
+        for (look, name) in [(9, "mashup"), (8, "drop")] {
+            mixing.invoke_choose_look(look);
+            stage.wait(name, 5, || mixing.get_look() == look);
+            if look == 9 && !player.get_mix_title().starts_with("Mashup") {
+                stage.rest(30_000);
+                println!("  {}", player.get_mix_title());
+                continue;
+            }
+            stage.wait("voce e base separate", 60, || !mixing.invoke_shape(0, 8, 600.0, 150.0, 0).is_empty());
+            window.set_size(PhysicalSize::new(1440, 1500));
+            stage.rest(300);
+            stage.shot(name);
+            window.set_size(PhysicalSize::new(1440, 900));
+        }
+    }
     let next = player.get_songs().row_data(player.get_current() as usize + 1).unwrap().id;
     mixing.invoke_listen();
     stage.wait("la transizione si sente", 30, || (0.3..0.7).contains(&mixing.get_playhead()));

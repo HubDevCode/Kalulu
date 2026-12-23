@@ -8,10 +8,12 @@ mod analysis;
 mod edit;
 mod limit;
 mod mix;
+mod parts;
 mod plan;
 mod stretch;
 
 pub use analysis::{ANALYSIS_RATE, Analysis, WAVE_RATE, analyze, camelot_distance};
 pub use edit::{Curves, Edit, Effect, EqCurve, Look, VolumeCurve};
 pub use mix::{Frame, Lane, Mixer, Source, VecSource, automation};
+pub use parts::{PARTS, Part, Parted, Parts};
 pub use plan::{Mode, Preset, Settings, Style, Transition, plan, plan_edited};

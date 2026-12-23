@@ -75,7 +75,7 @@ export global Mixing {
     // Parte del riquadro occupata dalla transizione, al centro.
     out property <float> span: 0.6;
     // Disegno di una banda (0 bassi, 1 medi, 2 alti) o di una linea
-    // (3 volume, 4 bassi, 5 medi, 6 alti, 7 effetto) del brano `deck`.
+    // (3 volume, 4 bassi, 5 medi, 6 alti, 7 effetto, 8 voce, 9 base) del brano `deck`.
     pure callback shape(/* deck */ int, /* lane */ int, length, length, /* revision */ int) -> string;
     callback set-bars(int);
     callback choose-look(int);

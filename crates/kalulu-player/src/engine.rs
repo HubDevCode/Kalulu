@@ -4,7 +4,7 @@ use crate::decoder::{self, RATE};
 use crate::gain::limit;
 use crate::output::{Output, Ring};
 use crate::track::{Shelf, Track};
-use kalulu_dj::{Frame, Mixer, Source, Style, Transition};
+use kalulu_dj::{Frame, Mixer, Parts, Source, Style, Transition};
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -26,6 +26,8 @@ pub struct Next {
     pub deck: Deck,
     /// `None` attacca il brano senza pause.
     pub transition: Option<Transition>,
+    /// Parti separate dei due brani, se il piano le usa.
+    pub parts: Option<[Arc<Parts>; 2]>,
 }
 
 enum Command {
@@ -203,6 +205,7 @@ struct Mix {
     out: Deck,
     incoming: Deck,
     plan: Transition,
+    parts: Option<[Arc<Parts>; 2]>,
     /// Istanti scritti dal mixer e punti in cui comincia, finisce e si assesta.
     done: usize,
     start: usize,
@@ -328,6 +331,7 @@ impl Worker {
                         self.accept(Some(Next {
                             deck: mix.incoming,
                             transition: Some(mix.plan),
+                            parts: mix.parts,
                         }));
                         Some(mix.out)
                     }
@@ -500,6 +504,7 @@ impl Worker {
         let Some(Next {
             deck,
             transition: Some(plan),
+            parts,
         }) = &self.next
         else {
             return;
@@ -524,7 +529,7 @@ impl Worker {
         if !deck.track.ready(4 * BLOCK) || out.track.finished() {
             return;
         }
-        let mut plan = plan.clone();
+        let (mut plan, parts) = (plan.clone(), parts.clone().filter(|_| plan.parts));
         let late = position.saturating_sub(mix_at);
         if late > frames(1.0) {
             // Si è saltati oltre il punto di mix: una dissolvenza con il tempo che resta.
@@ -537,6 +542,8 @@ impl Worker {
                 length,
                 in_rate: 1.0,
                 curves: None,
+                in_delay: 0.0,
+                parts: false,
                 ..plan
             };
         }
@@ -544,24 +551,21 @@ impl Worker {
         let (deck, out) = (deck.clone(), out.clone());
         self.next = None;
         let start = until;
-        let echo = if plan.style == Style::Echo {
-            plan.beat * 8.0
-        } else {
-            0.0
-        };
-        let end = start + frames(plan.length + echo) as usize;
+        let end = start + frames(plan.length + plan.tail()) as usize;
         self.source = Playing::Mix(Box::new(Mix {
             start,
             end,
             settled: end + frames(plan.ramp) as usize + BLOCK,
             done: 0,
-            mixer: Mixer::new(
+            mixer: Mixer::with_parts(
                 plan.clone(),
-                Shelf(out.track.clone()),
-                Shelf(deck.track.clone()),
+                (Shelf(out.track.clone()), parts.as_ref().map(|p| (p[0].clone(), out.track.gain()))),
+                (Shelf(deck.track.clone()), parts.as_ref().map(|p| (p[1].clone(), deck.track.gain()))),
                 RATE,
                 until,
+                late as usize,
             ),
+            parts,
             plan,
             out,
             incoming: deck,
@@ -657,6 +661,7 @@ mod tests {
         s.engine.set_next(Some(Next {
             deck: deck(2, 1),
             transition: None,
+            parts: None,
         }));
         assert_eq!(
             [s.event(), s.event(), s.event()],
@@ -693,6 +698,7 @@ mod tests {
         s.engine.set_next(Some(Next {
             deck: deck(2, 8),
             transition: plan,
+            parts: None,
         }));
         assert_eq!(s.event(), Event::Started(1));
         assert_eq!(s.event(), Event::Started(2));
@@ -740,6 +746,7 @@ mod tests {
         s.engine.set_next(Some(Next {
             deck: deck(2, 2),
             transition: None,
+            parts: None,
         }));
         assert_eq!(s.event(), Event::Started(1));
         s.engine.skip();
@@ -747,6 +754,7 @@ mod tests {
         s.engine.set_next(Some(Next {
             deck: deck(3, 2),
             transition: None,
+            parts: None,
         }));
         s.engine.stop_at_end(true);
         assert_eq!(s.event(), Event::Ended(2));

@@ -17,9 +17,13 @@ export global Mix {
     in-out property <bool> loudness: true;
     in-out property <bool> outros: true;
     in-out property <bool> gapless: true;
+    // Separa voce e base sul computer; `parts-note` dice a che punto è il modello.
+    in-out property <bool> parts;
+    in property <string> parts-note: "Mashup veri e mai due voci insieme. Scarica una volta un modello da 166 MB";
+    callback parts-changed();
 
     // Regolazioni: gli stili pronti le impostano da soli.
-    // 0 decide il DJ, poi a tempo, filtro, eco, dissolvenza.
+    // 0 decide il DJ, poi a tempo, drop, mashup, filtro, eco, dissolvenza.
     in-out property <int> technique;
     // Da 4 a 64 secondi.
     in-out property <float> length: 0.5;
@@ -32,7 +36,7 @@ export global Mix {
 
     // Toccarne una fa diventare lo stile Manuale.
     public function tune() {
-        root.preset = 4;
+        root.preset = 5;
         Nav.settings-changed();
     }
 }
@@ -92,7 +96,7 @@ export component StyleChoice inherits Flickable {
     content-height: 40px;
     group := ButtonGroup {
         width: self.preferred-width;
-        options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Manuale"];
+        options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Club", "Manuale"];
         selected <=> Mix.preset;
     }
 }
@@ -161,6 +165,7 @@ component SliderRow inherits VerticalLayout {
 export component MixBasics inherits VerticalLayout {
     spacing: 20px;
     if Mix.mode == Transition.dj: SwitchRow { title: "Usa i finali"; text: "Comincia il mix quando il brano si svuota, non solo negli ultimi secondi"; on <=> Mix.outros; toggled => { Nav.settings-changed(); } }
+    if Mix.mode == Transition.dj: SwitchRow { title: "Voce e base separate"; text: Mix.parts-note; on <=> Mix.parts; toggled => { Mix.parts-changed(); } }
     SwitchRow { title: "Salta i silenzi"; text: "Toglie il vuoto all'inizio e alla fine dei brani"; on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: "Pareggia il volume"; text: "Il brano che entra suona forte come quello che esce"; on <=> Mix.loudness; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: "Album senza mix"; text: "I brani dello stesso album si attaccano come sul disco"; on <=> Mix.gapless; toggled => { Nav.settings-changed(); } }
@@ -179,7 +184,7 @@ export component MixTuning inherits VerticalLayout {
             content-height: 40px;
             techniques := ButtonGroup {
                 width: self.preferred-width;
-                options: ["Automatica", "A tempo", "Filtro", "Eco", "Dissolvenza"];
+                options: ["Automatica", "A tempo", "Drop", "Mashup", "Filtro", "Eco", "Dissolvenza"];
                 selected <=> Mix.technique;
                 chosen => { Mix.tune(); }
             }

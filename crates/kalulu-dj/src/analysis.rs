@@ -34,6 +34,9 @@ pub struct Analysis {
     /// Picco di bassi, medi e alti, [`WAVE_RATE`] volte al secondo: serve a disegnare l'onda.
     #[serde(default)]
     pub wave: Vec<[u8; 3]>,
+    /// Inizi di battuta su cui entrano di colpo cassa e bassi, dopo una parte vuota.
+    #[serde(default)]
+    pub drops: Vec<f64>,
 }
 
 impl Analysis {
@@ -90,7 +93,69 @@ pub fn analyze(samples: &[f32]) -> Analysis {
     key(&mut a, samples);
     sections(&mut a);
     a.wave = wave(samples);
+    a.drops = drops(&a);
+    downbeats_from_drops(&mut a);
     a
+}
+
+/// Un drop cade sempre su un battito forte: se la maggior parte concorda, la battuta comincia lì.
+fn downbeats_from_drops(a: &mut Analysis) {
+    if a.drops.is_empty() {
+        return;
+    }
+    let (first, period) = (a.first_beat, a.beat_period());
+    let beat = |t: &f64| ((t - first) / period).round() as i64;
+    let mut votes = [0; 4];
+    a.drops.iter().for_each(|t| votes[beat(t).rem_euclid(4) as usize] += 1);
+    let most = (0..4).max_by_key(|&i| votes[i]).unwrap_or(0);
+    if votes[most] * 2 > a.drops.len() {
+        a.downbeat_phase = most as i64;
+    }
+    // Quello che resta fuori dalla battuta non serve a un DJ.
+    let phase = a.downbeat_phase;
+    let keep: Vec<f64> = a.drops.iter().copied().filter(|t| (beat(t) - phase).rem_euclid(4) == 0).collect();
+    a.drops = keep;
+}
+
+/// Cerca i drop: i bassi quasi spariscono per un po' e tornano tutti insieme.
+fn drops(a: &Analysis) -> Vec<f64> {
+    const AROUND: f64 = 5.0;
+    if a.bpm <= 0.0 {
+        return Vec::new();
+    }
+    let rate = WAVE_RATE as f64;
+    let low: Vec<f64> = a.wave.iter().map(|w| (f64::from(w[0]) / 255.0).powi(2)).collect();
+    let level = |from: f64, to: f64| {
+        let at = |t: f64| ((t * rate).max(0.0) as usize).min(low.len());
+        let part = &low[at(from)..at(to)];
+        (part.iter().sum::<f64>() / part.len().max(1) as f64).sqrt()
+    };
+    let seconds: Vec<f64> = (0..a.duration as usize).map(|i| level(i as f64, i as f64 + 1.0)).collect();
+    let mut sorted = seconds;
+    sorted.sort_by(f64::total_cmp);
+    let full = sorted.get(sorted.len() * 9 / 10).copied().unwrap_or(0.0);
+    let mut found: Vec<(f64, f64)> = Vec::new();
+    let beats = (a.duration / a.beat_period()) as i64;
+    for t in (0..beats).map(|k| a.beat_at(k)) {
+        if t < a.first_sound + AROUND || t > a.last_sound - 2.0 * AROUND {
+            continue;
+        }
+        // Un istante di margine: la cassa può cadere appena prima del battito stimato.
+        let (before, after) = (level(t - AROUND, t - 0.06), level(t - 0.06, t + AROUND));
+        if after < 0.55 * full || before > 0.45 * after {
+            continue;
+        }
+        let jump = after - before;
+        match found.last_mut() {
+            Some(last) if t - last.0 < 2.0 * AROUND => {
+                if jump > last.1 {
+                    *last = (t, jump);
+                }
+            }
+            _ => found.push((t, jump)),
+        }
+    }
+    found.into_iter().map(|f| f.0).collect()
 }
 
 /// Divide il suono in bassi (sotto i 200 Hz), medi e alti (sopra i 2 kHz) e ne tiene i picchi.
@@ -287,6 +352,7 @@ fn tempo(a: &mut Analysis, onsets: &[f64], low: &[f64], fps: f64) {
     }
     // Poi la griglia su tutto il brano, a passi fini: anche 0,1 BPM di errore la fa scivolare.
     let (mut best, mut best_score, mut peak) = (0.0, -1.0, 0.0);
+    let mut tried = Vec::new();
     for centre in peaks {
         let (raw, bpm) = (-75..=75)
             .map(|i| centre + 0.02 * f64::from(i))
@@ -297,7 +363,16 @@ fn tempo(a: &mut Analysis, onsets: &[f64], low: &[f64], fps: f64) {
         if score > best_score {
             (best, best_score, peak) = (bpm, score, raw);
         }
+        tried.push((bpm, raw));
     }
+    // Con ritmi pieni di terzine può vincere un tempo a 4/3 o 3/2 di quello vero. Lo tradisce la battuta:
+    // quella vera si ripete molto meglio.
+    let turns = |bpm: f64, beats: f64| repeats(&soft, beats * fps * 60.0 / bpm);
+    let better = tried.into_iter().find(|&(bpm, _)| {
+        let related = [0.75, 1.5].iter().any(|r| (bpm / best / r - 1.0).abs() < 0.01);
+        related && turns(bpm, 4.0) > 1.8 * turns(best, 4.0).max(0.1) && turns(bpm, 1.0) > 0.6 * turns(best, 1.0)
+    });
+    (best, peak) = better.unwrap_or((best, peak));
     let usual = (0..27).map(|i| comb(60.0 + 4.87 * f64::from(i), 24)).sum::<f64>() / 27.0;
     a.beat_confidence = ((peak / usual - 1.15) / 1.5).clamp(0.0, 1.0);
 
@@ -500,6 +575,17 @@ mod tests {
             assert_eq!((a.key, a.minor), (key, minor), "tonalità {}", a.key_name());
             assert!(a.beat_confidence >= 0.3, "sicurezza {}", a.beat_confidence);
         }
+    }
+
+    #[test]
+    fn trova_i_drop() {
+        let mut a = Analysis { duration: 120.0, bpm: 120.0, last_sound: 119.0, ..Default::default() };
+        // Bassi pieni tranne che da 0 a 32 e da 64 a 80 secondi.
+        let full = |t: usize| !(t < 32 || (64..80).contains(&t));
+        a.wave = (0..120 * WAVE_RATE).map(|i| [if full(i / WAVE_RATE) { 200 } else { 10 }, 100, 50]).collect();
+        assert_eq!(drops(&a), [32.0, 80.0]);
+        a.wave.iter_mut().for_each(|w| w[0] = 200);
+        assert!(drops(&a).is_empty());
     }
 
     #[test]

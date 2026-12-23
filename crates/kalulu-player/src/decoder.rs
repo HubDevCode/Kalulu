@@ -111,6 +111,11 @@ impl Decoder {
         Self::with(media, RATE, false)
     }
 
+    /// Due canali alla frequenza chiesta.
+    pub fn stereo(media: Box<dyn Media>, rate: u32) -> Result<Self, Error> {
+        Self::with(media, rate, false)
+    }
+
     /// Un solo canale a frequenza bassa, per l'analisi.
     pub fn mono(media: Box<dyn Media>, rate: u32) -> Result<Self, Error> {
         Self::with(media, rate, true)

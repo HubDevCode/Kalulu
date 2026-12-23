@@ -7,14 +7,15 @@ use crate::library::{Library, More, OpenError, Opened};
 use crate::output::Output;
 use crate::queue::{Entry, Queue, Removal};
 use crate::recovery::Recovery;
+use crate::split::{self, Splitter};
 use crate::sleep::{SleepTimer, Until};
 use crate::track::Track;
-use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode, Transition};
+use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode, Parts, Style, Transition};
 use kalulu_youtube::pages::Song;
 use kalulu_youtube::{Failure, Tracking};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -261,6 +262,9 @@ impl Player {
             fetching: false,
             fetch_failed: None,
             edits: HashMap::new(),
+            splitter: None,
+            split: None,
+            silent: HashSet::new(),
             recommended: VecDeque::new(),
             sleep: None,
             listening: None,
@@ -327,6 +331,15 @@ impl Player {
     pub fn set_edits(&self, edits: HashMap<(String, String), kalulu_dj::Edit>) {
         self.act(move |c| {
             c.edits = edits;
+            c.plan();
+        });
+    }
+
+    /// Accende o spegne la separazione di voce e base nei mix da DJ.
+    pub fn set_splitter(&self, splitter: Option<Arc<dyn Splitter>>) {
+        self.act(move |c| {
+            c.splitter = splitter;
+            c.split = None;
             c.plan();
         });
     }
@@ -624,6 +637,21 @@ struct Loaded {
     processed: bool,
 }
 
+/// Le parti separate per una transizione precisa.
+struct Split {
+    /// I due brani, i loro punti e la durata, in millesimi.
+    key: (String, String, [i64; 3]),
+    cancelled: Arc<AtomicBool>,
+    /// `None` finché ci si lavora, poi le parti o l'errore.
+    result: Option<Result<[Arc<Parts>; 2], String>>,
+}
+
+impl Drop for Split {
+    fn drop(&mut self) {
+        self.cancelled.store(true, Relaxed);
+    }
+}
+
 impl Slot {
     fn duration_ms(&self) -> u64 {
         let known = u64::from(self.entry.song.duration.unwrap_or(0)) * 1000;
@@ -677,6 +705,11 @@ struct Core {
     fetch_failed: Option<u64>,
     /// Transizioni scelte a mano, per coppia di brani.
     edits: HashMap<(String, String), kalulu_dj::Edit>,
+    /// Chi separa voce e base, se la funzione è accesa.
+    splitter: Option<Arc<dyn Splitter>>,
+    split: Option<Split>,
+    /// Brani in cui nel punto del mix non canta nessuno.
+    silent: HashSet<String>,
     /// Ultimi consigli dati, per non ripetersi.
     recommended: VecDeque<String>,
     sleep: Option<SleepTimer>,
@@ -1195,19 +1228,23 @@ impl Core {
         let (Some(current), Some(next)) = (&self.current, &self.next) else {
             return;
         };
-        let (Some(_), Some(loaded)) = (&current.loaded, &next.loaded) else {
+        let (Some(playing), Some(loaded)) = (&current.loaded, &next.loaded) else {
             return;
         };
+        let complete = playing.opened.is_complete() && loaded.opened.is_complete();
         let (a, b) = (&current.entry, &next.entry);
         let album = self.settings.gapless_albums && same_album(&a.song, &b.song);
         let edit = self.edits.get(&(a.song.id.clone(), b.song.id.clone()));
-        let transition = if album && edit.is_none() || a.key == b.key {
-            None
-        } else {
+        let decide = |parts: bool| {
+            if album && edit.is_none() || a.key == b.key {
+                return None;
+            }
             let analysis = |e: &Entry| self.shared.analysis(&e.song.id);
             let mut settings = self.settings.transition.clone();
             // Il volume è già pareggiato.
             settings.loudness_match &= self.settings.loudness.is_none();
+            settings.parts = parts;
+            settings.voice = !self.silent.contains(&a.song.id);
             let shortest = current.duration_ms().min(next.duration_ms()) as f64 / 1000.0;
             let (from, to) = (analysis(a), analysis(b));
             let (from, to) = (from.as_deref(), to.as_deref());
@@ -1216,17 +1253,83 @@ impl Core {
                 None => kalulu_dj::plan(from, to, &settings),
             }
                 .map(|t| Transition {
+                    in_delay: t.in_delay * (shortest / 2.0 / t.length).min(1.0),
                     length: t.length.min(shortest / 2.0),
                     ..t
                 })
                 .filter(|t| t.length > 0.0)
         };
+        let (mut transition, mut parts, mut wanted) = (decide(self.splitter.is_some() && complete), None, None);
+        if let Some(t) = transition.clone().filter(|t| t.parts) {
+            let ms = |s: f64| (s * 1000.0).round() as i64;
+            let at = [ms(t.out_start.unwrap_or(0.0)), ms(t.in_offset), ms(t.length)];
+            let key = (a.song.id.clone(), b.song.id.clone(), at);
+            let same = self.split.as_ref().filter(|s| s.key == key);
+            if let Some(Ok(ready)) = same.and_then(|s| s.result.as_ref()) {
+                parts = Some(ready.clone());
+            } else {
+                // Finché le parti non ci sono si suona il mix che ne fa a meno.
+                transition = decide(false);
+                if same.is_none() {
+                    wanted = Some((key, t, playing.opened.clone(), loaded.opened.clone()));
+                }
+            }
+        }
         let deck = Deck {
             key: next.deck,
             track: loaded.track.clone(),
         };
         self.shared.set_transition(transition.clone());
-        self.shared.engine.set_next(Some(Next { deck, transition }));
+        self.shared.engine.set_next(Some(Next { deck, transition, parts }));
+        if let Some((key, plan, out, incoming)) = wanted {
+            self.start_split(key, plan, out, incoming);
+        }
+    }
+
+    /// Separa voce e base attorno alla transizione; quando è pronta si rifà il piano.
+    fn start_split(
+        &mut self,
+        key: (String, String, [i64; 3]),
+        plan: Transition,
+        out: Arc<Opened>,
+        incoming: Arc<Opened>,
+    ) {
+        let Some(splitter) = self.splitter.clone() else {
+            return;
+        };
+        let cancelled = Arc::new(AtomicBool::new(false));
+        // Il lavoro di prima, se c'era, si ferma.
+        self.split = Some(Split {
+            key: key.clone(),
+            cancelled: cancelled.clone(),
+            result: None,
+        });
+        // Un'ultima regolazione a mano ne chiede tante di fila: si aspetta un attimo che finiscano.
+        let work = move || {
+            std::thread::sleep(Duration::from_millis(400));
+            let go = || !cancelled.load(Relaxed);
+            if !go() {
+                return Err("annullato".into());
+            }
+            let parts = split::prepare(&*splitter, [&out, &incoming], &plan, &go)?;
+            let quarter = (plan.length * f64::from(RATE) / 4.0) as usize;
+            let mute = plan.style == Style::Mashup && parts[0].sung(quarter, 3 * quarter) < 0.35;
+            Ok((parts, mute))
+        };
+        self.background(work, move |c, result: Result<_, String>| {
+            let Some(split) = c.split.as_mut().filter(|s| s.key == key) else {
+                return;
+            };
+            if let Err(e) = &result {
+                eprintln!("voce e base: {e}");
+            }
+            if result.as_ref().is_ok_and(|r| r.1) {
+                c.silent.insert(key.0.clone());
+            }
+            split.result = Some(result.map(|r| r.0));
+            c.plan();
+            c.shared.emit(&Event::Dj);
+        });
     }
 
     /// Mette in cache e analizza i brani finiti di scaricare.
@@ -1563,7 +1666,6 @@ mod tests {
     use crate::library::Body;
     use crate::output::Silent;
     use crate::track::tests::wav;
-    use std::sync::atomic::AtomicBool;
 
     /// Brani finti su disco: il codice dice quanti secondi durano ("a3" dura tre secondi).
     struct Shelf {

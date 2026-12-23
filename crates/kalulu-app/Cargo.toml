@@ -15,6 +15,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 kalulu-data = { path = "../kalulu-data" }
 kalulu-dj.workspace = true
 kalulu-player = { path = "../kalulu-player" }
+kalulu-stems = { path = "../kalulu-stems" }
 kalulu-youtube.workspace = true
 material-colors = { version = "0.5", features = ["quantize"] }
 serde = { version = "1", features = ["derive"] }

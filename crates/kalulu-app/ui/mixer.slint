@@ -7,6 +7,8 @@ global Ink {
     out property <color> volume: #74b9f2;
     out property <color> eq: #f4d35e;
     out property <color> effect: #df9bf7;
+    out property <color> voice: #7fe0a3;
+    out property <color> base: #ff8f70;
     out property <color> bass: #3457d5;
     out property <color> middle: #c0762f;
     out property <color> treble: #fbeedd;
@@ -236,12 +238,12 @@ export component MixEditor inherits Panel {
                 y: deck == 0 ? 6px : stage.height - self.height - 6px;
                 width: stage.inside;
                 height: stage.lane-height;
-                for lane in [7, 6, 5, 4, 3]: Line {
+                for lane in [7, 6, 5, 4, 9, 8, 3]: Line {
                     w: stage.inside;
                     h: stage.lane-height;
                     deck: deck;
                     lane: lane;
-                    stroke: lane == 3 ? Ink.volume : lane == 7 ? Ink.effect : lane == 4 ? Ink.eq : Ink.eq.with-alpha(60%);
+                    stroke: lane == 3 ? Ink.volume : lane == 7 ? Ink.effect : lane == 8 ? Ink.voice : lane == 9 ? Ink.base : lane == 4 ? Ink.eq : Ink.eq.with-alpha(60%);
                 }
             }
             if Mixing.playhead >= 0 && Mixing.playhead <= 1: Rectangle { x: stage.width * Mixing.playhead; width: 2px; background: Theme.primary; }
@@ -249,9 +251,9 @@ export component MixEditor inherits Panel {
                 height: 40px;
                 alignment: center;
                 spacing: 8px;
-                IconButton { label: "Transizione più corta"; filled: true; enabled: !Mixing.live && Mixing.bars > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Mixing.set-bars(Mixing.bars / 2); } }
+                IconButton { label: "Transizione più corta"; filled: true; enabled: !Mixing.live && Mixing.look != 8 && Mixing.bars > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Mixing.set-bars(Mixing.bars / 2); } }
                 Button { text: Mixing.bars == 1 ? "1 battuta" : Mixing.bars + " battute"; tonal: true; enabled: !Mixing.live; icon: @image-url("../assets/icons/play.svg"); clicked => { Mixing.listen(); } }
-                IconButton { label: "Transizione più lunga"; filled: true; enabled: !Mixing.live && Mixing.bars < 32; icon: @image-url("../assets/icons/add.svg"); clicked => { Mixing.set-bars(Mixing.bars * 2); } }
+                IconButton { label: "Transizione più lunga"; filled: true; enabled: !Mixing.live && Mixing.look != 8 && Mixing.bars < 32; icon: @image-url("../assets/icons/add.svg"); clicked => { Mixing.set-bars(Mixing.bars * 2); } }
             }
         }
         Rectangle {
@@ -267,7 +269,7 @@ export component MixEditor inherits Panel {
         if Mixing.ready: VerticalLayout {
             spacing: 14px;
             Choices {
-                options: ["Automatica", "Fade", "Rise", "Blend", "Wave", "Melt", "Slam", "Eco"];
+                options: ["Automatica", "Fade", "Rise", "Blend", "Wave", "Melt", "Slam", "Eco", "Drop", "Mashup"];
                 selected: Mixing.look;
                 chosen(i) => { Mixing.choose-look(i); }
             }
@@ -276,17 +278,17 @@ export component MixEditor inherits Panel {
                 for title[i] in ["Volume", Look.compact ? "Equalizz." : "Equalizzatore", "Effetto"]: LaneCard {
                     title: title;
                     ink: i == 0 ? Ink.volume : i == 1 ? Ink.eq : Ink.effect;
-                    chosen: Mixing.look == 0 ? "Automatico" : root.names[i][i == 0 ? Mixing.volume : i == 1 ? Mixing.eq : Mixing.effect];
+                    chosen: Mixing.look == 0 || Mixing.look > 7 ? "Automatico" : root.names[i][i == 0 ? Mixing.volume : i == 1 ? Mixing.eq : Mixing.effect];
                     open: root.lane == i;
                     clicked => { root.lane = root.lane == i ? -1 : i; }
                 }
             }
             if root.lane >= 0: Choices {
                 options: root.names[root.lane];
-                selected: Mixing.look == 0 ? -1 : root.chosen;
+                selected: Mixing.look == 0 || Mixing.look > 7 ? -1 : root.chosen;
                 chosen(i) => { Mixing.choose(root.lane, i); }
             }
-            Muted { wrap: word-wrap; text: Mixing.live ? "Si stanno mescolando adesso" : Mixing.look == 0 ? Player.mix-title + ". " + Player.mix-note : "Salvata per questi due brani. Trascina un'onda per spostarla di un battito alla volta"; }
+            Muted { wrap: word-wrap; text: Mixing.live ? "Si stanno mescolando adesso" : Mixing.look == 0 || Mixing.look > 7 ? Player.mix-title + ". " + Player.mix-note : "Salvata per questi due brani. Trascina un'onda per spostarla di un battito alla volta"; }
         }
     }
 }

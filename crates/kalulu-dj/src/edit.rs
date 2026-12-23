@@ -1,5 +1,6 @@
 //! Transizioni scelte a mano per una coppia di brani: linee di volume, equalizzazione ed effetti.
 
+use crate::plan::Style;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +93,8 @@ pub struct Edit {
     /// Durata in battute da quattro.
     pub bars: u32,
     pub curves: Curves,
+    /// Una tecnica intera al posto delle linee: conta solo per `Drop` e `Mashup`.
+    pub technique: Option<Style>,
     /// Secondo del brano che esce in cui comincia; `None` lo sceglie il DJ.
     pub start: Option<f64>,
     /// Secondo del brano che entra da cui parte; `None` lo sceglie il DJ.
