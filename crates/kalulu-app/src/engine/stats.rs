@@ -28,6 +28,16 @@ fn short_day(day: &str) -> String {
     format!("{day}/{month}")
 }
 
+/// Gli ultimi `count` giorni fino a `today`, con zero dove non si è ascoltato.
+fn every_day(heard: &[(String, u32)], today: chrono::NaiveDate, count: i64) -> Vec<(String, u32)> {
+    let days = (0..count).rev().map(|ago| (today - chrono::Duration::days(ago)).to_string());
+    days.map(|day| {
+        let plays = heard.iter().find(|h| h.0 == day).map_or(0, |h| h.1);
+        (day, plays)
+    })
+    .collect()
+}
+
 impl Engine {
     fn load_stats(&self) {
         let Some(app) = self.app.upgrade() else { return };
@@ -43,7 +53,13 @@ impl Engine {
                 let now = kalulu_data::now_ms();
                 data.stats(days.map_or(0, |d| now - d * DAY_MS), now + 1).unwrap_or_default()
             },
-            |e, numbers| e.show_stats(numbers),
+            move |e, mut numbers| {
+                // Si vedono anche i giorni senza musica.
+                if let Some(days @ ..=30) = days {
+                    numbers.days = every_day(&numbers.days, chrono::Local::now().date_naive(), days);
+                }
+                e.show_stats(numbers)
+            },
         );
     }
 
@@ -93,6 +109,14 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silent_days_stay_in_the_chart() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+        let days = every_day(&[("2026-02-28".into(), 4)], today, 7);
+        assert_eq!((days.len(), days[5].clone()), (7, ("2026-02-28".into(), 4)));
+        assert_eq!((days[0].0.as_str(), days[6].clone()), ("2026-02-23", ("2026-03-01".into(), 0)));
+    }
 
     #[test]
     fn numbers_are_easy_to_read() {

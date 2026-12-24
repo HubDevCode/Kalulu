@@ -1291,7 +1291,7 @@ impl Engine {
             let (youtube, data, spotify, text) = (youtube.clone(), data.clone(), spotify.clone(), text.clone());
             let (web, start) = (youtube.clone(), text.clone());
             work(
-                move || web.suggestions(&start).map(|s| s.queries).unwrap_or_default(),
+                move || log("suggerimenti", web.suggestions(&start)).map(|s| s.queries).unwrap_or_default(),
                 move |e, words| {
                     if e.searching.get() == turn {
                         e.ui(|app| app.global::<Catalog>().set_suggestions(list(words.into_iter().take(8).map(Into::into).collect())));

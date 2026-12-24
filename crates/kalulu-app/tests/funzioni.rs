@@ -32,6 +32,8 @@ fn every_page_talks_to_the_engine() {
     player.invoke_seek(0.3);
     stage.wait("riga cantata", 10, || lyrics.get_line() > 2);
     stage.wait("sfondo sfocato", 15, || player.get_haze_even().size().width > 0 || player.get_haze_odd().size().width > 0);
+    // La pagina nasce quando viene disegnata, poi scorre fino alla riga.
+    stage.shot("testo");
     stage.rest(1500);
     stage.shot("testo");
     let before = lyrics.get_now();
@@ -111,11 +113,13 @@ fn every_page_talks_to_the_engine() {
     stage.wait("radio", 20, || catalog.get_related().row_count() > 0);
     catalog.invoke_search_podcasts("storia".into());
     stage.wait("podcast", 20, || catalog.get_podcasts().row_count() > 0);
+    // Un ascolto conta dopo trenta secondi.
+    stage.rest(25_000);
     player.invoke_skip(1);
-    stage.rest(1500);
+    stage.rest(1000);
     nav.invoke_go(Page::Stats);
-    stage.rest(500);
-    println!("  ascolti: {}", app.global::<Stats>().get_plays());
+    stage.shot("ascolti");
+    stage.wait("ascolti", 5, || app.global::<Stats>().get_plays() == "1");
     stage.shot("ascolti");
     kalulu_app::close();
 }

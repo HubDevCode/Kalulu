@@ -88,7 +88,7 @@ export component DownloadsPage inherits ScrollView {
             VerticalLayout {
                 horizontal-stretch: 1;
                 Label { text: "Scaricati"; font-size: 30px; font-weight: 700; }
-                Muted { text: Lists.ready.length + " brani · " + Lists.space; }
+                Muted { text: Lists.ready.length + (Lists.ready.length == 1 ? " brano" : " brani") + " · " + Lists.space; }
             }
             if Lists.loading.length > 0: VerticalLayout { alignment: center; Button { text: Lists.paused ? "Riprendi" : "Metti in pausa"; tonal: true; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
         }
@@ -228,7 +228,7 @@ export component StatsPage inherits ScrollView {
                 property <int> at: r * 2 + n;
                 preferred-width: 0; min-width: 0; horizontal-stretch: 1;
                 value: [Stats.time, Stats.plays, Stats.streak, Stats.favourite-hour][self.at];
-                name: ["di musica", "ascolti", "di fila al massimo", "ora preferita"][self.at];
+                name: ["di musica", Stats.plays == "1" ? "ascolto" : "ascolti", "di fila al massimo", "ora preferita"][self.at];
                 strong: self.at == 0;
             }
         }

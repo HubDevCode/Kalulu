@@ -287,12 +287,13 @@ export component SongRow inherits Rectangle {
             if root.current: Rectangle { border-radius: Theme.thumb; background: #00000090; PlayingBars { width: 22px; height: 22px; } }
         }
         VerticalLayout {
+            horizontal-stretch: 1;
             alignment: center;
             spacing: 4px;
             Label { text: song.title; font-weight: 500; color: root.current ? Theme.primary : Theme.on-surface; }
             Muted { text: song.artist; }
         }
-        if song.length != "" && !Look.compact: Muted { text: song.length; }
+        if song.length != "" && !Look.compact: Muted { text: song.length; min-width: self.preferred-width; horizontal-stretch: 0; }
         if root.more: Rectangle { width: 40px; }
     }
     touch := TouchArea {

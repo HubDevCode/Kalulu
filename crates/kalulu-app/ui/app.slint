@@ -281,7 +281,7 @@ component SidePanel inherits Rectangle {
                 Label {
                     width: parent.width - 24px;
                     horizontal-alignment: center;
-                    text: at >= 0 && at < Lyrics.verses.length ? (Lyrics.verses[at].gap ? "♪" : Lyrics.verses[at].text) : "";
+                    text: at >= 0 && at < Lyrics.verses.length ? (Lyrics.verses[at].gap ? "♪" : Lyrics.verses[at].text) : i == 1 ? "♪" : "";
                     font-weight: 700;
                     color: i == 1 ? Theme.on-secondary-container : Theme.on-surface;
                     opacity: i == 1 ? 1 : 0.38;
