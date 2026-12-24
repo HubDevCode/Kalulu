@@ -432,7 +432,10 @@ export component Toast inherits Rectangle {
     property <float> shown: root.open ? 1 : 0;
     animate shown { duration: 260ms; easing: ease-out-back; }
     property <int> turn: Nav.toasts;
-    property <int> seen;
+    // Mentre se ne va la scritta resta.
+    property <string> said;
+    property <string> now: Nav.toast;
+    changed now => { if root.now != "" { root.said = root.now; } }
     visible: root.shown > 0;
     changed turn => { away.running = false; away.running = true; }
     away := Timer { interval: 5s; running: false; triggered => { self.running = false; Nav.toast = ""; } }
@@ -449,7 +452,7 @@ export component Toast inherits Rectangle {
         line := HorizontalLayout {
             padding-left: 24px; padding-right: Nav.toast-action == "" ? 24px : 8px;
             spacing: 12px;
-            Label { text: Nav.toast; color: Theme.surface; font-weight: 600; }
+            Label { text: root.open ? Nav.toast : root.said; color: Theme.surface; font-weight: 600; }
             if Nav.toast-action != "": VerticalLayout {
                 alignment: center;
                 Rectangle {

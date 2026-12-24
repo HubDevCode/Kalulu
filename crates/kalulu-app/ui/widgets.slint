@@ -784,7 +784,7 @@ export component Field inherits Rectangle {
         selection-foreground-color: Theme.on-primary;
         accessible-role: text-input;
         accessible-label: root.hint;
-        accepted => { root.accepted(); }
+        accepted => { if Look.phone { self.clear-focus(); } root.accepted(); }
         edited => { root.edited(self.text); }
     }
     if input.text == "": Muted { x: 20px; width: root.width - 40px; text: root.hint; font-size: 15px; }

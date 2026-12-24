@@ -38,8 +38,10 @@ macro_rules! drawn {
 
 /// L'immagine di una copertina interna.
 pub fn built_in(url: &str) -> Option<&'static [u8]> {
-    let all = drawn!["liked", "downloaded", "top100", "cached", "uploaded", "podcasts", "episodes_for_later", "radio", "history", "local"];
+    let all = drawn!["liked", "downloaded", "top100", "cached", "uploaded", "podcasts", "episodes_for_later", "radio", "history", "local", "local_phone"];
     let name = url.strip_prefix(BUILT_IN)?;
+    // Il disegno di un computer, sul telefono, no.
+    let name = if cfg!(target_os = "android") && name == "local" { "local_phone" } else { name };
     all.into_iter().find(|c| c.0 == name).map(|c| c.1)
 }
 

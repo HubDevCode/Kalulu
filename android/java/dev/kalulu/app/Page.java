@@ -6,6 +6,8 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
+import android.webkit.ConsoleMessage;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,6 +30,13 @@ final class Page {
         settings.setBlockNetworkLoads(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        // Ciò che una pagina scrive nella sua console non finisce nel registro di Android.
+        page.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage message) {
+                return true;
+            }
+        });
         page.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView from, String url) {

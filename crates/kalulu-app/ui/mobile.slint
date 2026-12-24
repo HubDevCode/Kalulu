@@ -203,17 +203,18 @@ export component MobilePlayer inherits Rectangle {
             padding-top: Look.top;
             // Col Canvas a tutto schermo restano solo copertina, titolo e barra.
             Rectangle {
-                height: 64px;
+                height: root.wide ? 56px : 64px;
                 visible: root.full > 0;
                 opacity: root.full;
                 HorizontalLayout {
-                    padding: 12px;
+                    padding: root.wide ? 8px : 12px;
                     IconButton { filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
-                    Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
+                    if root.wide && Player.has-video: HorizontalLayout { horizontal-stretch: 1; alignment: center; ModeSwitch { } }
+                    if !root.wide || !Player.has-video: Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
                     IconButton { filled: true; label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
                 }
             }
-            if Player.has-video: Rectangle { height: 40px * root.full; opacity: root.full; visible: root.full > 0; HorizontalLayout { alignment: center; ModeSwitch { } } }
+            if Player.has-video && !root.wide: Rectangle { height: 40px * root.full; opacity: root.full; visible: root.full > 0; HorizontalLayout { alignment: center; ModeSwitch { } } }
             if Look.line-shown && Look.line-above && !root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: HorizontalLayout {
                 padding-left: 24px; padding-right: 24px;
                 Label { height: 32px; text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
@@ -257,15 +258,16 @@ export component MobilePlayer inherits Rectangle {
                 Timeline { progress <=> Player.progress; seconds: Player.seconds; playing: Player.playing; }
             }
             Rectangle {
-                height: 140px * root.full;
+                height: self.tall * root.full;
+                property <length> tall: root.wide ? 124px : 140px;
                 opacity: root.full;
                 visible: root.full > 0;
                 clip: root.full < 1;
                 VerticalLayout {
-                    y: 0; height: 140px;
+                    y: 0; height: parent.tall;
                     padding-left: 20px; padding-right: 20px; padding-top: 12px;
                     spacing: 12px;
-                Transport { size: 76px; side: 56px; playing: Player.playing; skip(n) => { Player.skip(n); } }
+                Transport { size: root.wide ? 60px : 76px; side: root.wide ? 48px : 56px; playing: Player.playing; skip(n) => { Player.skip(n); } }
                 HorizontalLayout {
                     alignment: space-between;
                     Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
@@ -278,19 +280,21 @@ export component MobilePlayer inherits Rectangle {
                 }
                 }
             }
-            Rectangle { height: 32px - 20px * root.full; }
-            Rectangle { height: root.strip * root.full; }
+            Rectangle { height: root.wide ? Look.bottom : 32px - 20px * root.full; }
+            if !root.wide: Rectangle { height: root.strip * root.full; }
         }
         LyricsStrip {
-            x: 10px; y: parent.height - self.height * root.full;
+            x: 10px + (root.wide ? Look.left : 0px); y: parent.height - self.height * root.full;
             opacity: root.full;
-            width: parent.width - 20px; height: root.strip;
+            width: (root.wide ? column.x - Look.left : parent.width) - 20px; height: root.strip;
             border-top-left-radius: Theme.large;
             border-top-right-radius: Theme.large;
             visible: verses.shown == 0 && root.full > 0;
         }
         pull := SwipeGestureHandler {
+            x: 0;
             y: parent.height - self.height;
+            width: root.wide ? column.x : parent.width;
             height: root.strip;
             enabled: !root.bare;
             handle-swipe-up: true;

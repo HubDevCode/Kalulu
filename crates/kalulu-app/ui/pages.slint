@@ -217,6 +217,8 @@ export component SearchPage inherits Rectangle {
             accessible-role: text-input;
             accessible-label: "Cerca";
             edited => { Catalog.search(self.text); }
+            // Invio sul telefono: la tastiera lascia posto ai risultati.
+            accepted => { if Look.phone { self.clear-focus(); } }
         }
         if input.text == "": Muted { x: 54px; font-size: 16px; text: "Brani, album, artisti"; }
         if input.text != "": IconButton {

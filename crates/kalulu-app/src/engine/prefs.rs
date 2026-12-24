@@ -57,7 +57,7 @@ const ROOT: [(&str, &[(&str, i32, &str, &str)]); 5] = [
         ("storage", 13, "Archiviazione", "Cache, download"),
         ("backup", 7, "Backup e ripristino", "Copie di sicurezza e importazioni"),
     ]),
-    ("Applicazione e informazioni", &[("about", 9, "Informazioni", "Versione, scorciatoie, diagnostica")]),
+    ("Applicazione e informazioni", &[("about", 9, "Informazioni", if cfg!(target_os = "android") { "Versione, diagnostica" } else { "Versione, scorciatoie, diagnostica" })]),
 ];
 const SERVICES: &str = "services";
 
@@ -169,7 +169,7 @@ impl Row {
 }
 
 /// Ciò che ha senso solo con una finestra, una tastiera o le cartelle di un computer.
-const DESKTOP_ROWS: [&str; 5] = ["matugen", "bottom-bar", "swapped", "visualizer", "shortcuts"];
+const DESKTOP_ROWS: [&str; 6] = ["matugen", "tray", "bottom-bar", "swapped", "visualizer", "shortcuts"];
 
 /// La stessa pagina per il telefono: senza le righe del computer, che non si nomina più.
 fn for_phone(page: &mut Page) {

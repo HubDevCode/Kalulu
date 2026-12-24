@@ -72,6 +72,12 @@ fn fonts() -> Arc<fontdb::Database> {
         .get_or_init(|| {
             let mut all = fontdb::Database::new();
             all.load_system_fonts();
+            // Android non ha un elenco dei font: sono tutti in una cartella.
+            #[cfg(target_os = "android")]
+            {
+                all.load_fonts_dir("/system/fonts");
+                all.set_sans_serif_family("Roboto");
+            }
             all.load_fonts_dir(crate::fonts::folder());
             Arc::new(all)
         })
