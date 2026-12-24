@@ -277,7 +277,7 @@ function chiudiParole() {
   foglioAperto = false; tendina.hidden = true; testiera.hidden = true; app.classList.remove("con-foglio");
   $$(".k-parole").find((b) => b.offsetParent)?.focus({ preventScroll: true });
 }
-$(".k-aspetti button").forEach((b) => b.onclick = () => impostaAspetto(b.dataset.aspect));
+$$(".k-aspetti button").forEach((b) => b.onclick = () => impostaAspetto(b.dataset.aspect));
 $$(".k-parole").forEach((b) => b.onclick = apriParole);
 $(".k-sheet .k-tondo").onclick = chiudiParole;
 tendina.onclick = chiudiParole;
