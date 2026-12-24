@@ -9,8 +9,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::channel;
 
-/// Apre Kalulu e aspetta che Android lo chiuda.
-pub fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
+/// Una finestra di Android: la prima volta apre Kalulu, poi mostra quello che c'è già. La musica e tutto il
+/// resto vivono in un thread che va avanti anche quando la finestra si chiude.
+pub fn host(android: AndroidApp) {
+    i_slint_backend_android_activity::host(android, |android| {
+        if let Err(e) = run(android) {
+            eprintln!("Kalulu non parte: {e}");
+        }
+    });
+}
+
+/// Apre Kalulu e resta finché non si chiude davvero.
+fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     let home = android.internal_data_path().ok_or("Android non dà una cartella")?;
     let cache = home.with_file_name("cache");
     std::fs::create_dir_all(&cache)?;
@@ -23,15 +33,17 @@ pub fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     // Come Kalulu si presenta agli altri dispositivi.
     // SAFETY: nessun thread di Kalulu è ancora partito.
     unsafe { std::env::set_var("HOSTNAME", ask("model", "")) };
+    // La grafica viene prima del resto, come il thread dell'interfaccia di ogni app.
+    // SAFETY: cambia solo la precedenza di questo thread.
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, -10) };
     slint::android::init_with_event_listener(android, |event| match event {
+        PollEvent::Main(MainEvent::InputAvailable) => crate::engine::touched(),
         PollEvent::Main(MainEvent::Start) => crate::engine::seen(true),
         PollEvent::Main(MainEvent::Stop) => crate::engine::seen(false),
         _ => {}
     })?;
     let app = crate::open()?;
     app.global::<crate::Nav>().set_starting(true);
-    // Gli schermi a 90 o 120 Hz: sessanta disegni al secondo bastano.
-    let _ = app.window().set_rendering_notifier(|state, _| crate::rest_between_frames(&state));
     let result = app.run();
     crate::close();
     if let Err(e) = result {

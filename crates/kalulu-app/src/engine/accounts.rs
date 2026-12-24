@@ -195,6 +195,7 @@ pub(super) struct Choices {
     pub show_uploaded: bool,
     /// Avanti e indietro spostano dentro all'episodio invece di cambiarlo.
     pub podcast_skip: bool,
+    pub phone: Phone,
     pub shown: kalulu_home::Visibility,
 
     // Spazio, in MB
@@ -213,6 +214,20 @@ pub(super) struct Choices {
     pub discord: kalulu_services::discord::Options,
     pub rules: kalulu_services::scrobble::Rules,
     pub connect_port: u16,
+}
+
+/// Le «Varie» di Meld, che valgono solo sul telefono.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Phone {
+    /// Tolta dalle app recenti, la musica si ferma; altrimenti continua.
+    pub stop_on_close: bool,
+    /// «Mi piace» al posto di Precedente nella notifica.
+    pub like_first: bool,
+    pub bluetooth: bool,
+    pub pause_on_mute: bool,
+    /// Lo schermo resta acceso: 0 mai, 1 col player, 2 coi testi, 3 con tutti e due.
+    pub awake: i32,
 }
 
 impl Default for Choices {
@@ -274,6 +289,7 @@ impl Default for Choices {
             show_cached: true,
             show_uploaded: true,
             podcast_skip: false,
+            phone: Phone::default(),
             shown: Default::default(),
             audio_cache: 1024,
             image_cache: 256,
@@ -486,6 +502,8 @@ impl Engine {
         self.use_translator();
         self.remote.set_filter(c.filter.clone());
         self.votes.set_options(c.votes());
+        #[cfg(target_os = "android")]
+        super::pocket::explain(&c.phone);
         self.auto_backup.set_frequency(c.auto_backup());
         self.likes.set_options(c.likes());
         self.listening.set_options(c.listening(self.access.scrobble()));

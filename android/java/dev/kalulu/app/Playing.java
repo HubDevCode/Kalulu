@@ -13,12 +13,15 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -40,6 +43,11 @@ public final class Playing extends Service {
     private static Playing service;
     private static JSONObject state = new JSONObject();
 
+    /** Le «Varie» scelte nelle impostazioni: `stop`, `like`, `bluetooth`, `mute`. */
+    private static JSONObject choices = new JSONObject();
+    /** La finestra è stata tolta dalle app recenti, o Android l'ha chiusa. */
+    private static boolean closed;
+
     private MediaSession session;
     private AudioManager audio;
     private AudioFocusRequest focus;
@@ -48,6 +56,8 @@ public final class Playing extends Service {
     /** Ci ha zittiti un'altra app per poco: quando finisce si riprende. */
     private boolean silenced;
     private boolean focused;
+    /** Il volume a zero ha messo in pausa: quando torna si riprende. */
+    private boolean muted;
     private String coverOf = "";
     private Bitmap cover;
 
@@ -58,8 +68,97 @@ public final class Playing extends Service {
         }
     };
 
+    private final BroadcastReceiver volume = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            boolean silent = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
+            if (silent && choices.optBoolean("mute") && state.optBoolean("playing")) {
+                muted = true;
+                Bridge.say("media", "pause");
+            } else if (!silent && muted) {
+                muted = false;
+                Bridge.say("media", "play");
+            }
+        }
+    };
+
+    private final AudioDeviceCallback outputs = new AudioDeviceCallback() {
+        /** La prima volta Android elenca ciò che era già collegato. */
+        private boolean known;
+
+        @Override
+        public void onAudioDevicesAdded(AudioDeviceInfo[] all) {
+            boolean first = !known;
+            known = true;
+            if (first || !choices.optBoolean("bluetooth") || state.optBoolean("playing")) {
+                return;
+            }
+            for (AudioDeviceInfo one : all) {
+                int kind = one.getType();
+                // Cuffie e casse Bluetooth, apparecchi acustici e Bluetooth LE.
+                if (one.isSink() && (kind == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || kind == 23 || kind == 26 || kind == 27)) {
+                    Bridge.say("media", "play");
+                    return;
+                }
+            }
+        }
+    };
+
+    // Quando fermarsi, con la regola di Meld: chiusa l'app la musica va avanti; se è in pausa si aspetta un
+    // minuto e poi ci si spegne. Se si è scelto così, ci si ferma subito.
+
+    private static final Runnable END = () -> {
+        if (closed && !state.optBoolean("playing")) {
+            quit();
+        }
+    };
+
+    private static void quit() {
+        Bridge.say("quit", "");
+        if (service != null) {
+            service.stopForeground(true);
+            service.stopSelf();
+        }
+        // Di solito esce prima Rust, dopo aver salvato.
+        SCREEN.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 5_000);
+    }
+
+    /** La finestra non c'è più; `removed` se l'ha tolta chi usa il telefono. */
+    static void left(boolean removed) {
+        closed = true;
+        if (removed && choices.optBoolean("stop")) {
+            quit();
+        } else {
+            wait(state.optBoolean("playing"));
+        }
+    }
+
+    static void back() {
+        closed = false;
+        SCREEN.removeCallbacks(END);
+    }
+
+    private static void wait(boolean playing) {
+        SCREEN.removeCallbacks(END);
+        if (closed && !playing) {
+            SCREEN.postDelayed(END, 60_000);
+        }
+    }
+
+    static void choose(JSONObject now) {
+        SCREEN.post(() -> {
+            choices = now;
+            if (service != null) {
+                service.refresh();
+            }
+        });
+    }
+
     static void show(Context context, JSONObject now) {
         SCREEN.post(() -> {
+            if (now.optBoolean("playing") != state.optBoolean("playing")) {
+                wait(now.optBoolean("playing"));
+            }
             state = now;
             if (service != null) {
                 service.refresh();
@@ -90,6 +189,13 @@ public final class Playing extends Service {
         wifi = ((WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "kalulu:musica");
         wifi.setReferenceCounted(false);
         registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        IntentFilter louder = new IntentFilter("android.media.VOLUME_CHANGED_ACTION");
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(volume, louder, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(volume, louder);
+        }
+        audio.registerAudioDeviceCallback(outputs, SCREEN);
         session = new MediaSession(this, "Kalulu");
         session.setCallback(new MediaSession.Callback() {
             @Override
@@ -146,16 +252,17 @@ public final class Playing extends Service {
         return START_NOT_STICKY;
     }
 
-    /** Tolta dalle app recenti, la musica smette. */
     @Override
     public void onTaskRemoved(Intent intent) {
-        stopSelf();
+        left(true);
     }
 
     @Override
     public void onDestroy() {
         service = null;
         unregisterReceiver(unplugged);
+        unregisterReceiver(volume);
+        audio.unregisterAudioDeviceCallback(outputs);
         audio.abandonAudioFocusRequest(focus);
         awake.release();
         wifi.release();
@@ -218,12 +325,19 @@ public final class Playing extends Service {
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover)
                 .build());
         boolean liked = state.optBoolean("liked");
-        session.setPlaybackState(new PlaybackState.Builder()
+        boolean likeFirst = choices.optBoolean("like");
+        PlaybackState.CustomAction previous = new PlaybackState.CustomAction.Builder("previous", "Precedente", R.drawable.previous).build();
+        PlaybackState.CustomAction like = new PlaybackState.CustomAction.Builder("like", "Mi piace", liked ? R.drawable.heart : R.drawable.heart_line).build();
+        PlaybackState.Builder now = new PlaybackState.Builder().addCustomAction(like);
+        if (likeFirst) {
+            // Senza Precedente tra i comandi, Android mette al suo posto il primo dei nostri.
+            now.addCustomAction(previous);
+        }
+        session.setPlaybackState(now
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
-                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
+                        | PlaybackState.ACTION_SKIP_TO_NEXT | (likeFirst ? 0 : PlaybackState.ACTION_SKIP_TO_PREVIOUS) | PlaybackState.ACTION_SEEK_TO)
                 .setState(state.optBoolean("waiting") ? PlaybackState.STATE_BUFFERING : playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                         state.optLong("position"), playing ? 1f : 0f)
-                .addCustomAction("like", "Mi piace", liked ? R.drawable.heart : R.drawable.heart_line)
                 .build());
         try {
             startForeground(1, notification(playing, liked));
@@ -233,6 +347,9 @@ public final class Playing extends Service {
     }
 
     private Notification notification(boolean playing, boolean liked) {
+        Notification.Action like = key(liked ? R.drawable.heart : R.drawable.heart_line, "Mi piace", "like");
+        Notification.Action previous = key(R.drawable.previous, "Precedente", "previous");
+        boolean likeFirst = choices.optBoolean("like");
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.note)
                 .setLargeIcon(cover)
@@ -243,10 +360,10 @@ public final class Playing extends Service {
                 .setCategory(Notification.CATEGORY_TRANSPORT)
                 .setOngoing(playing)
                 .setShowWhen(false)
-                .addAction(key(R.drawable.previous, "Precedente", "previous"))
+                .addAction(likeFirst ? like : previous)
                 .addAction(playing ? key(R.drawable.pause, "Pausa", "pause") : key(R.drawable.play, "Riproduci", "play"))
                 .addAction(key(R.drawable.next, "Successivo", "next"))
-                .addAction(key(liked ? R.drawable.heart : R.drawable.heart_line, "Mi piace", "like"))
+                .addAction(likeFirst ? previous : like)
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
                 .build();
     }

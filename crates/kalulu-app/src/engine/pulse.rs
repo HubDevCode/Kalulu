@@ -48,6 +48,8 @@ impl Engine {
 
     /// Batte solo mentre suona, e svelto solo se serve.
     pub(super) fn pace_pulse(&self) {
+        #[cfg(target_os = "android")]
+        self.keep_awake();
         let timer = &self.pulse.timer;
         if !self.state.borrow().playing {
             if timer.running() {

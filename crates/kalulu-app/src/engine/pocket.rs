@@ -17,6 +17,13 @@ struct Shown {
 
 pub(super) fn connect(app: &App) {
     app.global::<Look>().set_phone(true);
+    app.global::<Nav>().on_buzz(|| {
+        ask("buzz", "");
+    });
+    // Java ha deciso che è ora: tolta dalle app recenti e niente da suonare, o si vuole così.
+    on("quit", |_| {
+        slint::invoke_from_event_loop(|| slint::quit_event_loop().unwrap_or(())).ok();
+    });
     on("back", |_| on_screen(|e| e.step_back()));
     on("link", |link| called(Some(link.into())));
     on("media", |order| {
@@ -35,11 +42,28 @@ pub(super) fn connect(app: &App) {
     });
 }
 
+/// Le scelte che toccano ad Android.
+pub(super) fn explain(phone: &accounts::Phone) {
+    let say = json!({ "stop": phone.stop_on_close, "like": phone.like_first, "bluetooth": phone.bluetooth, "mute": phone.pause_on_mute });
+    ask("choices", &say.to_string());
+}
+
+/// Un dito sullo schermo.
+pub fn touched() {
+    with(|e| e.ui(|app| app.global::<Nav>().set_touches(app.global::<Nav>().get_touches().wrapping_add(1))));
+}
+
 /// Kalulu si vede o no. Quando non si vede testi, onde e filmati si fermano.
 pub fn seen(now: bool) {
     with(|e| {
         e.ui(|app| app.global::<Look>().set_asleep(!now));
         e.pace_pulse();
+        // Quando non si vede Android può chiudere tutto senza dirlo.
+        if !now {
+            e.saved.borrow_mut().choices.was_playing = e.state.borrow().playing;
+            e.save_session();
+            e.save_settings();
+        }
     });
 }
 
@@ -100,13 +124,41 @@ fn tell(player: &sound::Player, data: &Data, events: &Receiver<Event>) {
 }
 
 impl Engine {
+    /// Avanti e indietro dalla notifica e dalle cuffie: negli episodi spostano, se lo si è scelto.
+    fn skip_from_outside(&self, by: i64) {
+        let podcast = self.state.borrow().song.as_ref().is_some_and(yt::Song::is_podcast);
+        let choices = &self.saved.borrow().choices;
+        if podcast && choices.podcast_skip {
+            let to = self.player.position().ms as i64 + by * i64::from(choices.seek_seconds) * 1000;
+            self.player.seek(to.max(0) as u64);
+        } else if by > 0 {
+            self.player.next();
+        } else {
+            self.player.previous();
+        }
+    }
+
+    /// Lo schermo resta acceso col player aperto, se si è scelto così.
+    pub(super) fn keep_awake(&self) {
+        thread_local!(static LAST: Cell<bool> = const { Cell::new(false) });
+        let mode = self.saved.borrow().choices.phone.awake;
+        let playing = self.state.borrow().playing;
+        self.ui(|app| {
+            let nav = app.global::<Nav>();
+            let on = nav.get_expanded() && !app.global::<Look>().get_asleep() && playing && mode & (if nav.get_lyrics() { 2 } else { 1 }) != 0;
+            if LAST.replace(on) != on {
+                ask("awake", if on { "1" } else { "" });
+            }
+        });
+    }
+
     /// Un comando dalla notifica, dalla schermata di blocco o dalle cuffie: vale sempre per ciò che suona qui.
     fn obey(&self, order: &str) {
         match order {
             "play" => self.player.resume(),
             "pause" => self.player.pause(),
-            "next" => self.player.next(),
-            "previous" => self.player.previous(),
+            "next" => self.skip_from_outside(1),
+            "previous" => self.skip_from_outside(-1),
             "like" => {
                 let song = self.state.borrow().song.clone();
                 if let Some(song) = song {

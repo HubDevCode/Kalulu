@@ -40,7 +40,7 @@ use kalulu_data::Data;
 use kalulu_data::{Aliases, SavedItem, SettingsFile, Sort, StoredSong};
 use crate::mixing::{self, View};
 #[cfg(target_os = "android")]
-pub use pocket::seen;
+pub use pocket::{seen, touched};
 use accounts::{Access, Choices};
 use chosen::Order;
 use devices::Deck;
@@ -620,6 +620,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "android")]
     {
         pocket::connect(app);
+        pocket::explain(&engine.saved.borrow().choices.phone);
         pocket::follow(engine.player.clone(), engine.data.clone());
     }
     app.global::<Sound>().set_levels(engine.levels.clone().into());

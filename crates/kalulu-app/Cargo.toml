@@ -47,6 +47,8 @@ rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "a
 
 [target.'cfg(target_os = "android")'.dependencies]
 kalulu-phone = { path = "../kalulu-phone" }
+i-slint-backend-android-activity = { version = "=1.19.1", features = ["aa-06", "native-activity"] }
+libc = "0.2"
 slint = { version = "1.19", features = ["backend-android-activity-06"] }
 
 [build-dependencies]

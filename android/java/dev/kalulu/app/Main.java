@@ -33,7 +33,9 @@ public final class Main extends NativeActivity {
     @Override
     protected void onCreate(Bundle state) {
         Bridge.main = this;
+        Bridge.home = getApplicationContext();
         super.onCreate(state);
+        smooth();
         // Kalulu disegna anche dietro alle barre di sistema.
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -49,6 +51,27 @@ public final class Main extends NativeActivity {
         if (state == null) {
             receive(getIntent());
         }
+    }
+
+    /** Lo schermo va svelto quanto può: senza chiederlo, a chi disegna da sé Android ne dà sessanta. */
+    private void smooth() {
+        android.view.Display screen = getWindowManager().getDefaultDisplay();
+        android.view.Display.Mode now = screen.getMode();
+        android.view.Display.Mode best = now;
+        for (android.view.Display.Mode one : screen.getSupportedModes()) {
+            if (one.getPhysicalWidth() == now.getPhysicalWidth() && one.getPhysicalHeight() == now.getPhysicalHeight() && one.getRefreshRate() > best.getRefreshRate()) {
+                best = one;
+            }
+        }
+        WindowManager.LayoutParams look = getWindow().getAttributes();
+        look.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(look);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Playing.back();
     }
 
     @Override
@@ -96,9 +119,11 @@ public final class Main extends NativeActivity {
     protected void onDestroy() {
         Site.close();
         Page.close();
-        // Tolta dalle app recenti, Kalulu si spegne tutto.
-        stopService(new Intent(this, Playing.class));
-        Bridge.main = null;
+        // La finestra se ne va, la musica no: quando fermarsi lo decide `Playing`.
+        if (Bridge.main == this) {
+            Bridge.main = null;
+            Playing.left(false);
+        }
         super.onDestroy();
     }
 
@@ -125,6 +150,18 @@ public final class Main extends NativeActivity {
                 return "ok";
             case "background":
                 runOnUiThread(() -> moveTaskToBack(true));
+                return "ok";
+            case "awake":
+                runOnUiThread(() -> {
+                    if (text.isEmpty()) {
+                        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    } else {
+                        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                });
+                return "ok";
+            case "buzz":
+                runOnUiThread(() -> getWindow().getDecorView().performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS));
                 return "ok";
             case "allowed":
                 return allowed(at(text)) ? "ok" : "";
@@ -154,13 +191,6 @@ public final class Main extends NativeActivity {
                     return "ok";
                 }
             }
-            case "model":
-                return Build.MODEL;
-            case "agent":
-                return WebSettings.getDefaultUserAgent(this);
-            case "now":
-                Playing.show(this, new JSONObject(text));
-                return "ok";
             case "page-open":
                 runOnUiThread(() -> Page.open(this, text));
                 return "ok";
@@ -179,7 +209,7 @@ public final class Main extends NativeActivity {
                 runOnUiThread(Site::close);
                 return "ok";
             default:
-                return "";
+                return Bridge.answer(this, what, text);
         }
     }
 

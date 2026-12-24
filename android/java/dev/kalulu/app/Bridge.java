@@ -1,12 +1,18 @@
 package dev.kalulu.app;
 
+import android.content.Context;
+import android.os.Build;
+import android.webkit.WebSettings;
 import java.util.ArrayList;
 import java.util.List;
+import org.json.JSONObject;
 
 /** Il ponte con Rust: da lì si chiede con `ask`, da qui si racconta con `say`. Vedi `crates/kalulu-phone`. */
 final class Bridge {
     /** L'app aperta; `null` se Android l'ha chiusa. */
     static volatile Main main;
+    /** Kalulu senza finestra: c'è sempre. */
+    static volatile Context home;
     private static boolean ready;
     private static final List<String[]> waiting = new ArrayList<>();
 
@@ -32,14 +38,29 @@ final class Bridge {
             open();
             return "";
         }
-        if (app == null) {
-            return "";
-        }
         try {
-            return app.answer(what, text);
+            return app != null ? app.answer(what, text) : home != null ? answer(home, what, text) : "";
         } catch (Exception e) {
             android.util.Log.e("Kalulu", what, e);
             return "";
+        }
+    }
+
+    /** Ciò che si può chiedere anche a finestra chiusa. */
+    static String answer(Context context, String what, String text) throws Exception {
+        switch (what) {
+            case "model":
+                return Build.MODEL;
+            case "agent":
+                return WebSettings.getDefaultUserAgent(context);
+            case "now":
+                Playing.show(context, new JSONObject(text));
+                return "ok";
+            case "choices":
+                Playing.choose(new JSONObject(text));
+                return "ok";
+            default:
+                return "";
         }
     }
 

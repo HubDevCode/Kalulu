@@ -3,9 +3,7 @@
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
-    if let Err(e) = kalulu_app::phone::run(app) {
-        eprintln!("Kalulu non parte: {e}");
-    }
+    kalulu_app::phone::host(app);
 }
 
 /// Skia già compilata usa una funzione della libreria C++ più nuova di quella dell'NDK 28: l'impronta di

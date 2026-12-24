@@ -71,7 +71,7 @@ impl Engine {
         if dj {
             mix.push(Row::widget("w:tuning", "Regolazioni del DJ", "Tecnica, durata, tempo, tonalità, filtri ed eco"));
         }
-        page("player", "Lettore e audio", "", vec![
+        let mut groups = vec![
             group("Generale", vec![
                 Row::choice("quality", "Qualità audio", "Una qualità superiore richiede più dati e spazio di archiviazione", &["Bassa", "Automatica", "Alta"], c.quality, |s, i| s.choices.quality = i),
                 Row::toggle("sponsor", "SponsorBlock (podcast)", "Salta sponsor, autopromozione e inviti a interagire solo negli episodi dei podcast", c.sponsor, |s, on| s.choices.sponsor = on),
@@ -110,7 +110,19 @@ impl Engine {
                 Row::toggle("download-likes", "Scarica automaticamente quando metti Mi piace", "", saved.download_likes, |s, on| s.download_likes = on),
                 Row::toggle("download-saved", "Scarica automaticamente album e playlist salvate", "", c.download_saved, |s, on| s.choices.download_saved = on),
             ]),
-        ])
+        ];
+        // Le stesse di Meld, che sul computer non ci sono.
+        if cfg!(target_os = "android") {
+            let phone = &c.phone;
+            groups.push(group("Varie", vec![
+                Row::toggle("stop-on-close", "Interrompi la riproduzione alla chiusura dell'app", "Interrompe la riproduzione quando Kalulu viene chiusa dalle app recenti. Se è spenta la musica continua, e la comandi dalla notifica", phone.stop_on_close, |s, on| s.choices.phone.stop_on_close = on),
+                Row::toggle("like-first", "Sostituisci Precedente con Mi piace", "Mette Mi piace tra i controlli multimediali principali di Android. Il pulsante Precedente passa alle azioni extra e potrebbe essere nascosto su alcuni dispositivi", phone.like_first, |s, on| s.choices.phone.like_first = on),
+                Row::toggle("bluetooth", "Riprendi alla connessione Bluetooth", "Riprende la riproduzione in pausa quando si connette un dispositivo audio Bluetooth mentre il lettore è attivo", phone.bluetooth, |s, on| s.choices.phone.bluetooth = on),
+                Row::toggle("pause-on-mute", "Metti in pausa quando l'audio è disattivato", "Mette in pausa la riproduzione quando il volume è azzerato e la riprende quando torna", phone.pause_on_mute, |s, on| s.choices.phone.pause_on_mute = on),
+                Row::choice("awake", "Mantieni lo schermo acceso", "Scegli se il lettore o i testi mantengono lo schermo attivo", &["Mai", "Lettore", "Testi", "Testi + Lettore"], phone.awake, |s, i| s.choices.phone.awake = i),
+            ]));
+        }
+        page("player", "Lettore e audio", "", groups)
     }
 
     fn lyrics_pages(&self) -> Vec<Page> {

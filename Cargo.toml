@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "3.0.0"
@@ -10,6 +11,12 @@ license = "GPL-3.0-only"
 [workspace.dependencies]
 kalulu-dj = { path = "crates/kalulu-dj" }
 kalulu-youtube = { path = "crates/kalulu-youtube" }
+
+# Slint 1.19.1 con i nostri ritocchi (cercare «Kalulu» nei sorgenti): chi segue il dito, e l'interfaccia che
+# su Android sopravvive alla finestra.
+[patch.crates-io]
+i-slint-core = { path = "vendor/i-slint-core" }
+i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-activity" }
 
 # Senza i dati di debug delle librerie la cartella target pesa molto meno.
 # Interfaccia, immagini e suono fanno molti conti: senza ottimizzazioni anche `cargo run` va a scatti.
