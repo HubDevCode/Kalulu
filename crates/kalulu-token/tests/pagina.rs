@@ -100,3 +100,32 @@ fn the_picture_follows_the_window() {
     page.resize(412.0, 796.0, 1.0);
     assert_eq!(drain(1500), (412, 796));
 }
+
+/// Cancella, frecce, Canc e scorciatoie: quello che resta nel campo si legge copiandolo.
+#[test]
+#[ignore = "usa la rete e WebKit"]
+fn editing_keys_work() {
+    let (left, home, backspace, delete) = (0xff51, 0xff50, 0xff08, 0xffff);
+    let (sender, seen) = channel();
+    let page = Browser::open_with(env!("CARGO_BIN_EXE_kalulu-token").into(), "google", move |what| drop(sender.send(what))).unwrap();
+    page.resize(412.0, 780.0, 1.0);
+    page.focus();
+    std::thread::sleep(Duration::from_secs(9));
+    let press = |value: u32, state: u32| {
+        page.key(value, state, true);
+        page.key(value, state, false);
+        std::thread::sleep(Duration::from_millis(30));
+    };
+    "provax@è".chars().for_each(|c| press(c as u32, 0));
+    // provax@è → provax → prova → rova → rov|a → roa
+    [backspace, backspace, backspace, home, delete].into_iter().for_each(|k| press(k, 0));
+    press(0xff57, 0);
+    [left, backspace].into_iter().for_each(|k| press(k, 0));
+    press('a' as u32, 4);
+    press('c' as u32, 4);
+    let copied = std::iter::from_fn(|| seen.recv_timeout(Duration::from_secs(3)).ok()).find_map(|what| match what {
+        Seen::Copied(text) => Some(text),
+        _ => None,
+    });
+    assert_eq!(copied.as_deref(), Some("roa"));
+}

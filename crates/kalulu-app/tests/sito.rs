@@ -54,6 +54,9 @@ fn the_login_page_lives_inside_the_window() {
     for c in "prova".chars() {
         write(c.to_string().into());
     }
+    // Uno sbaglio si cancella: resta «pro».
+    write(Key::Backspace.into());
+    write(Key::Backspace.into());
     stage.rest(1000);
     stage.shot("sito-google");
     size(1280, 900);

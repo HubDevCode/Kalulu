@@ -294,6 +294,33 @@ unsafe fn send<T>(library: &Library, kind: c_int, fill: impl FnOnce(&mut T)) {
     }
 }
 
+/// `GdkKeymapKey`.
+#[repr(C)]
+struct Place {
+    code: c_uint,
+    group: c_int,
+    level: c_int,
+}
+
+/// Dove sta un tasto sulla tastiera di adesso: Cancella, frecce e scorciatoie GTK le riconosce da qui
+/// e non dal valore. Zero per i caratteri che la tastiera non ha.
+unsafe fn place_of(library: &Library, value: c_uint) -> (u16, u8) {
+    // SAFETY: firme di GDK 3; l'elenco è nostro e si libera qui.
+    unsafe {
+        let display = function::<unsafe extern "C" fn() -> Pointer>(library, "gdk_display_get_default")();
+        let keymap = function::<unsafe extern "C" fn(Pointer) -> Pointer>(library, "gdk_keymap_get_for_display")(display);
+        let (mut places, mut count): (*mut Place, c_int) = (ptr::null_mut(), 0);
+        type Entries = unsafe extern "C" fn(Pointer, c_uint, *mut *mut Place, *mut c_int) -> c_int;
+        if function::<Entries>(library, "gdk_keymap_get_entries_for_keyval")(keymap, value, &mut places, &mut count) == 0 || places.is_null() {
+            return (0, 0);
+        }
+        let found = std::slice::from_raw_parts(places, count.max(0) as usize).iter().min_by_key(|p| (p.group, p.level));
+        let place = found.map_or((0, 0), |p| (p.code as u16, p.group as u8));
+        function::<unsafe extern "C" fn(Pointer)>(library, "g_free")(places.cast());
+        place
+    }
+}
+
 const MOVE: c_int = 3;
 const DOWN: c_int = 4;
 const UP: c_int = 7;
@@ -341,9 +368,13 @@ extern "C" fn on_order(order: Pointer) -> c_int {
                     (e.time, e.x, e.y, e.x_root, e.y_root) = (time as u32, n(0), n(1), n(0), n(1));
                     (e.direction, e.delta_x, e.delta_y) = (4, n(2), n(3));
                 }),
-                "key" => send::<Key>(library, if n(2) > 0.0 { KEY_DOWN } else { KEY_UP }, |e| {
-                    (e.time, e.value, e.state) = (time as u32, n(0) as c_uint, n(1) as c_uint);
-                }),
+                "key" => {
+                    let (code, group) = place_of(library, n(0) as c_uint);
+                    send::<Key>(library, if n(2) > 0.0 { KEY_DOWN } else { KEY_UP }, |e| {
+                        (e.time, e.value, e.state) = (time as u32, n(0) as c_uint, n(1) as c_uint);
+                        (e.code, e.group) = (code, group);
+                    });
+                }
                 "paste" => {
                     if let Ok(text) = CString::new(value.as_str().unwrap_or_default()) {
                         type Edit = unsafe extern "C" fn(Pointer, *const c_char, *const c_char);
@@ -429,7 +460,7 @@ type GetLoad = unsafe extern "C" fn(Pointer, *const c_char);
 
 /// I nomi delle funzioni che servono: così una prova dice subito se ne manca una.
 #[cfg(test)]
-const NEEDED: [&str; 52] = [
+const NEEDED: [&str; 54] = [
     "gtk_init_check", "gtk_offscreen_window_new", "gtk_offscreen_window_get_pixbuf", "gtk_window_resize", "gtk_container_add", "gtk_widget_show_all",
     "gtk_widget_set_size_request", "gtk_widget_get_window", "gtk_widget_grab_focus", "gtk_main", "gtk_main_do_event", "gdk_event_new", "gdk_event_free",
     "gdk_event_set_device", "gdk_display_get_default", "gdk_display_get_default_seat", "gdk_seat_get_keyboard", "gdk_seat_get_pointer",
@@ -441,6 +472,7 @@ const NEEDED: [&str; 52] = [
     "webkit_web_view_set_zoom_level", "webkit_web_view_go_back", "webkit_web_view_reload", "webkit_web_view_execute_editing_command_with_argument",
     "webkit_web_context_get_cookie_manager", "webkit_cookie_manager_get_cookies", "webkit_cookie_manager_get_cookies_finish",
     "webkit_user_content_manager_register_script_message_handler", "webkit_javascript_result_get_js_value", "jsc_value_to_string", "g_free",
+    "gdk_keymap_get_for_display", "gdk_keymap_get_entries_for_keyval",
 ];
 
 #[cfg(test)]
