@@ -656,8 +656,14 @@ impl Worker {
             done: 0,
             mixer: Mixer::with_parts(
                 plan.clone(),
-                (Shelf(out.track.clone()), parts.as_ref().map(|p| (p[0].clone(), out.track.gain()))),
-                (Shelf(deck.track.clone()), parts.as_ref().map(|p| (p[1].clone(), deck.track.gain()))),
+                (
+                    Shelf(out.track.clone()),
+                    parts.as_ref().map(|p| (p[0].clone(), out.track.gain())),
+                ),
+                (
+                    Shelf(deck.track.clone()),
+                    parts.as_ref().map(|p| (p[1].clone(), deck.track.gain())),
+                ),
                 RATE,
                 until,
                 late as usize,

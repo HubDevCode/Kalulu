@@ -175,11 +175,7 @@ impl Library for Online {
             excluded: excluded.clone(),
             ..Default::default()
         };
-        let audio = match self
-            .youtube
-            .open_any(&song.id, &options)
-            .map_err(refused)?
-        {
+        let audio = match self.youtube.open_any(&song.id, &options).map_err(refused)? {
             Opening::Audio(audio) => audio,
             Opening::Live(live) => {
                 let meta = Meta {

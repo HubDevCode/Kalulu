@@ -21,7 +21,7 @@ pub use equalizer::{Equalizer, Spectrum};
 pub use library::{Library, More, Online, OpenError, Opened, Preferences};
 pub use mpris::Mpris;
 pub use output::{Output, PipeWire, Silent};
-pub use split::{SPLIT_RATE, Splitter};
 pub use player::{Continuation, Event, Player, Position, Repeat, Session, Settings, State, Status};
 pub use queue::{Entry, Queue};
+pub use split::{SPLIT_RATE, Splitter};
 pub use tempo::RANGE as SPEED_RANGE;

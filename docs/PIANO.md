@@ -49,7 +49,7 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 
 - [x] Importazione di playlist: CSV, M3U, testo, Spotify, Apple Music, Deezer, Tidal, Amazon; esportazione CSV e M3U (`kalulu-import`; Amazon solo con pagina finta)
 - [x] Librerie di altre app: InnerTune, ViMusic, Kreate, SimpMusic, Prism, BitChord; backup automatico (`kalulu-data`)
-- [ ] Device Connect
+- [x] Device Connect (`kalulu-connect`): provato solo tra due copie di Kalulu su localhost, mai con un Meld vero. Le versioni di Meld senza codice di abbinamento non si collegano; il riporto della musica non passa lo scrobbling già iniziato
 - [ ] Cast: Google Cast, DLNA, FCast
 - [ ] Copertine animate e videoclip
 - [ ] Riepilogo dell'anno, statistiche mancanti, alias degli artisti

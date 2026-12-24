@@ -30,7 +30,13 @@ pub fn prepare(
     let incoming = if plan.style == kalulu_dj::Style::Drop {
         Parts::new(&[], Default::default())
     } else {
-        piece(splitter, incoming, plan.in_offset, plan.in_end() - plan.in_offset + 1.0, go)?
+        piece(
+            splitter,
+            incoming,
+            plan.in_offset,
+            plan.in_end() - plan.in_offset + 1.0,
+            go,
+        )?
     };
     Ok([Arc::new(out), Arc::new(incoming)])
 }
@@ -53,7 +59,10 @@ fn piece(
     let parts = splitter.split(&wide, go)?;
     let mix = read(RATE, from, length)?;
     let skip = (before * f64::from(RATE)).round() as usize;
-    Ok(Parts::new(&mix, parts.map(|p| resample(&p, skip, mix.len()))))
+    Ok(Parts::new(
+        &mix,
+        parts.map(|p| resample(&p, skip, mix.len())),
+    ))
 }
 
 fn read(media: Box<dyn Media>, rate: u32, from: f64, length: f64) -> Result<Vec<Frame>, Error> {
@@ -78,7 +87,11 @@ fn resample(x: &[Frame], skip: usize, len: usize) -> Vec<Frame> {
             let tap = |i: usize| {
                 let t = (i as i64 - HALF + 1) as f64 - shift;
                 let pi = std::f64::consts::PI;
-                let sinc = if t.abs() < 1e-9 { 1.0 } else { (pi * t).sin() / (pi * t) };
+                let sinc = if t.abs() < 1e-9 {
+                    1.0
+                } else {
+                    (pi * t).sin() / (pi * t)
+                };
                 sinc * (0.5 + 0.5 * (pi * t / HALF as f64).cos())
             };
             let all: Vec<f64> = (0..2 * HALF as usize).map(tap).collect();
@@ -113,12 +126,17 @@ mod tests {
             let v = (std::f64::consts::TAU * 440.0 * n as f64 / f64::from(rate)).sin() as f32;
             [v, -v]
         };
-        let x: Vec<Frame> = (0..SPLIT_RATE as usize).map(|n| wave(SPLIT_RATE, n)).collect();
+        let x: Vec<Frame> = (0..SPLIT_RATE as usize)
+            .map(|n| wave(SPLIT_RATE, n))
+            .collect();
         let y = resample(&x, 1000, 40_000);
         assert_eq!(y.len(), 40_000);
         for (n, f) in y.iter().enumerate() {
             let real = wave(RATE, n + 1000);
-            assert!((f[0] - real[0]).abs() < 2e-3 && (f[1] - real[1]).abs() < 2e-3, "istante {n}");
+            assert!(
+                (f[0] - real[0]).abs() < 2e-3 && (f[1] - real[1]).abs() < 2e-3,
+                "istante {n}"
+            );
         }
     }
 }

@@ -8,8 +8,8 @@ use crate::library::{Library, More, OpenError, Opened};
 use crate::output::Output;
 use crate::queue::{Entry, Queue, Removal};
 use crate::recovery::Recovery;
-use crate::split::{self, Splitter};
 use crate::sleep::{SleepTimer, Until};
+use crate::split::{self, Splitter};
 use crate::track::Track;
 use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode, Parts, Style, Transition};
 use kalulu_youtube::pages::Song;
@@ -130,6 +130,11 @@ pub struct State {
     pub choice: u64,
     /// Comanda qualcun altro: vedi [`Player::enter_room`].
     pub locked: bool,
+    /// Si ascolta insieme ad altri, da ospite o da chi guida.
+    pub in_room: bool,
+    /// Finiti i brani, la coda va avanti da sola.
+    pub endless: bool,
+    pub pitch: f64,
 }
 
 /// Dove siamo adesso.
@@ -187,6 +192,22 @@ pub struct Session {
     pub repeat: Repeat,
     pub more: Option<Continuation>,
     pub title: Option<String>,
+}
+
+/// Una coda decisa su un altro dispositivo, per [`Player::adopt`].
+#[derive(Debug, Clone, Default)]
+pub struct Adopted {
+    /// I brani come si vedono, e se sono consigli.
+    pub songs: Vec<(Song, bool)>,
+    /// Il posto di ognuno nell'ordine di partenza.
+    pub places: Vec<usize>,
+    pub current: Option<usize>,
+    pub shuffled: bool,
+    pub title: Option<String>,
+    pub playing: bool,
+    pub position_ms: u64,
+    /// Il brano attuale è lo stesso ascolto di prima: non si ricomincia.
+    pub keep: bool,
 }
 
 /// Brani che un ospite voleva ascoltare, e da quale cominciare.
@@ -762,6 +783,55 @@ impl Player {
         });
     }
 
+    /// Prende la coda, il punto e lo stato decisi su un altro dispositivo. Aspetta che sia fatto.
+    pub fn adopt(&self, wanted: Adopted) {
+        self.ask(move |c| {
+            c.choice += 1;
+            let same = |c: &Core| c.queue.current().map(|e| e.song.id.clone());
+            let keep = wanted.keep
+                && c.current.is_some()
+                && same(c)
+                    == wanted
+                        .current
+                        .and_then(|i| Some(wanted.songs.get(i)?.0.id.clone()));
+            let before = c.queue.current().map(|e| e.key);
+            c.queue.arrange(
+                wanted.songs,
+                &wanted.places,
+                wanted.current,
+                wanted.shuffled,
+                keep,
+            );
+            c.queue_changed = true;
+            c.title = wanted.title;
+            if !keep {
+                c.more = None;
+            }
+            c.playing = wanted.playing && !c.queue.is_empty();
+            if c.queue.is_empty() {
+                c.finish_listening();
+                c.shared.engine.stop();
+                (c.current, c.next, c.status) = (None, None, Status::Stopped);
+                c.show_opened();
+            } else if !keep || c.queue.current().map(|e| e.key) != before {
+                c.load(wanted.position_ms);
+            } else {
+                c.set_playing(wanted.playing);
+            }
+            true
+        });
+    }
+
+    /// Velocità e tonalità scelte altrove, separate.
+    pub fn set_tempo(&self, speed: f64, pitch: f64) {
+        self.ask(move |c| {
+            (c.chosen.speed, c.chosen.pitch) = (speed, pitch);
+            c.chosen.linked_pitch = false;
+            c.apply_chosen();
+            true
+        });
+    }
+
     pub fn sleep(&self, until: Until, fade: bool) {
         self.act(move |c| {
             c.sleep = Some(SleepTimer::new(until, fade, Instant::now()));
@@ -996,6 +1066,13 @@ impl Core {
             speed: self.settings.speed,
             choice: self.choice,
             locked: self.is_guest(),
+            in_room: self.room.is_some(),
+            endless: self.settings.autoplay || self.more.is_some(),
+            pitch: if self.settings.linked_pitch {
+                self.settings.speed
+            } else {
+                self.settings.pitch
+            },
         };
         if **state != new {
             *state = Arc::new(new);
@@ -1483,17 +1560,22 @@ impl Core {
                 Some(edit) => kalulu_dj::plan_edited(from, to, &settings, edit),
                 None => kalulu_dj::plan(from, to, &settings),
             }
-                .map(|t| Transition {
-                    in_delay: t.in_delay * (shortest / 2.0 / t.length).min(1.0),
-                    length: t.length.min(shortest / 2.0),
-                    ..t
-                })
-                .filter(|t| t.length > 0.0)
+            .map(|t| Transition {
+                in_delay: t.in_delay * (shortest / 2.0 / t.length).min(1.0),
+                length: t.length.min(shortest / 2.0),
+                ..t
+            })
+            .filter(|t| t.length > 0.0)
         };
-        let (mut transition, mut parts, mut wanted) = (decide(self.splitter.is_some() && complete), None, None);
+        let (mut transition, mut parts, mut wanted) =
+            (decide(self.splitter.is_some() && complete), None, None);
         if let Some(t) = transition.clone().filter(|t| t.parts) {
             let ms = |s: f64| (s * 1000.0).round() as i64;
-            let at = [ms(t.out_start.unwrap_or(0.0)), ms(t.in_offset), ms(t.length)];
+            let at = [
+                ms(t.out_start.unwrap_or(0.0)),
+                ms(t.in_offset),
+                ms(t.length),
+            ];
             let key = (a.song.id.clone(), b.song.id.clone(), at);
             let same = self.split.as_ref().filter(|s| s.key == key);
             if let Some(Ok(ready)) = same.and_then(|s| s.result.as_ref()) {
@@ -1511,7 +1593,11 @@ impl Core {
             track: loaded.track.clone(),
         };
         self.shared.set_transition(transition.clone());
-        self.shared.engine.set_next(Some(Next { deck, transition, parts }));
+        self.shared.engine.set_next(Some(Next {
+            deck,
+            transition,
+            parts,
+        }));
         if let Some((key, plan, out, incoming)) = wanted {
             self.start_split(key, plan, out, incoming);
         }
@@ -2057,6 +2143,34 @@ mod tests {
         s.wait("indietro", |st| {
             st.song.as_ref().is_some_and(|x| x.id == "b3")
         });
+    }
+
+    #[test]
+    fn prende_la_coda_da_un_altro_dispositivo() {
+        let s = scene(quiet());
+        s.player.play(songs("a60 b60"), 0, None);
+        assert_eq!(s.started(), "a60");
+        let shown = |ids| songs(ids).into_iter().map(|x| (x, false)).collect();
+        s.player.adopt(Adopted {
+            songs: shown("c60 a60"),
+            places: vec![0, 1],
+            current: Some(1),
+            playing: true,
+            keep: true,
+            ..Default::default()
+        });
+        assert_eq!(s.player.state().queue.current_index(), Some(1));
+        assert_eq!(*s.shelf.opened.lock().unwrap(), ["a60"]);
+        s.player.adopt(Adopted {
+            songs: shown("c60 a60"),
+            places: vec![0, 1],
+            current: Some(0),
+            position_ms: 30_000,
+            playing: true,
+            ..Default::default()
+        });
+        assert_eq!(s.started(), "c60");
+        assert!(s.player.position().ms >= 30_000);
     }
 
     #[test]

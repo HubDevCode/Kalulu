@@ -32,7 +32,8 @@ pub enum VideoKind {
 }
 
 impl VideoKind {
-    fn parse(raw: &str) -> Option<Self> {
+    /// Dal nome che usa YouTube, `MUSIC_VIDEO_TYPE_…`.
+    pub fn parse(raw: &str) -> Option<Self> {
         let raw = raw.trim().to_uppercase();
         let kind = raw.trim_start_matches("MUSIC_VIDEO_TYPE_");
         let markers = [

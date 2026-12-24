@@ -134,6 +134,11 @@ impl Inner {
         self.session.account()
     }
 
+    /// Il codice pubblico dell'account, uguale su tutti i dispositivi. `None` senza account.
+    pub fn account_id(&self) -> Result<Option<String>, Error> {
+        self.session.account_id()
+    }
+
     pub fn is_authenticated(&self) -> bool {
         self.session.authenticated()
     }

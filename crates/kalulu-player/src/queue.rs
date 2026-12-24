@@ -2,7 +2,7 @@
 
 use kalulu_youtube::pages::Song;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{BuildHasher, Hasher, RandomState};
 
 /// Un posto nella coda. La chiave distingue due copie dello stesso brano.
@@ -331,6 +331,71 @@ impl Queue {
         self.shuffled = false;
     }
 
+    /// Dove sta ogni posto nell'ordine di partenza.
+    pub fn original_places(&self) -> Vec<usize> {
+        let places: HashMap<u64, usize> = self
+            .original
+            .iter()
+            .enumerate()
+            .map(|(i, k)| (*k, i))
+            .collect();
+        let place = |e: &Entry| places.get(&e.key).copied().unwrap_or(0);
+        self.entries.iter().map(place).collect()
+    }
+
+    /// Una coda decisa altrove: i brani mostrati, il loro posto nell'ordine di partenza e quello attuale.
+    /// I brani che c'erano già restano gli stessi posti; con `keep` quello attuale non si tocca.
+    pub fn arrange(
+        &mut self,
+        songs: Vec<(Song, bool)>,
+        places: &[usize],
+        current: Option<usize>,
+        shuffled: bool,
+        keep: bool,
+    ) {
+        let mut playing = self.current().map(|e| e.key);
+        let mut old: HashMap<String, VecDeque<u64>> = HashMap::new();
+        for entry in &self.entries {
+            if Some(entry.key) != playing {
+                let keys = old.entry(entry.song.id.clone()).or_default();
+                keys.push_back(entry.key);
+            }
+        }
+        let mut order = Vec::new();
+        let mut entries = Vec::new();
+        let mut now = None;
+        for (i, (song, suggested)) in songs.into_iter().enumerate() {
+            if song.unavailable {
+                continue;
+            }
+            let is_current = current == Some(i);
+            let known = if is_current && keep {
+                playing.take()
+            } else {
+                old.get_mut(&song.id).and_then(VecDeque::pop_front)
+            };
+            let key = known.unwrap_or_else(|| {
+                self.next_key += 1;
+                self.next_key
+            });
+            if is_current {
+                now = Some(entries.len());
+            }
+            order.push((places.get(i).copied().unwrap_or(i), key));
+            entries.push(Entry {
+                key,
+                song,
+                suggested,
+                source: None,
+            });
+        }
+        order.sort_by_key(|(place, _)| *place);
+        self.original = order.into_iter().map(|(_, key)| key).collect();
+        self.current = now.or((!entries.is_empty()).then_some(0));
+        self.shuffled = shuffled && !entries.is_empty();
+        self.entries = entries;
+    }
+
     /// Cambia i dati di un brano senza spostarlo (durata, passaggio da audio a video…).
     pub fn update(&mut self, key: u64, change: impl FnOnce(&mut Song)) {
         if let Some(i) = self.index_of(key) {
@@ -520,6 +585,19 @@ mod tests {
         let mut q = queue("abcd", 1);
         q.replace_upcoming(songs("xy"), true);
         assert_eq!((ids(&q).as_str(), playing(&q)), ("abxy", "b"));
+    }
+
+    #[test]
+    fn prende_una_coda_decisa_altrove() {
+        let mut q = queue("abc", 1);
+        let key = q.current().unwrap().key;
+        let shown = songs("cbx").into_iter().map(|s| (s, false)).collect();
+        q.arrange(shown, &[2, 0, 1], Some(1), true, true);
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("cbx", "b"));
+        assert_eq!(q.current().unwrap().key, key);
+        assert_eq!(q.original_places(), [2, 0, 1]);
+        q.toggle_shuffle();
+        assert_eq!(ids(&q), "cbx");
     }
 
     #[test]
