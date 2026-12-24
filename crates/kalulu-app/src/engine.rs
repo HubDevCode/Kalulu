@@ -1052,6 +1052,9 @@ impl Engine {
         if let Some(url) = found.thumbnail() {
             self.covers.borrow_mut().ask(url, SMALL, false);
         }
+        if let Found::Song(s) = found {
+            return Item { kind: Kind::Song, song: self.song(s) };
+        }
         let names = |artists: &[yt::ArtistRef]| artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ");
         let (kind, note) = match found {
             Found::Song(s) | Found::Episode(s) => (Kind::Song, s.artist_names()),
