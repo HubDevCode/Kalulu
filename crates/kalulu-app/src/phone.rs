@@ -9,6 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::channel;
 
+/// `SCHED_RESET_ON_FORK` di Linux.
+const RESET_ON_FORK: i32 = 0x4000_0000;
+
+/// Il thread che la chiama lascia passare la grafica e l'audio.
+pub(crate) fn step_aside() {
+    // SAFETY: cambia solo la precedenza di questo thread.
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 8) };
+}
+
 /// Una finestra di Android: la prima volta apre Kalulu, poi mostra quello che c'è già. La musica e tutto il
 /// resto vivono in un thread che va avanti anche quando la finestra si chiude.
 pub fn host(android: AndroidApp) {
@@ -34,8 +43,13 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     // SAFETY: nessun thread di Kalulu è ancora partito.
     unsafe { std::env::set_var("HOSTNAME", ask("model", "")) };
     // La grafica viene prima del resto, come il thread dell'interfaccia di ogni app.
+    // Chi nasce da lui riparte da zero: altrimenti i lavori di contorno gli passerebbero avanti.
     // SAFETY: cambia solo la precedenza di questo thread.
-    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, -10) };
+    unsafe {
+        let same = libc::sched_param { sched_priority: 0 };
+        libc::sched_setscheduler(0, libc::SCHED_OTHER | RESET_ON_FORK, &same);
+        libc::setpriority(libc::PRIO_PROCESS, 0, -10);
+    }
     slint::android::init_with_event_listener(android, |event| match event {
         PollEvent::Main(MainEvent::InputAvailable) => crate::engine::touched(),
         PollEvent::Main(MainEvent::Start) => crate::engine::seen(true),

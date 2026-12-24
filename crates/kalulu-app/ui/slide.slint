@@ -237,8 +237,9 @@ export component MiniFace inherits Rectangle {
     HorizontalLayout {
         padding-left: 10px;
         spacing: 12px;
-        Rectangle {
-            width: 48px;
+        VerticalLayout { alignment: center; Rectangle {
+            // Con le misure scritte, la copertina che gira non fa rifare i conti al resto.
+            width: 48px; height: 48px;
             // La copertina a biscotto gira piano, l'immagine resta dritta.
             Image { width: 36px; height: 36px; source: song.cover.width > 0 ? Wave.spinning(song.cover, root.turn / 1deg) : song.cover; }
             if song.cover.width == 0: Rectangle { width: 36px; height: 36px; border-radius: 18px; background: @linear-gradient(145deg, song.tint 0%, song.shade 100%); }
@@ -252,7 +253,7 @@ export component MiniFace inherits Rectangle {
                 stroke-width: 3px;
                 stroke-line-cap: round;
             }
-        }
+        } }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;

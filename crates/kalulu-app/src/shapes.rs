@@ -153,9 +153,38 @@ pub fn artist(cover: Image, id: &str) -> Image {
     ready
 }
 
-/// La copertina del brano in ascolto: la forma gira, l'immagine resta dritta.
+/// Un biscotto a nove punte torna uguale ogni 40 gradi: bastano questi disegni, un grado l'uno.
+const TURN: usize = 40;
+
+/// Una copertina con i suoi ritagli già fatti.
+struct Spin {
+    cover: Image,
+    ready: Vec<Option<Image>>,
+}
+
+thread_local! {
+    static SPINS: RefCell<Vec<Spin>> = RefCell::default();
+}
+
+/// La copertina del brano in ascolto: la forma gira, l'immagine resta dritta. Ogni posizione si ritaglia una
+/// volta sola: rifarla a ogni passo si vedeva come piccoli scatti in tutta l'app.
 pub fn spinning(cover: Image, degrees: f32) -> Image {
-    cut(&cover, 104, Cookie(9.0, 0.05), degrees.to_radians()).unwrap_or(cover)
+    let step = degrees.rem_euclid(TURN as f32) as usize % TURN;
+    SPINS.with_borrow_mut(|spins| {
+        let at = spins.iter().position(|s| s.cover == cover).unwrap_or_else(|| {
+            // Quella di prima serve ancora mentre una scivola via e l'altra entra.
+            if spins.len() >= 3 {
+                spins.remove(0);
+            }
+            spins.push(Spin { cover: cover.clone(), ready: vec![None; TURN] });
+            spins.len() - 1
+        });
+        let one = &mut spins[at].ready[step];
+        if one.is_none() {
+            *one = cut(&cover, 104, Cookie(9.0, 0.05), (step as f32).to_radians());
+        }
+        one.clone().unwrap_or(cover)
+    })
 }
 
 #[cfg(test)]
@@ -180,6 +209,19 @@ mod tests {
         let alpha = |x: usize, y: usize| ready.as_slice()[y * 40 + x].a;
         assert_eq!((ready.width(), alpha(0, 0), alpha(39, 39), alpha(20, 20)), (40, 0, 0, 255));
         assert_eq!(artist(Image::default(), "a").size().width, 0);
+    }
+
+    #[test]
+    fn a_spinning_cover_is_cut_once_for_each_step() {
+        let mut full = SharedPixelBuffer::<Rgba8Pixel>::new(60, 60);
+        full.make_mut_slice().fill(Rgba8Pixel { r: 9, g: 9, b: 9, a: 255 });
+        let cover = Image::from_rgba8(full);
+        let first = spinning(cover.clone(), 3.2);
+        // Lo stesso punto del giro, e quello dopo quaranta gradi.
+        assert_eq!(first, spinning(cover.clone(), 3.9));
+        assert_eq!(first, spinning(cover.clone(), 43.5));
+        assert_ne!(first, spinning(cover.clone(), 20.0));
+        SPINS.with_borrow(|s| assert_eq!((s.len(), s[0].ready.iter().flatten().count()), (1, 2)));
     }
 
     #[test]

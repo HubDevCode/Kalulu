@@ -63,3 +63,54 @@ export component Puller inherits SwipeGestureHandler {
     swiped => { root.drop(); }
     cancelled => { root.speed = 0; root.drop(); }
 }
+
+// Una riga che scorre di lato e si ferma sempre su un elemento. Segue il dito uno a uno; quando lo si lascia
+// si sa già dove arriva, dal punto e dalla velocità, e ci va con un'animazione sola.
+export component Glide inherits TouchArea {
+    // Quanto è lungo un passo, e l'ultimo a cui si può arrivare, anche a metà.
+    in property <length> step: 100px;
+    in property <float> end;
+    // Una pagina alla volta, per quanto forte sia il lancio.
+    in property <bool> paged;
+    out property <float> pos;
+    out property <length> offset: root.pos * root.step;
+    property <float> goal;
+    property <float> from;
+    property <bool> held;
+    property <bool> direct;
+    animate pos { duration: root.direct ? 0ms : 460ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    function settle(to: float) { root.direct = false; root.held = false; root.goal = clamp(to, 0, root.end); root.pos = root.goal; }
+    public function leap(by: int) { root.settle(round(root.goal) + by); }
+    changed end => { if root.goal > root.end { root.settle(root.end); } }
+    scroll-event(e) => {
+        if root.end > 0 && abs(e.delta-x / 1px) > abs(e.delta-y / 1px) {
+            root.direct = true;
+            root.pos = clamp(root.pos - e.delta-x / root.step, 0, root.end);
+            wheel.running = true;
+            wheel.restart();
+            return accept;
+        }
+        return reject;
+    }
+    wheel := Timer { interval: 140ms; running: false; triggered => { self.running = false; root.settle(round(root.pos)); } }
+    finger := Puller {
+        width: 100%; height: 100%;
+        handle-swipe-left: root.end > 0;
+        handle-swipe-right: root.end > 0;
+        dragged => {
+            if !root.held { root.from = root.pos; root.held = true; root.direct = true; wheel.running = false; }
+            root.pos = root.from - self.by-x / root.step < 0 ? (root.from - self.by-x / root.step) * 0.3
+                : root.from - self.by-x / root.step > root.end ? root.end + (root.from - self.by-x / root.step - root.end) * 0.3
+                : root.from - self.by-x / root.step;
+        }
+        let-go => {
+            if root.paged {
+                root.settle(self.speed < -self.fling ? floor(root.from + 0.5) + 1 : self.speed > self.fling ? floor(root.from + 0.5) - 1 : round(root.pos));
+            } else {
+                // Dove si fermerebbe da solo.
+                root.settle(round(root.pos - self.speed * 240px / root.step));
+            }
+        }
+        @children
+    }
+}

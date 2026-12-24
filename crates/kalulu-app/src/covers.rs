@@ -24,7 +24,9 @@ const WIDEST: f32 = 2.0;
 const VEIL: f32 = 0.12;
 /// Lato dell'immagine sfocata.
 const HAZE: u32 = 72;
-const WORKERS: usize = 6;
+const WORKERS: usize = if cfg!(target_os = "android") { 3 } else { 6 };
+/// Quante ne arrivano sullo schermo in una volta.
+const AT_ONCE: usize = 6;
 const MAX_BYTES: u64 = 10 << 20;
 const MEMORY_LIMIT: usize = 400;
 /// Le copertine che stanno dentro al programma, come `interna:radio`.
@@ -100,6 +102,8 @@ impl Covers {
         for _ in 0..WORKERS {
             let (queue, notify, agent, dir) = (queue.clone(), notify.clone(), agent.clone(), dir.clone());
             std::thread::spawn(move || {
+                #[cfg(target_os = "android")]
+                crate::phone::step_aside();
                 loop {
                     let key = {
                         let mut q = queue.1.wait_while(queue.0.lock().unwrap(), |q| q.todo.is_empty()).unwrap();
@@ -150,9 +154,14 @@ impl Covers {
         self.asked.retain(|key| key.1 != HERO);
     }
 
-    /// Prende quelle arrivate. Vero se ce n'è almeno una.
-    pub fn collect(&mut self) -> bool {
-        let done = std::mem::take(&mut self.queue.0.lock().unwrap().done);
+    /// Prende quelle arrivate, poche alla volta: metterne tante sullo schermo insieme si sente mentre si
+    /// scorre. Dice se ce n'è almeno una e se ne restano.
+    pub fn collect(&mut self) -> (bool, bool) {
+        let (done, more) = {
+            let mut q = self.queue.0.lock().unwrap();
+            let some = q.done.len().min(AT_ONCE);
+            (q.done.drain(..some).collect::<Vec<_>>(), !q.done.is_empty())
+        };
         // Chi è sullo schermo tiene la sua copia: qui si può ricominciare da capo.
         if self.ready.len() + done.len() > MEMORY_LIMIT {
             for key in self.ready.drain().map(|(key, _)| key) {
@@ -174,7 +183,7 @@ impl Covers {
                 any = true;
             }
         }
-        any
+        (any, more)
     }
 }
 

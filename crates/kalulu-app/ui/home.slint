@@ -7,7 +7,7 @@ import { ContainedLoading } from "shapes.slint";
 import { SectionTitle, Carousel, SongPages, MoodGrid, SpeedDial } from "carousel.slint";
 import { Spots } from "spots.slint";
 import { Problem } from "pages.slint";
-import { Muted, IconButton, ChipRow, SongRow } from "widgets.slint";
+import { Muted, IconButton, SongRow } from "widgets.slint";
 
 // Le righe di Meld, nel suo ordine (HomeShelfBuilder). Le stesse sul computer e sul telefono.
 export component HomePage inherits Rectangle {
@@ -26,9 +26,11 @@ export component HomePage inherits Rectangle {
             alignment: start;
             if Catalog.problem != "": Problem { }
             if Recap.invited: RecapCard { removable: true; }
-            if Catalog.chips.length > 0: ChipRow { options: Catalog.chips; selected: Catalog.chip; picked(i) => { Catalog.choose-chip(i); } }
             if Catalog.shelves.length == 0 && Catalog.problem == "": VerticalLayout { spacing: 32px; SkeletonShelf { } SkeletonShelf { } SkeletonShelf { } }
-            for shelf in Catalog.shelves: VerticalLayout {
+            // Le righe fuori dallo schermo non si guardano nemmeno: la pagina pesa quanto quello che si vede.
+            for shelf in Catalog.shelves: Rectangle {
+                visible: self.y + self.height > -page.content-y - 120px && self.y < page.visible-height - page.content-y + 120px;
+                VerticalLayout {
                 spacing: 4px;
                 SectionTitle {
                     title: shelf.title;
@@ -46,6 +48,7 @@ export component HomePage inherits Rectangle {
                     spacing: 3px;
                     for item[i] in shelf.items: SongRow { kind: item.kind; song: item.song; first: i == 0; last: i == shelf.items.length - 1; more: true; current: item.song.id == Player.song.id; clicked => { Nav.show(item); } menu(x, y) => { Nav.open-menu-at(item, x, y); } }
                 }
+            }
             }
             if Catalog.shelves.length > 0 && Catalog.more-home: HorizontalLayout { alignment: center; padding-top: 12px; ContainedLoading { } }
         }

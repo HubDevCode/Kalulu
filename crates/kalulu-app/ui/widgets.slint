@@ -145,8 +145,9 @@ export component Art inherits Rectangle {
     in property <Song> song;
     border-radius: Theme.thumb;
     clip: true;
-    background: @linear-gradient(145deg, song.tint 0%, song.shade 100%);
-    Rectangle {
+    // Sotto a una copertina non si vedono: non si disegnano.
+    background: song.cover.width > 0 ? song.tint : @linear-gradient(145deg, song.tint 0%, song.shade 100%);
+    if song.cover.width == 0: Rectangle {
         x: root.width * 45%;
         y: root.height * 40%;
         width: root.width * 80%;
@@ -358,14 +359,14 @@ export component SongRow inherits Rectangle {
         padding: 6px;
         padding-left: 8px;
         spacing: 14px;
-        Rectangle {
-            width: 52px;
+        VerticalLayout { alignment: center; Rectangle {
+            width: 52px; height: 52px;
             if root.kind == Kind.artist: ArtistArt { width: 52px; height: 52px; song: root.song; }
             if root.kind != Kind.artist && root.current && !root.picked && song.cover.width > 0: Image { width: 52px; height: 52px; source: Wave.spinning(song.cover, root.turn); }
             if root.kind != Kind.artist && !(root.current && !root.picked && song.cover.width > 0): Art { width: 52px; height: 52px; song: root.song; }
             if root.picked: Rectangle { border-radius: Theme.thumb; background: Theme.primary; Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.on-primary; } }
             if root.current && !root.picked: Rectangle { width: 30px; height: 30px; border-radius: 15px; background: #00000090; PlayingBars { width: 16px; height: 16px; } }
-        }
+        } }
         words := VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;

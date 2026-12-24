@@ -80,8 +80,10 @@ component GenreTile inherits Rectangle {
 
 export component SearchPage inherits Rectangle {
     property <bool> open;
-    // Quanto spunta il pannello dei generi: si vedono già le prime due righe.
-    property <length> peek: clamp((root.height - Look.under - Look.over) * 34%, 150px, 270px);
+    // Quanto spunta il pannello dei generi: si vede una fila e mezza di copertine.
+    property <length> peek: Look.compact ? 56px + 4px + 92px + 12px + 40px : clamp((root.height - Look.under - Look.over) * 34%, 150px, 270px);
+    // Le ricerche di prima, sotto al campo.
+    property <length> past: Catalog.suggestions.length > 0 ? 44px : 0px;
     // Il campo di ricerca e, quando il pannello è aperto, dove arriva.
     property <length> top: 84px + Look.over;
     property <length> resting: root.height - Look.under - root.peek;
@@ -92,14 +94,14 @@ export component SearchPage inherits Rectangle {
 
     // Il coniglio riconosce il brano che si sente attorno.
     VerticalLayout {
-        y: root.top;
-        height: root.trip;
+        y: root.top + root.past;
+        height: root.trip - root.past;
         alignment: center;
         spacing: 24px;
         Heading { text: Catalog.hearing == 1 ? "Ascolto…" : Catalog.hearing == 2 ? "Lo sto cercando…" : "Tocca per riconoscere un brano"; horizontal-alignment: center; }
         HorizontalLayout {
             alignment: center;
-            BunnyButton { size: clamp(root.trip * 48%, 96px, 230px); }
+            BunnyButton { size: clamp((root.trip - root.past) * 44%, 96px, 230px); }
         }
         // Android non lascia ascoltare le altre app: sul telefono c'è solo il microfono.
         if !Look.phone: HorizontalLayout {

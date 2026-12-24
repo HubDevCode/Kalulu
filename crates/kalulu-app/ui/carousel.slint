@@ -1,5 +1,6 @@
 import { Theme, Look, Song, Item, Kind, Wave } from "theme.slint";
 import { Player, Catalog, Nav } from "state.slint";
+import { Glide } from "pull.slint";
 import { Icon, Label, Muted, IconButton, PlayButton, Art, ArtistArt, PlayingBars, SongRow, HoldArea } from "widgets.slint";
 
 // Il titolo di una riga, come in Meld: nel colore del tema, con la scritta piccola e l'immagine quando ci sono.
@@ -51,7 +52,7 @@ export component Carousel inherits Rectangle {
     property <length> medium: (root.side + root.small) / 2;
     property <length> step: root.side + root.gap;
     property <float> end: root.fits ? 0 : max(0, root.count - root.large - 2);
-    property <float> at: root.step > 0px ? clamp(-flick.content-x / root.step, 0, root.end) : 0;
+    property <float> at: root.step > 0px ? clamp(glide.pos, 0, root.end) : 0;
     // Nell'ultimo passo si gira dalla parte delle ultime.
     property <float> turned: root.end <= 0 ? 0 : clamp(root.at - root.end + 1, 0, 1);
     property <length> thin: root.small + root.gap;
@@ -67,16 +68,17 @@ export component Carousel inherits Rectangle {
         return root.fits ? k * root.step : root.from-start(k) * (1 - root.turned) + root.from-end(k) * root.turned;
     }
     height: root.side + 48px;
-    flick := Flickable {
-        content-width: root.width + root.end * root.step;
-        content-height: root.height;
+    glide := Glide {
+        width: 100%; height: 100%;
+        step: max(1px, root.step);
+        end: root.end;
         for item[i] in root.items: Rectangle {
             property <float> k: i - root.at;
             property <length> place: root.spot(self.k);
             property <length> wide: max(0px, root.spot(self.k + 1) - self.place - root.gap);
             property <bool> current: item.kind == Kind.song && item.song.id == Player.song.id;
             visible: self.place + self.wide > 0px && self.place < root.width;
-            x: self.place - flick.content-x;
+            x: self.place;
             y: 0;
             width: self.wide;
             height: root.height;
@@ -100,9 +102,10 @@ export component Carousel inherits Rectangle {
                 height: 40px;
                 alignment: start;
                 spacing: 1px;
-                opacity: clamp((parent.width / root.side - 0.45) / 0.35, 0, 1);
-                Label { text: item.song.title; font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
-                Muted { text: item.song.artist; font-size: 12px; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+                // Nel colore: un'opacità sola per i due testi li disegnerebbe a parte.
+                property <float> clear: clamp((parent.width / root.side - 0.45) / 0.35, 0, 1);
+                Label { text: item.song.title; color: Theme.on-surface.with-alpha(parent.clear); font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+                Muted { text: item.song.artist; color: Theme.on-surface-variant.with-alpha(parent.clear); font-size: 12px; horizontal-alignment: item.kind == Kind.artist ? center : left; }
             }
             tap := HoldArea {
                 tapped => { Nav.show(item); }
@@ -116,52 +119,22 @@ export component Carousel inherits Rectangle {
             }
         }
     }
-    // Quando ci si ferma le schede si allineano.
-    property <length> seen;
-    property <int> quiet;
-    Timer {
-        interval: 33ms;
-        running: !root.fits && root.quiet < 40;
-        triggered => {
-            if abs((flick.content-x - root.seen) / 1px) > 0.4 { root.quiet = 0; root.seen = flick.content-x; }
-            else {
-                root.quiet += 1;
-                if root.quiet > 6 {
-                    root.gapped = -round(root.at) * root.step - flick.content-x;
-                    if abs(root.gapped / 1px) > 1 { flick.content-x += root.gapped * 0.28; root.seen = flick.content-x; root.quiet = 7; }
-                }
-            }
-        }
-    }
-    property <length> gapped;
-    property <length> moving: flick.content-x;
-    changed moving => { if root.quiet >= 40 { root.quiet = 0; } }
-    function jump(by: int) { root.leap = clamp(round(root.at) + by, 0, root.end); root.leaping = true; }
-    property <float> leap;
-    property <bool> leaping;
-    Timer {
-        interval: 16ms;
-        running: root.leaping;
-        triggered => {
-            flick.content-x += (-root.leap * root.step - flick.content-x) * 0.16;
-            root.quiet = 0;
-            if abs((-root.leap * root.step - flick.content-x) / 1px) < 1 { flick.content-x = -root.leap * root.step; root.leaping = false; }
-        }
-    }
-    if !Look.compact && root.at > 0.2: IconButton { x: 8px; y: root.side / 2 - 20px; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { root.jump(-root.large); } }
-    if !Look.compact && root.at < root.end - 0.2: IconButton { x: root.width - 48px; y: root.side / 2 - 20px; label: "Avanti"; filled: true; icon: @image-url("../assets/icons/forward.svg"); clicked => { root.jump(root.large); } }
+    if !Look.compact && root.at > 0.2: IconButton { x: 8px; y: root.side / 2 - 20px; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { glide.leap(-root.large); } }
+    if !Look.compact && root.at < root.end - 0.2: IconButton { x: root.width - 48px; y: root.side / 2 - 20px; label: "Avanti"; filled: true; icon: @image-url("../assets/icons/forward.svg"); clicked => { glide.leap(root.large); } }
 }
 
 // Pagine di quattro brani, che scorrono di lato.
-export component SongPages inherits Flickable {
+export component SongPages inherits Glide {
     in property <[Item]> items;
     in property <int> rows: 4;
     property <length> wide: Look.compact ? clamp(root.width - 66px, 240px, 346px) : min(420px, root.width - 66px);
     height: min(root.rows, root.items.length) * 67px;
-    content-width: ceil(root.items.length / root.rows) * (root.wide + 18px) - 18px;
-    content-height: self.height;
+    property <length> all: ceil(root.items.length / root.rows) * (root.wide + 18px) - 18px;
+    step: root.wide + 18px;
+    end: max(0, (root.all - root.width) / root.step);
     for item[i] in root.items: SongRow {
-        x: floor(i / root.rows) * (root.wide + 18px);
+        x: floor(i / root.rows) * (root.wide + 18px) - root.offset;
+        visible: self.x < root.width && self.x + root.wide > 0px;
         y: mod(i, root.rows) * 67px;
         width: root.wide;
         grows: false;
@@ -178,18 +151,18 @@ export component SongPages inherits Flickable {
 }
 
 // Umori e generi: quattro righe di tasti.
-export component MoodGrid inherits Flickable {
+export component MoodGrid inherits Glide {
     in property <[Item]> items;
     property <length> wide: Look.compact ? 185px : 240px;
     property <int> rows: min(4, root.items.length);
     property <int> columns: ceil(root.items.length / 4);
     height: root.rows * 57px;
-    content-width: root.columns * (root.wide + 5px);
-    content-height: self.height;
+    step: root.wide + 5px;
+    end: max(0, (root.columns * (root.wide + 5px) - 5px - root.width) / root.step);
     for item[i] in root.items: Rectangle {
         property <int> c: floor(i / 4);
         property <int> r: mod(i, 4);
-        x: self.c * (root.wide + 5px); y: self.r * 57px;
+        x: self.c * (root.wide + 5px) - root.offset; visible: self.x < root.width && self.x + root.wide > 0px; y: self.r * 57px;
         width: root.wide; height: 52px;
         border-top-left-radius: self.c == 0 && self.r == 0 ? 12px : 5px;
         border-bottom-left-radius: self.c == 0 && self.r == root.rows - 1 ? 12px : 5px;
@@ -231,7 +204,7 @@ export component SpeedDial inherits Rectangle {
     property <int> each: root.columns * root.rows;
     property <int> pages: root.tall ? ceil((root.items.length + 1) / root.each) : 1;
     property <length> page-step: root.width + 16px;
-    property <float> seen-page: root.tall ? clamp(-flick.content-x / root.page-step, 0, root.pages - 1) : 0;
+    property <float> seen-page: root.tall ? clamp(glide.pos, 0, root.pages - 1) : 0;
     pure function across(at: int) -> length {
         return root.tall ? floor(at / root.each) * root.page-step + mod(at, root.columns) * (root.side + root.gap) : floor(at / root.rows) * (root.side + root.gap);
     }
@@ -240,13 +213,15 @@ export component SpeedDial inherits Rectangle {
     }
     property <length> board: root.rows * (root.side + root.gap) - root.gap;
     height: root.board + (root.pages > 1 ? 22px : 0px);
-    flick := Flickable {
-        height: root.board;
-        content-width: root.tall ? root.pages * root.page-step - 16px : root.columns * (root.side + root.gap) - root.gap;
-        content-height: self.height;
+    glide := Glide {
+        y: 0; width: 100%; height: root.board;
+        paged: root.tall;
+        step: root.tall ? root.page-step : root.side + root.gap;
+        end: root.tall ? root.pages - 1 : max(0, (root.columns * (root.side + root.gap) - root.gap - root.width) / self.step);
         for item[i] in root.items: Rectangle {
             property <int> at: i < root.dice ? i : i + 1;
-            x: root.across(self.at); y: root.down(self.at);
+            x: root.across(self.at) - glide.offset; y: root.down(self.at);
+            visible: self.x < root.width && self.x + root.side > 0px;
             width: root.side; height: root.side;
             border-radius: item.kind == Kind.artist ? 0px : Theme.cover;
             clip: true;
@@ -272,7 +247,7 @@ export component SpeedDial inherits Rectangle {
             animate roll { duration: 900ms; easing: cubic-bezier(0.2, 0, 0.1, 1); }
             property <bool> rolling: self.throws - self.roll > 0.01;
             property <int> face: self.rolling ? 1 + mod(floor(self.roll * 13), 6) : 1 + mod(self.throws * 5 + 4, 6);
-            x: root.across(root.dice); y: root.down(root.dice);
+            x: root.across(root.dice) - glide.offset; y: root.down(root.dice);
             width: root.side; height: root.side;
             border-radius: Theme.cover;
             background: Theme.secondary-container;
@@ -299,22 +274,6 @@ export component SpeedDial inherits Rectangle {
         width: 6px + 10px * self.near; height: 6px;
         border-radius: 3px;
         background: Theme.on-surface-variant.with-alpha(35%).mix(Theme.primary, (1 - self.near) * 100%);
-    }
-    // Le pagine si fermano sempre intere.
-    property <length> last;
-    property <int> quiet;
-    property <length> moving: flick.content-x;
-    changed moving => { root.quiet = 0; }
-    Timer {
-        interval: 33ms;
-        running: root.tall && root.pages > 1 && root.quiet < 40;
-        triggered => {
-            root.quiet += 1;
-            if root.quiet > 6 {
-                root.last = -round(root.seen-page) * root.page-step - flick.content-x;
-                if abs(root.last / 1px) > 1 { flick.content-x += root.last * 0.3; root.quiet = 7; }
-            }
-        }
     }
 }
 

@@ -322,6 +322,8 @@ fn work<T: Send + 'static>(
     done: impl FnOnce(&Rc<Engine>, T) + Send + 'static,
 ) {
     std::thread::spawn(move || {
+        #[cfg(target_os = "android")]
+        crate::phone::step_aside();
         let result = job();
         on_screen(move |e| done(e, result));
     });
@@ -1418,7 +1420,11 @@ impl Engine {
 
     /// Mette al loro posto le copertine appena arrivate.
     fn covers_arrived(&self) {
-        if !self.covers.borrow_mut().collect() {
+        let (any, more) = self.covers.borrow_mut().collect();
+        if more {
+            Timer::single_shot(Duration::from_millis(50), || with(|e| e.covers_arrived()));
+        }
+        if !any {
             return;
         }
         self.ui(|app| {

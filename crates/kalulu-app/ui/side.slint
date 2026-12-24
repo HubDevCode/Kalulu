@@ -17,17 +17,19 @@ export component SidePane inherits Rectangle {
     clip: true;
     TouchArea { }
     Rectangle {
-        // Il bordo sinistro resta fuori: si vede solo la linea di destra.
-        x: -2px;
+        // Il bordo sinistro resta fuori: si vede solo la linea di destra. Sul telefono comincia appena sopra
+        // all'account, sotto alla barra di stato, e in basso esce dallo schermo: niente angolo tondo.
+        x: -2px; y: Look.compact ? root.top : 0px;
         width: root.width + 2px;
+        height: root.height - self.y + (Look.compact ? 4px : 0px);
         border-top-right-radius: root.curve;
-        border-bottom-right-radius: root.curve;
+        border-bottom-right-radius: Look.compact ? 0px : root.curve;
         border-width: 1px;
         border-color: Theme.outline-variant.with-alpha(55%);
         background: root.back;
     }
     Rectangle {
-        x: -2px; y: 8px + root.top;
+        x: -2px; y: (Look.compact ? 6px : 8px) + root.top;
         width: root.width - 6px;
         height: root.head;
         border-top-right-radius: root.curve - 8px;
