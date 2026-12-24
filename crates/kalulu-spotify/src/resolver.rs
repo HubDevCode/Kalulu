@@ -27,6 +27,19 @@ pub enum Match {
     Failed(String),
 }
 
+/// I brani di una lista su YouTube Music, nel suo ordine e senza doppioni.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Found {
+    pub songs: Vec<Song>,
+    /// Quanti su YouTube Music non ci sono.
+    pub missing: usize,
+    /// Quanti non si sono potuti cercare: riprovando si possono trovare.
+    pub failed: usize,
+}
+
+/// Ogni quanti brani si dice a che punto si è.
+const BATCH: usize = 10;
+
 impl Match {
     pub fn song(&self) -> Option<&Song> {
         if let Match::Found { song, .. } = self {
@@ -188,6 +201,40 @@ impl Resolver {
                 });
             }
         });
+    }
+
+    /// Trova i brani di una lista intera, da scaricare o da mettere in una playlist del computer.
+    /// `progress` riceve quanti ne ha già cercati e quanti sono: se risponde `false` si smette.
+    pub fn resolve_list(
+        &self,
+        tracks: &[Track],
+        mut progress: impl FnMut(usize, usize) -> bool,
+    ) -> Option<Found> {
+        let mut seen = HashSet::new();
+        let wanted: Vec<Track> = tracks
+            .iter()
+            .filter(|t| seen.insert(&t.id))
+            .cloned()
+            .collect();
+        let (mut found, mut songs) = (Found::default(), HashSet::new());
+        for (i, batch) in wanted.chunks(BATCH).enumerate() {
+            if !progress(i * BATCH, wanted.len()) {
+                return None;
+            }
+            let results = Mutex::new(vec![None; batch.len()]);
+            self.resolve_all(batch, |i, m| results.lock().unwrap()[i] = Some(m));
+            for result in results.into_inner().unwrap().into_iter().flatten() {
+                match result {
+                    Match::Found { song, .. } if songs.insert(song.id.clone()) => {
+                        found.songs.push(*song)
+                    }
+                    Match::Found { .. } => {}
+                    Match::Missing => found.missing += 1,
+                    Match::Failed(_) => found.failed += 1,
+                }
+            }
+        }
+        progress(wanted.len(), wanted.len()).then_some(found)
     }
 
     fn stored(&self, id: &str) -> Option<(Stored, i64)> {
@@ -512,6 +559,37 @@ mod tests {
         );
         assert_eq!(fake.calls.load(SeqCst), 1);
         assert_eq!(r.track_of("giusto").unwrap().name, "Uno");
+    }
+
+    #[test]
+    fn una_lista_intera() {
+        let (r, _) = resolver(0);
+        let list = [
+            track("1", "Uno"),
+            track("2", "Due"),
+            track("1", "Uno"),
+            track("3", "Uno"),
+        ];
+        let mut steps = Vec::new();
+        let found = r.resolve_list(&list, |done, total| {
+            steps.push((done, total));
+            true
+        });
+        let found = found.unwrap();
+        assert_eq!(
+            found
+                .songs
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
+            ["giusto"]
+        );
+        assert_eq!((found.missing, found.failed), (1, 0));
+        assert_eq!(steps, [(0, 3), (3, 3)]);
+        assert_eq!(r.resolve_list(&list, |done, _| done == 0), None);
+
+        let (r, _) = resolver(9);
+        assert_eq!(r.resolve_list(&list[..1], |_, _| true).unwrap().failed, 1);
     }
 
     #[test]

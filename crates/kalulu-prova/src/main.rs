@@ -46,7 +46,9 @@ fn main() -> ExitCode {
         ["client", song, ref only @ ..] => video_id(song).map(|id| yt::clients(id, only)).map_err(Into::into),
         ["catalogo", what] => yt::pages(what, "").map_err(Into::into),
         ["catalogo", what, arg] => yt::pages(what, arg).map_err(Into::into),
-        ["suona", mode, output, ref songs @ ..] if !songs.is_empty() => play::run(mode, output, songs),
+        ["suona", mode, output, ref songs @ ..] if !songs.is_empty() => {
+            play::run(mode, output, songs)
+        }
         _ => Err(USAGE.into()),
     };
     match result {
@@ -65,12 +67,21 @@ fn load(song: &str) -> Res<Vec<u8>> {
     let start = Instant::now();
     let audio = YouTube::new(Locale::system(), None).open(video_id(song)?, &Options::default())?;
     let first = start.elapsed();
-    audio.download.wait_complete(std::time::Duration::from_secs(60)).map_err(|e| e.to_string())?;
+    audio
+        .download
+        .wait_complete(std::time::Duration::from_secs(60))
+        .map_err(|e| e.to_string())?;
     let data = audio.download.bytes().ok_or("audio incompleto")?;
     println!(
         "{} – {}\n  client {}, itag {}, {} kbps, {:.1} MB\n  primi byte {} ms, tutto {} ms",
-        audio.author, audio.title, audio.profile, audio.format.itag, audio.format.bitrate / 1000,
-        data.len() as f64 / 1e6, first.as_millis(), start.elapsed().as_millis(),
+        audio.author,
+        audio.title,
+        audio.profile,
+        audio.format.itag,
+        audio.format.bitrate / 1000,
+        data.len() as f64 / 1e6,
+        first.as_millis(),
+        start.elapsed().as_millis(),
     );
     Ok(data)
 }
@@ -79,7 +90,13 @@ fn load(song: &str) -> Res<Vec<u8>> {
 fn decode(data: &[u8], rate: u32, channels: u32) -> Res<Vec<f32>> {
     let mut ffmpeg = Command::new("ffmpeg")
         .args(["-v", "error", "-i", "pipe:0", "-vn", "-f", "f32le"])
-        .args(["-ar", &rate.to_string(), "-ac", &channels.to_string(), "pipe:1"])
+        .args([
+            "-ar",
+            &rate.to_string(),
+            "-ac",
+            &channels.to_string(),
+            "pipe:1",
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
@@ -92,7 +109,13 @@ fn decode(data: &[u8], rate: u32, channels: u32) -> Res<Vec<f32>> {
     if !output.status.success() {
         return Err("ffmpeg non riesce a leggere questo audio".into());
     }
-    Ok(output.stdout.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect())
+    Ok(output
+        .stdout
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect())
 }
 
 fn study(data: &[u8]) -> Res<Analysis> {
@@ -133,9 +156,8 @@ fn mix(a: &str, b: &str, out: &str, style: &str, model: Option<&str>) -> Res<()>
     let t = plan(Some(&info_a), Some(&info_b), &settings).ok_or("nessuna transizione")?;
     println!("  analisi {} ms\n  {t:?}", start.elapsed().as_millis());
 
-    let frames = |data: &[u8]| -> Res<Vec<Frame>> {
-        Ok(decode(data, RATE, 2)?.as_chunks::<2>().0.to_vec())
-    };
+    let frames =
+        |data: &[u8]| -> Res<Vec<Frame>> { Ok(decode(data, RATE, 2)?.as_chunks::<2>().0.to_vec()) };
     let (mut one, mut two) = (frames(&data_a)?, frames(&data_b)?);
     let at = |secs: f64| (secs.max(0.0) * f64::from(RATE)) as usize;
     let mix_at = t.out_start.map_or(one.len().saturating_sub(at(t.length)), at).min(one.len());
@@ -161,7 +183,10 @@ fn mix(a: &str, b: &str, out: &str, style: &str, model: Option<&str>) -> Res<()>
     let mut result = vec![[0.0; 2]; before + at(t.length + t.ramp + AFTER)];
     let n = Mixer::with_parts(t, (VecSource::new(one), first), (VecSource::new(two), second), RATE, before, 0).read(&mut result);
     write_wav(out, &result[..n])?;
-    println!("  scritto {out}: il mix comincia a {:.0} s", before as f64 / f64::from(RATE));
+    println!(
+        "  scritto {out}: il mix comincia a {:.0} s",
+        before as f64 / f64::from(RATE)
+    );
     Ok(())
 }
 

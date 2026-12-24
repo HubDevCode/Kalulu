@@ -8,7 +8,7 @@
     clippy::all,
     unsafe_op_in_unsafe_fn
 )]
-mod ff {
+pub(crate) mod ff {
     include!(concat!(env!("OUT_DIR"), "/ffmpeg.rs"));
 }
 
@@ -38,7 +38,7 @@ struct Input {
     error: Option<String>,
 }
 
-const EOF: c_int = ff::KALULU_EOF;
+pub(crate) const EOF: c_int = ff::KALULU_EOF;
 /// `AVERROR(EAGAIN)` e `AVERROR(EIO)` su Linux.
 const AGAIN: c_int = -11;
 const IO: c_int = -5;
@@ -74,7 +74,7 @@ unsafe extern "C" fn seek(opaque: *mut c_void, offset: i64, whence: c_int) -> i6
     input.media.seek(to).map_or(-1, |p| p as i64)
 }
 
-fn message(code: c_int) -> String {
+pub(crate) fn message(code: c_int) -> String {
     let mut buf = [0; 128];
     // SAFETY: il testo scritto sta nel buffer e finisce con zero.
     unsafe {

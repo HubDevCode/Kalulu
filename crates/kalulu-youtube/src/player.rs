@@ -75,6 +75,9 @@ pub(crate) struct Ustreamer {
 pub struct Tracking {
     pub playback: Option<String>,
     pub watchtime: Option<String>,
+    /// Dopo quanti secondi di ascolto dirlo, e poi ogni quanto.
+    pub schedule: Vec<u32>,
+    pub interval: Option<u32>,
 }
 
 #[derive(Default, Deserialize)]
@@ -82,6 +85,8 @@ pub struct Tracking {
 struct RawTracking {
     videostats_playback_url: Link,
     videostats_watchtime_url: Link,
+    videostats_scheduled_flush_walltime_seconds: Vec<u32>,
+    videostats_default_flush_interval_seconds: Option<u32>,
 }
 
 #[derive(Default, Deserialize)]
@@ -95,6 +100,8 @@ impl From<RawTracking> for Tracking {
         Self {
             playback: raw.videostats_playback_url.base_url,
             watchtime: raw.videostats_watchtime_url.base_url,
+            schedule: raw.videostats_scheduled_flush_walltime_seconds,
+            interval: raw.videostats_default_flush_interval_seconds,
         }
     }
 }

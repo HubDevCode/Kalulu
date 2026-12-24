@@ -1,6 +1,8 @@
 pub mod cache;
+pub mod capture;
 pub mod decoder;
 pub mod engine;
+pub mod equalizer;
 pub mod gain;
 pub mod library;
 pub mod mpris;
@@ -10,11 +12,15 @@ pub mod queue;
 pub mod recovery;
 pub mod sleep;
 pub mod split;
+pub mod tags;
+mod tempo;
 pub mod track;
 
+pub use equalizer::{Equalizer, Spectrum};
 pub use library::{Library, More, Online, OpenError, Opened, Preferences};
 pub use mpris::Mpris;
 pub use output::{Output, PipeWire, Silent};
 pub use split::{SPLIT_RATE, Splitter};
-pub use queue::{Entry, Queue};
 pub use player::{Continuation, Event, Player, Position, Repeat, Session, Settings, State, Status};
+pub use queue::{Entry, Queue};
+pub use tempo::RANGE as SPEED_RANGE;

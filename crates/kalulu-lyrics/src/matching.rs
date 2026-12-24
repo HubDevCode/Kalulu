@@ -1,6 +1,8 @@
 //! Riconosce se un risultato delle fonti è davvero il brano cercato.
 
 use crate::sources::Request;
+use kalulu_youtube::names;
+pub use kalulu_youtube::names::{plain, similarity};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -9,17 +11,6 @@ macro_rules! regex {
         static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($text).unwrap());
     };
 }
-const DECORATORS: &str = r"official\s+music\s+video|official\s+video|official\s+lyric\s+video|official\s+audio|official\s+4k\s+video|official\s+hd\s+video|official\s+visualizer|official\s+visualiser|music\s+video|lyric\s+video|lyrics\s+video|full\s+video|clip\s+officiel|video\s+oficial|video\s+clip|videoclip|visualizer|visualiser|sing[- ]?along|singalong|audio\s+only|official";
-static BRACKETED_DECORATOR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?i)[\(\[\{{]\s*(?:{DECORATORS}|audio|video|mv|m/v|hd|hq|4k|1080p)\s*[\)\]\}}]"
-    ))
-    .unwrap()
-});
-static DECORATOR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"(?i)\b(?:{DECORATORS}|mv|m/v|hd|hq|4k|1080p)\b")).unwrap()
-});
-regex!(NON_WORD, r"[^\p{L}\p{M}\p{N}]+");
 regex!(
     FEATURED,
     r"(?i)[\(\[](?:feat\.?|ft\.?|featuring|with)[^\)\]]*[\)\]]|\b(?:feat\.?|ft\.?|featuring)\s+.*$"
@@ -58,32 +49,16 @@ const VARIANTS: &[&str] = &[
     "acapella",
 ];
 
-pub fn plain(text: &str) -> String {
-    NON_WORD
-        .replace_all(&text.to_lowercase(), " ")
-        .trim()
-        .into()
-}
-
 fn core_title(text: &str) -> String {
     let bare = FEATURED.replace_all(text, " ");
-    let bare = if bare.trim().is_empty() {
-        text.into()
-    } else {
-        bare
-    };
-    let without = BRACKETED_DECORATOR.replace_all(&bare, " ").into_owned();
-    let cleaned = plain(&DECORATOR.replace_all(&without, " "));
-    if cleaned.is_empty() {
-        plain(&bare)
-    } else {
-        cleaned
-    }
+    names::core_title(if bare.trim().is_empty() { text } else { &bare })
 }
 
 /// Il titolo da cercare quando quello intero non trova niente.
 pub fn short_title(text: &str) -> String {
-    let bare = BRACKETED_DECORATOR.replace_all(text, " ").into_owned();
+    let bare = names::BRACKETED_DECORATOR
+        .replace_all(text, " ")
+        .into_owned();
     let bare = SPACES
         .replace_all(FEATURED.replace_all(&bare, " ").trim(), " ")
         .into_owned();
@@ -290,28 +265,6 @@ fn apple_plain(text: &str) -> String {
     let text = APPLE_BRACKETS.replace_all(&text, " ");
     let text = APPLE_FEATURED.replace_all(&text, " ");
     APPLE_OTHER.replace_all(&text, " ").trim().into()
-}
-
-pub fn similarity(a: &str, b: &str) -> f64 {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let longest = a.len().max(b.len());
-    if longest == 0 {
-        return 1.0;
-    }
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.iter().enumerate() {
-        let mut corner = row[0];
-        row[0] = i + 1;
-        for (j, y) in b.iter().enumerate() {
-            let next = if x == y {
-                corner
-            } else {
-                1 + corner.min(row[j]).min(row[j + 1])
-            };
-            corner = std::mem::replace(&mut row[j + 1], next);
-        }
-    }
-    1.0 - row[b.len()] as f64 / longest as f64
 }
 
 /// Punteggio di un brano di Apple Music; sotto 40 non va bene.

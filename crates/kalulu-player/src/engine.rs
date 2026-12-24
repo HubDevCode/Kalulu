@@ -1,8 +1,10 @@
 //! Il motore: prende i brani già aperti, li unisce e riempie l'uscita. Non sa niente di code o di rete.
 
 use crate::decoder::{self, RATE};
+use crate::equalizer::{Filters, Profile, Spectrum};
 use crate::gain::limit;
 use crate::output::{Output, Ring};
+use crate::tempo::Stretch;
 use crate::track::{Shelf, Track};
 use kalulu_dj::{Frame, Mixer, Parts, Source, Style, Transition};
 use std::collections::VecDeque;
@@ -40,6 +42,8 @@ enum Command {
     Stop,
     StopAtEnd(bool),
     SkipSilence(bool),
+    Speed(f64, f64),
+    Equalizer(Option<Profile>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -75,6 +79,7 @@ struct Mark {
     key: u64,
     position: u64,
     mix: Option<(u64, f32)>,
+    speed: f64,
 }
 
 type Marks = Arc<Mutex<VecDeque<Mark>>>;
@@ -83,6 +88,7 @@ pub struct Engine {
     commands: Sender<Command>,
     ring: Arc<Ring>,
     marks: Marks,
+    spectrum: Arc<Spectrum>,
 }
 
 impl Engine {
@@ -91,6 +97,7 @@ impl Engine {
         let (events, out) = channel();
         let marks = Marks::default();
         let ring = output.ring().clone();
+        let spectrum = Arc::new(Spectrum::default());
         let worker = Worker {
             ring: ring.clone(),
             output,
@@ -104,6 +111,10 @@ impl Engine {
             starving: None,
             stop_at_end: false,
             skip_silence: false,
+            stretch: None,
+            filters: None,
+            spectrum: spectrum.clone(),
+            ready: Vec::new(),
             silent: 0,
             announced: None,
             finishing: None,
@@ -119,6 +130,7 @@ impl Engine {
                 commands,
                 ring,
                 marks,
+                spectrum,
             },
             out,
         )
@@ -165,6 +177,18 @@ impl Engine {
         self.send(Command::SkipSilence(skip));
     }
 
+    pub fn set_speed(&self, speed: f64, pitch: f64) {
+        self.send(Command::Speed(speed, pitch));
+    }
+
+    pub fn set_equalizer(&self, profile: Option<Profile>) {
+        self.send(Command::Equalizer(profile));
+    }
+
+    pub fn spectrum(&self) -> &Arc<Spectrum> {
+        &self.spectrum
+    }
+
     pub fn set_volume(&self, volume: f32) {
         self.ring.set_volume(volume);
     }
@@ -188,7 +212,9 @@ fn heard(ring: &Ring, marks: &Marks) -> Heard {
     }
     marks.front().map_or_else(Heard::default, |m| Heard {
         key: Some(m.key),
-        position_ms: (m.position + now.saturating_sub(m.at).min(RATE as u64)) * 1000
+        position_ms: (m.position
+            + (now.saturating_sub(m.at).min(RATE as u64) as f64 * m.speed) as u64)
+            * 1000
             / u64::from(RATE),
         mix: m.mix,
     })
@@ -226,6 +252,11 @@ struct Worker {
     starving: Option<Instant>,
     stop_at_end: bool,
     skip_silence: bool,
+    stretch: Option<Stretch>,
+    filters: Option<Filters>,
+    spectrum: Arc<Spectrum>,
+    /// Audio finito che non entrava ancora nell'anello.
+    ready: Vec<Frame>,
     /// Istanti di silenzio di fila.
     silent: usize,
     announced: Option<u64>,
@@ -352,12 +383,29 @@ impl Worker {
             }
             Command::StopAtEnd(stop) => self.stop_at_end = stop,
             Command::SkipSilence(skip) => self.skip_silence = skip,
+            Command::Speed(speed, pitch) => {
+                if let Some(old) = &mut self.stretch {
+                    old.finish(&mut self.ready);
+                }
+                self.stretch = Stretch::new(speed, pitch);
+            }
+            Command::Equalizer(profile) => {
+                let mut new = profile.as_ref().and_then(Filters::new);
+                if let (Some(new), Some(old)) = (&mut new, self.filters.take()) {
+                    new.follow(old);
+                }
+                self.filters = new;
+            }
         }
     }
 
     /// Butta l'audio già pronto.
     fn cut(&mut self) {
         self.ring.flush();
+        self.ready.clear();
+        if let Some(old) = &self.stretch {
+            self.stretch = Stretch::new(old.speed(), old.pitch());
+        }
         self.finishing = None;
         self.starving = None;
         self.set_buffering(false);
@@ -374,8 +422,12 @@ impl Worker {
         let mark = Mark {
             at: self.ring.written(),
             key: deck.key,
-            position: deck.track.position(),
+            position: deck
+                .track
+                .position()
+                .saturating_sub(self.stretch.as_ref().map_or(0, Stretch::pending)),
             mix,
+            speed: self.stretch.as_ref().map_or(1.0, Stretch::speed),
         };
         let mut marks = self.marks.lock().unwrap();
         // Dopo un taglio i segni vecchi non valgono più.
@@ -394,7 +446,7 @@ impl Worker {
             self.announced = Some(key);
             self.events.send(Event::Started(key)).ok();
         }
-        if self.finishing.is_some() && self.ring.is_empty() {
+        if self.finishing.is_some() && self.ready.is_empty() && self.ring.is_empty() {
             self.events
                 .send(self.finishing.take().expect("appena controllato"))
                 .ok();
@@ -404,11 +456,25 @@ impl Worker {
     fn fill(&mut self) {
         let mut block = [[0.0; 2]; BLOCK];
         while self.ring.space() >= BLOCK {
+            if !self.ready.is_empty() {
+                let n = self.ready.len().min(self.ring.space());
+                self.ring.write(&self.ready[..n]);
+                self.ready.drain(..n);
+                continue;
+            }
             match self.render(&mut block) {
                 Some(0) => continue,
                 Some(n) if self.is_dead_air(&block[..n]) => {}
-                Some(n) => self.ring.write(&block[..n]),
+                Some(n) => self.finish_block(&mut block[..n]),
                 None => {
+                    if let (Playing::Nothing, Some(stretch)) = (&self.source, &mut self.stretch)
+                        && stretch.pending() > 0
+                    {
+                        let (speed, pitch) = (stretch.speed(), stretch.pitch());
+                        stretch.finish(&mut self.ready);
+                        self.stretch = Stretch::new(speed, pitch);
+                        continue;
+                    }
                     // Prima di dire che manca l'audio si finisce quello pronto.
                     let starving = !matches!(self.source, Playing::Nothing) && self.ring.is_empty();
                     // Pochi istanti di attesa, come dopo un salto, non meritano un avviso.
@@ -423,6 +489,18 @@ impl Worker {
         }
         self.starving = None;
         self.set_buffering(false);
+    }
+
+    /// Equalizzatore, velocità e tonalità; poi va all'uscita.
+    fn finish_block(&mut self, block: &mut [Frame]) {
+        if let Some(filters) = &mut self.filters {
+            filters.process(block);
+        }
+        self.spectrum.hear(block);
+        match &mut self.stretch {
+            Some(stretch) => stretch.push(block, &mut self.ready),
+            None => self.ring.write(block),
+        }
     }
 
     fn is_dead_air(&mut self, block: &[Frame]) -> bool {
@@ -714,6 +792,21 @@ mod tests {
             "{n}, buchi {}",
             s.engine.underruns()
         );
+    }
+
+    #[test]
+    fn suona_piu_in_fretta() {
+        let s = scene(2.0);
+        s.engine.set_speed(2.0, 1.0);
+        s.engine.play(deck(1, 4));
+        assert_eq!(s.event(), Event::Started(1));
+        let began = Instant::now();
+        assert_eq!(s.event(), Event::Ended(1));
+        assert!(began.elapsed() < Duration::from_millis(1600));
+        let seconds = s.sound().len() as f64 / f64::from(RATE);
+        assert!((seconds - 2.0).abs() < 0.2, "{seconds}");
+        let heard = s.engine.heard().position_ms;
+        assert!((3700..4300).contains(&heard), "{heard}");
     }
 
     #[test]

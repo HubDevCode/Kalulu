@@ -2,6 +2,7 @@
 
 use crate::decoder::RATE;
 use crate::engine::{self, Deck, Engine, Heard, Next};
+use crate::equalizer::{Equalizer, Spectrum};
 use crate::gain::{Loudness, normalization, same_album};
 use crate::library::{Library, More, OpenError, Opened};
 use crate::output::Output;
@@ -54,6 +55,18 @@ pub struct Settings {
     /// Salta i silenzi lunghi dentro ai brani.
     pub skip_silence: bool,
     pub no_duplicates: bool,
+    /// Da 0,5 a 2.
+    pub speed: f64,
+    /// Con `linked_pitch` segue la velocità, come su un disco.
+    pub pitch: f64,
+    pub linked_pitch: bool,
+    pub equalizer: Equalizer,
+    /// In pausa, cambiare brano non fa ripartire la musica.
+    pub keep_paused: bool,
+    /// Il casuale resta acceso anche per la coda dopo.
+    pub keep_shuffle: bool,
+    /// Casuale e ripetizione si ritrovano al prossimo avvio.
+    pub remember_order: bool,
 }
 
 impl Default for Settings {
@@ -66,6 +79,13 @@ impl Default for Settings {
             skip_on_error: false,
             skip_silence: false,
             no_duplicates: false,
+            speed: 1.0,
+            pitch: 1.0,
+            linked_pitch: false,
+            equalizer: Default::default(),
+            keep_paused: false,
+            keep_shuffle: false,
+            remember_order: true,
         }
     }
 }
@@ -98,6 +118,13 @@ pub struct State {
     pub sleep: Option<Until>,
     /// Fonte che deve ancora finire di riempire la coda.
     pub source: Option<u64>,
+    /// Da dove viene la coda, per esempio il nome della playlist.
+    pub title: Option<String>,
+    pub speed: f64,
+    /// Cambia ogni volta che chi ascolta sceglie qualcosa, ma non se il cambio arriva da una stanza.
+    pub choice: u64,
+    /// Comanda qualcun altro: vedi [`Player::enter_room`].
+    pub locked: bool,
 }
 
 /// Dove siamo adesso.
@@ -119,6 +146,9 @@ pub enum Event {
     Started {
         song: Song,
         tracking: Option<Tracking>,
+        /// Client e formato con cui è stato aperto, per il resoconto a YouTube.
+        profile: Option<String>,
+        itag: u32,
     },
     /// Si è smesso di ascoltare un brano: per cronologia, statistiche e scrobbling.
     Listened {
@@ -151,6 +181,17 @@ pub struct Session {
     pub position_ms: u64,
     pub repeat: Repeat,
     pub more: Option<Continuation>,
+    pub title: Option<String>,
+}
+
+/// Brani che un ospite voleva ascoltare, e da quale cominciare.
+pub type Asked = (Vec<Song>, usize);
+
+/// L'ascolto insieme ad altri.
+struct Room {
+    speed: f64,
+    /// Un ospite non comanda: quello che sceglie finisce qui.
+    guest: Option<Sender<Asked>>,
 }
 
 type Job = Box<dyn FnOnce(&mut Core) + Send>;
@@ -245,7 +286,11 @@ impl Player {
             library,
             jobs: jobs.clone(),
             shared: shared.clone(),
-            settings: settings.clone(),
+            chosen: settings.clone(),
+            settings: Settings::default(),
+            room: None,
+            title: None,
+            choice: 0,
             queue: Queue::default(),
             queue_changed: true,
             repeat: Repeat::Off,
@@ -316,7 +361,11 @@ impl Player {
         }
     }
 
-    /// Ogni ascoltatore riceve tutti gli eventi da adesso in poi.
+    /// Le frequenze della musica, da disegnare dietro all'equalizzatore.
+    pub fn spectrum(&self) -> Arc<Spectrum> {
+        self.shared.engine.spectrum().clone()
+    }
+
     /// Tempo, tonalità ed energia di un brano, se è già stato analizzato.
     pub fn analysis(&self, song_id: &str) -> Option<Arc<Analysis>> {
         self.shared.analysis(song_id)
@@ -356,21 +405,48 @@ impl Player {
         });
     }
 
+    /// Ogni ascoltatore riceve tutti gli eventi da adesso in poi.
     pub fn subscribe(&self) -> Receiver<Event> {
         let (sender, receiver) = channel();
         self.shared.listeners.lock().unwrap().push(sender);
         receiver
     }
 
+    /// Un comando di chi ascolta: un ospite di una stanza non ne può dare.
+    fn command(&self, job: impl FnOnce(&mut Core) + Send + 'static) {
+        self.act(move |c| {
+            if !c.is_guest() {
+                job(c);
+            }
+        });
+    }
+
     /// Ascolta questi brani a partire da `start`. `more` dice come continuare dopo l'ultimo.
     pub fn play(&self, songs: Vec<Song>, start: usize, more: Option<Continuation>) {
         self.act(move |c| {
+            if let Some(Room {
+                guest: Some(asked), ..
+            }) = &c.room
+            {
+                asked.send((songs, start)).ok();
+                return;
+            }
+            c.choose();
+            let shuffled = c.settings.keep_shuffle && c.queue.is_shuffled();
             c.queue.set(songs, start);
+            if shuffled {
+                c.queue.toggle_shuffle();
+            }
             c.more = more;
-            c.playing = true;
+            c.title = None;
             c.queue_changed = true;
             c.load(0);
         });
+    }
+
+    /// Il nome della coda appena avviata.
+    pub fn set_title(&self, title: Option<String>) {
+        self.command(move |c| c.title = title);
     }
 
     /// Aspetta che il player abbia fatto `job`. Falso se il player non c'è più.
@@ -399,9 +475,18 @@ impl Player {
             if !before.is_empty() && !now.is_empty() && !before.entries().iter().any(same) {
                 return false;
             }
+            if let Some(Room {
+                guest: Some(asked), ..
+            }) = &c.room
+            {
+                asked.send((songs, 0)).ok();
+                return false;
+            }
+            c.choose();
+            let shuffle = shuffle || c.settings.keep_shuffle && c.queue.is_shuffled();
             c.queue.start_source(source, songs, shuffle);
             c.more = Some(Continuation::Source(source));
-            c.playing = true;
+            c.title = None;
             c.queue_changed = true;
             c.load(0);
             true
@@ -442,53 +527,59 @@ impl Player {
     /// Ascolta un brano e poi quelli simili.
     pub fn play_radio(&self, song: Song) {
         self.play(vec![song], 0, None);
-        self.act(|c| c.fetch_radio());
+        self.command(|c| c.fetch_radio());
     }
 
     pub fn resume(&self) {
-        self.act(|c| c.set_playing(true));
+        self.command(|c| c.set_playing(true));
     }
 
     pub fn pause(&self) {
-        self.act(|c| c.set_playing(false));
+        self.command(|c| c.set_playing(false));
     }
 
     pub fn toggle(&self) {
-        self.act(|c| c.set_playing(!c.playing));
+        self.command(|c| c.set_playing(!c.playing));
     }
 
     pub fn next(&self) {
-        self.act(|c| c.skip_next());
+        self.command(|c| {
+            c.choose();
+            c.skip_next();
+        });
     }
 
     /// Torna all'inizio del brano, o a quello prima se è appena cominciato.
     pub fn previous(&self) {
-        self.act(|c| {
+        self.command(|c| {
             let index = c.queue.current_index().unwrap_or(0);
             let last = c.queue.entries().len().saturating_sub(1);
             let previous = index
                 .checked_sub(1)
                 .or((c.repeat == Repeat::All && last > 0).then_some(last));
             match previous.filter(|_| c.shared.position_ms() <= RESTART_MS) {
-                Some(index) => c.go_to(index),
+                Some(index) => {
+                    c.choose();
+                    c.go_to(index);
+                }
                 None => c.seek(0),
             }
         });
     }
 
     pub fn play_index(&self, index: usize) {
-        self.act(move |c| {
-            c.playing = true;
+        self.command(move |c| {
+            c.choose();
             c.go_to(index);
         });
     }
 
     pub fn seek(&self, ms: u64) {
-        self.act(move |c| c.seek(ms));
+        self.command(move |c| c.seek(ms));
     }
 
     pub fn stop(&self) {
-        self.act(|c| {
+        self.command(|c| {
             c.finish_listening();
             c.shared.engine.stop();
             c.queue.clear();
@@ -507,14 +598,14 @@ impl Player {
     }
 
     pub fn set_repeat(&self, repeat: Repeat) {
-        self.act(move |c| {
+        self.command(move |c| {
             c.repeat = repeat;
             c.drop_next();
         });
     }
 
     pub fn cycle_repeat(&self) {
-        self.act(|c| {
+        self.command(|c| {
             c.repeat = match c.repeat {
                 Repeat::Off => Repeat::All,
                 Repeat::All => Repeat::One,
@@ -530,18 +621,18 @@ impl Player {
 
     /// Cambia la coda. Se il brano attuale sparisce si passa a quello che ha preso il suo posto.
     fn edit(&self, change: impl FnOnce(&mut Queue) + Send + 'static) {
-        self.act(move |c| c.edit(change));
+        self.command(move |c| c.edit(change));
     }
 
     pub fn play_next(&self, songs: Vec<Song>) {
-        self.act(move |c| {
+        self.command(move |c| {
             let unique = c.settings.no_duplicates;
             c.enqueue(move |q| q.play_next(songs, unique));
         });
     }
 
     pub fn add_to_queue(&self, songs: Vec<Song>) {
-        self.act(move |c| {
+        self.command(move |c| {
             let unique = c.settings.no_duplicates;
             c.enqueue(move |q| q.add(songs, unique));
         });
@@ -564,14 +655,106 @@ impl Player {
 
     /// Lascia solo il brano attuale.
     pub fn clear_upcoming(&self) {
-        self.act(|c| {
+        self.command(|c| {
             c.more = None;
             c.edit(|q| q.replace_upcoming(Vec::new(), false));
         });
     }
 
     pub fn set_settings(&self, settings: Settings) {
-        self.act(move |c| c.apply(settings));
+        self.act(move |c| {
+            c.chosen = settings;
+            c.apply_chosen();
+        });
+    }
+
+    // ---- Ascolto insieme e da un altro dispositivo ----
+
+    /// Da qui la velocità la decide la stanza. Un ospite non comanda più il player: i brani che
+    /// sceglie arrivano in `guest`, e la coda va avanti solo con i comandi `room_*`.
+    pub fn enter_room(&self, guest: Option<Sender<Asked>>) {
+        self.ask(move |c| {
+            c.room = Some(Room { speed: 1.0, guest });
+            c.apply_chosen();
+            true
+        });
+    }
+
+    pub fn leave_room(&self) {
+        self.ask(|c| {
+            c.room = None;
+            c.apply_chosen();
+            true
+        });
+    }
+
+    /// Carica una coda in pausa. Falso se intanto chi ascolta ha scelto altro, cioè se `choice` è cambiato.
+    pub fn room_load(&self, songs: Vec<Song>, title: Option<String>, choice: Option<u64>) -> bool {
+        self.ask(move |c| {
+            if choice.is_some_and(|choice| choice != c.choice) {
+                return false;
+            }
+            c.queue.set(songs, 0);
+            (c.more, c.title, c.playing) = (None, title, false);
+            c.queue_changed = true;
+            c.load(0);
+            true
+        })
+    }
+
+    /// Cambia i brani dopo quello attuale, tenendo pronto il prossimo se resta lui.
+    pub fn room_upcoming(&self, songs: Vec<Song>) {
+        self.ask(move |c| {
+            c.more = None;
+            c.edit(|q| q.set_upcoming(songs));
+            true
+        });
+    }
+
+    pub fn room_title(&self, title: Option<String>) {
+        self.act(move |c| c.title = title);
+    }
+
+    pub fn room_playing(&self, playing: bool) {
+        self.ask(move |c| {
+            c.set_playing(playing);
+            true
+        });
+    }
+
+    pub fn room_seek(&self, ms: u64) {
+        self.ask(move |c| {
+            c.seek(ms);
+            true
+        });
+    }
+
+    pub fn room_skip(&self, forward: bool) {
+        self.ask(move |c| {
+            let index = c.queue.current_index().unwrap_or(0);
+            match if forward {
+                c.following(true)
+            } else {
+                index.checked_sub(1)
+            } {
+                Some(index) => c.go_to(index),
+                None if !forward => c.seek(0),
+                None => {}
+            }
+            true
+        });
+    }
+
+    /// Un ritocco piccolo per restare allineati agli altri.
+    pub fn room_speed(&self, speed: f64) {
+        self.act(move |c| {
+            if let Some(room) = &mut c.room
+                && room.speed != speed
+            {
+                room.speed = speed;
+                c.apply_chosen();
+            }
+        });
     }
 
     pub fn sleep(&self, until: Until, fade: bool) {
@@ -596,6 +779,7 @@ impl Player {
                     position_ms,
                     repeat: c.repeat,
                     more: c.more.clone(),
+                    title: c.title.clone(),
                 })
                 .ok();
         });
@@ -608,7 +792,14 @@ impl Player {
             c.queue = session.queue.repaired();
             c.queue_changed = true;
             c.repeat = session.repeat;
+            if !c.chosen.remember_order {
+                c.repeat = Repeat::Off;
+                if c.queue.is_shuffled() {
+                    c.queue.toggle_shuffle();
+                }
+            }
             c.more = session.more;
+            c.title = session.title;
             c.playing = false;
             c.current = None;
             c.shared.resume_ms.store(session.position_ms, Relaxed);
@@ -685,7 +876,13 @@ struct Core {
     library: Arc<dyn Library>,
     jobs: Sender<Job>,
     shared: Arc<Shared>,
+    /// Quelle scelte da chi ascolta.
+    chosen: Settings,
+    /// Quelle in uso: in una stanza alcune cambiano.
     settings: Settings,
+    room: Option<Room>,
+    title: Option<String>,
+    choice: u64,
     queue: Queue,
     queue_changed: bool,
     repeat: Repeat,
@@ -781,6 +978,10 @@ impl Core {
                 Some(Continuation::Source(source)) => Some(source),
                 _ => None,
             },
+            title: self.title.clone(),
+            speed: self.settings.speed,
+            choice: self.choice,
+            locked: self.is_guest(),
         };
         if **state != new {
             *state = Arc::new(new);
@@ -788,6 +989,16 @@ impl Core {
             drop(state);
             self.shared.emit(&event);
         }
+    }
+
+    fn is_guest(&self) -> bool {
+        self.room.as_ref().is_some_and(|r| r.guest.is_some())
+    }
+
+    /// Chi ascolta ha scelto un altro brano: di solito la musica riparte.
+    fn choose(&mut self) {
+        self.choice += 1;
+        self.playing |= !self.settings.keep_paused || self.queue.is_empty();
     }
 
     fn show_opened(&self) {
@@ -1568,11 +1779,10 @@ impl Core {
         let Some(slot) = self.current.as_ref().filter(|_| self.listening.is_none()) else {
             return;
         };
-        let tracking = slot
-            .loaded
-            .as_ref()
-            .and_then(|l| l.opened.tracking())
-            .cloned();
+        let opened = slot.loaded.as_ref().map(|l| &l.opened);
+        let tracking = opened.and_then(|o| o.tracking()).cloned();
+        let profile = opened.and_then(|o| o.profile()).map(String::from);
+        let itag = opened.map_or(0, |o| o.meta.itag);
         let song = slot.entry.song.clone();
         self.listening = Some(Listening {
             song: song.clone(),
@@ -1582,7 +1792,12 @@ impl Core {
             duration_ms: slot.duration_ms(),
             tracking: tracking.clone(),
         });
-        self.shared.emit(&Event::Started { song, tracking });
+        self.shared.emit(&Event::Started {
+            song,
+            tracking,
+            profile,
+            itag: itag.max(0) as u32,
+        });
     }
 
     fn finish_listening(&mut self) {
@@ -1634,9 +1849,38 @@ impl Core {
         self.sleep_check();
     }
 
+    fn apply_chosen(&mut self) {
+        let mut settings = self.chosen.clone();
+        if let Some(room) = &self.room {
+            (settings.speed, settings.pitch, settings.linked_pitch) = (room.speed, 1.0, false);
+            settings.autoplay &= room.guest.is_none();
+        }
+        self.apply(settings);
+    }
+
     fn apply(&mut self, settings: Settings) {
+        let speed = |s: &Settings| (s.speed, s.pitch, s.linked_pitch);
+        let new_speed = speed(&settings) != speed(&self.settings);
+        let new_equalizer = settings.equalizer != self.settings.equalizer;
         self.settings = settings;
-        self.shared.engine.skip_silence(self.settings.skip_silence);
+        let (engine, settings) = (&self.shared.engine, &self.settings);
+        engine.skip_silence(settings.skip_silence);
+        if new_speed {
+            let pitch = if settings.linked_pitch {
+                settings.speed
+            } else {
+                settings.pitch
+            };
+            engine.set_speed(settings.speed, pitch);
+        }
+        if new_equalizer {
+            engine.set_equalizer(
+                settings
+                    .equalizer
+                    .enabled
+                    .then(|| settings.equalizer.current.clone()),
+            );
+        }
         for loaded in [&self.current, &self.next]
             .into_iter()
             .flatten()
@@ -1978,5 +2222,64 @@ mod tests {
         assert_eq!(s.started(), "a3");
         s.wait("spento", |st| !st.playing && st.sleep.is_none());
         assert_eq!(s.player.state().song.as_ref().unwrap().id, "b3");
+    }
+
+    #[test]
+    fn da_ospite_comanda_la_stanza() {
+        let s = scene(quiet());
+        let (asked, requests) = channel();
+        s.player.enter_room(Some(asked));
+        s.player.play(songs("a9 b9"), 1, None);
+        assert_eq!(requests.recv().unwrap().1, 1);
+        assert!(s.player.state().queue.is_empty());
+        assert!(
+            s.player
+                .room_load(songs("a9 b9 c9"), Some("Festa".into()), Some(0))
+        );
+        s.wait("caricato", |s| s.status == Status::Paused);
+        s.player.resume();
+        s.player.next();
+        s.player.room_upcoming(songs("c9 d9"));
+        let state = s.player.state();
+        assert_eq!(state.song.as_ref().unwrap().id, "a9");
+        assert_eq!(state.queue.upcoming().len(), 2);
+        assert!(!state.playing && state.locked && state.title.as_deref() == Some("Festa"));
+        s.player.room_playing(true);
+        s.wait("suona", |s| s.status == Status::Playing);
+        s.player.leave_room();
+        s.player.next();
+        s.wait("dopo", |s| {
+            s.song.as_ref().is_some_and(|s| s.id == "c9") && s.choice == 1
+        });
+        assert!(!s.player.room_load(songs("a9"), None, Some(0)));
+    }
+
+    #[test]
+    fn in_pausa_e_casuale() {
+        let keep = Settings {
+            keep_paused: true,
+            keep_shuffle: true,
+            ..quiet()
+        };
+        let s = scene(keep.clone());
+        s.player.play(songs("a9 b9 c9"), 0, None);
+        s.wait("suona", |s| s.status == Status::Playing);
+        s.player.pause();
+        s.player.toggle_shuffle();
+        s.player.play(songs("d9 e9"), 0, None);
+        s.wait("in pausa", |s| {
+            s.status == Status::Paused && s.song.as_ref().is_some_and(|s| s.id == "d9")
+        });
+        assert!(s.player.state().queue.is_shuffled());
+        s.player.set_settings(Settings {
+            keep_paused: false,
+            remember_order: false,
+            ..keep
+        });
+        s.player.next();
+        s.wait("riparte", |s| s.status == Status::Playing);
+        s.player.restore_session(s.player.session());
+        s.wait("riaperta", |s| s.status == Status::Paused);
+        assert!(!s.player.state().queue.is_shuffled());
     }
 }

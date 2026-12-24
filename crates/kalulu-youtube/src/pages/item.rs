@@ -788,7 +788,8 @@ fn page_item(v: &Value, id: &str, title: String, endpoint: &Value, subtitle: &[V
             id,
             title,
             thumbnail,
-            author: line,
+            // "Podcast • Autore"
+            author: line.map(|l| l.rsplit('•').next().unwrap_or_default().trim().into()),
             channel_id,
         });
     }
