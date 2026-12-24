@@ -87,13 +87,14 @@ Provato nell'emulatore (Android 14, x86_64), senza account:
 - [x] Musica: riproduzione, salto, brano dopo, passaggio del DJ, testo sincronizzato, musica in sottofondo e a schermo spento
 - [x] Notifica e comandi di Android (pausa, avanti, copertina), link di YouTube Music aperti con Kalulu
 - [x] Musica che è già sul telefono, copia di sicurezza salvata con la scelta dei file, cartolina condivisa e copiata
+- [x] Videoclip, anche saltando avanti: su Android la rete la legge Kalulu (`web.rs`), non FFmpeg
 - [x] Pagina di accesso di Google aperta dentro l'app e richiusa
 
 Scritto ma mai provato:
 
 - [ ] Accesso completo a Google, Spotify e Discord: serve un account vero
 - [ ] Telefono vero (arm64): suono, consumi, cuffie staccate, chiamate in arrivo, Bluetooth
-- [ ] Riconoscimento dal microfono, ripristino di una copia, importazione da file, Device Connect e trasmissione dal telefono
+- [ ] Riconoscimento dal microfono (si è visto solo che chiede il permesso e ascolta), copertine animate, ripristino di una copia, importazione da file, Device Connect e trasmissione dal telefono
 
 Manca:
 
