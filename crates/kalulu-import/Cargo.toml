@@ -1,0 +1,22 @@
+[package]
+name = "kalulu-import"
+description = "Playlist e librerie che arrivano da file, link e altre app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+kalulu-core = { path = "../kalulu-core" }
+kalulu-data = { path = "../kalulu-data" }
+kalulu-files = { path = "../kalulu-files" }
+kalulu-youtube.workspace = true
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+ureq = "3"
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"

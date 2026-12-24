@@ -2765,6 +2765,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-import"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "kalulu-core",
+ "kalulu-data",
+ "kalulu-files",
+ "kalulu-youtube",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "kalulu-lyrics"
 version = "0.1.0"
 dependencies = [

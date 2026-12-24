@@ -191,6 +191,18 @@ impl LocalFiles {
         Ok(in_order(found))
     }
 
+    /// Un file solo, anche fuori dalle cartelle guardate.
+    pub fn song_at(&self, path: &Path) -> kalulu_data::Result<Option<Song>> {
+        let Ok(path) = path.canonicalize() else {
+            return Ok(None);
+        };
+        let id = id_of(&path);
+        match self.data.song(&id)? {
+            Some(known) => Ok(Some(known.song)),
+            None => self.read(&path, &id),
+        }
+    }
+
     fn read(&self, path: &Path, id: &str) -> kalulu_data::Result<Option<Song>> {
         let tags = tags::read(path).unwrap_or_default();
         if (1..MIN_MS).contains(&tags.duration_ms) {
