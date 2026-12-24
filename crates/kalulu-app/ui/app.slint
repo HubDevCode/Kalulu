@@ -19,6 +19,7 @@ import { Show, StageCard, StageFull } from "show.slint";
 import { SidePane } from "side.slint";
 import { Refresher, Fresh } from "refresh.slint";
 import { Tilt, CoverZoom } from "tilt.slint";
+import { Cinema, CinemaView, Aside } from "cinema.slint";
 import { Greeting } from "bunny.slint";
 import { HomePage } from "home.slint";
 import { NavSections, NavFoot } from "nav.slint";
@@ -26,7 +27,7 @@ import { Spots, Spot, SpotGroup } from "spots.slint";
 import { Match } from "heard.slint";
 import { Poster, Swatch } from "poster.slint";
 import { HistoryPage, Past, Day, Played } from "past.slint";
-import { CoverSlide, StageKeys, CanvasBack } from "slide.slint";
+import { SmallCover, CoverSlide, StageKeys, CanvasBack } from "slide.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
 import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapStory } from "extra.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
@@ -41,7 +42,7 @@ export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing,
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
-export { Tilt, Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Swatch, Library, Match, Past, Day, Played }
+export { Cinema, Aside, Tilt, Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
@@ -303,7 +304,7 @@ component FullPlayer inherits Rectangle {
                 if root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: Label { text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
                 HorizontalLayout {
                     spacing: 16px;
-                    if Player.canvas-alone: VerticalLayout { alignment: center; Art { width: 64px; height: 64px; border-radius: Theme.cover; song: root.song; } }
+                    if Player.canvas-alone: VerticalLayout { alignment: center; SmallCover { width: 64px; height: 64px; } }
                     VerticalLayout {
                         spacing: 6px;
                         horizontal-stretch: 1;
@@ -484,7 +485,13 @@ export component App inherits Window {
 
     keys := FocusScope {
         pure function held(m: KeyboardModifiers) -> int { return (m.control ? 1 : 0) + (m.alt ? 2 : 0) + (m.shift ? 4 : 0) + (m.meta ? 8 : 0); }
-        key-pressed(e) => { return Nav.key(e.text, self.held(e.modifiers), true) ? accept : reject; }
+        key-pressed(e) => {
+            if e.text == Key.Escape && Nav.dialog == Dialog.none && !Nav.menu && (Tilt.open || Cinema.open) {
+                if Cinema.open { Cinema.leave(); } else { Tilt.open = false; }
+                return accept;
+            }
+            return Nav.key(e.text, self.held(e.modifiers), true) ? accept : reject;
+        }
         key-released(e) => { return Nav.key(e.text, self.held(e.modifiers), false) ? accept : reject; }
     }
     if root.compact: Rectangle { background: Theme.surface; }
@@ -493,14 +500,16 @@ export component App inherits Window {
     property <float> prefs: Prefs.open ? 1 : 0;
     animate prefs { duration: 320ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
     // Resta solo il Canvas: spariscono anche l'ora e le icone di sistema, e tornano con i comandi.
-    property <bool> clean: Look.phone && Nav.risen && Nav.expanded && !Rise.pulling && Player.canvas-on && Player.canvas-bare && !Prefs.open && !Nav.menu && Nav.dialog == Dialog.none;
+    property <bool> clean: Look.phone && (Cinema.open || (Nav.risen && Nav.expanded && !Rise.pulling && Player.canvas-on && Player.canvas-bare && !Prefs.open && !Nav.menu && Nav.dialog == Dialog.none));
     changed clean => { Nav.hide-bars(root.clean); }
     // La copertina ingrandita, e i sensori che la muovono: accesi solo quando si vede qualcosa inclinarsi.
     property <float> zoom: Tilt.open ? 1 : 0;
     animate zoom { duration: Tilt.open ? 520ms : 380ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.05); }
     property <bool> tilting: Look.phone && !Look.asleep && (Tilt.open || (Look.cover-live && Nav.risen && Nav.expanded && !Nav.lyrics && !Nav.queue && !Prefs.open && !(Player.canvas-on && Player.canvas-alone) && !Player.video-on));
     changed tilting => { Tilt.watch(root.tilting); }
-    changed big-now => { if !root.big-now { Tilt.open = false; } }
+    changed big-now => { if !root.big-now { Tilt.open = false; if Cinema.open { Cinema.leave(); } } }
+    property <float> cinema: Cinema.open ? 1 : 0;
+    animate cinema { duration: 280ms; easing: ease-out; }
     property <bool> big-now: Nav.expanded;
     if !root.compact: Sidebar { visible: !root.covered; x: 0; y: 8px; height: root.height - 104px; }
     pane := Rectangle {
@@ -557,6 +566,7 @@ export component App inherits Window {
     if root.compact: MobileBars { visible: !root.covered; y: root.height - self.height; rise: root.rise; way: root.way; }
     if root.compact: Drawer { visible: !root.covered; width: 100%; height: 100%; }
     if root.compact: MobilePlayer { visible: root.prefs < 1; width: 100%; height: 100%; shown: root.rise; way: root.way; }
+    if Cinema.open || root.cinema > 0: CinemaView { width: 100%; height: 100%; opacity: root.cinema; }
     if root.compact: MobileMenu { width: 100%; height: 100%; }
     if Tilt.open || root.zoom > 0.001: CoverZoom { width: 100%; height: 100%; shown: root.zoom; }
     if Nav.setup: Setup {

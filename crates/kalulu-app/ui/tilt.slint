@@ -12,6 +12,14 @@ export global Tilt {
     in-out property <length> from-y;
     in-out property <length> from-size;
     in-out property <length> from-round;
+    // Si ingrandisce partendo da lì: il centro, il lato e gli angoli.
+    public function lift(x: length, y: length, size: length, round: length) {
+        root.from-x = x;
+        root.from-y = y;
+        root.from-size = size;
+        root.from-round = round;
+        root.open = true;
+    }
     // I sensori si ascoltano solo mentre serve.
     callback watch(bool);
     // Una rotazione oltre ogni giro vuol dire «inclina in prospettiva»: la legge `tilt_of` nella copia di

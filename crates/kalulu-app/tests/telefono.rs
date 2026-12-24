@@ -1,6 +1,6 @@
 //! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
 
-use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle};
+use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside};
 use i_slint_core::input::TouchPhase;
 use i_slint_core::lengths::LogicalPoint;
 use i_slint_core::platform::InternalEvent;
@@ -217,6 +217,30 @@ fn il_dito() {
     phone.rest(500);
     assert!(!nav.get_menu(), "il menu non si chiude trascinandolo");
 
+    // Buttato giù il mini player si chiude; un tratto piccolo, o cambiare idea, non basta.
+    let closed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = closed.clone();
+    player.on_close(move || count.set(count.get() + 1));
+    nav.invoke_go(Page::Home);
+    phone.rest(300);
+    phone.down(150.0, 780.0);
+    phone.slide(150.0, 800.0, 200);
+    phone.rest(150);
+    phone.up();
+    phone.rest(600);
+    assert_eq!(closed.get(), 0, "il mini player si chiude con un tratto piccolo");
+    phone.down(150.0, 780.0);
+    phone.slide(150.0, 850.0, 200);
+    phone.shot("mini-giu");
+    phone.up();
+    phone.rest(320);
+    phone.shot("mini-chiuso");
+    phone.rest(80);
+    assert_eq!(closed.get(), 1, "il mini player non si chiude buttandolo giù");
+    assert!(!nav.get_expanded(), "chiudendolo si apre il player");
+    // La musica d'esempio non si ferma: torna su da solo.
+    phone.rest(1500);
+
     // Il mini player sale col dito e finisce da solo.
     nav.invoke_go(Page::Home);
     phone.rest(200);
@@ -294,6 +318,41 @@ fn il_dito() {
     look.set_cover_live(false);
     tilt.set_x(0.0);
     tilt.set_y(0.0);
+
+    // Il videoclip ha il suo tasto in basso a destra, e a tutto schermo ci sono i comandi di Meld.
+    let cinema = app.global::<Cinema>();
+    let mut frame = slint::SharedPixelBuffer::<Rgb8Pixel>::new(320, 180);
+    for (i, p) in frame.make_mut_slice().iter_mut().enumerate() {
+        *p = Rgb8Pixel { r: (i % 320 / 2) as u8, g: 70, b: (i / 320) as u8 };
+    }
+    player.set_video_on(true);
+    player.set_video(slint::Image::from_rgb8(frame));
+    phone.rest(400);
+    phone.shot("video");
+    phone.tap(374.0, 441.0);
+    assert!(cinema.get_open(), "il tasto del video non apre lo schermo intero");
+    phone.window.set_size(PhysicalSize::new(800, 400));
+    phone.rest(600);
+    phone.shot("cinema");
+    cinema.set_aside(Aside::Lyrics);
+    phone.rest(600);
+    phone.shot("cinema-testo");
+    cinema.set_aside(Aside::None);
+    cinema.set_subtitles(true);
+    phone.rest(400);
+    phone.tap(200.0, 130.0);
+    phone.rest(500);
+    assert!(!cinema.get_controls(), "un tocco non nasconde i comandi");
+    phone.shot("cinema-sottotitoli");
+    phone.tap(200.0, 130.0);
+    phone.rest(500);
+    assert!(cinema.get_controls(), "un tocco non li rimostra");
+    phone.tap(48.0, 40.0);
+    assert!(!cinema.get_open() && nav.get_expanded(), "non si esce dallo schermo intero");
+    phone.window.set_size(PhysicalSize::new(412, 915));
+    player.set_video_on(false);
+    player.set_video(Default::default());
+    phone.rest(600);
 
     // Fermi davanti al Canvas resta solo lui; un tocco e torna il player.
     let mut colors = slint::SharedPixelBuffer::<Rgb8Pixel>::new(90, 160);

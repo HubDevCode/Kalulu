@@ -160,7 +160,7 @@ impl Engine {
         let playing = self.state.borrow().playing;
         self.ui(|app| {
             let nav = app.global::<Nav>();
-            let on = nav.get_expanded() && !app.global::<Look>().get_asleep() && playing && mode & (if nav.get_lyrics() { 2 } else { 1 }) != 0;
+            let on = nav.get_expanded() && !app.global::<Look>().get_asleep() && playing && (app.global::<Player>().get_video_on() || mode & (if nav.get_lyrics() { 2 } else { 1 }) != 0);
             if LAST.replace(on) != on {
                 ask("awake", if on { "1" } else { "" });
             }
@@ -201,6 +201,7 @@ impl Engine {
     fn step_back(self: &Rc<Self>) {
         let Some(app) = self.app.upgrade() else { return };
         let (nav, prefs, recap) = (app.global::<Nav>(), app.global::<crate::Prefs>(), app.global::<Recap>());
+        let cinema = app.global::<crate::Cinema>();
         if app.global::<Site>().get_open() {
             app.global::<Site>().invoke_leave();
         } else if nav.get_dialog() != Dialog::None {
@@ -224,6 +225,12 @@ impl Engine {
             }
         } else if nav.get_menu() {
             nav.set_menu(false);
+        } else if cinema.get_open() {
+            if cinema.get_aside() == crate::Aside::None {
+                cinema.invoke_leave();
+            } else {
+                cinema.set_aside(crate::Aside::None);
+            }
         } else if app.global::<crate::Tilt>().get_open() {
             app.global::<crate::Tilt>().set_open(false);
         } else if nav.get_expanded() {

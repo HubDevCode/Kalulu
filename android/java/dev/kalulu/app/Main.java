@@ -171,6 +171,10 @@ public final class Main extends NativeActivity {
             case "icon":
                 icon(text);
                 return "ok";
+            case "turn":
+                runOnUiThread(() -> setRequestedOrientation(text.isEmpty()
+                        ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+                return "ok";
             case "tilt":
                 runOnUiThread(() -> {
                     lean = lean == null ? new Lean(this) : lean;

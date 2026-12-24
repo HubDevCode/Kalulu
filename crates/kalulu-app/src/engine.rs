@@ -1201,6 +1201,10 @@ impl Engine {
                 self.find_lyrics(false);
             }
         });
+        // Chiuso il player, riaprendo l'app non deve tornare la coda di prima.
+        if state.song.is_none() && old.song.is_some() && self.deck.remote().is_none() {
+            self.save_session();
+        }
         self.tell_tray();
         self.pace();
         self.show_position();

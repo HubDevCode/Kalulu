@@ -11,7 +11,7 @@ import { Accounts } from "accounts.slint";
 import { SidePane } from "side.slint";
 import { NavSections, NavFoot } from "nav.slint";
 import { Prefs } from "prefs.slint";
-import { CoverSlide, MiniSlide, MiniFace, ModeSwitch, CanvasBack } from "slide.slint";
+import { SmallCover, CoverSlide, MiniSlide, MiniFace, ModeSwitch, CanvasBack } from "slide.slint";
 import { Puller, Rise } from "pull.slint";
 import { LoadingShape } from "shapes.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Panel, Art, Transport, Timeline } from "widgets.slint";
@@ -85,6 +85,25 @@ export component MobileBars inherits Rectangle {
     // Quanta strada fa la pastiglia per arrivare in cima.
     in property <length> way;
     height: Bars.all;
+    // Tirata giù la pastiglia se ne va, e con lei la musica: come in Meld conta metà strada, o il lancio.
+    property <length> sink;
+    property <bool> sinking;
+    property <bool> gone;
+    property <length> down: root.sinking ? root.sink : root.gone ? Bars.all : 0px;
+    animate down { duration: root.sinking ? 0ms : 300ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    property <bool> on: Bars.on;
+    changed on => { root.gone = false; }
+    closed := Timer {
+        interval: 300ms; running: false;
+        triggered => {
+            self.running = false;
+            Player.close();
+            Nav.buzz();
+            back.running = true;
+        }
+    }
+    // Se la musica non si può fermare, per esempio ospiti in una stanza, torna su.
+    back := Timer { interval: 900ms; running: false; triggered => { self.running = false; root.gone = false; } }
     Rectangle {
         y: root.height - self.height + self.height * root.rise;
         height: Bars.nav + Look.bottom;
@@ -100,7 +119,7 @@ export component MobileBars inherits Rectangle {
         }
     }
     if Bars.on: Rectangle {
-        x: Bars.side + Look.left; y: 0;
+        x: Bars.side + Look.left; y: root.down;
         width: root.width - Bars.side * 2 - Look.left - Look.right;
         height: Bars.mini;
         border-radius: self.height / 2;
@@ -114,10 +133,21 @@ export component MobileBars inherits Rectangle {
                 MiniSlide {
                     width: 100%; height: 100%;
                     handle-up: true;
+                    handle-down: true;
                     // Il player sale attaccato al dito e, lasciato, finisce da solo.
-                    pulled(by) => { Rise.at = clamp(-by / root.way, 0.001, 0.999); Rise.pulling = true; }
+                    pulled(by) => {
+                        root.sink = clamp(by, 0px, Bars.all);
+                        root.sinking = by > 0px;
+                        Rise.at = clamp(-by / root.way, 0.001, 0.999);
+                        Rise.pulling = by <= 0px;
+                    }
                     let-go(by, speed) => {
-                        Nav.expanded = speed < -0.3 || (speed < 0.3 && -by > root.way * 40%);
+                        if by > 0px && speed > -0.25 && (speed > 0.25 || by > Bars.all / 2) {
+                            root.gone = true;
+                            closed.running = true;
+                        }
+                        root.sinking = false;
+                        Nav.expanded = by < 0px && (speed < -0.3 || (speed < 0.3 && -by > root.way * 40%));
                         Rise.pulling = false;
                     }
                     tapped => { Nav.expanded = true; }
@@ -330,7 +360,7 @@ export component MobilePlayer inherits Rectangle {
                 spacing: 12px;
                 vertical-stretch: 0;
                 HorizontalLayout {
-                    if Player.canvas-on: HorizontalLayout { padding-right: 12px; VerticalLayout { alignment: center; Art { width: 56px; height: 56px; border-radius: Theme.cover; song: Player.song; } } }
+                    if Player.canvas-on: HorizontalLayout { padding-right: 12px; VerticalLayout { alignment: center; SmallCover { width: 56px; height: 56px; } } }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;

@@ -801,6 +801,15 @@ impl Player {
         self.edit(move |q| q.restore(removal));
     }
 
+    /// Si ferma e svuota la coda.
+    pub fn close(&self) {
+        self.command(|c| {
+            c.more = None;
+            c.next = None;
+            c.edit(Queue::clear);
+        });
+    }
+
     /// Lascia solo il brano attuale.
     pub fn clear_upcoming(&self) {
         self.command(|c| {
@@ -2580,6 +2589,21 @@ mod tests {
         s.wait("indietro", |st| {
             st.song.as_ref().is_some_and(|x| x.id == "b3")
         });
+    }
+
+    #[test]
+    fn chiudendo_si_ferma_e_la_coda_si_svuota() {
+        // Anche con la radio accesa: non deve ripartire da sola.
+        let s = scene(Settings::default());
+        s.player.play(songs("a60 b60"), 0, None);
+        assert_eq!(s.started(), "a60");
+        s.player.close();
+        s.wait("chiuso", |st| st.song.is_none() && !st.playing && st.queue.is_empty());
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(s.player.state().song.is_none(), "chiuso, riparte da solo");
+        assert!(s.player.session().queue.is_empty());
+        s.player.play(songs("c60"), 0, None);
+        assert_eq!(s.started(), "c60");
     }
 
     #[test]

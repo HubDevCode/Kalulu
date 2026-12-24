@@ -122,6 +122,13 @@ impl Deck {
         self.send(Command::remove([at]))
     }
 
+    /// Chiude la musica, come Meld quando si butta giù il mini player.
+    pub fn close(&self) {
+        if !self.send(Command::new(Do::Clear)) {
+            self.player.close();
+        }
+    }
+
     pub fn clear_upcoming(&self) {
         if !self.send(Command::new(Do::Clear)) {
             self.player.clear_upcoming();
