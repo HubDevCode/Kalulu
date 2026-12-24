@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icona_biscotto" />
+    <foreground android:drawable="@drawable/icona_biscotto" />
+    <monochrome android:drawable="@drawable/icona_biscotto_mono" />
+</adaptive-icon>

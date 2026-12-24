@@ -19,7 +19,7 @@
 
     <application
         android:label="Kalulu"
-        android:icon="@mipmap/kalulu"
+        android:icon="@mipmap/icona_natale"
         android:theme="@style/Kalulu"
         android:appCategory="audio"
         android:allowBackup="false"
@@ -37,10 +37,6 @@
             android:windowSoftInputMode="adjustNothing"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode">
             <meta-data android:name="android.app.lib_name" android:value="kalulu" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -65,6 +61,127 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Un ingresso per ogni icona: ne resta acceso uno solo, quello scelto nelle impostazioni. -->
+        <activity-alias
+            android:name=".Icona_natale"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/icona_natale"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_ritratto"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_ritratto"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_fedele"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_fedele"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_cuffie"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_cuffie"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_equalizzatore"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_equalizzatore"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_biscotto"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_biscotto"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_kappa"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_kappa"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_nota"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_nota"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_primopiano"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_primopiano"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icona_classica"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icona_classica"
+            android:label="Kalulu"
+            android:targetActivity=".Main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <service
             android:name=".Playing"
             android:exported="false"

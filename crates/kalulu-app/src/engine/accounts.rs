@@ -220,6 +220,8 @@ pub(super) struct Choices {
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Phone {
+    /// L'icona scelta; vuota è quella di serie.
+    pub icon: String,
     /// Tolta dalle app recenti, la musica si ferma; altrimenti continua.
     pub stop_on_close: bool,
     /// «Mi piace» al posto di Precedente nella notifica.

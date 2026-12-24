@@ -10,6 +10,20 @@ const SIZE_NAMES: [&str; 4] = ["360p", "720p", "1080p", "Originale"];
 const HEIGHTS: [u32; 6] = [0, 2160, 1440, 1080, 720, 480];
 const HEIGHT_NAMES: [&str; 6] = ["Automatica", "2160p", "1440p", "1080p", "720p", "480p"];
 
+/// Le icone dell'app: il nome dell'ingresso nel manifesto e quello da leggere. La prima è quella di serie.
+const ICONS: [(&str, &str); 10] = [
+    ("natale", "Predefinita (Natale)"),
+    ("ritratto", "Ritratto"),
+    ("fedele", "Fedele"),
+    ("cuffie", "Cuffie"),
+    ("equalizzatore", "Equalizzatore"),
+    ("biscotto", "Biscotto"),
+    ("kappa", "Kappa"),
+    ("nota", "Nota"),
+    ("primopiano", "Primo piano"),
+    ("classica", "Classica"),
+];
+
 fn height_at(height: u32) -> i32 {
     HEIGHTS.iter().position(|h| *h == height).unwrap_or(5) as i32
 }
@@ -48,6 +62,11 @@ impl Engine {
         let matugen = c.matugen && system;
 
         let mut theme = vec![Row::choice("mode", "Modalità tema", "", &["Automatica", "Chiaro", "Scuro", "Nero puro"], c.mode, |s, i| s.choices.mode = i)];
+        if cfg!(target_os = "android") || cfg!(test) {
+            let chosen = ICONS.iter().position(|i| i.0 == c.phone.icon).unwrap_or(0);
+            let names = ICONS.map(|i| i.1);
+            theme.push(Row::choice("app-icon", "Icona dell'app", "Il telefono può metterci qualche secondo a cambiarla", &names, chosen as i32, |s, i| s.choices.phone.icon = ICONS[(i as usize).min(ICONS.len() - 1)].0.into()));
+        }
         if system {
             theme.push(Row::toggle("matugen", "Colori Matugen", "Usa la palette dello sfondo che Matugen salva in ~/.config/kalulu/matugen.properties", c.matugen, |s, on| s.choices.matugen = on));
         }

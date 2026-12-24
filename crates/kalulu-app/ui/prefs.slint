@@ -87,6 +87,19 @@ export global Prefs {
     callback typed(string, string);
     callback shifted(string, int);
 
+    // Nello stesso ordine di `ICONS` in look.rs.
+    out property <[image]> app-icons: [
+        @image-url("../assets/app-icons/natale.png"),
+        @image-url("../assets/app-icons/ritratto.png"),
+        @image-url("../assets/app-icons/fedele.png"),
+        @image-url("../assets/app-icons/cuffie.png"),
+        @image-url("../assets/app-icons/equalizzatore.png"),
+        @image-url("../assets/app-icons/biscotto.png"),
+        @image-url("../assets/app-icons/kappa.png"),
+        @image-url("../assets/app-icons/nota.png"),
+        @image-url("../assets/app-icons/primopiano.png"),
+        @image-url("../assets/app-icons/classica.png"),
+    ];
     out property <[image]> icons: [
         @image-url("../assets/icons/settings.svg"),
         @image-url("../assets/icons/album.svg"),
@@ -332,7 +345,7 @@ export component SettingRow inherits Rectangle {
         if root.opens: VerticalLayout {
             padding: 8px; padding-top: 0px;
             for option[i] in setting.options: Rectangle {
-                height: 48px;
+                height: setting.id == "app-icon" ? 60px : 48px;
                 border-radius: 16px;
                 background: i == setting.chosen ? Theme.secondary-container : Theme.on-surface.with-alpha(pick.has-hover ? 8% : 0%);
                 accessible-role: radio-button;
@@ -341,6 +354,7 @@ export component SettingRow inherits Rectangle {
                 accessible-action-default => { Prefs.picked(setting.id, i); }
                 HorizontalLayout {
                     padding-left: 16px; padding-right: 16px; spacing: 12px;
+                    if setting.id == "app-icon": VerticalLayout { alignment: center; Image { width: 44px; height: 44px; source: Prefs.app-icons[i]; } }
                     Label { text: option; font-size: 15px; horizontal-stretch: 1; color: i == setting.chosen ? Theme.on-secondary-container : Theme.on-surface; }
                     if i == setting.chosen: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.on-secondary-container; } }
                 }

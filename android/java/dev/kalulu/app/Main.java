@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.NativeActivity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -22,6 +23,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -160,6 +162,9 @@ public final class Main extends NativeActivity {
                     }
                 });
                 return "ok";
+            case "icon":
+                icon(text);
+                return "ok";
             case "bars":
                 runOnUiThread(() -> bars(!text.isEmpty()));
                 return "ok";
@@ -213,6 +218,29 @@ public final class Main extends NativeActivity {
                 return "ok";
             default:
                 return Bridge.answer(this, what, text);
+        }
+    }
+
+    private static final String[] ICONS = {"natale", "ritratto", "fedele", "cuffie", "equalizzatore", "biscotto", "kappa", "nota", "primopiano", "classica"};
+
+    /** L'icona nel telefono: prima si accende quella nuova, poi si spengono le altre, così un ingresso c'è sempre. */
+    private void icon(String chosen) {
+        PackageManager all = getPackageManager();
+        String kept = Arrays.asList(ICONS).contains(chosen) ? chosen : ICONS[0];
+        turn(all, kept, true);
+        for (String name : ICONS) {
+            if (!name.equals(kept)) {
+                turn(all, name, false);
+            }
+        }
+    }
+
+    private void turn(PackageManager all, String name, boolean on) {
+        ComponentName entry = new ComponentName(this, "dev.kalulu.app.Icona_" + name);
+        int now = all.getComponentEnabledSetting(entry);
+        boolean lit = now == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ? name.equals(ICONS[0]) : now == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        if (lit != on) {
+            all.setComponentEnabledSetting(entry, on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
         }
     }
 

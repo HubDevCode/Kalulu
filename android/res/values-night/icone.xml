@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icona_fedele">#0F0F13</color>
+    <color name="icona_ritratto">#453494</color>
+    <color name="icona_cuffie">#0F0F13</color>
+    <color name="icona_equalizzatore">#453494</color>
+    <color name="icona_biscotto">#251663</color>
+    <color name="icona_kappa">#453494</color>
+    <color name="icona_nota">#453494</color>
+    <color name="icona_primopiano">#453494</color>
+</resources>

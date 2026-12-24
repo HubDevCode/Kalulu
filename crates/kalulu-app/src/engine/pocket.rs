@@ -50,6 +50,7 @@ pub(super) fn explain(phone: &accounts::Phone) {
     AWAKE.set(phone.awake);
     let say = json!({ "stop": phone.stop_on_close, "like": phone.like_first, "bluetooth": phone.bluetooth, "mute": phone.pause_on_mute });
     ask("choices", &say.to_string());
+    ask("icon", &phone.icon);
 }
 
 /// Un dito sullo schermo.
