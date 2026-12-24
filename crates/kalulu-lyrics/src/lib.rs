@@ -3,6 +3,7 @@
 mod editor;
 mod matching;
 mod model;
+mod models;
 mod retime;
 mod roman;
 mod sources;
@@ -12,6 +13,7 @@ mod ttml;
 
 pub use editor::Editor;
 pub use model::{Line, Lyrics, Side, Singer, SingerKind, Timing, Word};
+pub use models::{Model, Models, default_model};
 pub use roman::Script;
 pub use sources::{Request, Source};
 pub use text::{parse, write};

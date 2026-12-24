@@ -2775,6 +2775,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
+ "sha2",
  "thiserror 2.0.24",
  "ureq",
 ]
