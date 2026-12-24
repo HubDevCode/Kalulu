@@ -59,7 +59,7 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [ ] Impostazioni di Meld senza ancora una funzione dietro, quindi assenti: icona dell'app, disposizioni Canvas e Stage, tipi di player vintage e classico, sfondo a gradiente animato, ricerca fluttuante, finestra con cornice di sistema, avanzamento nella barra delle applicazioni, mini player su tutte le aree di lavoro, fonte di immagini e banner degli artisti, lingua dell'app, aggiornamenti, casuale classico, dimensione dei sottotitoli video, quando far partire la traduzione, testo originale con la pronuncia, ritaglio delle copertine, font Maple Mono, cronologia della coda, tenere le playlist scaricate
 - [ ] Testi: Lyprio (vuole una chiave privata di Metrolist), pronuncia del thai senza rete
 
-Non si portano per ora: Android, iOS e quello che esiste solo lì (widget, Android Auto, notifiche, Wear).
+Non si portano per ora: iOS e quello che esiste solo sui telefoni e non è scritto in «Android» (widget, Android Auto, Wear).
 
 Limiti da sapere:
 
@@ -76,3 +76,28 @@ Limiti da sapere:
 - `Conversion` e `send_likes` in `kalulu-core` non hanno una prova dedicata.
 
 Da provare con un account vero, che qui non c'era: tutto l'accesso a Spotify e a Google.
+
+## Android
+
+Stessa app e stessa interfaccia (la vista stretta), da Android 8 in su. `android/apk.sh` fa l'APK con i soli strumenti dell'SDK; prima serve `android/ffmpeg.sh`. Java sta in `android/java`, il ponte in `kalulu-phone`, ciò che cambia nell'app in `phone.rs` ed `engine/pocket.rs`.
+
+Provato nell'emulatore (Android 14, x86_64), senza account:
+
+- [x] Configurazione iniziale, Home, ricerca con la tastiera, artista, impostazioni, menu, tasto indietro, telefono girato
+- [x] Musica: riproduzione, salto, brano dopo, passaggio del DJ, testo sincronizzato, musica in sottofondo e a schermo spento
+- [x] Notifica e comandi di Android (pausa, avanti, copertina), link di YouTube Music aperti con Kalulu
+- [x] Musica che è già sul telefono, copia di sicurezza salvata con la scelta dei file, cartolina condivisa e copiata
+- [x] Pagina di accesso di Google aperta dentro l'app e richiusa
+
+Scritto ma mai provato:
+
+- [ ] Accesso completo a Google, Spotify e Discord: serve un account vero
+- [ ] Telefono vero (arm64): suono, consumi, cuffie staccate, chiamate in arrivo, Bluetooth
+- [ ] Riconoscimento dal microfono, ripristino di una copia, importazione da file, Device Connect e trasmissione dal telefono
+
+Manca:
+
+- [ ] Voce e base separate nel DJ: il modello è troppo pesante, l'interruttore non c'è
+- [ ] Riconoscere ciò che suonano le altre app: Android non lo permette così
+- [ ] Discord senza account (vuole il programma del computer), widget, Android Auto, aggiornamento da dentro l'app
+- [ ] Chiave definitiva di firma: per ora è una chiave di prova, tenuta fuori dal repository

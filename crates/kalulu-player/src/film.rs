@@ -31,6 +31,9 @@ pub struct Film {
     side: u32,
     draining: bool,
     skip_to: Option<u64>,
+    /// Su Android la rete la legge Kalulu. Si libera dopo `format`, che la usa.
+    #[cfg(target_os = "android")]
+    pipe: Option<crate::decoder::Pipe>,
 }
 
 // SAFETY: come per `Decoder`, lo usa un thread alla volta.
@@ -68,6 +71,8 @@ impl Film {
             side,
             draining: false,
             skip_to: None,
+            #[cfg(target_os = "android")]
+            pipe: None,
         };
         let address = text(source)?;
         let web = source.starts_with("https://");
@@ -84,6 +89,19 @@ impl Film {
             // Un elenco scaricato non deve poter leggere altro.
             let allowed = if web { c"https,tls,tcp,crypto" } else { c"file" };
             ff::av_dict_set(&mut options, c"protocol_whitelist".as_ptr(), allowed.as_ptr(), 0);
+            #[cfg(target_os = "android")]
+            if web {
+                let media = crate::web::Web::open(source, headers).map_err(|e| Error::Read(e.to_string()))?;
+                let len = media.len();
+                let pipe = crate::decoder::Pipe::new(Box::new(media), len);
+                film.format = ff::avformat_alloc_context();
+                if pipe.io.is_null() || film.format.is_null() {
+                    return Err(Error::Decode("memoria finita".into()));
+                }
+                (*film.format).pb = pipe.io;
+                (*film.format).flags |= ff::AVFMT_FLAG_CUSTOM_IO as c_int;
+                film.pipe = Some(pipe);
+            }
             let code = ff::avformat_open_input(&mut film.format, address.as_ptr(), ptr::null(), &mut options);
             ff::av_dict_free(&mut options);
             check(code)?;

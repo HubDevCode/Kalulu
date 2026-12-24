@@ -17,7 +17,11 @@ thiserror = "2"
 pipewire = { version = "0.10", features = ["v0_3_49"] }
 zbus = "5"
 
+[target.'cfg(target_os = "android")'.dependencies]
+ureq = "3"
+
 [dev-dependencies]
+ureq = "3"
 tempfile = "3"
 
 [build-dependencies]

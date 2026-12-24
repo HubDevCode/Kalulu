@@ -19,6 +19,8 @@ pub mod split;
 pub mod tags;
 mod tempo;
 pub mod track;
+#[cfg(any(target_os = "android", test))]
+mod web;
 
 pub use equalizer::{Equalizer, Spectrum};
 pub use library::{Library, More, Online, OpenError, Opened, Preferences};

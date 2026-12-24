@@ -409,7 +409,9 @@ export component App inherits Window {
     property <bool> compact: root.width < 700px || Look.bottom-bar || (Look.phone && root.height < 500px);
     changed compact => { Look.compact = root.compact; }
     // Le barre del telefono e la tastiera, quando c'è.
-    property <length> edge-top: root.safe-area-insets.top;
+    // Le icone di sistema stanno a metà della loro barra: ciò che avanza sotto si somma ai margini
+    // delle testate, e si vedrebbe un vuoto.
+    property <length> edge-top: root.safe-area-insets.top - min(14px, root.safe-area-insets.top * 30%);
     changed edge-top => { Look.top = root.edge-top; }
     property <length> edge-bottom: root.safe-area-insets.bottom;
     changed edge-bottom => { Look.bottom = root.edge-bottom; }

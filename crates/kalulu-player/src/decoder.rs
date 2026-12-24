@@ -401,6 +401,38 @@ impl Drop for Decoder {
     }
 }
 
+/// Un file letto da Rust e dato a FFmpeg.
+#[cfg(target_os = "android")]
+pub(crate) struct Pipe {
+    input: *mut Input,
+    pub io: *mut ff::AVIOContext,
+}
+
+#[cfg(target_os = "android")]
+impl Pipe {
+    pub fn new(media: Box<dyn Media>, len: u64) -> Self {
+        const BUFFER: usize = 32 << 10;
+        let input = Box::into_raw(Box::new(Input { media, len: len as i64, error: None }));
+        // SAFETY: `input` vive fino a `drop`; se la memoria manca `io` resta nullo.
+        let io = unsafe { ff::avio_alloc_context(ff::av_malloc(BUFFER).cast(), BUFFER as c_int, 0, input.cast(), Some(read), None, Some(seek)) };
+        Self { input, io }
+    }
+}
+
+#[cfg(target_os = "android")]
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        // SAFETY: creati in `new` e liberati una volta sola, dopo chi li usa.
+        unsafe {
+            if !self.io.is_null() {
+                ff::av_freep(ptr::addr_of_mut!((*self.io).buffer).cast());
+                ff::avio_context_free(&mut self.io);
+            }
+            drop(Box::from_raw(self.input));
+        }
+    }
+}
+
 /// Un canale solo di tutto il brano, alla frequenza dell'analisi.
 pub fn decode_mono(
     media: Box<dyn Media>,

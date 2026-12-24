@@ -180,7 +180,8 @@ export component MobilePlayer inherits Rectangle {
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
     // Col telefono girato la copertina sta a sinistra e il resto a destra.
     property <bool> wide: root.width > root.height;
-    property <length> strip: (root.wide ? 44px : 88px) + Look.bottom;
+    // La riga del testo finisce a 68: sotto basta il posto della barra di sistema.
+    property <length> strip: root.wide ? 44px + Look.bottom : max(88px, 68px + Look.bottom);
     // Toccando il Canvas i comandi si chiudono verso il basso e il titolo scende con loro, come in Meld.
     property <float> full: root.bare ? 0 : 1;
     animate full { duration: 420ms; easing: cubic-bezier(0.2, 0, 0, 1); }
