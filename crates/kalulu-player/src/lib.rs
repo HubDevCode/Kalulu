@@ -11,7 +11,7 @@ pub mod player;
 pub mod queue;
 pub mod recovery;
 pub mod silence;
-mod sleep;
+pub mod sleep;
 pub mod split;
 pub mod tags;
 mod tempo;

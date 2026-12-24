@@ -1,7 +1,7 @@
 //! Testi, equalizzatore, playlist, scarichi e menu col motore vero, senza account.
 //! Come `dal_vero`, ma serve anche `HOME` in una cartella di prova: gli scarichi vanno in Musica.
 
-use kalulu_app::{Action, Catalog, Dialog, Kind, Lists, Lyrics, Nav, Page, Player, Sound, Stats};
+use kalulu_app::{Action, Catalog, Dialog, Imports, Kind, Lists, Lyrics, Nav, Page, Player, Sound, Stats};
 use palco::open;
 use slint::{ComponentHandle, Model};
 
@@ -137,6 +137,19 @@ fn every_page_talks_to_the_engine() {
     stage.wait("tolto dalla coda", 3, || player.get_songs().row_count() == count - 1);
     nav.invoke_undo();
     stage.wait("rimesso in coda", 3, || id(1) == third);
+
+    // Un elenco incollato diventa una playlist.
+    let imports = app.global::<Imports>();
+    imports.invoke_read("Daft Punk - One More Time\nDaft Punk - Aerodynamic".into());
+    stage.wait("elenco letto", 5, || imports.get_ready() && imports.get_note() == "2 brani");
+    imports.invoke_start("Incollata".into(), 0);
+    stage.wait("fine dell'importazione", 40, || nav.get_toast().starts_with("Incollata"));
+    // Meld vuole il titolo preciso: un brano può mancare se su YouTube Music si chiama in un altro modo.
+    assert!(nav.get_toast().contains(" su 2") && !nav.get_toast().contains(" 0 su"), "{}", nav.get_toast());
+    stage.wait("importata", 5, || catalog.get_library().iter().any(|i| i.song.title == "Incollata"));
+    imports.invoke_read("https://example.com/niente".into());
+    stage.wait("link sbagliato", 20, || !imports.get_error().is_empty() || imports.get_ready());
+    imports.invoke_forget();
 
     // Scarichi.
     nav.invoke_act(Action::Download);

@@ -1,7 +1,7 @@
 import { SkeletonRows, SkeletonShelf, Confetti } from "touches.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
-import { Player, Catalog, Nav, Page, Lists, Action } from "state.slint";
+import { Player, Catalog, Nav, Page, Lists, Imports, Dialog, Action } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Vinyl, SongRow, Card, Panel, ButtonGroup, Shelf, ChipRow, Field } from "widgets.slint";
 
 // Lo spartito dei concept, appena visibile dietro a ricerca e libreria.
@@ -412,6 +412,7 @@ export component LibraryPage inherits Rectangle {
     VerticalLayout {
         TopBar {
             title: "La tua libreria";
+            IconButton { x: parent.width - 92px; label: "Importa"; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Imports.forget(); Nav.dialog = Dialog.import; } }
             IconButton { x: parent.width - 48px; label: "Cerca"; icon: @image-url("../assets/icons/search.svg"); clicked => { Nav.go(Page.search); } }
         }
         Flickable {
@@ -422,6 +423,24 @@ export component LibraryPage inherits Rectangle {
                 padding-left: 16px; padding-right: 16px;
                 VerticalLayout { alignment: start; ButtonGroup { options: ["Tutto", "Playlist", "Album", "Artisti"]; selected <=> root.filter; } }
             }
+        }
+        if Imports.doing != "": HorizontalLayout {
+            padding-left: 16px; padding-right: 8px;
+            height: 56px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 8px;
+                Muted { text: Imports.doing; }
+                Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.secondary-container;
+                    Rectangle { x: 0; width: parent.width * clamp(Imports.progress, 0, 1); height: 100%; border-radius: 2px; background: Theme.primary; animate width { duration: 200ms; } }
+                }
+            }
+            VerticalLayout { alignment: center; IconButton { label: "Ferma"; icon: @image-url("../assets/icons/close.svg"); clicked => { Imports.cancel(); } } }
         }
         ScrollView {
             vertical-stretch: 1;

@@ -1,6 +1,7 @@
 //! Menu, playlist, coda, scarichi e avvisi.
 
 use super::*;
+use kalulu_core::{Duplicates, PlaylistError, Playlists, Undo as Change};
 use kalulu_files::downloads::State as Kept;
 use kalulu_home::filter::{self, Hidden};
 
@@ -43,8 +44,8 @@ pub(super) fn connect(app: &App) {
     lists.on_create(|name| {
         with(|e| {
             let name = name.trim().to_owned();
-            if let (false, Some(id)) = (name.is_empty(), log("playlist", e.data.create_playlist(name.trim(), &[]))) {
-                e.add_to(&id);
+            if let (false, Some(item)) = (name.is_empty(), e.subject()) {
+                e.gather(&item, move |e, songs| e.create_playlist(name, songs));
             }
         })
     });
@@ -159,6 +160,7 @@ impl Engine {
             saved: saved.as_ref().is_some_and(|i| self.data.is_saved(i).unwrap_or(false)),
             can_save: saved.is_some(),
             own: own.is_some(),
+            convertible: matches!(&place, Place::Spotify(kalulu_spotify::Source::Playlist(_) | kalulu_spotify::Source::Liked, _)),
             inside: song.is_some()
                 && opened.place.as_ref().is_some_and(|p| self.own_playlist(p).is_some())
                 && opened.songs.iter().any(|s| s.id == id),
@@ -272,35 +274,20 @@ impl Engine {
                     self.switch_saved(&item);
                 }
             }
-            Action::Delete => {
-                let Some(id) = self.own_playlist(&place) else { return };
-                let (kept, songs) = (self.data.playlist(&id).ok().flatten(), self.playlist_songs(&id));
-                log("playlist", self.data.delete_playlist(&id));
-                self.playlists_changed();
-                let was_open = self.opened.borrow().place.as_ref() == Some(&place);
-                if was_open {
-                    self.ui(|app| app.global::<Nav>().invoke_back());
-                }
-                self.toast_with("Playlist eliminata", "Annulla", move |e| {
-                    if let Some(kept) = kept {
-                        log("playlist", e.data.put_playlist(&kept, Some(&songs)));
-                        e.playlists_changed();
-                    }
-                });
-            }
+            Action::Delete => self.delete_playlist(&place),
             Action::Remove => {
                 let list = self.opened.borrow().place.as_ref().and_then(|p| self.own_playlist(p));
                 let (Some(list), Some(song)) = (list, song) else { return };
                 let entries = self.data.playlist_songs(&list).unwrap_or_default();
-                let Some(entry) = entries.iter().find(|e| e.song.id == song.id) else { return };
-                log("playlist", self.data.remove_from_playlist(&list, &[entry.entry]));
-                self.playlists_changed();
-                self.reopen();
-                self.toast_with("Tolto dalla playlist", "Annulla", move |e| {
-                    log("playlist", e.data.add_to_playlist(&list, &[song], false));
-                    e.playlists_changed();
-                    e.reopen();
-                });
+                if let Some(entry) = entries.iter().find(|e| e.song.id == song.id) {
+                    self.remove_from(list, vec![entry.entry], "Tolto dalla playlist".into());
+                }
+            }
+            Action::Export => self.export(&item),
+            Action::Convert => {
+                let name = item.song.title.to_string();
+                self.toast("Cerco i brani su YouTube Music");
+                self.gather(&item, move |e, songs| e.create_playlist(name, songs));
             }
             Action::Details => self.show_details(song),
         }
@@ -366,39 +353,103 @@ impl Engine {
         self.data.playlist_songs(id).unwrap_or_default().into_iter().map(|e| e.song).collect()
     }
 
+    /// Fa una modifica alle playlist, che può voler dire aspettare YouTube.
+    fn edit_playlists<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Playlists) -> Result<T, PlaylistError> + Send + 'static,
+        done: impl FnOnce(&Rc<Engine>, T) + Send + 'static,
+    ) {
+        let playlists = self.playlists.clone();
+        work(
+            move || job(&playlists),
+            |e, result| {
+                e.playlists_changed();
+                match result {
+                    Ok(made) => done(e, made),
+                    Err(why) => e.toast(&format!("Non ci riesco: {why}")),
+                }
+            },
+        );
+    }
+
+    /// Un avviso con cui tornare indietro.
+    fn toast_undo(&self, text: &str, undo: Change) {
+        self.toast_with(text, "Annulla", move |e| {
+            e.edit_playlists(move |p| p.undo(&undo), |e, ()| e.reopen());
+        });
+    }
+
+    fn create_playlist(&self, name: String, songs: Vec<yt::Song>) {
+        let online = self.youtube.is_authenticated()
+            && self.app.upgrade().is_some_and(|app| app.global::<Lists>().get_online());
+        let text = format!("{name}: {}", quantity(songs.len()));
+        self.edit_playlists(move |p| p.create(&name, &songs, online), move |e, _| e.toast(&text));
+    }
+
     fn add_to(self: &Rc<Self>, id: &str) {
         let Some(item) = self.subject() else { return };
         let id = id.to_owned();
         self.gather(&item, move |e, songs| {
-            let Some(added) = log("playlist", e.data.add_to_playlist(&id, &songs, true)) else { return };
-            e.playlists_changed();
             let name = e.data.playlist(&id).ok().flatten().map(|p| p.name).unwrap_or_default();
-            if added.is_empty() {
-                return e.toast(&format!("In {name} c'è già"));
-            }
-            e.toast_with(&format!("Aggiunto a {name}: {}", quantity(added.len())), "Annulla", move |e| {
-                log("playlist", e.data.remove_from_playlist(&id, &added));
-                e.playlists_changed();
-            });
+            e.edit_playlists(
+                move |p| p.add(&id, &songs, Duplicates::Skip, |_, _| true),
+                move |e, added| {
+                    if added.entries.is_empty() {
+                        return e.toast(&format!("In {name} c'è già"));
+                    }
+                    let wait = if added.waiting > 0 { ", su YouTube appena torna la rete" } else { "" };
+                    e.toast_undo(&format!("Aggiunto a {name}: {}{wait}", quantity(added.entries.len())), added.undo());
+                },
+            );
         });
+    }
+
+    pub(super) fn remove_from(&self, playlist: String, entries: Vec<i64>, text: String) {
+        self.edit_playlists(
+            move |p| p.remove(&playlist, &entries),
+            move |e, undo| {
+                e.reopen();
+                e.toast_undo(&text, undo);
+            },
+        );
+    }
+
+    fn delete_playlist(self: &Rc<Self>, place: &Place) {
+        let Some(id) = self.own_playlist(place) else { return };
+        let (kept, songs) = (self.data.playlist(&id).ok().flatten(), self.playlist_songs(&id));
+        if self.opened.borrow().place.as_ref() == Some(place) {
+            on_screen(|e| e.ui(|app| app.global::<Nav>().invoke_back()));
+        }
+        self.edit_playlists(
+            move |p| p.delete(&id),
+            |e, ()| match kept {
+                // Da YouTube non si torna indietro.
+                Some(kept) if kept.remote_id.is_none() => e.toast_with("Playlist eliminata", "Annulla", move |e| {
+                    log("playlist", e.data.put_playlist(&kept, Some(&songs)));
+                    e.playlists_changed();
+                }),
+                _ => e.toast("Playlist eliminata"),
+            },
+        );
     }
 
     fn rename(&self, name: &str) {
         let Some(item) = self.subject().filter(|_| !name.is_empty()) else { return };
         let Some(id) = self.own_playlist(&self.place(&item)) else { return };
-        if let Some(playlist) = self.data.playlist(&id).ok().flatten() {
-            let playlist = kalulu_data::Playlist { name: name.into(), ..playlist };
-            log("playlist", self.data.put_playlist(&playlist, None));
-        }
-        self.ui(|app| {
-            let nav = app.global::<Nav>();
-            let mut open = nav.get_item();
-            if open.song.id == item.song.id {
-                open.song.title = name.into();
-                nav.set_item(open);
-            }
-        });
-        self.playlists_changed();
+        let (new, name) = (name.to_owned(), name.to_owned());
+        self.edit_playlists(
+            move |p| p.rename(&id, &new),
+            move |e, _| {
+                e.ui(|app| {
+                    let nav = app.global::<Nav>();
+                    let mut open = nav.get_item();
+                    if open.song.id == item.song.id {
+                        open.song.title = name.into();
+                        nav.set_item(open);
+                    }
+                })
+            },
+        );
     }
 
     pub(super) fn playlists_changed(&self) {

@@ -15,6 +15,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 kalulu-core = { path = "../kalulu-core" }
 kalulu-data = { path = "../kalulu-data" }
 kalulu-files = { path = "../kalulu-files" }
+kalulu-import = { path = "../kalulu-import" }
 kalulu-home = { path = "../kalulu-home" }
 kalulu-lyrics = { path = "../kalulu-lyrics" }
 kalulu-services = { path = "../kalulu-services" }

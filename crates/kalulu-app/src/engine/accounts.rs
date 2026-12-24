@@ -2,6 +2,7 @@
 
 use super::*;
 use kalulu_core::VotesOptions;
+use kalulu_data::Frequency;
 use kalulu_player::gain::Loudness;
 use kalulu_services::lastfm::Keys;
 use kalulu_services::scrobble::{Account as Scrobble, Service};
@@ -110,6 +111,8 @@ pub(super) struct Choices {
     visualizer: i32,
     colors: i32,
     black: bool,
+    /// 0 mai, 1 ogni giorno, 2 ogni settimana, 3 ogni mese.
+    auto_backup: i32,
 }
 
 impl Default for Choices {
@@ -126,6 +129,7 @@ impl Default for Choices {
             visualizer: 0,
             colors: 0,
             black: false,
+            auto_backup: 0,
         }
     }
 }
@@ -138,6 +142,15 @@ impl Choices {
             _ => AudioQuality::Auto,
         };
         Preferences { quality, cache_limit: Some(AUDIO_CACHE), ..Default::default() }
+    }
+
+    pub fn auto_backup(&self) -> Option<Frequency> {
+        match self.auto_backup {
+            1 => Some(Frequency::Daily),
+            2 => Some(Frequency::Weekly),
+            3 => Some(Frequency::Monthly),
+            _ => None,
+        }
     }
 
     pub fn votes(&self) -> VotesOptions {
@@ -239,6 +252,8 @@ impl Engine {
         o.set_autoplay(player.autoplay);
         o.set_skip_errors(player.skip_on_error);
         o.set_skip_silence(player.skip_silence);
+        o.set_skip_silence_instant(player.skip_silence_instant);
+        o.set_auto_backup(c.auto_backup);
         o.set_no_duplicates(player.no_duplicates);
         o.set_keep_paused(player.keep_paused);
         o.set_keep_shuffle(player.keep_shuffle);
@@ -293,6 +308,7 @@ impl Engine {
             player.autoplay = o.get_autoplay();
             player.skip_on_error = o.get_skip_errors();
             player.skip_silence = o.get_skip_silence();
+            player.skip_silence_instant = o.get_skip_silence_instant();
             player.no_duplicates = o.get_no_duplicates();
             player.keep_paused = o.get_keep_paused();
             player.keep_shuffle = o.get_keep_shuffle();
@@ -309,6 +325,7 @@ impl Engine {
             c.filter.hide_videos = o.get_hide_videos();
             c.filter.hide_ai_music = o.get_hide_ai();
             c.pause_history = o.get_pause_history();
+            c.auto_backup = o.get_auto_backup();
             c.discord = accounts.get_discord();
             c.sync_likes = accounts.get_sync_likes();
             c.report = accounts.get_report();
@@ -326,6 +343,7 @@ impl Engine {
         self.home.set_options(c.home());
         self.finder.set_options(saved.lyrics.clone());
         self.votes.set_options(c.votes());
+        self.auto_backup.set_frequency(c.auto_backup());
         self.likes.set_options(c.likes());
         self.listening.set_options(c.listening(self.access.scrobble()));
     }

@@ -3,10 +3,10 @@ import { Song, Item, Kind, Row, DeckInfo } from "theme.slint";
 export enum Page { home, search, library, dj, settings, collection, queue, equalizer, podcasts, stats, together, downloads }
 
 // I riquadri che si aprono sopra a tutto.
-export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, details, verses }
+export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, details, verses, import }
 
 // Che cosa si può fare con ciò a cui si riferisce il menu.
-export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details }
+export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert }
 
 export struct About {
     liked: bool,
@@ -16,6 +16,8 @@ export struct About {
     can-save: bool,
     // Una playlist di Kalulu, da rinominare o cancellare.
     own: bool,
+    // Una lista di Spotify, da copiare tra le playlist di Kalulu.
+    convertible: bool,
     // Il brano si può togliere dalla playlist aperta.
     inside: bool,
     has-artist: bool,
@@ -259,8 +261,30 @@ export struct Choice { id: string, name: string, note: string, has: bool }
 
 export struct Loading { song: Song, progress: float, failed: string }
 
+// Playlist e librerie che arrivano da fuori.
+export global Imports {
+    in property <bool> busy;
+    in property <string> error;
+    // Letta e pronta: come si chiama, da dove viene, quanti brani.
+    in property <bool> ready;
+    in property <string> title;
+    in property <string> note;
+    // Che cosa sta cercando adesso, vuoto se non sta importando.
+    in property <string> doing;
+    in property <float> progress;
+    callback read(string);
+    callback open-file();
+    callback open-app();
+    // Nome, e dove: 0 qui, 1 anche su YouTube Music, 2 tra i brani che piacciono.
+    callback start(string, int);
+    callback forget();
+    callback cancel();
+}
+
 export global Lists {
     in property <[Choice]> playlists;
+    // Le playlist nuove nascono anche su YouTube Music.
+    in-out property <bool> online;
     callback add-to(string);
     callback create(string);
     callback rename(string);

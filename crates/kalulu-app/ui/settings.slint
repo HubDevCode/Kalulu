@@ -241,6 +241,9 @@ export global Options {
     in property <string> cache;
     in property <string> folder;
     in property <string> backup-note: "Libreria, playlist, cronologia e impostazioni in un solo file";
+    in-out property <int> auto-backup;
+    // I silenzi si saltano di netto invece di accorciarli.
+    in-out property <bool> skip-silence-instant;
     callback changed-options();
     callback clear-cache();
     callback backup();
@@ -306,6 +309,7 @@ export component SettingsPage inherits ScrollView {
             Label { text: "Volume dei brani"; font-size: 16px; font-weight: 600; }
             Strip { options: ["Originale", "Piano", "Bilanciato", "Forte", "Molto forte"]; selected <=> Options.loudness; chosen => { Options.changed-options(); } }
             SwitchRow { title: "Salta i silenzi dentro ai brani"; text: "Accorcia le pause lunghe a metà brano"; on <=> Options.skip-silence; toggled => { Options.changed-options(); } }
+            if Options.skip-silence: SwitchRow { title: "Salta di netto"; text: "Quindici secondi alla volta invece di accorciare"; on <=> Options.skip-silence-instant; toggled => { Options.changed-options(); } }
             SwitchRow { title: "Salta le parti senza musica"; text: "Nei video toglie introduzioni e sponsor, con SponsorBlock"; on <=> Options.sponsor; toggled => { Options.changed-options(); } }
         }
         Section {
@@ -353,6 +357,8 @@ export component SettingsPage inherits ScrollView {
                 Button { text: "Salva una copia"; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { Options.backup(); } }
                 Button { text: "Riprendi una copia, anche di Meld"; icon: @image-url("../assets/icons/history.svg"); clicked => { Options.restore(); } }
             }
+            Label { text: "Copia automatica"; font-size: 16px; font-weight: 600; }
+            Strip { options: ["Mai", "Ogni giorno", "Ogni settimana", "Ogni mese"]; selected <=> Options.auto-backup; chosen => { Options.changed-options(); } }
         }
         HorizontalLayout {
             alignment: start;

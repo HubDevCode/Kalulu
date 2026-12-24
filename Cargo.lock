@@ -2739,6 +2739,7 @@ dependencies = [
  "kalulu-dj",
  "kalulu-files",
  "kalulu-home",
+ "kalulu-import",
  "kalulu-lyrics",
  "kalulu-player",
  "kalulu-services",

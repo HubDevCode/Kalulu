@@ -261,16 +261,9 @@ impl Engine {
         let Some(playlist) = self.opened.borrow().place.as_ref().and_then(|p| self.own_playlist(p)) else { return };
         let chosen = self.chosen.borrow().clone();
         let entries = self.data.playlist_songs(&playlist).unwrap_or_default();
-        let (ids, songs): (Vec<_>, Vec<_>) =
-            entries.into_iter().filter(|e| chosen.contains(&e.song.id)).map(|e| (e.entry, e.song)).unzip();
-        log("playlist", self.data.remove_from_playlist(&playlist, &ids));
-        self.playlists_changed();
-        self.reopen();
-        self.toast_with(&format!("Tolti {}", lists::quantity(songs.len())), "Annulla", move |e| {
-            log("playlist", e.data.add_to_playlist(&playlist, &songs, false));
-            e.playlists_changed();
-            e.reopen();
-        });
+        let ids: Vec<i64> = entries.into_iter().filter(|e| chosen.contains(&e.song.id)).map(|e| e.entry).collect();
+        let text = format!("Tolti {}", lists::quantity(ids.len()));
+        self.remove_from(playlist, ids, text);
     }
 
     /// Salva come immagine il riquadro delle parole, preso dalla finestra così com'è disegnato.

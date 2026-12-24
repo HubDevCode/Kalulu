@@ -86,6 +86,7 @@ fn schermate() {
         ("timer", Dialog::Sleep),
         ("velocita", Dialog::Tempo),
         ("playlist", Dialog::Playlist),
+        ("importa", Dialog::Import),
         ("spotify", Dialog::Spotify),
         ("lastfm", Dialog::Lastfm),
     ] {

@@ -4,6 +4,7 @@
 mod accounts;
 mod chosen;
 mod hearing;
+mod imports;
 mod lists;
 mod places;
 mod rooms;
@@ -147,6 +148,11 @@ pub struct Engine {
     likes: kalulu_spotify::Likes,
     reader: Reader,
     votes: Votes,
+    playlists: kalulu_core::Playlists,
+    importer: kalulu_import::Importer,
+    /// La playlist letta, in attesa del nome.
+    incoming: RefCell<Option<kalulu_import::Source>>,
+    auto_backup: kalulu_data::AutoBackup,
     scrobbler: Arc<kalulu_services::Scrobbler>,
     listening: Listening,
     together: kalulu_together::Together,
@@ -277,7 +283,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         },
     );
 
-    let covers = data_dir.join("copertine");
+    let (covers, backups) = (data_dir.join("copertine"), data_dir.join("copie"));
     let folder = kalulu_files::local::music_folders().into_iter().next().unwrap_or(data_dir).join("Kalulu");
     let downloads = Arc::new(Downloads::new(library.clone(), data.clone(), folder.clone(), covers.clone()));
     let spotify = access.spotify();
@@ -320,7 +326,29 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         saved.choices.home(),
     );
 
+    let playlists = kalulu_core::Playlists::new(youtube.clone(), data.clone());
+    let importer = kalulu_import::Importer::new(
+        youtube.clone(),
+        data.clone(),
+        kalulu_files::LocalFiles::new(data.clone(), covers.clone()),
+        playlists.clone(),
+        votes.clone(),
+        || on_screen(|e| e.show_import()),
+    );
+    let settings = config.join("impostazioni.json");
+    let auto_backup = kalulu_data::AutoBackup::start(
+        data.clone(),
+        backups,
+        saved.choices.auto_backup(),
+        move || std::fs::read_to_string(&settings).unwrap_or_else(|_| "{}".into()),
+        |made| drop(log("copia automatica", made)),
+    );
+
     let engine = Rc::new(Engine {
+        playlists,
+        importer,
+        incoming: Default::default(),
+        auto_backup,
         online: library,
         filter,
         home,
@@ -426,6 +454,7 @@ fn connect(app: &App) {
     accounts::connect(app);
     hearing::connect(app);
     chosen::connect(app);
+    imports::connect(app);
     lists::connect(app);
     rooms::connect(app);
     stats::connect(app);
