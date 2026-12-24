@@ -24,6 +24,7 @@ function parla(nuova, ricorda = true) {
   lingua = nuova; radice.lang = nuova; document.title = T("titolo");
   $$("[data-t]").forEach((e) => { e.innerHTML = T(e.dataset.t); });
   $$("[data-ta]").forEach((e) => { const [nome, chiave] = e.dataset.ta.split(":"); e.setAttribute(nome, T(chiave)); });
+  $$("[data-img]").forEach((e) => { e.src = `img/${nuova === "it" ? "" : "en/"}app-${e.dataset.img}.webp`; });
   const b = $(".lingua"); b.textContent = nuova === "it" ? "EN" : "IT"; b.lang = nuova === "it" ? "en" : "it"; b.setAttribute("aria-label", T("j.lingua"));
   if (ricorda) try { localStorage.setItem("lingua", nuova); } catch {}
   document.dispatchEvent(new Event("lingua"));
@@ -31,6 +32,7 @@ function parla(nuova, ricorda = true) {
 $(".lingua").onclick = () => parla(lingua === "it" ? "en" : "it");
 { let scelta = new URLSearchParams(location.search).get("lang"); try { scelta ||= localStorage.getItem("lingua"); } catch {} if (scelta === "it") parla("it", false); }
 K.T = T;
+const titolo = (b) => (lingua === "en" && b.en) || b.titolo;
 
 /* ---------- Colori ---------- */
 const SISTEMA = matchMedia("(prefers-color-scheme: light)");
@@ -68,6 +70,7 @@ function misura() {
   for (const t of tappe) { const r = t.el.getBoundingClientRect(); t.su = r.top + s; t.h = r.height; }
   alto = max(radice.scrollHeight - H, 1);
   for (const a of atti) a.misura?.();
+  giro?.misura();
   sporco = true; sveglia();
 }
 
@@ -222,7 +225,7 @@ function copertina() {
       aspetti.forEach((el, i) => mostra(el, pieno(u, ...FASCE[i]), u < FASCE[i][1]));
       cartellino.style.opacity = pieno(u, 0.95, 1.15, 5, 5.25);
       const { a, k } = posa(u), nome = k > 0.3 || a.brano === "luci" ? a.brano : posa(a.u - a.prima - 0.01).a.brano;
-      if (nome !== ultimo) { ultimo = nome; $("b", cartellino).textContent = brani[nome].titolo; $("span", cartellino).textContent = brani[nome].artista; }
+      if (nome !== ultimo) { ultimo = nome; $("b", cartellino).textContent = titolo(brani[nome]); $("span", cartellino).textContent = brani[nome].artista; }
       t0.ora = nome;
       return true;
     },
@@ -257,11 +260,13 @@ function player() {
       tel.style.setProperty("--lastra", scoppia.toFixed(2));
       for (let i = 1; i < 6; i++) {
         const sale = (1 - apre) * lato * 2.2, spicca = scoppia > 0.5 && i - 1 === attivo ? lato * 0.1 : 0;
-        strati[i].style.transform = `translate3d(0,${(sale * (i === 1 ? 1 : 1 + i * 0.05)).toFixed(1)}px,${(Z[i] * e + i * 0.6 + (i > 1 ? spicca * scoppia : 0)).toFixed(1)}px)`;
+        const giu = sale * (i === 1 ? 1 : 1 + i * 0.05);
+        // Finché sale, ogni strato è tagliato al bordo dello schermo: niente deve uscire dal telefono.
+        strati[i].style.clipPath = apre < 1 ? `inset(0 0 ${giu.toFixed(1)}px 0 round 0 0 ${(lato * 0.137).toFixed(1)}px ${(lato * 0.137).toFixed(1)}px)` : "";
+        strati[i].style.transform = `translate3d(0,${giu.toFixed(1)}px,${(Z[i] * e + i * 0.6 + (i > 1 ? spicca * scoppia : 0)).toFixed(1)}px)`;
         strati[i].style.opacity = apre < 0.02 ? 0 : 1;
         strati[i].classList.toggle("acceso", scoppia > 0.5 && i - 1 === attivo);
       }
-      strati[1].style.clipPath = apre < 1 ? `inset(0 0 ${((1 - apre) * 100).toFixed(1)}% 0 round 40px)` : "";
       disco.style.transform = `rotate(${(t * 40 % 360).toFixed(1)}deg)`;
       braccio.style.transform = `rotate(${(-14 + 22 * tra(u, 1.1, 4.4)).toFixed(1)}deg)`;
       const cambio = dolce(tra(u, 3.95, 4.2)); altre.forEach((a) => { a.style.opacity = cambio; if (a.tagName !== "IMG") a.previousElementSibling.style.opacity = 1 - cambio; });
@@ -280,22 +285,21 @@ function player() {
 /* ---------- 3. I testi ---------- */
 function testi() {
   const el = $(".atto-testi"), scorre = $(".scorre", el), righe = $$("p", scorre);
-  let mete = [], gruppi = [], dove = 0;
-  for (const p of righe) {
-    const parole = [];
-    for (const n of [...p.childNodes]) {
-      if (n.nodeType !== 3) { if (n.tagName) { n.classList.add("traduzione");  } continue; }
-      const pezzo = document.createDocumentFragment();
-      for (const parola of n.textContent.trim().split(/\s+/)) {
-        const s = document.createElement("span"); s.className = "parola"; s.textContent = parola;
-        pezzo.append(s, " "); parole.push(s);
-      }
-      n.replaceWith(pezzo);
-    }
-    gruppi.push(parole);
+  let mete = [], gruppi = [], trad = [], quante = 0, dove = 0;
+  // Ogni riga in due lingue: grande quella della pagina, sotto l'altra.
+  const versi = righe.map((p) => [p.firstChild.textContent.trim(), $("small", p).textContent.trim()]);
+  function scrivi() {
+    const it = lingua === "it";
+    gruppi = righe.map((p, i) => {
+      const [grande, piccola] = it ? [versi[i][1], versi[i][0]] : versi[i], sotto = document.createElement("small");
+      const parole = grande.split(/\s+/).map((v) => { const e = document.createElement("span"); e.className = "parola"; e.textContent = v; return e; });
+      sotto.className = "traduzione"; sotto.lang = it ? "en" : "it"; sotto.textContent = piccola; p.lang = lingua;
+      p.replaceChildren(...parole.flatMap((e) => [e, " "]), sotto); return parole;
+    });
+    quante = gruppi.flat().length; trad = $$(".traduzione", el); sporco = true;
   }
+  scrivi(); document.addEventListener("lingua", scrivi);
   if (!MOTO) return null;
-  const parole = gruppi.flat(), quante = parole.length, trad = $$(".traduzione", el);
   return {
     el: guarda($(".fermo", el)),
     misura() { mete = righe.map((r) => r.offsetTop + r.offsetHeight / 2); },
@@ -393,13 +397,10 @@ function mini() {
   let detto = "", disegnato = "";
   $(".prima", el).onclick = () => vai(-1); $(".dopo", el).onclick = () => vai(1);
   if (!MOTO) play.remove();
-  play.onclick = () => {
-    quieto = !quieto; radice.classList.toggle("quiete", quieto);
-    play.setAttribute("aria-pressed", quieto); play.setAttribute("aria-label", T(quieto ? "j.riprendi" : "j.ferma"));
-    $("use", play).setAttribute("href", quieto ? "#i-play" : "#i-pausa"); sporco = true; sveglia();
-  };
+  play.onclick = () => (giro.va ? giro.ferma() : giro.parti());
   function vai(verso) {
     // Il DJ e le due sezioni dei dati valgono una tappa ciascuno, col nome.
+    if (giro?.va) return giro.salta(verso);
     const punti = tappe.filter((t, i) => !i || t.nome !== tappe[i - 1].nome), ora = punti.findLastIndex((t) => scrollY >= t.su - H * 0.5);
     const meta = punti[stretta(ora + verso, 0, punti.length - 1)];
     scrollTo({ top: meta.su, behavior: MOTO ? "smooth" : "auto" });
@@ -407,12 +408,12 @@ function mini() {
   return {
     aggiorna(tappa, chiave, t) {
       const s = brani[chiave] || { titolo: T("j.miei"), artista: "", ...coloreMio() };
-      const apertura = tappa === tappe[0] && liscio < H * 2.2, segnale = tappa.nome + chiave + apertura + lingua + s.titolo;
+      const apertura = tappa === tappe[0] && liscio < H * 2.2, segnale = tappa.nome + chiave + apertura + lingua + titolo(s);
       if (detto !== segnale) {
-        detto = segnale; nome.textContent = T("n." + tappa.nome); brano.textContent = s.artista ? `${s.titolo}, ${s.artista}` : s.titolo;
+        detto = segnale; nome.textContent = T("n." + tappa.nome); brano.textContent = s.artista ? `${titolo(s)}, ${s.artista}` : titolo(s);
         voci.forEach((v) => { const qui = $(v.hash)?.closest("[data-nome]")?.dataset.nome === tappa.nome; qui && !apertura ? v.setAttribute("aria-current", "true") : v.removeAttribute("aria-current"); });
       }
-      const p = stretta(liscio / alto);
+      const p = giro ? giro.quanto(y) : stretta(liscio / alto);
       corsa.style.transform = `translate3d(${(p * 100 - 100).toFixed(2)}%,0,0)`;
       const g = quieto || !MOTO ? 0 : t * 0.5, segno = chiave + mio + (quieto || !MOTO ? "" : round(t * 20));
       if (segno !== disegnato) {
@@ -449,6 +450,7 @@ function tuo() {
   };
   document.addEventListener("lingua", nomina); nomina();
   play.onclick = () => { const va = el.hasAttribute("data-fermo"); el.toggleAttribute("data-fermo", !va); play.setAttribute("aria-pressed", va); play.setAttribute("aria-label", T(va ? "j.disco0" : "j.disco1")); $("use", play).setAttribute("href", va ? "#i-pausa" : "#i-play"); };
+  $$("[name=anima]").forEach((n) => n.onchange = () => { quieto = n.value === "no"; radice.classList.toggle("quiete", quieto); sporco = true; sveglia(); });
   dipingi();
 }
 function metti(tema) {
@@ -529,7 +531,7 @@ function passo(ms) {
   inCoda = 0;
   const dt = min(ms - prima, 60) || 16; prima = ms;
   if (!quieto) tempo += dt / 1000;
-  y = scrollY;
+  y = giro?.va ? giro.passo(dt / 1000) : scrollY;
   const manca = y - liscio;
   liscio = MOTO && abs(manca) > 0.4 && abs(manca) < H * 2.5 ? liscio + manca * (1 - Math.exp(-dt / 85)) : y;
   const mosso = liscio !== passo.era || sporco; passo.era = liscio;
@@ -549,10 +551,11 @@ function passo(ms) {
   barra.aggiorna(ora, ora.misto ? (ora.misto[2] > 0.5 ? "neon" : "onde") : chiave, tempo);
   sporco = false;
   if (document.hidden) return;
-  if (liscio !== y || (MOTO && !quieto) || (atti[0].attesa && !atti[0].attesa.finita && MOTO)) sveglia();
+  if (giro?.va || liscio !== y || (MOTO && !quieto) || (atti[0].attesa && !atti[0].attesa.finita && MOTO)) sveglia();
 }
 
-// Ciò che serve a prova.js.
+let giro = null;
+// Ciò che serve a prova.js e a giro.js.
 const pagina = K.pagina = { brani, tavole, tappe, mix: null, sveglia(tutto) { if (tutto) sporco = true; sveglia(); }, aggiungi(a) { guarda(a.el); atti.push(a); }, rifai() { sporco = true; sveglia(); } };
 document.addEventListener("lingua", () => { sporco = true; requestAnimationFrame(misura); });
 function avvia() {
@@ -563,6 +566,7 @@ function avvia() {
   if (MOTO) { con(player(), ".atto-player"); con(testi(), ".atto-testi"); con(librerie()); con(schermo()); }
   con(dj(), ".atto-dj"); con(coniglioGrande());
   tuo(); scaricamento(); segnaTema(); misura();
+  if (MOTO) { giro = K.Giro(pagina, tappe); giro.misura(); }
   if (prima.attesa) {
     const pronto = () => { prima.attesa.pronta = true; };
     // Chi arriva a metà pagina, o ha fretta, non aspetta.
