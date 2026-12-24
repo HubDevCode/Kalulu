@@ -82,26 +82,28 @@ component Swatches inherits VerticalLayout {
 
 component Goal inherits VerticalLayout {
     in property <string> name;
-    in property <string> letter;
-    in property <color> tint;
-    in property <color> ink: white;
     in property <image> icon;
+    // Il colore del marchio, e quello del segno sopra.
+    in property <brush> tint;
+    in property <color> ink: white;
+    // Il logo è già un cerchio pieno col segno ritagliato.
+    in property <bool> whole;
     callback clicked;
     width: 76px;
     spacing: 6px;
     HorizontalLayout {
         alignment: center;
         Rectangle {
-            width: 52px; height: 52px;
-            border-radius: tap.pressed ? 14px : 26px;
+            width: 54px; height: 54px;
+            border-radius: tap.pressed ? 18px : 27px;
             animate border-radius { duration: 200ms; easing: ease-out-back; }
-            background: tap.has-hover ? root.tint.brighter(12%) : root.tint;
+            background: root.whole ? white : root.tint;
+            clip: true;
             accessible-role: button;
             accessible-label: root.name;
             accessible-action-default => { root.clicked(); }
-            if root.letter != "": Label { text: root.letter; font-size: 22px; font-weight: 800; color: root.ink; horizontal-alignment: center; }
-            if root.letter == "": Icon { source: root.icon; tint: root.ink; }
-            tap := TouchArea { clicked => { root.clicked(); } }
+            Image { width: root.whole ? 54px : 28px; height: self.width; source: root.icon; colorize: root.whole ? root.tint : root.ink; }
+            tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
         }
     }
     Muted { text: root.name; font-size: 12px; horizontal-alignment: center; }
@@ -151,15 +153,15 @@ export component ShareCard inherits VerticalLayout {
                 goals := HorizontalLayout {
                     width: self.preferred-width;
                     spacing: 2px;
-                    Goal { name: "Storia"; tint: #d62976; icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.story = true; Poster.changed(); Poster.to-phone(); } }
-                    Goal { name: "Instagram"; letter: "Ig"; tint: #962fbf; clicked => { Poster.send(0); } }
-                    Goal { name: "WhatsApp"; letter: "W"; tint: #25d366; ink: #06351a; clicked => { Poster.send(1); } }
-                    Goal { name: "Telegram"; letter: "T"; tint: #229ed9; clicked => { Poster.send(2); } }
-                    Goal { name: "X"; letter: "X"; tint: #0f1114; clicked => { Poster.send(3); } }
-                    Goal { name: "Facebook"; letter: "f"; tint: #1877f2; clicked => { Poster.send(4); } }
-                    Goal { name: "Threads"; letter: "@"; tint: #1c1c1c; clicked => { Poster.send(5); } }
-                    Goal { name: "Reddit"; letter: "R"; tint: #ff4500; clicked => { Poster.send(6); } }
-                    Goal { name: "Posta"; letter: "✉"; tint: Theme.primary; ink: Theme.on-primary; clicked => { Poster.send(7); } }
+                    Goal { name: "Storia"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.story = true; Poster.changed(); Poster.to-phone(); } }
+                    Goal { name: "Instagram"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/logo-instagram.svg"); clicked => { Poster.send(0); } }
+                    Goal { name: "WhatsApp"; tint: #25d366; icon: @image-url("../assets/icons/logo-whatsapp.svg"); clicked => { Poster.send(1); } }
+                    Goal { name: "Telegram"; tint: #26a5e4; icon: @image-url("../assets/icons/logo-telegram.svg"); whole: true; clicked => { Poster.send(2); } }
+                    Goal { name: "X"; tint: #000000; icon: @image-url("../assets/icons/logo-x.svg"); clicked => { Poster.send(3); } }
+                    Goal { name: "Facebook"; tint: #0866ff; icon: @image-url("../assets/icons/logo-facebook.svg"); whole: true; clicked => { Poster.send(4); } }
+                    Goal { name: "Threads"; tint: #000000; icon: @image-url("../assets/icons/logo-threads.svg"); clicked => { Poster.send(5); } }
+                    Goal { name: "Reddit"; tint: #ff4500; icon: @image-url("../assets/icons/logo-reddit.svg"); whole: true; clicked => { Poster.send(6); } }
+                    Goal { name: "Posta"; tint: Theme.primary; icon: @image-url("../assets/icons/mail.svg"); ink: Theme.on-primary; clicked => { Poster.send(7); } }
                 }
             }
             if Poster.phone != "": Rectangle {

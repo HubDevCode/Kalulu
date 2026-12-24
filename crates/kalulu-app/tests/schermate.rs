@@ -104,6 +104,16 @@ fn schermate() {
     let artist = app.global::<Catalog>().get_shelves().row_data(1).unwrap().items.row_data(1).unwrap();
 
     shot("home");
+    // Il saluto all'avvio, in quattro momenti.
+    nav.set_starting(true);
+    for name in ["avvio-1", "avvio-2", "avvio-3", "avvio-4"] {
+        for _ in 0..if wanted.is_empty() || wanted.contains("avvio") { 24 } else { 0 } {
+            std::thread::sleep(Duration::from_millis(30));
+            slint::platform::update_timers_and_animations();
+        }
+        shot(name);
+    }
+    nav.set_starting(false);
     // Più alta, per vedere anche le righe in basso.
     window.set_size(PhysicalSize::new(SIZE.0, 1240));
     shot("home-intera");

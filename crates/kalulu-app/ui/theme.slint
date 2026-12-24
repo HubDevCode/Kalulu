@@ -86,6 +86,8 @@ export global Wave {
     pure callback spinning(cover: image, turn: float) -> image;
     // Il coniglio: tratti o parti piene, secondi, quanto cerca e quanto sente.
     pure callback bunny(solid: bool, time: float, search: float, loud: float) -> string;
+    // Lo stesso che si sveglia all'avvio, dopo quei secondi; `leave` va da 0 a 1 mentre salta via.
+    pure callback intro(solid: bool, time: float, leave: float) -> string;
 }
 
 export struct Song {

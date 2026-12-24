@@ -242,6 +242,9 @@ export global Catalog {
 }
 
 export global Nav {
+    // Il coniglio che saluta mentre Kalulu si prepara.
+    in-out property <bool> starting;
+    in property <string> version: "3.0.0";
     in-out property <Page> page;
     // A schermo intero per davvero: lo cambia Rust.
     in-out property <bool> full;
