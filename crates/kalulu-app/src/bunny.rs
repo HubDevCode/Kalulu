@@ -118,6 +118,186 @@ pub fn draw(solid: bool, time: f32, search: f32, loud: f32) -> String {
     out
 }
 
+/// Come sta il coniglio in un istante dell'avvio.
+#[derive(Clone, Copy)]
+struct Pose {
+    size: f32,
+    /// Negativo in alto.
+    lift: f32,
+    /// Più di 1 si allunga, meno di 1 si schiaccia.
+    stretch: f32,
+    tilt: f32,
+    /// Quanto si piegano le orecchie, sinistra e destra, e quanto si allungano.
+    ears: [f32; 2],
+    long: f32,
+    /// Quanto sono aperti gli occhi, e dove guardano.
+    eyes: [f32; 2],
+    look: f32,
+    mouth: Mouth,
+    note: f32,
+    /// Le note che schizzano via quando atterra, da 0 a 1.
+    burst: f32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mouth {
+    Smile,
+    Oh,
+    Tongue,
+}
+
+/// La parte di strada fatta tra due istanti, da 0 a 1, morbida.
+fn part(t: f32, from: f32, to: f32) -> f32 {
+    let p = ((t - from) / (to - from)).clamp(0.0, 1.0);
+    p * p * (3.0 - 2.0 * p)
+}
+
+/// Sale e torna giù tra due istanti.
+fn hump(t: f32, from: f32, to: f32) -> f32 {
+    let p = ((t - from) / (to - from)).clamp(0.0, 1.0);
+    4.0 * p * (1.0 - p)
+}
+
+/// La storia: spunta che dorme, sente una nota, si sveglia di colpo, si guarda attorno, strizza l'occhio
+/// e fa un salto con la linguaccia. Se c'è ancora da aspettare va a tempo e ogni tanto fa una faccia.
+fn pose(t: f32) -> Pose {
+    // Dopo la storia, un giro di 3,2 secondi: quattro battute da 0,4 e una faccia.
+    let looped = (t - STORY).max(0.0) % 3.2;
+    let dancing = part(t, STORY, STORY + 0.25);
+    let beat = (looped / 0.4 * std::f32::consts::PI).sin().abs() * dancing;
+    let sway = (looped / 0.8 * std::f32::consts::TAU).sin() * dancing;
+
+    let pop = (t / 0.45).clamp(0.0, 1.0) - 1.0;
+    let jump = hump(t, 2.0, 2.45);
+    let hop = hump(t, 1.0, 1.22);
+    let crouch = hump(t, 1.82, 2.02) + hump(t, 2.43, 2.62) * 0.9 + hump(t, 0.93, 1.01) * 0.3;
+    let sleeping = 1.0 - part(t, 0.98, 1.06);
+    let awake = 1.0 - sleeping;
+    let wink = part(t, 1.55, 1.6) - part(t, 1.76, 1.8);
+    let face = if t < STORY { 0 } else { ((t - STORY) / 3.2) as u32 % 3 + 1 };
+    let grimace = if t < STORY { 0.0 } else { part(looped, 1.6, 1.7) - part(looped, 2.8, 2.9) };
+    // A tempo gli occhi sono chiusi e contenti; si aprono per la faccia.
+    let open = awake * (1.0 - dancing) + grimace;
+    let mut eyes = [open, open * (1.0 - wink)];
+    let mut mouth = if (1.0..1.24).contains(&t) { Mouth::Oh } else { Mouth::Smile };
+    if (2.02..2.5).contains(&t) {
+        (mouth, eyes) = (Mouth::Tongue, [1.35, 0.7]);
+    }
+    if grimace > 0.5 {
+        match face {
+            1 => (mouth, eyes) = (Mouth::Tongue, [1.0, 0.0]),
+            2 => (mouth, eyes) = (Mouth::Oh, [1.4, 1.4]),
+            _ => (mouth, eyes) = (Mouth::Tongue, [0.6, 1.4]),
+        }
+    }
+    let twitch = |from: f32| hump(t, from, from + 0.2) * 0.2 * (t * 50.0).sin();
+    Pose {
+        size: 1.0 + 2.4 * pop.powi(3) + 1.4 * pop.powi(2),
+        lift: -150.0 * jump - 34.0 * hop - 16.0 * beat + 5.0 * (t * 3.2).sin() * sleeping,
+        stretch: 1.0 + 0.1 * hump(t, 2.02, 2.24) + 0.05 * hop - 0.15 * crouch - 0.03 * beat,
+        tilt: -0.05 * sleeping * part(t, 0.3, 0.6) + 0.07 * sway + 0.05 * wink + 0.1 * (looped * 9.0).sin() * grimace * f32::from(face == 3),
+        // Le orecchie restano indietro quando salta: giù mentre sale, su mentre scende.
+        ears: [
+            -0.42 * sleeping * (1.0 - part(t, 0.5, 0.62) * 0.7) + twitch(0.5) - 0.5 * hump(t, 2.02, 2.24) + 0.25 * hump(t, 2.3, 2.6) - 0.1 * beat,
+            -0.5 * sleeping * (1.0 - part(t, 0.72, 0.84) * 0.7) + twitch(0.72) - 0.5 * hump(t, 2.02, 2.24) + 0.25 * hump(t, 2.3, 2.6) - 0.4 * wink + 0.12 * sway,
+        ],
+        long: 1.0 + 0.16 * hump(t, 1.0, 1.3) + 0.1 * jump,
+        eyes,
+        look: -12.0 * (part(t, 1.24, 1.32) - part(t, 1.38, 1.46)) + 12.0 * (part(t, 1.38, 1.46) - part(t, 1.52, 1.58)),
+        mouth,
+        note: part(t, 0.45, 0.65),
+        burst: if t < 2.43 { 0.0 } else { ((t - 2.43) / 0.55).min(1.0) },
+    }
+}
+
+/// Quanto dura la storia prima di ripetersi.
+const STORY: f32 = 2.65;
+const OH: &str = "M 312 455 C 312 441 348 441 348 455 C 348 481 312 481 312 455 Z";
+const TONGUE: &str = "M 311 458 L 311 474 C 311 499 349 499 349 474 L 349 458";
+
+/// Il coniglio che saluta all'avvio, `time` secondi dopo. Il disegno sta in un quadrato di 900 unità che
+/// parte da -120, -230: c'è posto per saltare.
+pub fn intro(solid: bool, time: f32, leave: f32) -> String {
+    let pose = pose(time);
+    // Per uscire si rannicchia e salta fuori dallo schermo.
+    let (crouch, away) = (hump(leave, 0.0, 0.4), part(leave, 0.2, 1.0));
+    let tall = pose.stretch - 0.22 * crouch + 0.2 * away;
+    let wide = 2.0 - pose.stretch + 0.2 * crouch - 0.12 * away;
+    let body = |x: f32, y: f32| {
+        let (x, y) = (AXIS + (x - AXIS) * wide, 575.0 + (y - 575.0) * tall);
+        let (x, y) = turn((x, y), (AXIS, 575.0), pose.tilt, 1.0);
+        // Spunta dal centro della forma.
+        let y = 360.0 + (y + pose.lift - 190.0 * away - 360.0) * pose.size;
+        (AXIS + (x - AXIS) * pose.size, y)
+    };
+    let ear = |x: f32, y: f32, side: usize| {
+        let bend = ((285.0 - y) / 200.0).clamp(0.0, 1.0);
+        turn((x, y), (262.0, 285.0), (pose.ears[side] - 0.4 * away) * bend, 1.0 + (pose.long - 1.0) * bend)
+    };
+    let left: Move = &|x, y| body(x, y);
+    let right: Move = &|x, y| body(2.0 * AXIS - x, y);
+    let mut out = String::new();
+    let open = if away > 0.0 { [1.3, 1.3] } else { pose.eyes };
+    if solid {
+        for side in [left, right] {
+            put(&mut out, PAD, side);
+        }
+        put(&mut out, NOSE, left);
+        for (x, open) in [279.0, 381.0].into_iter().zip(open) {
+            if open >= 0.25 {
+                let (x, y) = body(x + pose.look, 378.0);
+                let (w, h) = (9.5 * open.max(0.8) * pose.size, 14.0 * open * pose.size);
+                let _ = write!(out, "M {:.1} {y:.1} A {w:.1} {h:.1} 0 1 0 {:.1} {y:.1} A {w:.1} {h:.1} 0 1 0 {:.1} {y:.1} Z ", x - w, x + w, x - w);
+            }
+        }
+    } else {
+        put(&mut out, EAR, &|x, y| { let (x, y) = ear(x, y, 0); body(x, y) });
+        put(&mut out, EAR, &|x, y| { let (x, y) = ear(x, y, 1); body(2.0 * AXIS - x, y) });
+        for shape in [BAND, ARC] {
+            put(&mut out, shape, left);
+        }
+        for shape in [CUP, FACE, SHOULDER] {
+            put(&mut out, shape, left);
+            put(&mut out, shape, right);
+        }
+        let mouth = if away > 0.0 { Mouth::Tongue } else { pose.mouth };
+        if mouth == Mouth::Oh {
+            put(&mut out, OH, left);
+        } else {
+            put(&mut out, MOUTH, left);
+            put(&mut out, MOUTH, right);
+        }
+        if mouth == Mouth::Tongue {
+            put(&mut out, TONGUE, left);
+        }
+        for (side, open) in [left, right].into_iter().zip(open) {
+            if open < 0.25 {
+                put(&mut out, EYE, side);
+            }
+        }
+    }
+    // La prima nota lo sveglia; quando atterra ne volano via altre.
+    let shape = if solid { BALL } else { NOTE };
+    let mut note = |at: (f32, f32), size: f32, lean: f32| {
+        if size > 0.05 {
+            put(&mut out, shape, &|x, y| {
+                let (x, y) = turn((x, y), NOTE_AT, lean, size);
+                (x + at.0 - NOTE_AT.0, y + at.1 - NOTE_AT.1)
+            });
+        }
+    };
+    let swing = (time * 5.0).sin();
+    note((NOTE_AT.0 + 14.0, NOTE_AT.1 - 60.0 * (1.0 - pose.note) - swing.abs() * 12.0 - 190.0 * away), pose.note * (1.0 - away), swing * 0.14);
+    if pose.burst > 0.0 && pose.burst < 1.0 {
+        let far = 1.0 - (1.0 - pose.burst).powi(3);
+        for (i, angle) in [-2.75f32, -2.1, -1.05, -0.4].into_iter().enumerate() {
+            let radius = 210.0 + 170.0 * far;
+            note((ORBIT.0 + angle.cos() * radius, ORBIT.1 + 40.0 + angle.sin() * radius), 0.75 * (1.0 - pose.burst), (i as f32 - 1.5) * 0.3);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +313,27 @@ mod tests {
                 let all = numbers(&draw(false, i as f32 * 0.05, search, loud));
                 assert!(all.iter().all(|n| (-20.0..=680.0).contains(n)), "{i} {search} {loud}");
             }
+        }
+    }
+
+    #[test]
+    fn the_greeting_has_room_and_never_jerks() {
+        let mut before: Option<Pose> = None;
+        for i in 0..900 {
+            let time = i as f32 / 60.0;
+            for solid in [true, false] {
+                let path = intro(solid, time, 0.0);
+                assert!(!path.contains("NaN"));
+                let words: Vec<&str> = path.split_ascii_whitespace().collect();
+                // Solo i punti: gli archi hanno anche i raggi e le bandierine.
+                let points = words.windows(3).filter(|w| w[0] == "M" || w[0] == "L").flat_map(|w| [w[1], w[2]]).map(|n| n.parse::<f32>().unwrap());
+                assert!(points.into_iter().all(|n| (-230.0..=780.0).contains(&n)), "{time}");
+            }
+            let now = pose(time);
+            if let Some(before) = before {
+                assert!((now.lift - before.lift).abs() < 30.0 && (now.stretch - before.stretch).abs() < 0.06 && (now.tilt - before.tilt).abs() < 0.05, "salto a {time}");
+            }
+            before = Some(now);
         }
     }
 
@@ -155,5 +356,19 @@ mod tests {
             );
             std::fs::write(format!("{dir}/coniglio{i}.svg"), svg).unwrap();
         }
+    }
+
+    /// Un foglio con la storia dell'avvio, un disegno ogni 0,15 secondi.
+    #[test]
+    #[ignore]
+    fn greeting_pictures() {
+        let dir = std::env::var("DISEGNI").expect("cartella");
+        let mut all = String::new();
+        for i in 0..40 {
+            let (time, leave) = if i < 34 { (i as f32 * 0.15, 0.0) } else { (2.7, (i - 33) as f32 / 6.0) };
+            let (x, y) = (i % 8 * 920, i / 8 * 920);
+            all += &format!(r##"<g transform="translate({} {})"><path d="{}" fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><path d="{}" fill="#fff"/></g>"##, x + 120, y + 230, intro(false, time, leave), intro(true, time, leave));
+        }
+        std::fs::write(format!("{dir}/avvio.svg"), format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 7360 4600"><rect width="7360" height="4600" fill="#7a5af0"/>{all}</svg>"##)).unwrap();
     }
 }

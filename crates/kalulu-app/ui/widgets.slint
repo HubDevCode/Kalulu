@@ -300,6 +300,7 @@ export component SongRow inherits Rectangle {
     in property <bool> first;
     in property <bool> last;
     in property <length> corner: 16px;
+    in property <color> tone: Theme.container;
     // `length` dice quando, non quanto dura: si vede anche sul telefono, sotto al titolo.
     in property <bool> timed;
     // Si è tenuto premuto.
@@ -317,7 +318,7 @@ export component SongRow inherits Rectangle {
     // Dentro a una riga che scorre di lato non si trascina.
     in property <bool> swipes: true;
     height: root.grows ? max(64px, words.preferred-height + 12px) : 64px;
-    property <color> back: root.picked ? Theme.secondary-container : root.current ? Theme.primary-container : Theme.container;
+    property <color> back: root.picked ? Theme.secondary-container : root.current ? Theme.primary-container : root.tone;
     property <color> ink: root.current && !root.picked ? Theme.on-primary-container : Theme.on-surface;
     property <length> top: root.current ? root.height / 2 : root.first ? root.corner : 4px;
     property <length> low: root.current ? root.height / 2 : root.last ? root.corner : 4px;

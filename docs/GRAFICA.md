@@ -7,6 +7,9 @@ Regola generale: **la logica e l'ordine dei contenuti sono di Meld, l'aspetto è
 - Fondo quasi nero (`#121212`), con spartito e note appena visibili nelle schermate d'ingresso e nella libreria.
 - Logo KALULU e coniglio con le cuffie. Colore di base viola; durante l'ascolto i colori vengono dalla copertina, con i ruoli di Material 3.
 - Superfici sfumate dal colore della copertina al nero in player, album, mini player e barra di navigazione.
+- **Avvio:** il coniglio dorme sulla forma di Material che cambia, una nota lo sveglia, si guarda attorno, strizza l'occhio e salta con la linguaccia. Se la home non è ancora pronta balla a tempo e ogni tanto fa una faccia; poi salta via e la forma si allarga fino a diventare l'app. Dura almeno 2,7 secondi e al massimo 9 più l'uscita.
+- **Pannello a destra (computer):** tre righe di testo con lo stesso disegno e gli stessi effetti del testo grande, e la coda nel gruppo di righe di Material 3.
+- **Condivisione:** ogni servizio ha il suo logo e il suo colore (loghi da Simple Icons, CC0; i marchi restano dei proprietari).
 - Pannelli che salgono dal basso con angoli molto arrotondati (testi, menu, radio, condivisione, sessione).
 - Riquadri dei generi colorati con la copertina inclinata nell'angolo.
 - Pulsante play tondo e pieno, più grande degli altri.

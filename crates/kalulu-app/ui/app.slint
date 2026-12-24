@@ -15,6 +15,7 @@ import { Site, SitePage } from "site.slint";
 import { Presence } from "discord.slint";
 import { Show, StageCard, StageFull } from "show.slint";
 import { SidePane } from "side.slint";
+import { Greeting } from "bunny.slint";
 import { HomePage } from "home.slint";
 import { NavSections, NavFoot } from "nav.slint";
 import { Spots, Spot, SpotGroup } from "spots.slint";
@@ -95,29 +96,20 @@ component DjPage inherits ScrollView {
     }
 }
 
-// La riga che si sta cantando, con quella prima e quella dopo.
-component SungLines inherits VerticalLayout {
-    spacing: 4px;
-    for i in 3: Rectangle {
-        property <int> at: Lyrics.line + i - 1;
-        height: 36px;
-        border-radius: 18px;
-        background: i == 1 ? Theme.secondary-container : transparent;
-        Label {
-            width: parent.width - 24px;
-            horizontal-alignment: center;
-            text: at >= 0 && at < Lyrics.verses.length ? (Lyrics.verses[at].gap ? "♪" : Lyrics.verses[at].text) : i == 1 ? "♪" : "";
-            font-weight: 700;
-            color: i == 1 ? Theme.on-secondary-container : Theme.on-surface;
-            opacity: i == 1 ? 1 : 0.38;
-        }
-        TouchArea { clicked => { Nav.expanded = true; } }
-    }
+// La riga che si sta cantando, con quella prima e quella dopo: lo stesso testo del player grande.
+component SungLines inherits Rectangle {
+    height: 112px;
+    LyricsView { width: 100%; height: 100%; size: 18 / Lyrics.size; tight: true; brief: true; }
+    TouchArea { mouse-cursor: pointer; clicked => { Nav.expanded = true; } }
 }
 
 component SidePanel inherits Rectangle {
     property <bool> tall: root.height > 720px;
-    property <length> stage: root.tall ? 190px : 140px;
+    // Sulle finestre medie si stringono, così in coda si vede più di un brano.
+    property <length> stage: root.height > 860px ? 190px : 140px;
+    property <length> cover: root.height > 860px ? 264px : root.tall ? 220px : 200px;
+    // Quanti brani in coda ci stanno.
+    property <int> fits: floor((root.height - root.cover - 132px - (Sound.visualizer == 0 ? root.stage + 14px : 0px) - (Lyrics.synced && Look.line-shown ? 126px : 0px)) / 67px);
     width: 336px;
     border-radius: Theme.large;
     background: @linear-gradient(180deg, Theme.glow 0%, Theme.container 55%);
@@ -126,7 +118,7 @@ component SidePanel inherits Rectangle {
         padding: 20px;
         spacing: 14px;
         if Lyrics.synced && Look.line-shown && Look.line-above: SungLines { }
-        CoverSlide { height: root.tall ? 264px : 200px; tapped => { Nav.expanded = true; } }
+        CoverSlide { height: root.cover; tapped => { Nav.expanded = true; } }
         VerticalLayout {
             spacing: 4px;
             vertical-stretch: 0;
@@ -143,11 +135,14 @@ component SidePanel inherits Rectangle {
                 Button { height: 32px; text: "Tutta"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.go(Page.queue); } }
             }
             spacing: 3px;
-            for i in min(floor((root.height - (root.tall ? 396px : 332px) - (Sound.visualizer == 0 ? root.stage + 14px : 0px) - (Lyrics.synced && Look.line-shown ? 130px : 0px)) / 67px), Player.upcoming): SongRow {
+            for i in min(root.fits, Player.upcoming): SongRow {
                 grows: false;
                 property <int> at: Player.current + 1 + i;
                 song: Player.songs[at];
                 first: i == 0;
+                last: i == min(root.fits, Player.upcoming) - 1;
+                // Il pannello è già del colore delle righe: qui salgono di un gradino.
+                tone: Theme.container-highest;
                 clicked => { Player.play(at); }
                 menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: self.song }, x, y); }
             }
@@ -208,7 +203,6 @@ component PlayerBar inherits Rectangle {
             if Look.cast-button || Devices.elsewhere != "": VerticalLayout { alignment: center; IconButton { label: Devices.elsewhere == "" ? "Dispositivi" : "La musica si sente su " + Devices.elsewhere; icon: @image-url("../assets/icons/cast.svg"); selected: Devices.elsewhere != ""; clicked => { Nav.dialog = Dialog.devices; } } }
             VerticalLayout { alignment: center; IconButton { label: Sound.sleep-left == "" ? "Timer di spegnimento" : "La musica si ferma tra " + Sound.sleep-left; icon: @image-url("../assets/icons/sleep.svg"); selected: Sound.sleep-left != ""; clicked => { Nav.dialog = Dialog.sleep; } } }
             VerticalLayout { alignment: center; IconButton { label: "Pannello laterale"; icon: @image-url("../assets/icons/sidebar.svg"); selected: root.panel; clicked => { root.panel = !root.panel; } } }
-            VerticalLayout { alignment: center; IconButton { label: "Finestra piccola"; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { Nav.mini(true); } } }
             VerticalLayout { alignment: center; IconButton { label: "Schermo intero"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { root.expand(); Nav.set-full(true); } } }
         }
     }
@@ -528,5 +522,6 @@ export component App inherits Window {
     if !root.compact: PopupMenu { width: 100%; height: 100%; }
     Dialogs { width: 100%; height: 100%; settings(services) => { Prefs.show(services ? "services" : ""); } }
     SitePage { width: 100%; height: 100%; }
+    if Nav.starting: Greeting { width: 100%; height: 100%; }
     Toast { x: 0; y: root.height - self.height - (root.compact ? 156px : 108px); width: 100%; height: 60px; }
 }

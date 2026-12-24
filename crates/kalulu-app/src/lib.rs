@@ -33,6 +33,8 @@ fn blank() -> Result<App, slint::PlatformError> {
     app.global::<Wave>().on_outline(|id| shapes::outline(&id).into());
     app.global::<Wave>().on_spinning(shapes::spinning);
     app.global::<Wave>().on_bunny(|solid, time, search, loud| bunny::draw(solid, time, search, loud).into());
+    app.global::<Wave>().on_intro(|solid, time, leave| bunny::intro(solid, time, leave).into());
+    app.global::<Nav>().set_version(env!("CARGO_PKG_VERSION").into());
     app.global::<Wave>().on_path(|width, wavelength, amplitude, phase| {
         theme::wave(width, wavelength, amplitude, phase).into()
     });
@@ -75,6 +77,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let app = open()?;
+    app.global::<Nav>().set_starting(true);
     if let Some(instance) = instance {
         instance.listen(engine::called);
     }
