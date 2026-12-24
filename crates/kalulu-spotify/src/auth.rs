@@ -93,6 +93,8 @@ fn totp(now_ms: i64) -> String {
 #[derive(Default)]
 pub struct Auth {
     pub session: Session,
+    /// Senza accesso Spotify dà comunque un gettone, buono solo per cercare.
+    pub anonymous: bool,
     /// Quanto è avanti l'orologio di Spotify rispetto al nostro.
     clock_offset: i64,
     /// Dopo un rifiuto si aspetta un po' prima di richiedere.
@@ -121,7 +123,7 @@ impl Auth {
         {
             return Err(error.clone());
         }
-        if !self.session.is_logged_in() {
+        if !self.anonymous && !self.session.is_logged_in() {
             return Err(Error::NotLoggedIn);
         }
         self.failure = None;
@@ -235,7 +237,7 @@ impl Auth {
             }
         }
         let body: Value = serde_json::from_str(&response.body).unwrap_or_default();
-        if body["isAnonymous"].as_bool().unwrap_or(true) && body.is_object() {
+        if !self.anonymous && body["isAnonymous"].as_bool().unwrap_or(true) && body.is_object() {
             return Err(Error::Expired);
         }
         let access = body["accessToken"]

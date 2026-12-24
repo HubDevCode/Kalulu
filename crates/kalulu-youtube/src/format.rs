@@ -145,6 +145,38 @@ fn starts_ignore_case(text: &str, prefix: &str) -> bool {
         .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
 }
 
+/// Il filmato più alto entro `height`, o il più basso se sono tutti più grandi.
+/// A parità di altezza AVC e VP9 vengono prima di AV1, poi conta spendere meno rete.
+pub fn best_video(formats: &[Format], height: u32) -> Option<&Format> {
+    let tall = |f: &Format| f.height.unwrap_or(0);
+    let score = |f: &&Format| {
+        let mime = f.mime_type.to_lowercase();
+        let codec = if mime.contains("av01") {
+            1
+        } else if ["avc1", "vp09", "vp9", "video/mp4", "video/webm"]
+            .iter()
+            .any(|c| mime.contains(c))
+        {
+            2
+        } else {
+            0
+        };
+        let bitrate = if f.bitrate > 0 { f.bitrate } else { u32::MAX };
+        (tall(f), codec, std::cmp::Reverse(bitrate))
+    };
+    let usable: Vec<&Format> = formats
+        .iter()
+        .filter(|f| f.width.is_some() && tall(f) > 0)
+        .filter(|f| f.url.is_some() || f.signature_cipher.is_some())
+        .collect();
+    let lowest = usable.iter().map(|f| tall(f)).min()?;
+    let limit = height.max(lowest);
+    usable
+        .into_iter()
+        .filter(|f| tall(f) <= limit)
+        .max_by_key(score)
+}
+
 /// Il formato audio migliore tra quelli che `usable` accetta. Nei brani doppiati tiene la traccia originale.
 pub fn best_audio(
     formats: &[Format],
@@ -245,5 +277,40 @@ mod tests {
                 {"itag":2,"url":"b","mimeType":"audio/webm","bitrate":100,"audioTrack":{"audioIsDefault":true}}]"#,
         );
         assert_eq!(itag(&f, AudioQuality::Auto), Some(2));
+    }
+
+    #[test]
+    fn sceglie_il_filmato() {
+        let video = |itag, codec: &str, bitrate, height| Format {
+            itag,
+            mime_type: format!("video/mp4; codecs=\"{codec}\""),
+            bitrate,
+            width: Some(100),
+            height: Some(height),
+            url: Some("https://x".into()),
+            ..Default::default()
+        };
+        let pick = |f: &[Format], h| best_video(f, h).map(|f| f.itag);
+        let formats = [
+            video(136, "avc1", 1_000_000, 720),
+            video(247, "vp9", 2_000_000, 1080),
+            video(137, "avc1", 4_000_000, 1440),
+        ];
+        assert_eq!(pick(&formats, 2160), Some(137));
+        assert_eq!(pick(&formats, 1080), Some(247));
+        assert_eq!(pick(&formats, 720), Some(136));
+        assert_eq!(pick(&formats, 144), Some(136));
+        let same = [
+            video(1, "vp9", 7_281_188, 720),
+            video(2, "avc1", 2_474_373, 720),
+            video(3, "av01", 1_000_000, 720),
+            video(4, "avc1", 0, 720),
+        ];
+        assert_eq!(pick(&same, 720), Some(2));
+        let big = [video(313, "vp9", 1, 2160), video(308, "vp9", 2, 4320)];
+        assert_eq!(pick(&big, 1080), Some(313));
+        let mut lost = video(9, "vp9", 1, 1080);
+        lost.url = None;
+        assert_eq!(pick(&[lost], 1080), None);
     }
 }

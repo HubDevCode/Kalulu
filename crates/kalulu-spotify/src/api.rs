@@ -65,6 +65,13 @@ impl Spotify {
         )
     }
 
+    /// Senza account: serve solo a cercare. La sessione non si salva.
+    pub fn anonymous() -> Self {
+        let spotify = Self::new(Session::default(), Box::new(|_| {}), None, Box::new(|_| {}));
+        spotify.0.auth.lock().unwrap().anonymous = true;
+        spotify
+    }
+
     fn with(
         net: Box<dyn Transport>,
         session: Session,
@@ -205,6 +212,14 @@ impl Spotify {
         });
         self.query("searchDesktop", variables, |d| {
             parse::search(d, at.offset, at.limit)
+        })
+    }
+
+    /// Il filmato breve che Spotify mostra dietro al brano. Senza account non lo dà.
+    pub fn canvas(&self, track: &str) -> Result<Option<String>> {
+        let variables = json!({ "trackUri": format!("spotify:track:{track}") });
+        self.query("canvas", variables, |d| {
+            Some(parse::text(&d["trackUnion"]["canvas"], "url"))
         })
     }
 

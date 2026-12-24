@@ -2959,6 +2959,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-visuals"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "kalulu-data",
+ "kalulu-spotify",
+ "kalulu-youtube",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "unicode-normalization",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "kalulu-youtube"
 version = "0.1.0"
 dependencies = [

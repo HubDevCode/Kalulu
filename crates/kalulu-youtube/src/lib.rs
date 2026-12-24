@@ -24,6 +24,7 @@ mod sabr;
 mod session;
 mod token;
 mod versions;
+mod video;
 
 pub use catalog::Hints;
 pub use client::Client;
@@ -35,6 +36,7 @@ pub use report::Reporter;
 pub use resolve::{Audio, Opening, Options, nonce, profile_of};
 pub use session::{Account, Locale};
 pub use token::{TokenProvider, Tokens};
+pub use video::Video;
 
 use serde_json::Value;
 use std::ops::Deref;
