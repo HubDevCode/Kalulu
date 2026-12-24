@@ -134,7 +134,8 @@ component PlayerSample inherits Rectangle {
     if !root.canvas && Look.cover == CoverStyle.vinyl: Vinyl { x: 14px; y: 26px; width: 150px; height: 124px; song: root.song; playing: true; sample: true; progress: 0.3; }
     if root.canvas && !root.alone: Art { x: 16px; y: 170px; width: 34px; height: 34px; border-radius: 8px; song: root.song; }
     VerticalLayout {
-        x: root.canvas && !root.alone ? 58px : 18px; y: 170px; width: parent.width - self.x - 18px;
+        x: root.canvas && !root.alone ? 58px : 18px; y: 168px; width: parent.width - self.x - 18px; height: 36px;
+        alignment: center;
         spacing: 2px;
         Label { text: root.song.title != "" ? root.song.title : "Il tuo brano"; font-size: 13px; font-weight: 700; color: root.canvas ? white : Theme.on-surface; }
         Muted { text: root.song.artist != "" ? root.song.artist : "Il tuo artista"; font-size: 11px; color: root.canvas ? #ffffffb0 : Theme.on-surface-variant; }
@@ -209,7 +210,7 @@ component StepPage inherits Rectangle {
     property <string> kind: step.kind;
     // La figura resta ferma in alto, le scelte scorrono sotto.
     VerticalLayout {
-        spacing: 12px;
+        spacing: 14px;
         Label { text: step.title; font-size: Look.compact ? 26px : 32px; font-weight: 700; wrap: word-wrap; }
         Muted { text: step.text; font-size: 15px; wrap: word-wrap; }
         if root.kind == "rabbit": Rectangle {
