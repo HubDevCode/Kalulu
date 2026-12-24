@@ -341,12 +341,14 @@ component Echo inherits VerticalLayout {
     property <float> shown;
     init => { self.shown = 1; }
     animate shown { duration: 450ms; easing: cubic-bezier(0.41, 0, 0.12, 0.99); }
-    padding-top: verse.echo-first ? 0px : 8px;
-    padding-bottom: verse.echo-first ? 8px : 0px;
-    transform-scale: 0.8 + 0.2 * self.shown;
-    transform-origin: { x: root.align == TextHorizontalAlignment.left ? 0px : root.align == TextHorizontalAlignment.center ? self.width / 2 : self.width, y: 0px };
-    if root.timed && verse.echo-words.length > 0: Sentence { words: verse.echo-words; size: root.size * 0.62; light: root.light; ink: Lyrics.ink; dim: root.dim; fade: root.clear; rtl: verse.rtl; echo: true; align: root.align; }
-    if !root.timed || verse.echo-words.length == 0: Text { text: verse.echo; font-size: root.size * 0.62; font-weight: 700; letter-spacing: -0.5px; line-height-factor: Lyrics.spacing / 1.21; wrap: word-wrap; horizontal-alignment: root.align; color: Lyrics.ink.with-alpha((root.dim + (1 - root.dim) * root.light) * root.clear); }
+    VerticalLayout {
+        padding-top: verse.echo-first ? 0px : 8px;
+        padding-bottom: verse.echo-first ? 8px : 0px;
+        transform-scale: 0.8 + 0.2 * root.shown;
+        transform-origin: { x: root.align == TextHorizontalAlignment.left ? 0px : root.align == TextHorizontalAlignment.center ? self.width / 2 : self.width, y: 0px };
+        if root.timed && verse.echo-words.length > 0: Sentence { words: verse.echo-words; size: root.size * 0.62; light: root.light; ink: Lyrics.ink; dim: root.dim; fade: root.clear; rtl: verse.rtl; echo: true; align: root.align; }
+        if !root.timed || verse.echo-words.length == 0: Text { text: verse.echo; font-size: root.size * 0.62; font-weight: 700; letter-spacing: -0.5px; line-height-factor: Lyrics.spacing / 1.21; wrap: word-wrap; horizontal-alignment: root.align; color: Lyrics.ink.with-alpha((root.dim + (1 - root.dim) * root.light) * root.clear); }
+    }
 }
 
 component VerseView inherits Rectangle {
