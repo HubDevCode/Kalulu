@@ -10,7 +10,8 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+    time::{Duration, Instant},
 };
 
 const URL: &str = "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/d54ed9eb60e258ea82131c6ee14578628816456a/htdemucs_fp16weights.onnx";
@@ -21,8 +22,38 @@ pub const SIZE: u64 = 165_612_636;
 const SEGMENT: usize = 343_980;
 const HOP: usize = SEGMENT / 4 * 3;
 
+/// Il modello aperto resta pronto per questo tempo: riaprirlo costa otto secondi, tenerlo mezzo GB.
+const KEEP: Duration = Duration::from_secs(30);
+
 pub struct Model {
     path: PathBuf,
+    /// Si separa un pezzo alla volta: due insieme chiedono il doppio della memoria.
+    open: Arc<Mutex<Option<Open>>>,
+}
+
+struct Open {
+    session: Session,
+    used: Instant,
+}
+
+impl Model {
+    fn at(path: PathBuf) -> Self {
+        Self { path, open: Arc::default() }
+    }
+}
+
+/// Chiude il modello quando nessuno lo usa da un po'.
+fn close_later(open: &Arc<Mutex<Option<Open>>>) {
+    let open = Arc::downgrade(open);
+    std::thread::spawn(move || {
+        std::thread::sleep(KEEP);
+        if let Some(open) = open.upgrade() {
+            // Se in quel momento lavora, ci penserà il prossimo.
+            if let Ok(mut open) = open.try_lock() {
+                open.take_if(|o| o.used.elapsed() >= KEEP);
+            }
+        }
+    });
 }
 
 impl Model {
@@ -30,7 +61,7 @@ impl Model {
     pub fn find(dir: &Path) -> Option<Self> {
         let path = dir.join("htdemucs.onnx");
         // L'impronta si controlla quando si scarica; qui basta che non sia a metà.
-        (fs::metadata(&path).ok()?.len() == SIZE).then_some(Self { path })
+        (fs::metadata(&path).ok()?.len() == SIZE).then(|| Self::at(path))
     }
 
     /// Scarica il modello in `dir`. `progress` riceve la parte fatta, da 0 a 1; se risponde `false` ci si ferma.
@@ -44,7 +75,7 @@ impl Model {
         }
         let path = dir.join("htdemucs.onnx");
         fs::rename(&part, &path)?;
-        Ok(Self { path })
+        Ok(Self::at(path))
     }
 
     fn fetch(part: &Path, progress: &mut dyn FnMut(f32) -> bool) -> io::Result<()> {
@@ -74,50 +105,66 @@ impl Model {
 
 impl Splitter for Model {
     fn split(&self, mix: &[Frame], go: &dyn Fn() -> bool) -> Result<[Vec<Frame>; 3], String> {
-        // La sessione occupa circa 1 GB: vive solo finché serve.
-        let mut session = open(&self.path).map_err(|e| e.to_string())?;
-        let mut out: [Vec<Frame>; 3] = std::array::from_fn(|_| vec![[0.0; 2]; mix.len()]);
-        let mut weights = vec![0.0f32; mix.len()];
-        let mut from = 0;
-        while from < mix.len() {
-            if !go() {
-                return Err("annullato".into());
-            }
-            let piece = &mix[from..(from + SEGMENT).min(mix.len())];
-            let mut input = vec![0.0f32; SEGMENT * 2];
-            for (i, f) in piece.iter().enumerate() {
-                input[i] = f[0];
-                input[SEGMENT + i] = f[1];
-            }
-            let input = Tensor::from_array(([1usize, 2, SEGMENT], input)).map_err(|e| e.to_string())?;
-            let result = session.run(ort::inputs!["mix" => input]).map_err(|e| e.to_string())?;
-            let (_, stems) = result["stems"].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
-            if stems.len() != 4 * 2 * SEGMENT {
-                return Err("il modello ha risposto in modo inatteso".into());
-            }
-            for i in 0..piece.len() {
-                // Finestra a triangolo: i pezzi si sovrappongono senza giunture.
-                let w = (i + 1).min(SEGMENT - i) as f32 / (SEGMENT / 2) as f32;
-                weights[from + i] += w;
-                // Il modello risponde batteria, basso, strumenti, voce.
-                for (part, stem) in out.iter_mut().zip([0, 1, 3]) {
-                    for c in 0..2 {
-                        part[from + i][c] += w * stems[(stem * 2 + c) * SEGMENT + i];
-                    }
+        let mut held = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        // Intanto che si aspettava il turno può non servire più.
+        if !go() {
+            return Err("annullato".into());
+        }
+        let ready = match held.take() {
+            Some(open) => open,
+            None => Open { session: open(&self.path).map_err(|e| e.to_string())?, used: Instant::now() },
+        };
+        let ready = held.insert(ready);
+        let result = separate(&mut ready.session, mix, go);
+        ready.used = Instant::now();
+        drop(held);
+        close_later(&self.open);
+        result
+    }
+}
+
+fn separate(session: &mut Session, mix: &[Frame], go: &dyn Fn() -> bool) -> Result<[Vec<Frame>; 3], String> {
+    let mut out: [Vec<Frame>; 3] = std::array::from_fn(|_| vec![[0.0; 2]; mix.len()]);
+    let mut weights = vec![0.0f32; mix.len()];
+    let mut from = 0;
+    while from < mix.len() {
+        if !go() {
+            return Err("annullato".into());
+        }
+        let piece = &mix[from..(from + SEGMENT).min(mix.len())];
+        let mut input = vec![0.0f32; SEGMENT * 2];
+        for (i, f) in piece.iter().enumerate() {
+            input[i] = f[0];
+            input[SEGMENT + i] = f[1];
+        }
+        let input = Tensor::from_array(([1usize, 2, SEGMENT], input)).map_err(|e| e.to_string())?;
+        let result = session.run(ort::inputs!["mix" => input]).map_err(|e| e.to_string())?;
+        let (_, stems) = result["stems"].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+        if stems.len() != 4 * 2 * SEGMENT {
+            return Err("il modello ha risposto in modo inatteso".into());
+        }
+        for i in 0..piece.len() {
+            // Finestra a triangolo: i pezzi si sovrappongono senza giunture.
+            let w = (i + 1).min(SEGMENT - i) as f32 / (SEGMENT / 2) as f32;
+            weights[from + i] += w;
+            // Il modello risponde batteria, basso, strumenti, voce.
+            for (part, stem) in out.iter_mut().zip([0, 1, 3]) {
+                for c in 0..2 {
+                    part[from + i][c] += w * stems[(stem * 2 + c) * SEGMENT + i];
                 }
             }
-            if from + SEGMENT >= mix.len() {
-                break;
-            }
-            from += HOP;
         }
-        for part in &mut out {
-            for (f, w) in part.iter_mut().zip(&weights) {
-                *f = f.map(|v| v / w.max(1e-6));
-            }
+        if from + SEGMENT >= mix.len() {
+            break;
         }
-        Ok(out)
+        from += HOP;
     }
+    for part in &mut out {
+        for (f, w) in part.iter_mut().zip(&weights) {
+            *f = f.map(|v| v / w.max(1e-6));
+        }
+    }
+    Ok(out)
 }
 
 fn open(path: &Path) -> ort::Result<Session> {
@@ -128,7 +175,12 @@ fn open(path: &Path) -> ort::Result<Session> {
     let environment = ENVIRONMENT
         .get_or_init(|| ort::init().with_name("kalulu").with_telemetry(false).build().map_err(|e| e.to_string()));
     let environment = environment.as_ref().map_err(ort::Error::new)?;
-    Session::builder(environment)?.with_intra_threads(threads)?.commit_from_file(path)
+    // Preparare in anticipo i conti fissi porta la memoria da 1,4 a 8 GB: Linux arrivava a chiudere Kalulu.
+    Session::builder(environment)?
+        .with_intra_threads(threads)?
+        .with_disabled_optimizers("ConstantFolding")?
+        .with_memory_pattern(false)?
+        .commit_from_file(path)
 }
 
 #[cfg(test)]
