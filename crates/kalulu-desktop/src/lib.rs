@@ -1,0 +1,15 @@
+//! Quello che serve a un programma del computer e non riguarda la musica.
+
+pub mod crashes;
+pub mod instance;
+pub mod links;
+pub mod matugen;
+pub mod shortcuts;
+pub mod updates;
+
+pub use crashes::{Crashes, Report};
+pub use instance::Instance;
+pub use links::Link;
+pub use matugen::Palette;
+pub use shortcuts::{Key, Shortcut, Shortcuts};
+pub use updates::{Channel, Release, Updates};
