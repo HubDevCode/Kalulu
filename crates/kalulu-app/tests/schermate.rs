@@ -1,6 +1,6 @@
 //! Disegna le schermate in PNG senza aprire finestre: `target/schermate/*.png`.
 
-use kalulu_app::{Catalog, CoverStyle, Dialog, Look, Nav, Page, Player};
+use kalulu_app::{Catalog, CoverStyle, Dialog, Look, Nav, Page, Player, Prefs};
 use slint::{
     ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
     platform::{
@@ -150,11 +150,12 @@ fn schermate() {
     catalog.set_library_sort(0);
     nav.set_page(Page::Dj);
     shot("dj");
-    nav.set_page(Page::Settings);
+    let prefs = app.global::<Prefs>();
+    prefs.set_open(true);
+    prefs.set_opened("mode".into());
+    prefs.set_asking("clear".into());
     shot("impostazioni");
-    window.set_size(PhysicalSize::new(SIZE.0, 5400));
-    shot("impostazioni-intere");
-    window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
+    prefs.set_open(false);
     nav.set_setup(true);
     for step in 0..5 {
         nav.set_setup_step(step);
@@ -192,7 +193,6 @@ fn schermate() {
         ("cerca", Page::Search),
         ("libreria", Page::Library),
         ("dj", Page::Dj),
-        ("impostazioni", Page::Settings),
         ("coda", Page::Queue),
         ("equalizzatore", Page::Equalizer),
         ("ascolti", Page::Stats),
@@ -209,6 +209,11 @@ fn schermate() {
     nav.set_drawer(true);
     shot("mobile-menu-laterale");
     nav.set_drawer(false);
+    prefs.set_open(true);
+    shot("mobile-impostazioni-pagina");
+    prefs.set_page("".into());
+    shot("mobile-impostazioni");
+    prefs.set_open(false);
     nav.set_expanded(true);
     shot("mobile-player");
     nav.set_menu(true);

@@ -9,6 +9,7 @@ import { MenuRow, MenuEntries } from "menu.slint";
 import { QueueList } from "more.slint";
 import { Accounts } from "accounts.slint";
 import { SidePane } from "side.slint";
+import { Prefs } from "prefs.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Panel, Transport, Timeline } from "widgets.slint";
 
 component NavBarItem inherits Rectangle {
@@ -152,6 +153,10 @@ export component MobilePlayer inherits Rectangle {
                 Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
                 IconButton { label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu(Player.song); } }
             }
+            if Look.line-shown && Look.line-above && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: HorizontalLayout {
+                padding-left: 24px; padding-right: 24px;
+                Label { height: 32px; text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+            }
             art := Rectangle {
                 vertical-stretch: 1;
                 min-height: 120px;
@@ -185,7 +190,7 @@ export component MobilePlayer inherits Rectangle {
                     Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
                     HorizontalLayout {
                         spacing: 4px;
-                        IconButton { label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
+                        if Look.cast-button || Devices.elsewhere != "": IconButton { label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
                         IconButton { label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
                         IconButton { label: "Coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
                     }
@@ -217,7 +222,7 @@ export component MobilePlayer inherits Rectangle {
         tall: root.height - 24px;
         open <=> Nav.lyrics;
         LyricsView { vertical-stretch: 1; size: 0.75; }
-        HorizontalLayout { padding: 8px; LyricsTools { } }
+        if !Look.hide-controls: HorizontalLayout { padding: 8px; LyricsTools { } }
     }
     Sheet {
         width: 100%; height: 100%;
@@ -280,7 +285,8 @@ export component Drawer inherits Rectangle {
                     MenuRow { text: "Equalizzatore"; selected: Nav.page == Page.equalizer; icon: @image-url("../assets/icons/equalizer.svg"); clicked => { Nav.go(Page.equalizer); } }
                     MenuRow { text: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { Nav.show({ kind: Kind.playlist, song: { id: "history", title: "Cronologia", tint: #7a5af0, shade: #1d1040 } }); } }
                     MenuRow { text: "I tuoi ascolti"; selected: Nav.page == Page.stats; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Nav.go(Page.stats); } }
-                    MenuRow { text: "Impostazioni"; selected: Nav.page == Page.settings; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.go(Page.settings); } }
+                    MenuRow { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.drawer = false; Prefs.show(""); } }
+                    MenuRow { text: "Servizi collegati"; icon: @image-url("../assets/icons/link.svg"); clicked => { Nav.drawer = false; Prefs.show("services"); } }
                 }
             }
             HorizontalLayout { padding: 24px; padding-top: 8px; Muted { text: "Kalulu 0.1.0 · gratis e open source"; } }

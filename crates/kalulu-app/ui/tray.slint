@@ -1,0 +1,24 @@
+// L'icona accanto all'orologio, quando si sceglie di tenere Kalulu aperto senza finestra.
+export component Tray inherits SystemTrayIcon {
+    in property <bool> playing;
+    in property <string> song;
+    callback toggle();
+    callback next();
+    callback previous();
+    callback open();
+    callback quit();
+    callback touched();
+    clicked => { root.touched(); }
+    icon: @image-url("../assets/coniglio.png");
+    title: "Kalulu";
+    tooltip: root.song == "" ? "Kalulu" : root.song;
+    Menu {
+        MenuItem { title: "Apri Kalulu"; activated => { root.open(); } }
+        MenuSeparator { }
+        MenuItem { title: root.playing ? "Pausa" : "Riproduci"; activated => { root.toggle(); } }
+        MenuItem { title: "Precedente"; activated => { root.previous(); } }
+        MenuItem { title: "Successivo"; activated => { root.next(); } }
+        MenuSeparator { }
+        MenuItem { title: "Esci"; activated => { root.quit(); } }
+    }
+}

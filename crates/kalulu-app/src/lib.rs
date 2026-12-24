@@ -5,16 +5,23 @@ slint::include_modules!();
 mod covers;
 mod demo;
 mod engine;
+mod fonts;
 mod mixing;
 mod theme;
 
 use slint::{Color, ComponentHandle, Model};
 
 /// Il colore di Kalulu.
-const VIOLET: Color = Color::from_rgb_u8(0x7a, 0x5a, 0xf0);
 
 fn blank() -> Result<App, slint::PlatformError> {
     let app = App::new()?;
+    app.global::<Theme>().set_seeds(slint::ModelRc::new(slint::VecModel::from((0..theme::SEEDS.len()).map(|i| theme::seed(i as i32)).collect::<Vec<_>>())));
+    let weak = app.as_weak();
+    app.global::<Look>().on_system_changed(move |dark| {
+        if let Some(app) = weak.upgrade().filter(|_| theme::set_system_dark(dark)) {
+            recolor(&app, app.global::<Player>().get_song().tint);
+        }
+    });
     app.global::<Wave>().on_ring(|part, time| theme::ring(part, time).into());
     app.global::<Wave>().on_path(|width, wavelength, amplitude, phase| {
         theme::wave(width, wavelength, amplitude, phase).into()
@@ -25,7 +32,7 @@ fn blank() -> Result<App, slint::PlatformError> {
 /// Prepara la finestra col motore acceso. Alla fine va chiamata [`close`].
 pub fn open() -> Result<App, Box<dyn std::error::Error>> {
     let app = blank()?;
-    recolor(&app, VIOLET);
+    recolor(&app, theme::seed(0));
     engine::start(&app)?;
     Ok(app)
 }
@@ -73,10 +80,7 @@ pub fn example() -> Result<App, slint::PlatformError> {
 /// Prende i colori dell'app dalla copertina del brano.
 fn recolor(app: &App, tint: Color) {
     let theme = app.global::<Theme>();
-    let look = app.global::<Look>();
-    let tint = if look.get_colors() == 1 { VIOLET } else { tint };
-    let system = if look.get_colors() == 2 { theme::system(look.get_black()) } else { None };
-    let palette = system.unwrap_or_else(|| theme::palette(tint, look.get_black()));
+    let palette = theme::current(tint);
     if theme.get_side() == 0.0 {
         theme.set_odd(palette);
         theme.set_side(1.0);

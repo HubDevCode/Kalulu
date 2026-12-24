@@ -9,7 +9,7 @@ pub mod updates;
 
 pub use crashes::{Crashes, Report};
 pub use instance::Instance;
-pub use links::Link;
+pub use links::{Link, song_link};
 pub use matugen::Palette;
 pub use shortcuts::{Key, Shortcut, Shortcuts};
 pub use updates::{Channel, Release, Updates};

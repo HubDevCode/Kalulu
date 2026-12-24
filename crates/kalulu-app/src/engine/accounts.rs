@@ -3,11 +3,10 @@
 use super::*;
 use kalulu_core::VotesOptions;
 use kalulu_data::Frequency;
-use kalulu_player::gain::Loudness;
 use kalulu_services::lastfm::Keys;
 use kalulu_services::scrobble::{Account as Scrobble, Service};
 use kalulu_spotify::{Link, Session};
-use kalulu_youtube::{Account, AudioQuality};
+use kalulu_youtube::{Account, AudioQuality, Locale};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::Mutex;
@@ -107,24 +106,91 @@ impl Access {
     }
 }
 
-/// Le scelte che non sono del player.
+/// Le scelte che non sono del player. I nomi e i valori di partenza sono quelli di Meld.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Choices {
     /// 0 bassa, 1 automatica, 2 alta.
-    quality: i32,
-    sponsor: bool,
+    pub quality: i32,
+    /// SponsorBlock nei podcast, e con `sponsor_music` anche nei brani.
+    pub sponsor: bool,
+    pub sponsor_music: bool,
     pub filter: kalulu_home::filter::Options,
-    pause_history: bool,
-    discord: bool,
-    sync_likes: bool,
-    report: bool,
-    backdrop: i32,
-    visualizer: i32,
-    colors: i32,
-    black: bool,
+    pub pause_history: bool,
+    /// Secondi d'ascolto prima di finire in cronologia.
+    pub history_seconds: u32,
+    pub pause_searches: bool,
+    pub hide_searches: bool,
+    pub report: bool,
     /// 0 mai, 1 ogni giorno, 2 ogni settimana, 3 ogni mese.
-    auto_backup: i32,
+    pub auto_backup: i32,
+
+    // Aspetto
+    /// 0 come il sistema, 1 chiaro, 2 scuro, 3 nero puro.
+    pub mode: i32,
+    pub matugen: bool,
+    pub material_you: bool,
+    pub dynamic: bool,
+    /// Il colore scelto a mano, tra quelli di `theme::SEEDS`.
+    pub seed: i32,
+    pub palette: i32,
+    pub rounder: bool,
+    /// Vuoto per quello del sistema.
+    pub font: String,
+    pub long_titles: bool,
+    /// 0 decide la larghezza.
+    pub columns: i32,
+    pub density: f32,
+    pub first_page: i32,
+    pub bottom_bar: bool,
+    /// Chiusa la finestra, Kalulu resta accanto all'orologio.
+    pub tray: bool,
+    pub cast_button: bool,
+    pub square_play: bool,
+    pub mono_controls: bool,
+    pub swap_controls: bool,
+    pub thickness: f32,
+    pub backdrop: i32,
+    pub visualizer: i32,
+    pub line_on_player: bool,
+    pub line_above: bool,
+    pub hide_controls: bool,
+
+    // Coda
+    pub seek_seconds: i32,
+    pub restore_queue: bool,
+    /// Se la musica suonava alla chiusura: 0 niente, 1 riprende, 2 chiede.
+    pub resume: i32,
+    pub was_playing: bool,
+    pub classic_radio: bool,
+    pub download_saved: bool,
+
+    // Contenuti
+    /// Vuoti per quelli del sistema.
+    pub language: String,
+    pub country: String,
+    pub song_link: bool,
+    pub show_liked: bool,
+    pub show_downloaded: bool,
+    pub show_top: bool,
+    pub shown: kalulu_home::Visibility,
+
+    // Spazio, in MB
+    pub audio_cache: u32,
+    pub image_cache: u32,
+    /// Vuota per quella di partenza.
+    pub folder: String,
+
+    // Servizi
+    pub spotify_home: bool,
+    pub spotify_only: bool,
+    pub from_listening: bool,
+    pub push_likes: bool,
+    pub pull_likes: bool,
+    pub likes_to_youtube: bool,
+    pub discord: kalulu_services::discord::Options,
+    pub rules: kalulu_services::scrobble::Rules,
+    pub connect_port: u16,
 }
 
 impl Default for Choices {
@@ -132,18 +198,74 @@ impl Default for Choices {
         Self {
             quality: 1,
             sponsor: false,
+            sponsor_music: false,
             filter: Default::default(),
             pause_history: false,
-            discord: false,
-            sync_likes: true,
+            history_seconds: kalulu_core::Options::default().min_seconds,
+            pause_searches: false,
+            hide_searches: false,
             report: true,
+            auto_backup: 0,
+            mode: 2,
+            matugen: false,
+            material_you: true,
+            dynamic: true,
+            seed: 0,
+            palette: 0,
+            rounder: false,
+            font: String::new(),
+            long_titles: false,
+            columns: 0,
+            density: 1.0,
+            first_page: 0,
+            bottom_bar: false,
+            tray: false,
+            cast_button: true,
+            square_play: false,
+            mono_controls: false,
+            swap_controls: false,
+            thickness: 4.0,
             backdrop: 2,
             visualizer: 0,
-            colors: 0,
-            black: false,
-            auto_backup: 0,
+            line_on_player: true,
+            line_above: false,
+            hide_controls: false,
+            seek_seconds: 5,
+            restore_queue: true,
+            resume: 0,
+            was_playing: false,
+            classic_radio: false,
+            download_saved: false,
+            language: String::new(),
+            country: String::new(),
+            song_link: false,
+            show_liked: true,
+            show_downloaded: true,
+            show_top: false,
+            shown: Default::default(),
+            audio_cache: 1024,
+            image_cache: 256,
+            folder: String::new(),
+            spotify_home: true,
+            spotify_only: false,
+            from_listening: true,
+            push_likes: true,
+            pull_likes: true,
+            likes_to_youtube: true,
+            discord: Default::default(),
+            rules: Default::default(),
+            connect_port: 0,
         }
     }
+}
+
+/// Byte occupati sul disco.
+#[derive(Default, Clone, Copy)]
+pub(super) struct Space {
+    pub downloads: u64,
+    pub songs: u64,
+    pub images: u64,
+    pub films: u64,
 }
 
 impl Choices {
@@ -153,7 +275,7 @@ impl Choices {
             2 => AudioQuality::High,
             _ => AudioQuality::Auto,
         };
-        Preferences { quality, cache_limit: Some(AUDIO_CACHE), ..Default::default() }
+        Preferences { quality, cache_limit: Some(u64::from(self.audio_cache) << 20), classic_radio: self.classic_radio }
     }
 
     pub fn auto_backup(&self) -> Option<Frequency> {
@@ -166,37 +288,53 @@ impl Choices {
     }
 
     pub fn votes(&self) -> VotesOptions {
-        VotesOptions { sync: self.sync_likes, likes_to_youtube: self.sync_likes }
+        VotesOptions { sync: self.likes_to_youtube, likes_to_youtube: self.likes_to_youtube }
     }
 
     pub fn likes(&self) -> kalulu_spotify::likes::Options {
-        kalulu_spotify::likes::Options { push: self.sync_likes, pull: self.sync_likes }
+        kalulu_spotify::likes::Options { push: self.push_likes, pull: self.pull_likes }
     }
 
     pub fn home(&self) -> kalulu_home::Options {
-        kalulu_home::Options { filter: self.filter.clone(), ..Default::default() }
+        kalulu_home::Options {
+            filter: self.filter.clone(),
+            classic_picks: self.classic_radio,
+            spotify: self.spotify_home,
+            spotify_only: self.spotify_only,
+            from_listening: self.from_listening,
+            shown: self.shown.clone(),
+            ..Default::default()
+        }
     }
 
     pub fn listening(&self, accounts: Vec<Scrobble>) -> kalulu_core::Options {
         kalulu_core::Options {
             pause_history: self.pause_history,
             report_to_youtube: self.report,
+            min_seconds: self.history_seconds,
             sponsor: self.sponsor,
-            sponsor_music: self.sponsor,
+            sponsor_music: self.sponsor && self.sponsor_music,
             accounts,
+            rules: self.rules,
             discord: kalulu_services::discord::Options {
-                enabled: self.discord,
                 application_id: DISCORD_APP.into(),
-                name: "Kalulu".into(),
-                ..Default::default()
+                name: if self.discord.advanced && !self.discord.name.is_empty() { self.discord.name.clone() } else { "Kalulu".into() },
+                ..self.discord.clone()
             },
-            ..Default::default()
+        }
+    }
+
+    pub fn locale(&self) -> Locale {
+        let system = Locale::system();
+        Locale {
+            language: if self.language.is_empty() { system.language } else { self.language.clone() },
+            country: if self.country.is_empty() { system.country } else { self.country.clone() },
         }
     }
 }
 
 pub(super) fn connect(app: &App) {
-    let (accounts, options) = (app.global::<Accounts>(), app.global::<Options>());
+    let accounts = app.global::<Accounts>();
     accounts.on_paste(|which, cookie| {
         with(|e| match which {
             Dialog::Spotify => e.login_spotify(cookie.trim().into()),
@@ -219,135 +357,61 @@ pub(super) fn connect(app: &App) {
             e.login_scrobble(move || scrobbler.login_listenbrainz(server.trim(), &token));
         })
     });
+    accounts.on_login_teal(|name, password| {
+        with(|e| {
+            let scrobbler = e.scrobbler.clone();
+            e.login_scrobble(move || scrobbler.login_teal(name.trim(), &password));
+        })
+    });
     accounts.on_logout(|which| with(|e| e.logout(which)));
-    accounts.on_changed_options(|| with(|e| e.options_changed()));
-
-    options.on_changed_options(|| with(|e| e.options_changed()));
-    options.on_clear_cache(|| {
-        with(|e| {
-            let cache = e.online.clone();
-            work(move || cache.cache.clear(), |e, ()| {
-                e.show_cache();
-                e.toast("Spazio liberato");
-            });
-        })
-    });
-    options.on_clear_history(|| {
-        with(|e| {
-            log("cronologia", e.data.clear_history());
-            e.toast("Cronologia cancellata");
-        })
-    });
-    options.on_clear_searches(|| {
-        with(|e| {
-            log("ricerche", e.data.forget_search(None));
-            e.toast("Ricerche cancellate");
-        })
-    });
-    options.on_unblock(|| with(|e| e.unblock()));
-    options.on_backup(|| with(|e| e.backup()));
-    options.on_restore(|| with(|e| e.restore()));
 }
 
 impl Engine {
     pub(super) fn fill_options(&self, app: &App) {
         let saved = self.saved.borrow();
-        let (o, c, player) = (app.global::<Options>(), &saved.choices, &saved.player);
-        o.set_quality(c.quality);
-        o.set_loudness(match player.loudness {
-            None => 0,
-            Some(Loudness::Quiet) => 1,
-            Some(Loudness::Balanced) => 2,
-            Some(Loudness::Loud) => 3,
-            Some(Loudness::Aggressive) => 4,
-        });
-        o.set_autoplay(player.autoplay);
-        o.set_skip_errors(player.skip_on_error);
-        o.set_skip_silence(player.skip_silence);
-        o.set_skip_silence_instant(player.skip_silence_instant);
-        o.set_auto_backup(c.auto_backup);
-        o.set_no_duplicates(player.no_duplicates);
-        o.set_keep_paused(player.keep_paused);
-        o.set_keep_shuffle(player.keep_shuffle);
-        o.set_sponsor(c.sponsor);
-        o.set_hide_explicit(c.filter.hide_explicit);
-        o.set_hide_videos(c.filter.hide_videos);
-        o.set_hide_ai(c.filter.hide_ai_music);
-        o.set_pause_history(c.pause_history);
-        o.set_download_likes(saved.download_likes);
-        o.set_prefer_words(saved.lyrics.prefer_words);
-        o.set_language(saved.lyrics.language.as_str().into());
+        let c = &saved.choices;
         let look = app.global::<Look>();
         look.set_backdrop(c.backdrop);
-        look.set_colors(c.colors);
-        look.set_black(c.black);
-        recolor(app, app.global::<Player>().get_song().tint);
+        look.set_wavy(saved.wavy);
+        look.set_rounder(c.rounder);
+        look.set_font(c.font.as_str().into());
+        look.set_long_titles(c.long_titles);
+        look.set_columns(c.columns);
+        look.set_bottom_bar(c.bottom_bar);
+        look.set_cast_button(c.cast_button);
+        look.set_square_play(c.square_play);
+        look.set_mono(c.mono_controls);
+        look.set_swapped(c.swap_controls);
+        look.set_thickness(c.thickness);
+        look.set_line_shown(c.line_on_player);
+        look.set_line_above(c.line_above);
+        look.set_hide_controls(c.hide_controls);
         app.global::<Sound>().set_visualizer(c.visualizer);
-        let accounts = app.global::<Accounts>();
-        accounts.set_discord(c.discord);
-        accounts.set_sync_likes(c.sync_likes);
-        accounts.set_report(c.report);
-        drop(saved);
-        self.show_accounts();
-        self.show_cache();
-        self.count_blocks();
-    }
-
-    /// Le scelte che si vedono, chiamata insieme a quelle dell'aspetto.
-    pub(super) fn read_look(&self, app: &App) {
-        let choices = &mut self.saved.borrow_mut().choices;
-        let look = app.global::<Look>();
-        choices.backdrop = look.get_backdrop();
-        if (choices.colors, choices.black) != (look.get_colors(), look.get_black()) {
-            (choices.colors, choices.black) = (look.get_colors(), look.get_black());
+        let tone = theme::Tone { mode: c.mode, matugen: c.matugen, material_you: c.material_you, dynamic: c.dynamic, seed: c.seed, palette: c.palette };
+        if theme::set_tone(tone) {
             recolor(app, app.global::<Player>().get_song().tint);
         }
-        choices.visualizer = app.global::<Sound>().get_visualizer();
+        self.set_density(app, c.density);
+        drop(saved);
+        self.show_accounts();
     }
 
-    fn options_changed(&self) {
-        self.ui(|app| {
-            let (o, accounts) = (app.global::<Options>(), app.global::<Accounts>());
-            let mut saved = self.saved.borrow_mut();
-            let player = &mut saved.player;
-            player.loudness = match o.get_loudness() {
-                0 => None,
-                1 => Some(Loudness::Quiet),
-                3 => Some(Loudness::Loud),
-                4 => Some(Loudness::Aggressive),
-                _ => Some(Loudness::Balanced),
-            };
-            player.autoplay = o.get_autoplay();
-            player.skip_on_error = o.get_skip_errors();
-            player.skip_silence = o.get_skip_silence();
-            player.skip_silence_instant = o.get_skip_silence_instant();
-            player.no_duplicates = o.get_no_duplicates();
-            player.keep_paused = o.get_keep_paused();
-            player.keep_shuffle = o.get_keep_shuffle();
-            saved.download_likes = o.get_download_likes();
-            saved.lyrics.prefer_words = o.get_prefer_words();
-            let language = o.get_language().trim().to_lowercase();
-            if (2..=5).contains(&language.len()) {
-                saved.lyrics.language = language;
-            }
-            let c = &mut saved.choices;
-            c.quality = o.get_quality();
-            c.sponsor = o.get_sponsor();
-            c.filter.hide_explicit = o.get_hide_explicit();
-            c.filter.hide_videos = o.get_hide_videos();
-            c.filter.hide_ai_music = o.get_hide_ai();
-            c.pause_history = o.get_pause_history();
-            c.auto_backup = o.get_auto_backup();
-            c.discord = accounts.get_discord();
-            c.sync_likes = accounts.get_sync_likes();
-            c.report = accounts.get_report();
-        });
-        self.use_choices();
-        self.apply_soon(250);
+    /// Ingrandisce o rimpicciolisce tutto, partendo dalla scala dello schermo.
+    fn set_density(&self, app: &App, density: f32) {
+        use slint::platform::WindowEvent;
+        let before = self.density.replace(density);
+        if (before - density).abs() < 0.001 {
+            return;
+        }
+        let window = app.window();
+        let scale_factor = window.scale_factor() / before * density;
+        let size = window.size().to_logical(scale_factor);
+        window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
+        window.dispatch_event(WindowEvent::Resized { size });
     }
 
     /// Dice a tutti i pezzi del motore le scelte di adesso.
-    fn use_choices(&self) {
+    pub(super) fn use_choices(&self) {
         let saved = self.saved.borrow().clone();
         let c = &saved.choices;
         self.online.set_preferences(c.preferences());
@@ -359,6 +423,11 @@ impl Engine {
         self.auto_backup.set_frequency(c.auto_backup());
         self.likes.set_options(c.likes());
         self.listening.set_options(c.listening(self.access.scrobble()));
+        self.covers.borrow().set_limit(u64::from(c.image_cache) << 20);
+        self.visuals.set_settings(saved.motion.clone());
+        if self.youtube.locale() != c.locale() {
+            self.youtube.set_locale(c.locale());
+        }
     }
 
     // Accessi
@@ -397,6 +466,7 @@ impl Engine {
             app.global::<Catalog>().set_kinds(list(kinds.into_iter().map(Into::into).collect()));
         });
         self.show_photo();
+        self.refresh_prefs();
     }
 
     /// La foto di chi è collegato: prima quella di Google, come il nome.
@@ -507,6 +577,26 @@ impl Engine {
         );
     }
 
+    pub(super) fn open_login(&self, which: Dialog) {
+        self.waiting(false, "");
+        self.ui(|app| app.global::<Nav>().set_dialog(which));
+    }
+
+    pub(super) fn change_scrobble(&self, id: &str, change: impl FnOnce(&mut Scrobble)) {
+        self.access.change(|s| {
+            if let Some(account) = s.scrobble.iter_mut().find(|a| a.id() == id) {
+                change(account);
+            }
+        });
+        self.use_choices();
+    }
+
+    pub(super) fn leave_scrobble(&self, id: &str) {
+        self.access.change(|s| s.scrobble.retain(|a| a.id() != id));
+        self.use_choices();
+        self.show_accounts();
+    }
+
     fn login_scrobble(&self, login: impl FnOnce() -> Result<Scrobble, kalulu_services::Error> + Send + 'static) {
         self.waiting(true, "");
         work(login, |e, account| match account {
@@ -523,7 +613,7 @@ impl Engine {
         });
     }
 
-    fn logout(&self, which: Dialog) {
+    pub(super) fn logout(&self, which: Dialog) {
         match which {
             Dialog::Spotify => {
                 self.spotify.logout();
@@ -564,41 +654,24 @@ impl Engine {
 
     // Spazio e copie
 
+    /// Conta quanto occupa ogni cosa, e poi lo mostra.
     pub(super) fn show_cache(&self) {
-        let online = self.online.clone();
+        let (online, downloads, visuals, covers) = (self.online.clone(), self.downloads.clone(), self.visuals.clone(), self.covers.borrow().folder());
         work(
-            move || online.cache.size(),
-            |e, bytes| {
-                let text = format!("{} MB su {}, si liberano da soli", bytes >> 20, AUDIO_CACHE >> 20);
-                e.ui(|app| app.global::<Options>().set_cache(text.into()));
+            move || Space {
+                downloads: downloads.size(),
+                songs: online.cache.size(),
+                images: crate::covers::size(&covers),
+                films: visuals.disk_used(),
+            },
+            |e, space| {
+                e.space.set(space);
+                e.refresh_prefs();
             },
         );
     }
 
-    pub(super) fn count_blocks(&self) {
-        use kalulu_home::filter::{blocked_artists, blocked_songs, hidden_items};
-        let count = blocked_songs(&self.data).map_or(0, |b| b.len())
-            + blocked_artists(&self.data).map_or(0, |b| b.len())
-            + hidden_items(&self.data).map_or(0, |b| b.len());
-        self.ui(|app| app.global::<Options>().set_blocked(count as i32));
-    }
-
-    fn unblock(&self) {
-        use kalulu_home::filter::{blocked_artists, blocked_songs, hidden_items, show_in_home, unblock_artist, unblock_song};
-        for song in blocked_songs(&self.data).unwrap_or_default() {
-            log("blocchi", unblock_song(&self.data, &song.id));
-        }
-        for artist in blocked_artists(&self.data).unwrap_or_default() {
-            log("blocchi", unblock_artist(&self.data, &artist.id));
-        }
-        for item in hidden_items(&self.data).unwrap_or_default() {
-            log("blocchi", show_in_home(&self.data, &item.id));
-        }
-        self.blocks_changed();
-        self.toast("Tutto di nuovo visibile");
-    }
-
-    fn backup(&self) {
+    pub(super) fn backup(&self) {
         let settings = serde_json::to_string(&*self.saved.borrow()).unwrap_or_default();
         let data = self.data.clone();
         let name = format!("kalulu-{}.zip", chrono::Local::now().format("%Y-%m-%d"));
@@ -615,7 +688,7 @@ impl Engine {
         );
     }
 
-    fn restore(&self) {
+    pub(super) fn restore(&self) {
         let data = self.data.clone();
         work(
             move || {
@@ -634,6 +707,7 @@ impl Engine {
                     e.ui(|app| e.fill(app));
                     e.use_choices();
                     e.apply_soon(0);
+                    e.refresh_prefs();
                 }
                 e.load_edits();
                 e.load_home(false);

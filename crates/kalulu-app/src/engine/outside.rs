@@ -141,18 +141,24 @@ impl Engine {
     }
 
     /// La chiave sta con gli accessi e non tra le impostazioni, che finiscono nelle copie.
-    fn translator_changed(&self) {
+    pub(super) fn translator_changed(&self) {
         self.ui(|app| {
             let t = app.global::<Translator>();
             let key = t.get_key().trim().to_owned();
+            // Formalità e istruzioni si scelgono altrove: qui restano com'erano.
+            let (formality, prompt) = match self.access.translator() {
+                Translates::DeepL { formality, .. } => (formality, String::new()),
+                Translates::Ai { prompt, .. } => ("default".into(), prompt),
+                _ => ("default".into(), String::new()),
+            };
             let engine = match t.get_engine() {
                 1 => Translates::DeepLFree,
-                2 => Translates::DeepL { key, formality: "default".into() },
+                2 => Translates::DeepL { key, formality },
                 3 => match SERVICES.get(t.get_service().max(0) as usize) {
                     Some(service) => {
                         let model = t.get_model();
                         let model = if model.is_empty() { service.model } else { model.trim() };
-                        service.engine(&key, model, "")
+                        service.engine(&key, model, &prompt)
                     }
                     None => Translates::Google,
                 },
@@ -161,6 +167,7 @@ impl Engine {
             self.access.set_translator(engine);
         });
         self.use_translator();
+        self.refresh_prefs();
     }
 
     pub(super) fn use_translator(&self) {

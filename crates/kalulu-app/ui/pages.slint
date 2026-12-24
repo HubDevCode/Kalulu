@@ -440,7 +440,7 @@ component Grip inherits Rectangle {
 
 export component LibraryPage inherits Rectangle {
     property <int> filter;
-    property <int> columns: max(2, floor((root.width - 40px) / 190px));
+    property <int> columns: Look.columns > 0 ? Look.columns : max(2, floor((root.width - 40px) / 190px));
     pure function shown(kind: Kind) -> bool {
         return root.filter == 0 || (root.filter == 1 && kind == Kind.playlist) || (root.filter == 2 && kind == Kind.album) || (root.filter == 3 && kind == Kind.artist);
     }

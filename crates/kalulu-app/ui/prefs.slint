@@ -1,0 +1,440 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look } from "theme.slint";
+import { Player } from "state.slint";
+import { Lyrics } from "lyrics.slint";
+import { AccountList } from "accounts.slint";
+import { Outside, Translator } from "extra.slint";
+import { CoverChoice, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Mix, Transition } from "settings.slint";
+import { Icon, Label, Muted, IconButton, Button, Slider, Field } from "widgets.slint";
+
+export enum SettingKind { toggle, choice, slider, link, action, field, info, colors, widget }
+
+export struct Setting {
+    id: string,
+    kind: SettingKind,
+    title: string,
+    note: string,
+    // Quale disegno sta davanti, da 1 in su; 0 nessuno.
+    icon: int,
+    enabled: bool,
+    on: bool,
+    // Si può spostare su e giù.
+    movable: bool,
+    value: float,
+    // Il valore di partenza, per tornarci.
+    initial: float,
+    from: float,
+    to: float,
+    step: float,
+    // Ciò che si legge a destra, o il testo di un campo.
+    shown: string,
+    options: [string],
+    chosen: int,
+    // Se c'è, prima di fare si chiede.
+    confirm: string,
+}
+
+export struct SettingGroup {
+    title: string,
+    note: string,
+    rows: [Setting],
+}
+
+// Le impostazioni di Meld: a sinistra le pagine, a destra quella aperta. Che cosa c'è lo decide Rust.
+export global Prefs {
+    in-out property <bool> open;
+    // I servizi collegati stanno in un riquadro loro, senza l'elenco a sinistra.
+    in property <bool> services;
+    in property <[SettingGroup]> root;
+    // Vuoto è l'elenco, sul telefono.
+    in property <string> page;
+    in property <string> title;
+    // La pagina da cui si è arrivati, se c'è.
+    in property <bool> nested;
+    in property <[SettingGroup]> groups;
+    in-out property <string> query;
+    // La scelta aperta e quella che aspetta conferma.
+    in-out property <string> opened;
+    in-out property <string> asking;
+    callback show(string);
+    callback back();
+    callback close();
+    callback search(string);
+    callback toggled(string, bool);
+    callback picked(string, int);
+    callback moved(string, float);
+    callback pressed(string);
+    callback typed(string, string);
+    callback shifted(string, int);
+
+    out property <[image]> icons: [
+        @image-url("../assets/icons/settings.svg"),
+        @image-url("../assets/icons/album.svg"),
+        @image-url("../assets/icons/globe.svg"),
+        @image-url("../assets/icons/volume.svg"),
+        @image-url("../assets/icons/lyrics.svg"),
+        @image-url("../assets/icons/history.svg"),
+        @image-url("../assets/icons/cloud.svg"),
+        @image-url("../assets/icons/download.svg"),
+        @image-url("../assets/icons/info.svg"),
+        @image-url("../assets/icons/dj.svg"),
+        @image-url("../assets/icons/queue.svg"),
+        @image-url("../assets/icons/home.svg"),
+        @image-url("../assets/icons/library.svg"),
+        @image-url("../assets/icons/link.svg"),
+        @image-url("../assets/icons/group.svg"),
+        @image-url("../assets/icons/cast.svg"),
+        @image-url("../assets/icons/computer.svg"),
+        @image-url("../assets/icons/artist.svg"),
+        @image-url("../assets/icons/note.svg"),
+        @image-url("../assets/icons/play.svg"),
+        @image-url("../assets/icons/visualizer.svg"),
+        @image-url("../assets/icons/equalizer.svg"),
+        @image-url("../assets/icons/bell.svg"),
+    ];
+}
+
+// L'interruttore di una riga: lo accende Rust, non chi lo tocca.
+component Toggle inherits Rectangle {
+    in property <bool> on;
+    in property <bool> pressed;
+    width: 52px; height: 32px;
+    border-radius: 16px;
+    border-width: 2px;
+    border-color: root.on ? Theme.primary : Theme.on-surface-variant;
+    background: root.on ? Theme.primary : Theme.container-highest;
+    animate background, border-color { duration: Theme.quick; }
+    Rectangle {
+        property <length> size: root.pressed ? 28px : root.on ? 24px : 16px;
+        x: (root.on ? 36px : 16px) - self.width / 2;
+        width: self.size; height: self.size;
+        border-radius: self.width / 2;
+        background: root.on ? Theme.on-primary : Theme.on-surface-variant;
+        animate x, size { duration: Theme.quick; easing: ease-out-back; }
+        if root.on: Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/check.svg"); tint: Theme.primary; }
+    }
+}
+
+// Tre righe d'esempio con la grandezza, lo spazio, il colore e l'allineamento scelti.
+component LyricsPreview inherits Rectangle {
+    height: lines.preferred-height;
+    clip: true;
+    lines := VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        for text[i] in ["Conto i passi sulla strada", "e la notte mi risponde", "Resta ancora un altro giro"]: Text {
+            text: text;
+            font-size: Lyrics.size * 1px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            wrap: word-wrap;
+            line-height-factor: Lyrics.spacing / 1.21;
+            horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right;
+            color: Lyrics.ink.with-alpha(i == 1 ? 100% : Lyrics.dim * 100%);
+        }
+    }
+}
+
+// Chi traduce con un modello: i servizi, il modello e la chiave.
+component TranslatorModels inherits VerticalLayout {
+    padding: 16px;
+    spacing: 12px;
+    if Translator.engine == 3: HorizontalLayout {
+        spacing: 8px;
+        Field { hint: "Modello"; text <=> Translator.model; accepted => { Translator.changed-options(); } }
+        VerticalLayout { alignment: center; Button { text: "Elenco"; icon: @image-url("../assets/icons/search.svg"); clicked => { Translator.find-models(); } } }
+    }
+    if Translator.engine == 3 && Translator.models.length > 0: FlexboxLayout {
+        spacing: 6px;
+        for name in Translator.models: Button { text: name; tonal: Translator.model == name; icon: Translator.model == name ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/note.svg"); clicked => { Translator.model = name; Translator.changed-options(); } }
+    }
+    if Translator.note != "": Muted { text: Translator.note; wrap: word-wrap; }
+    if Translator.engine >= 2: HorizontalLayout {
+        spacing: 8px;
+        Field { hint: "Chiave API"; secret: true; text <=> Translator.key; accepted => { Translator.changed-options(); } }
+        VerticalLayout { alignment: center; Button { text: "Usa"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Translator.changed-options(); } } }
+    }
+    if Translator.engine >= 2: Muted { wrap: word-wrap; text: "La chiave resta su questo computer, fuori dalle copie di sicurezza."; }
+}
+
+// I programmi che possono comandare Kalulu, ognuno con la sua chiave.
+component Clients inherits VerticalLayout {
+    padding: 16px;
+    spacing: 14px;
+    if Outside.note != "": Muted { text: Outside.note; wrap: word-wrap; }
+    for client in Outside.clients: HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 2px; Label { text: client.name; font-weight: 600; } Muted { text: client.note; } }
+        VerticalLayout { alignment: center; Button { text: "Revoca"; icon: @image-url("../assets/icons/close.svg"); clicked => { Outside.revoke(client.id); } } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        program := Field { hint: "Nome client"; accepted => { Outside.add(self.text); } }
+        VerticalLayout { alignment: center; Button { text: "Aggiungi client"; tonal: true; enabled: program.text != ""; icon: @image-url("../assets/icons/add.svg"); clicked => { Outside.add(program.text); } } }
+    }
+    if Outside.key != "": VerticalLayout {
+        spacing: 8px;
+        Label { text: "Copialo ora. Non verrà mostrato di nuovo."; font-weight: 600; color: Theme.tertiary; }
+        HorizontalLayout {
+            spacing: 8px;
+            Muted { horizontal-stretch: 1; text: Outside.key; vertical-alignment: center; }
+            Button { text: "Copia"; tonal: true; icon: @image-url("../assets/icons/share.svg"); clicked => { Outside.copy-key(); Outside.key = ""; } }
+        }
+    }
+}
+
+component Row inherits Rectangle {
+    in property <Setting> setting;
+    in property <bool> first;
+    in property <bool> last;
+    // La pagina aperta, nell'elenco a sinistra.
+    in property <bool> selected;
+    property <bool> opens: setting.kind == SettingKind.choice && Prefs.opened == setting.id;
+    property <bool> hovered;
+    property <bool> held;
+    property <bool> asks: setting.confirm != "" && Prefs.asking == setting.id;
+    property <bool> taps: setting.kind == SettingKind.toggle || setting.kind == SettingKind.choice || setting.kind == SettingKind.link || setting.kind == SettingKind.action;
+    property <color> ink: root.selected ? Theme.on-secondary-container : Theme.on-surface;
+    function press() {
+        if setting.kind == SettingKind.toggle { Prefs.toggled(setting.id, !setting.on); }
+        if setting.kind == SettingKind.choice { Prefs.opened = root.opens ? "" : setting.id; }
+        if setting.kind == SettingKind.link { Prefs.show(setting.id); }
+        if setting.kind == SettingKind.action {
+            if setting.confirm != "" { Prefs.asking = root.asks ? "" : setting.id; } else { Prefs.pressed(setting.id); }
+        }
+    }
+    height: all.preferred-height;
+    border-top-left-radius: root.first ? 20px : 4px;
+    border-top-right-radius: self.border-top-left-radius;
+    border-bottom-left-radius: root.last ? 20px : 4px;
+    border-bottom-right-radius: self.border-bottom-left-radius;
+    background: (root.selected ? Theme.secondary-container : Theme.container-high).mix(root.ink, root.hovered && root.taps && setting.enabled ? 94% : 100%);
+    animate background { duration: 150ms; }
+    clip: true;
+    all := VerticalLayout {
+        if setting.kind != SettingKind.widget: Rectangle {
+            touch-row := HorizontalLayout {
+                opacity: setting.enabled ? 1 : 0.4;
+                padding: 16px; padding-top: 12px; padding-bottom: 12px;
+                spacing: 16px;
+                if setting.icon > 0: VerticalLayout { alignment: center; Icon { source: Prefs.icons[setting.icon - 1]; tint: root.selected ? root.ink : Theme.on-surface-variant; } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-height: 40px;
+                    alignment: center;
+                    spacing: 2px;
+                    Label { text: setting.title; font-size: 16px; font-weight: 500; wrap: word-wrap; color: root.ink; }
+                    if setting.note != "": Text { text: setting.note; font-size: 14px; wrap: word-wrap; color: root.selected ? root.ink : Theme.on-surface-variant; }
+                }
+                if setting.shown != "" && setting.kind != SettingKind.field: VerticalLayout { alignment: center; Label { text: setting.shown; max-width: 260px; font-weight: 600; color: Theme.primary; } }
+                if setting.kind == SettingKind.slider && abs(setting.value - setting.initial) > 0.001: VerticalLayout { alignment: center; IconButton { label: "Ripristina"; icon: @image-url("../assets/icons/history.svg"); clicked => { Prefs.moved(setting.id, setting.initial); } } }
+                if setting.kind == SettingKind.toggle: VerticalLayout { alignment: center; Toggle { on: setting.on; pressed: root.held; } }
+                if setting.kind == SettingKind.choice: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/down.svg"); tint: Theme.on-surface-variant; transform-rotation: root.opens ? 180deg : 0deg; animate transform-rotation { duration: Theme.quick; } } }
+                if setting.kind == SettingKind.link: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/chevron.svg"); tint: root.selected ? root.ink : Theme.on-surface-variant; } }
+                if setting.movable: Rectangle { width: 80px; }
+            }
+            if setting.kind == SettingKind.toggle: TouchArea {
+                enabled: setting.enabled;
+                accessible-role: switch;
+                accessible-label: setting.title;
+                accessible-checked: setting.on;
+                accessible-enabled: setting.enabled;
+                accessible-action-default => { root.press(); }
+                changed has-hover => { root.hovered = self.has-hover; }
+                changed pressed => { root.held = self.pressed; }
+                clicked => { root.press(); }
+            }
+            if root.taps && setting.kind != SettingKind.toggle: TouchArea {
+                enabled: setting.enabled;
+                accessible-role: button;
+                accessible-label: setting.title;
+                accessible-enabled: setting.enabled;
+                accessible-action-default => { root.press(); }
+                changed has-hover => { root.hovered = self.has-hover; }
+                clicked => { root.press(); }
+            }
+            if setting.movable: HorizontalLayout {
+                x: parent.width - self.width - (setting.kind == SettingKind.toggle ? 84px : 8px);
+                width: 80px;
+                VerticalLayout { alignment: center; IconButton { width: 36px; label: "Più in alto"; icon: @image-url("../assets/icons/down.svg"); transform-rotation: 180deg; clicked => { Prefs.shifted(setting.id, -1); } } }
+                VerticalLayout { alignment: center; IconButton { width: 36px; label: "Più in basso"; icon: @image-url("../assets/icons/down.svg"); clicked => { Prefs.shifted(setting.id, 1); } } }
+            }
+        }
+        if setting.kind == SettingKind.slider: Rectangle {
+            height: 48px;
+            opacity: setting.enabled ? 1 : 0.4;
+            bar := Slider {
+                property <float> given: (setting.value - setting.from) / max(0.001, setting.to - setting.from);
+                x: 16px; y: 0; width: parent.width - 32px;
+                init => { self.value = self.given; }
+                changed given => { if !self.pressed { self.value = self.given; } }
+                track: 12px;
+                changed-to(v) => { Prefs.moved(setting.id, setting.from + round(v * (setting.to - setting.from) / setting.step) * setting.step); }
+            }
+            if !setting.enabled: TouchArea { }
+        }
+        if setting.kind == SettingKind.field: HorizontalLayout {
+            padding: 16px; padding-top: 0px;
+            spacing: 8px;
+            line := Field { property <string> given: setting.shown; hint: setting.title; init => { self.text = self.given; } changed given => { self.text = self.given; } accepted => { Prefs.typed(setting.id, self.text); } }
+            VerticalLayout { alignment: center; Button { text: "Salva"; tonal: true; enabled: line.text != setting.shown; icon: @image-url("../assets/icons/check.svg"); clicked => { Prefs.typed(setting.id, line.text); } } }
+        }
+        if setting.kind == SettingKind.colors: VerticalLayout {
+            padding: 16px; padding-top: 0px;
+            FlexboxLayout {
+                spacing: 10px;
+                for tint[i] in Theme.seeds: Rectangle {
+                    width: 44px; height: 44px;
+                    border-radius: setting.chosen == i ? 14px : 22px;
+                    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+                    background: tint;
+                    accessible-role: button;
+                    accessible-label: "Colore " + (i + 1);
+                    if setting.chosen == i: Icon { source: @image-url("../assets/icons/check.svg"); tint: white; }
+                    TouchArea { clicked => { Prefs.picked(setting.id, i); } }
+                }
+            }
+        }
+        if root.opens: VerticalLayout {
+            padding: 8px; padding-top: 0px;
+            for option[i] in setting.options: Rectangle {
+                height: 48px;
+                border-radius: 16px;
+                background: i == setting.chosen ? Theme.secondary-container : Theme.on-surface.with-alpha(pick.has-hover ? 8% : 0%);
+                accessible-role: radio-button;
+                accessible-label: option;
+                accessible-checked: i == setting.chosen;
+                accessible-action-default => { Prefs.picked(setting.id, i); }
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px; spacing: 12px;
+                    Label { text: option; font-size: 15px; horizontal-stretch: 1; color: i == setting.chosen ? Theme.on-secondary-container : Theme.on-surface; }
+                    if i == setting.chosen: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.on-secondary-container; } }
+                }
+                pick := TouchArea { clicked => { Prefs.picked(setting.id, i); } }
+            }
+        }
+        if root.asks: VerticalLayout {
+            padding: 16px; padding-top: 0px;
+            spacing: 12px;
+            Text { text: setting.confirm; font-size: 14px; wrap: word-wrap; color: Theme.on-surface; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.asking = ""; } }
+                Button { text: "Continua"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Prefs.asking = ""; Prefs.pressed(setting.id); } }
+            }
+        }
+        if setting.id == "w:cover": VerticalLayout { padding: 16px; CoverChoice { song: Player.song; } }
+        if setting.id == "w:mix": VerticalLayout {
+            padding: 16px;
+            spacing: 20px;
+            TransitionChoice { }
+            if Mix.mode == Transition.crossfade: CrossfadeLength { }
+            if Mix.mode == Transition.dj: StyleChoice { }
+            if Mix.mode != Transition.none: MixBasics { }
+        }
+        if setting.id == "w:tuning": VerticalLayout { padding: 16px; MixTuning { } }
+        if setting.id == "w:lyrics": LyricsPreview { }
+        if setting.id == "w:translator": TranslatorModels { }
+        if setting.id == "w:clients": Clients { }
+        if setting.id == "w:accounts": VerticalLayout { padding: 16px; AccountList { } }
+        if setting.id == "w:brand": VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            HorizontalLayout { alignment: center; Rectangle { width: 112px; height: 112px; border-radius: 56px; clip: true; Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); } } }
+            HorizontalLayout { alignment: center; Image { width: 170px; height: 28px; image-fit: contain; source: @image-url("../assets/logo.png"); colorize: Theme.on-surface; } }
+            Muted { text: setting.note; horizontal-alignment: center; wrap: word-wrap; }
+        }
+    }
+}
+
+component Groups inherits VerticalLayout {
+    in property <[SettingGroup]> groups;
+    in property <string> page;
+    spacing: 20px;
+    alignment: start;
+    for group in root.groups: VerticalLayout {
+        spacing: 2px;
+        if group.title != "": HorizontalLayout { padding-left: 16px; padding-bottom: 8px; Label { text: group.title; font-size: 14px; font-weight: 600; color: Theme.primary; } }
+        for setting[i] in group.rows: Row { setting: setting; first: i == 0; last: i == group.rows.length - 1; selected: setting.kind == SettingKind.link && root.page != "" && setting.id == root.page; }
+        if group.note != "": HorizontalLayout { padding: 16px; padding-top: 8px; padding-bottom: 0px; Muted { text: group.note; wrap: word-wrap; } }
+    }
+}
+
+component SearchLine inherits Rectangle {
+    height: 48px;
+    line := Field { width: 100%; height: 100%; hint: "Cerca nelle impostazioni"; text <=> Prefs.query; edited(t) => { Prefs.search(t); } }
+    if Prefs.query == "": Muted { x: 20px; height: 100%; width: parent.width - 40px; vertical-alignment: center; text: "Cerca nelle impostazioni"; font-size: 15px; }
+    if Prefs.query != "": IconButton { x: parent.width - 44px; label: "Cancella"; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.query = ""; Prefs.search(""); } }
+}
+
+export component PrefsOverlay inherits Rectangle {
+    // Stretto: prima l'elenco, poi la pagina con la freccia per tornare.
+    property <bool> narrow: root.width < 860px;
+    property <bool> both: !root.narrow && !Prefs.services;
+    property <bool> listing: root.narrow && !Prefs.services && Prefs.page == "" && Prefs.query == "";
+    property <float> shown;
+    init => { self.shown = 1; }
+    animate shown { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    background: #000000.with-alpha(root.shown * 50%);
+    TouchArea { clicked => { Prefs.close(); } }
+    card := Rectangle {
+        width: Look.compact ? root.width : min(Prefs.services ? 760px : 1180px, root.width - 48px);
+        height: Look.compact ? root.height : min(800px, root.height - 48px);
+        opacity: root.shown;
+        transform-scale: 0.96 + 0.04 * root.shown;
+        border-radius: Look.compact ? 0px : Theme.extra-large;
+        background: Theme.container;
+        clip: true;
+        TouchArea { }
+        if root.both: Rectangle {
+            x: 0; y: 0; width: 340px; height: 100%;
+            VerticalLayout {
+                padding: 20px; padding-right: 8px;
+                spacing: 16px;
+                SearchLine { }
+                ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width;
+                    VerticalLayout { padding-right: 12px; Groups { groups: Prefs.root; page: Prefs.page; } }
+                }
+            }
+        }
+        Rectangle {
+            x: root.both ? 340px : 0px; y: 0;
+            width: parent.width - self.x; height: 100%;
+            HorizontalLayout {
+                x: 0; y: 0; height: 80px;
+                padding-left: 16px; padding-right: 16px;
+                spacing: 8px;
+                if Prefs.nested || (root.narrow && !root.listing && !Prefs.services): VerticalLayout { alignment: center; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Prefs.back(); } } }
+                Label { horizontal-stretch: 1; vertical-alignment: center; text: Prefs.query != "" ? "Risultati" : root.listing ? "Impostazioni" : Prefs.title; font-size: 28px; font-weight: 600; }
+                VerticalLayout { alignment: center; IconButton { label: "Chiudi"; filled: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.close(); } } }
+            }
+            Rectangle {
+                x: Look.compact ? 0px : root.both ? 0px : 16px;
+                y: 80px;
+                width: parent.width - self.x - (Look.compact ? 0px : 16px);
+                height: parent.height - 80px - (Look.compact ? 0px : 16px);
+                border-radius: Look.compact ? 0px : Theme.large;
+                background: Theme.container-low;
+                clip: true;
+                VerticalLayout {
+                    if root.narrow && !Prefs.services && (root.listing || Prefs.query != ""): VerticalLayout { padding: 16px; padding-bottom: 0px; SearchLine { } }
+                    // Cambiando pagina si riparte dall'alto.
+                    for at in [Prefs.page]: ScrollView {
+                        vertical-stretch: 1;
+                        content-width: self.visible-width;
+                        VerticalLayout {
+                            padding: 16px;
+                            padding-bottom: 32px;
+                            alignment: start;
+                            if Prefs.query != "" && Prefs.groups.length == 0: Muted { text: "Nessuna impostazione trovata"; horizontal-alignment: center; }
+                            Groups { groups: root.listing ? Prefs.root : Prefs.groups; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

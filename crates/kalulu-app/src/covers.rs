@@ -26,7 +26,6 @@ const VEIL: f32 = 0.12;
 const HAZE: u32 = 72;
 const WORKERS: usize = 6;
 const MAX_BYTES: u64 = 10 << 20;
-const DISK_LIMIT: u64 = 100 << 20;
 const MEMORY_LIMIT: usize = 400;
 
 #[derive(Clone)]
@@ -60,6 +59,7 @@ struct Queue {
 }
 
 pub struct Covers {
+    dir: PathBuf,
     queue: Arc<(Mutex<Queue>, Condvar)>,
     ready: HashMap<Key, Cover>,
     /// Chieste, e quelle che non esistono: non si richiedono.
@@ -75,12 +75,9 @@ impl Covers {
             ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build(),
         );
         std::fs::create_dir_all(&dir).ok();
-        for i in 0..WORKERS {
+        for _ in 0..WORKERS {
             let (queue, notify, agent, dir) = (queue.clone(), notify.clone(), agent.clone(), dir.clone());
             std::thread::spawn(move || {
-                if i == 0 {
-                    trim(&dir, DISK_LIMIT);
-                }
                 loop {
                     let key = {
                         let mut q = queue.1.wait_while(queue.0.lock().unwrap(), |q| q.todo.is_empty()).unwrap();
@@ -97,7 +94,17 @@ impl Covers {
                 }
             });
         }
-        Self { queue, ready: HashMap::new(), asked: HashSet::new() }
+        Self { dir, queue, ready: HashMap::new(), asked: HashSet::new() }
+    }
+
+    pub fn folder(&self) -> PathBuf {
+        self.dir.clone()
+    }
+
+    /// Toglie subito quello che avanza, partendo dalle copertine più vecchie.
+    pub fn set_limit(&self, bytes: u64) {
+        let dir = self.dir.clone();
+        std::thread::spawn(move || trim(&dir, bytes));
     }
 
     pub fn get(&self, url: &str, side: u32) -> Option<&Cover> {
@@ -239,6 +246,16 @@ fn sized(url: &str, side: u32) -> String {
         Some(at) if resizable && !url[at..].contains('/') => format!("{}=w{side}-h{side}-l90-rj", &url[..at]),
         _ => url.into(),
     }
+}
+
+pub fn clear(dir: &Path) {
+    trim(dir, 0);
+}
+
+/// I byte occupati da una cartella senza sottocartelle.
+pub fn size(dir: &Path) -> u64 {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    entries.filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()
 }
 
 /// Toglie le copertine più vecchie finché la cartella non rientra nel limite.

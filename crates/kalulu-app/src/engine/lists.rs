@@ -107,6 +107,14 @@ fn address(place: &Place) -> Option<String> {
 }
 
 impl Engine {
+    /// Un brano si può mandare con song.link, che porta anche agli altri servizi.
+    fn shared(&self, place: &Place, address: String) -> String {
+        match place {
+            Place::Here(Found::Song(s)) if self.saved.borrow().choices.song_link => kalulu_desktop::song_link(&s.id),
+            _ => address,
+        }
+    }
+
     // Avvisi
 
     pub(super) fn toast(&self, text: &str) {
@@ -213,7 +221,7 @@ impl Engine {
             }),
             Action::Like => self.gather(&item, |e, songs| songs.first().into_iter().for_each(|s| e.like(s))),
             Action::Download => self.download(&item, &place),
-            Action::Share => match address(&place) {
+            Action::Share => match address(&place).map(|a| self.shared(&place, a)) {
                 Some(address) => self.copy(&address, "Collegamento copiato"),
                 None => self.toast("Questo non ha un collegamento"),
             },
@@ -327,7 +335,6 @@ impl Engine {
 
     pub(super) fn blocks_changed(&self) {
         self.home.contents_changed();
-        self.count_blocks();
     }
 
     fn show_details(&self, song: Option<yt::Song>) {
@@ -522,7 +529,7 @@ impl Engine {
         self.keep(place, &item.song.title);
     }
 
-    fn keep(self: &Rc<Self>, place: &Place, title: &str) {
+    pub(super) fn keep(self: &Rc<Self>, place: &Place, title: &str) {
         if let Place::Spotify(source, _) = place {
             let (all, source, title) = (self.spotify_downloads.clone(), source.clone(), title.to_owned());
             let kept = all.is_kept(&source);

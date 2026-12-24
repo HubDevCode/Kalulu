@@ -52,13 +52,16 @@ export global Theme {
     out property <color> glow: root.primary-container.mix(root.surface, 34%);
 
     // Angoli di Meld (Shapes.kt); `thumb` è per le copertine piccole.
-    out property <length> thumb: 8px;
-    out property <length> cover: 12px;
+    out property <length> thumb: Look.rounder ? 14px : 8px;
+    out property <length> cover: Look.rounder ? 22px : 12px;
     out property <length> extra-small: 16px;
     out property <length> small: 20px;
     out property <length> medium: 24px;
     out property <length> large: 28px;
     out property <length> extra-large: 32px;
+
+    // I colori che si possono scegliere al posto della copertina.
+    in property <[color]> seeds;
 
     // Movimento "expressive": parte svelto e supera di poco l'arrivo.
     out property <duration> quick: 200ms;
@@ -125,10 +128,25 @@ export global Look {
     in-out property <bool> wavy: true;
     // Fondo del player: 0 sfumatura, 1 copertina sfocata, 2 liquido, 3 tinta unita.
     in-out property <int> backdrop: 2;
-    // Da dove viene il colore: la copertina o il viola di Kalulu.
-    in-out property <int> colors;
     // Il computer ha una tavolozza sua, scritta da Matugen.
     in property <bool> has-system;
-    // Sfondi del tutto neri, per gli schermi OLED.
-    in-out property <bool> black;
+    // Il computer è passato al chiaro o allo scuro.
+    callback system-changed(/* scuro */ bool);
+
+    // Le altre scelte di «Aspetto»: le scrive Rust.
+    in property <bool> rounder;
+    in property <string> font;
+    in property <bool> long-titles;
+    // Colonne della libreria; 0 decide la larghezza.
+    in property <int> columns;
+    in property <bool> bottom-bar;
+    in property <bool> cast-button: true;
+    in property <bool> square-play;
+    in property <bool> mono;
+    in property <bool> crop: true;
+    in property <bool> swapped;
+    in property <float> thickness: 4;
+    in property <bool> line-shown: true;
+    in property <bool> line-above;
+    in property <bool> hide-controls;
 }

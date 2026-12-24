@@ -22,13 +22,8 @@ export global Accounts {
     callback paste(Dialog, string);
     callback login-lastfm(/* chiave */ string, /* segreto */ string, /* nome */ string, /* password */ string);
     callback login-listenbrainz(/* indirizzo */ string, /* token */ string);
+    callback login-teal(/* nome */ string, /* password */ string);
     callback logout(Dialog);
-    in-out property <bool> discord;
-    // Porta i mi piace da un servizio all'altro.
-    in-out property <bool> sync-likes: true;
-    // Racconta gli ascolti a YouTube Music, così i consigli migliorano.
-    in-out property <bool> report: true;
-    callback changed-options();
 }
 
 export component LoginDialog inherits VerticalLayout {
@@ -74,6 +69,13 @@ export component LoginDialog inherits VerticalLayout {
         token := Field { hint: "Token"; secret: true; }
         server := Field { hint: "Indirizzo (facoltativo)"; }
         HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: token.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.login-listenbrainz(server.text, token.text); } } }
+    }
+    if Nav.dialog == Dialog.teal: VerticalLayout {
+        spacing: 10px;
+        Muted { text: "Usa una password per le app, che si crea nelle impostazioni di Bluesky: non quella dell'account."; wrap: word-wrap; }
+        who := Field { hint: "Nome utente, per esempio nome.bsky.social"; }
+        word := Field { hint: "Password per le app"; secret: true; }
+        HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: who.text != "" && word.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.login-teal(who.text, word.text); word.text = ""; } } }
     }
     if Accounts.busy: Muted { text: "Aspetto una risposta…"; }
     if Accounts.error != "": Label { text: Accounts.error; wrap: word-wrap; color: Theme.primary; font-weight: 600; }

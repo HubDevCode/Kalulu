@@ -94,18 +94,20 @@ export component PlayButton inherits Rectangle {
     callback clicked;
     width: root.size;
     height: root.size;
-    border-radius: touch.pressed ? root.size * 18% : root.playing ? root.size * 32% : root.size / 2;
+    border-radius: touch.pressed ? root.size * 18% : root.playing || Look.square-play ? root.size * 32% : root.size / 2;
     animate border-radius { duration: 300ms; easing: ease-out-back; }
-    background: Theme.primary;
+    // Bianco o nero, se i colori del tema non si vogliono nei comandi.
+    property <color> ink: Look.mono ? Theme.surface : Theme.on-primary;
+    background: Look.mono ? Theme.on-surface : Theme.primary;
     accessible-role: button;
     accessible-label: root.playing ? "Pausa" : "Riproduci";
     accessible-action-default => { root.clicked(); }
-    StateLayer { border-radius: root.border-radius; hover: touch.has-hover; pressed: touch.pressed; tint: Theme.on-primary; }
+    StateLayer { border-radius: root.border-radius; hover: touch.has-hover; pressed: touch.pressed; tint: root.ink; }
     Icon {
         width: root.size * 50%;
         height: self.width;
         source: root.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg");
-        tint: Theme.on-primary;
+        tint: root.ink;
     }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -277,7 +279,9 @@ export component SongRow inherits Rectangle {
     callback clicked;
     // Dove aprire il menu, nella finestra.
     callback menu(length, length);
-    height: 64px;
+    // I titoli lunghi vanno a capo, dove c'è posto per farli crescere.
+    in property <bool> grows: Look.long-titles;
+    height: root.grows ? max(64px, words.preferred-height + 12px) : 64px;
     border-radius: Theme.extra-small;
     background: root.picked ? Theme.secondary-container : Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
     animate background { duration: 150ms; }
@@ -296,15 +300,15 @@ export component SongRow inherits Rectangle {
         spacing: 14px;
         Rectangle {
             width: 52px;
-            Art { width: 100%; height: 100%; song: root.song; }
+            Art { width: 52px; height: 52px; song: root.song; }
             if root.picked: Rectangle { border-radius: Theme.thumb; background: Theme.primary; Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.on-primary; } }
             if root.current && !root.picked: Rectangle { border-radius: Theme.thumb; background: #00000090; PlayingBars { width: 22px; height: 22px; } }
         }
-        VerticalLayout {
+        words := VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 4px;
-            Label { text: song.title; font-weight: 500; color: root.current ? Theme.primary : Theme.on-surface; }
+            Label { text: song.title; font-weight: 500; color: root.current ? Theme.primary : Theme.on-surface; wrap: root.grows ? word-wrap : no-wrap; max-height: 56px; }
             Muted { text: song.artist; }
         }
         if song.length != "" && !Look.compact: Muted { text: song.length; min-width: self.preferred-width; horizontal-stretch: 0; }
@@ -522,6 +526,8 @@ component Seek inherits Rectangle {
 export component WaveBar inherits Seek {
     in property <bool> moving;
     height: 24px;
+    property <length> thick: Look.thickness * 1px;
+    property <color> ink: Look.mono ? Theme.on-surface : Theme.primary;
     property <length> phase;
     property <length> swell: root.moving && Look.wavy ? 3px : 0px;
     animate swell { duration: 400ms; easing: ease-out; }
@@ -532,23 +538,23 @@ export component WaveBar inherits Seek {
     }
     // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.
     if root.head > 10px: Path {
-        x: -2px;
-        y: -2px;
-        width: root.head - 6px + 4px;
-        height: root.height + 4px;
+        x: -root.thick / 2;
+        y: -root.thick / 2;
+        width: root.head - 6px + root.thick;
+        height: root.height + root.thick;
         viewbox-x: 0;
         viewbox-y: -root.height / 2px;
         viewbox-width: (root.head - 6px) / 1px;
         viewbox-height: root.height / 1px;
         commands: Wave.path(root.head - 6px, 40px, root.swell, root.phase);
-        stroke: Theme.primary;
-        stroke-width: 4px;
+        stroke: root.ink;
+        stroke-width: root.thick;
     }
     Rectangle {
         x: root.head + 6px;
         width: max(0px, root.width - self.x);
-        height: 4px;
-        border-radius: 2px;
+        height: root.thick;
+        border-radius: self.height / 2;
         background: Theme.secondary-container;
     }
     Rectangle {
@@ -556,7 +562,7 @@ export component WaveBar inherits Seek {
         width: root.pressed ? 2px : 4px;
         height: 20px;
         border-radius: 2px;
-        background: Theme.primary;
+        background: root.ink;
     }
 }
 

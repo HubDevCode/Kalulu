@@ -87,7 +87,7 @@ impl Engine {
         self.apply_soon(40);
     }
 
-    fn bend(&self, change: impl FnOnce(&mut sound::Settings)) {
+    pub(super) fn bend(&self, change: impl FnOnce(&mut sound::Settings)) {
         change(&mut self.saved.borrow_mut().player);
         self.show_tone();
         self.apply_soon(80);

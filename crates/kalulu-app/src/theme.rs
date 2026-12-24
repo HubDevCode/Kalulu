@@ -17,11 +17,63 @@ pub fn set_system(palette: Option<kalulu_desktop::Palette>) {
     SYSTEM.set(palette);
 }
 
+/// Da dove vengono i colori dell'app: le scelte di Meld.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub struct Tone {
+    /// 0 come il sistema, 1 chiaro, 2 scuro, 3 nero puro.
+    pub mode: i32,
+    pub matugen: bool,
+    pub material_you: bool,
+    /// Dalla copertina del brano.
+    pub dynamic: bool,
+    pub seed: i32,
+    /// 0 decide il colore, poi le tavolozze di Material 3.
+    pub palette: i32,
+}
+
+/// I colori tra cui scegliere; il primo è il viola di Kalulu.
+pub const SEEDS: [u32; 12] = [
+    0x7a5af0, 0x5c6bc0, 0x2196f3, 0x00acc1, 0x009688, 0x43a047, 0x9e9d24, 0xf9a825, 0xf4511e, 0xe53935, 0xec407a, 0x8d6e63,
+];
+
+thread_local! {
+    static TONE: RefCell<Tone> = const { RefCell::new(Tone { mode: 2, matugen: false, material_you: true, dynamic: true, seed: 0, palette: 0 }) };
+    static SYSTEM_DARK: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Vero se è cambiato qualcosa.
+pub fn set_tone(tone: Tone) -> bool {
+    TONE.replace(tone) != tone
+}
+
+/// Il computer è passato al chiaro o allo scuro. Vero se l'app lo segue.
+pub fn set_system_dark(dark: bool) -> bool {
+    SYSTEM_DARK.replace(dark) != dark && TONE.with_borrow(|t| t.mode == 0)
+}
+
+pub fn seed(at: i32) -> Color {
+    let c = SEEDS[(at.max(0) as usize).min(SEEDS.len() - 1)];
+    Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+/// La tavolozza di adesso, se la copertina è di questo colore.
+pub fn current(cover: Color) -> Palette {
+    let tone = TONE.with_borrow(|t| *t);
+    let light = tone.mode == 1 || (tone.mode == 0 && !SYSTEM_DARK.get());
+    let black = tone.mode == 3;
+    let from = match (tone.material_you, tone.dynamic) {
+        (true, true) => cover,
+        (true, false) => seed(0),
+        _ => seed(tone.seed),
+    };
+    tone.matugen.then(|| system(light, black)).flatten().unwrap_or_else(|| palette(from, light, black, tone.palette))
+}
+
 /// I colori del sistema, se ci sono.
-pub fn system(black: bool) -> Option<Palette> {
+fn system(light: bool, black: bool) -> Option<Palette> {
     SYSTEM.with_borrow(|p| {
         let p = p.as_ref()?;
-        let c = |role| p.color(role, true).map(|[r, g, b]| Color::from_rgb_u8(r, g, b));
+        let c = |role| p.color(role, !light).map(|[r, g, b]| Color::from_rgb_u8(r, g, b));
         Some(Palette {
             primary: c("primary")?,
             on_primary: c("on_primary")?,
@@ -45,14 +97,26 @@ pub fn system(black: bool) -> Option<Palette> {
     })
 }
 
-/// Ricava i ruoli scuri di Material 3 da un colore della copertina, con le regole di Meld:
+/// Ricava i ruoli di Material 3 da un colore della copertina, con le regole di Meld:
 /// la variante dipende da quanto è acceso il colore e la specifica è quella del 2025.
-pub fn palette(seed: Color, black: bool) -> Palette {
+pub fn palette(seed: Color, light: bool, black: bool, style: i32) -> Palette {
     let seed = Rgb::new(seed.red(), seed.green(), seed.blue());
     let scheme = |variant| {
-        ThemeBuilder::with_source(seed).variant(variant).spec_version(SpecVersion::Spec2025).build().schemes.dark
+        let all = ThemeBuilder::with_source(seed).variant(variant).spec_version(SpecVersion::Spec2025).build().schemes;
+        if light { all.light } else { all.dark }
     };
-    let s = scheme(variant(Hct::new(seed).get_chroma()));
+    let chosen = match style {
+        1 => Variant::TonalSpot,
+        2 => Variant::Vibrant,
+        3 => Variant::Expressive,
+        4 => Variant::Rainbow,
+        5 => Variant::FruitSalad,
+        6 => Variant::Monochrome,
+        7 => Variant::Neutral,
+        8 => Variant::Content,
+        _ => variant(Hct::new(seed).get_chroma()),
+    };
+    let s = scheme(chosen);
     // Gli sfondi restano quasi neri come nei concept: con `Vibrant` diventerebbero rossi o viola.
     let calm = scheme(Variant::TonalSpot);
     let c = |c: Rgb| Color::from_rgb_u8(c.red, c.green, c.blue);
@@ -130,6 +194,15 @@ mod tests {
         assert_eq!(variant(5.0), Variant::Neutral);
         assert_eq!(variant(30.0), Variant::TonalSpot);
         assert_eq!(variant(70.0), Variant::Vibrant);
+    }
+
+    #[test]
+    fn light_and_black_change_the_background() {
+        let seed = Color::from_rgb_u8(200, 40, 60);
+        let bright = |light, black| palette(seed, light, black, 0).surface.red();
+        assert!(bright(true, false) > 200 && bright(false, false) < 60);
+        assert_eq!(bright(false, true), 0);
+        assert_ne!(palette(seed, false, false, 2).primary, palette(seed, false, false, 6).primary);
     }
 
     #[test]

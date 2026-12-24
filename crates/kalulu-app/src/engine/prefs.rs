@@ -1,0 +1,415 @@
+//! Le impostazioni come in Meld: pagine, gruppi e righe si descrivono qui e la grafica li disegna.
+//! Ogni riga porta con sé che cosa fare quando la si tocca, così non c'è un elenco a parte da tenere pari.
+
+mod listen;
+mod look;
+mod rest;
+mod services;
+
+use super::*;
+
+/// Che cosa ha fatto chi usa l'app su una riga.
+pub(super) enum Value {
+    On(bool),
+    Pick(usize),
+    Number(f32),
+    Text(String),
+    Press,
+    /// Una riga spostata su o giù.
+    Shift(i32),
+}
+
+type Act = Box<dyn Fn(&Rc<Engine>, Value)>;
+
+struct Row {
+    data: Setting,
+    act: Act,
+}
+
+struct Group {
+    title: &'static str,
+    note: &'static str,
+    rows: Vec<Row>,
+}
+
+struct Page {
+    id: &'static str,
+    title: &'static str,
+    /// Da dove ci si arriva; vuoto se sta nell'elenco.
+    parent: &'static str,
+    groups: Vec<Group>,
+}
+
+/// L'elenco a sinistra: titolo, pagine con icona e sottotitolo.
+const ROOT: [(&str, &[(&str, i32, &str, &str)]); 5] = [
+    ("Interfaccia", &[
+        ("appearance", 2, "Aspetto", "Tema, font e aspetto del lettore"),
+        ("content", 3, "Contenuti", "Lingua, feed, esplorazione"),
+    ]),
+    ("Riproduzione", &[
+        ("player", 4, "Lettore e audio", "Audio, transizioni, coda"),
+        ("lyrics", 5, "Testi", "Recupero e traduzione dei testi"),
+    ]),
+    ("Privacy e sicurezza", &[("privacy", 18, "Privacy", "Cronologia, elenchi bloccati")]),
+    ("Archiviazione e dati", &[
+        ("storage", 13, "Archiviazione", "Cache, download"),
+        ("backup", 7, "Backup e ripristino", "Copie di sicurezza e importazioni"),
+    ]),
+    ("Applicazione e informazioni", &[("about", 9, "Informazioni", "Versione, scorciatoie, diagnostica")]),
+];
+const SERVICES: &str = "services";
+
+#[derive(Default)]
+pub(super) struct Prefs {
+    page: RefCell<String>,
+    rows: RefCell<HashMap<String, Act>>,
+    shown: RefCell<Vec<Rc<VecModel<Setting>>>>,
+}
+
+impl Row {
+    fn new(kind: SettingKind, id: &str, title: &str, note: &str, act: Act) -> Self {
+        let data = Setting { id: id.into(), kind, title: title.into(), note: note.into(), enabled: true, ..Default::default() };
+        Self { data, act }
+    }
+
+    /// Un interruttore che cambia una scelta salvata.
+    fn toggle(id: &str, title: &str, note: &str, on: bool, set: impl Fn(&mut Saved, bool) + 'static) -> Self {
+        Self::switch(id, title, note, on, move |e, on| e.choose(|s| set(s, on)))
+    }
+
+    fn switch(id: &str, title: &str, note: &str, on: bool, act: impl Fn(&Rc<Engine>, bool) + 'static) -> Self {
+        let act = move |e: &Rc<Engine>, v| if let Value::On(on) = v { act(e, on) };
+        let mut row = Self::new(SettingKind::Toggle, id, title, note, Box::new(act));
+        row.data.on = on;
+        row
+    }
+
+    fn choice(id: &str, title: &str, note: &str, options: &[&str], chosen: i32, set: impl Fn(&mut Saved, i32) + 'static) -> Self {
+        Self::pick(id, title, note, options, chosen, move |e, i| e.choose(|s| set(s, i as i32)))
+    }
+
+    fn pick(id: &str, title: &str, note: &str, options: &[&str], chosen: i32, act: impl Fn(&Rc<Engine>, usize) + 'static) -> Self {
+        let act = move |e: &Rc<Engine>, v| if let Value::Pick(i) = v { act(e, i) };
+        let mut row = Self::new(SettingKind::Choice, id, title, note, Box::new(act));
+        row.data.shown = options.get(chosen.max(0) as usize).copied().unwrap_or_default().into();
+        row.data.options = list(options.iter().map(|o| (*o).into()).collect());
+        row.data.chosen = chosen;
+        row
+    }
+
+    /// `range` è da, a, passo.
+    fn slider(id: &str, title: &str, note: &str, value: f32, initial: f32, range: (f32, f32, f32), shown: String, set: impl Fn(&mut Saved, f32) + 'static) -> Self {
+        Self::knob(id, title, note, value, initial, range, shown, move |e, v| e.choose(|s| set(s, v)))
+    }
+
+    fn knob(id: &str, title: &str, note: &str, value: f32, initial: f32, range: (f32, f32, f32), shown: String, act: impl Fn(&Rc<Engine>, f32) + 'static) -> Self {
+        let act = move |e: &Rc<Engine>, v| if let Value::Number(v) = v { act(e, v) };
+        let mut row = Self::new(SettingKind::Slider, id, title, note, Box::new(act));
+        (row.data.from, row.data.to, row.data.step) = range;
+        (row.data.value, row.data.initial, row.data.shown) = (value, initial, shown.into());
+        row
+    }
+
+    fn link(page: &str, title: &str, note: &str) -> Self {
+        Self::new(SettingKind::Link, page, title, note, Box::new(|_, _| {}))
+    }
+
+    fn action(id: &str, title: &str, note: &str, act: impl Fn(&Rc<Engine>) + 'static) -> Self {
+        Self::new(SettingKind::Action, id, title, note, Box::new(move |e, v| if matches!(v, Value::Press) { act(e) }))
+    }
+
+    fn field(id: &str, title: &str, note: &str, text: &str, act: impl Fn(&Rc<Engine>, &str) + 'static) -> Self {
+        let act = move |e: &Rc<Engine>, v| if let Value::Text(text) = v { act(e, text.trim()) };
+        let mut row = Self::new(SettingKind::Field, id, title, note, Box::new(act));
+        row.data.shown = text.into();
+        row
+    }
+
+    fn info(title: &str, note: &str) -> Self {
+        Self::new(SettingKind::Info, title, title, note, Box::new(|_, _| {}))
+    }
+
+    /// Un pezzo di grafica fatto apposta; il titolo serve alla ricerca.
+    fn widget(id: &str, title: &str, note: &str) -> Self {
+        Self::new(SettingKind::Widget, id, title, note, Box::new(|_, _| {}))
+    }
+
+    fn icon(mut self, icon: i32) -> Self {
+        self.data.icon = icon;
+        self
+    }
+
+    fn when(mut self, enabled: bool) -> Self {
+        self.data.enabled = enabled;
+        self
+    }
+
+    fn shows(mut self, text: impl Into<SharedString>) -> Self {
+        self.data.shown = text.into();
+        self
+    }
+
+    /// Prima di fare si chiede.
+    fn asks(mut self, question: &str) -> Self {
+        self.data.confirm = question.into();
+        self
+    }
+
+    fn shifts(mut self, act: impl Fn(&Rc<Engine>, i32) + 'static) -> Self {
+        self.data.movable = true;
+        let before = self.act;
+        self.act = Box::new(move |e, v| match v {
+            Value::Shift(by) => act(e, by),
+            v => before(e, v),
+        });
+        self
+    }
+}
+
+fn group(title: &'static str, rows: Vec<Row>) -> Group {
+    Group { title, note: "", rows }
+}
+
+fn noted(title: &'static str, note: &'static str, rows: Vec<Row>) -> Group {
+    Group { title, note, rows }
+}
+
+fn page(id: &'static str, title: &'static str, parent: &'static str, groups: Vec<Group>) -> Page {
+    Page { id, title, parent, groups }
+}
+
+/// Le parole cercate ci sono tutte, senza badare a maiuscole e accenti.
+fn matches(query: &str, texts: &[&str]) -> bool {
+    let plain = |text: &str| -> String {
+        let bare = |c| match c {
+            'à' | 'á' => 'a',
+            'è' | 'é' => 'e',
+            'ì' | 'í' => 'i',
+            'ò' | 'ó' => 'o',
+            'ù' | 'ú' => 'u',
+            c => c,
+        };
+        text.to_lowercase().chars().map(bare).collect()
+    };
+    let texts = plain(&texts.join(" "));
+    plain(query).split_whitespace().all(|word| texts.contains(word))
+}
+
+/// L'elenco a sinistra non cambia mai.
+pub(super) fn show_root(app: &App) {
+    app.global::<crate::Prefs>().set_root(list(
+        ROOT.iter()
+            .map(|(title, pages)| {
+                let rows = pages.iter().map(|(id, icon, title, note)| Row::link(id, title, note).icon(*icon).data);
+                SettingGroup { title: (*title).into(), note: SharedString::new(), rows: list(rows.collect()) }
+            })
+            .collect(),
+    ));
+}
+
+/// Qualche riga d'esempio, per le schermate senza motore.
+pub(super) fn sample(app: &App) {
+    show_root(app);
+    let rows = |all: Vec<Row>| list(all.into_iter().map(|r| r.data).collect::<Vec<_>>());
+    let mut seeds = Row::choice("seed", "Colore tema", "Scegli il colore utilizzato per generare la palette dell'app", &[], 3, |_, _| {});
+    seeds.data.kind = SettingKind::Colors;
+    let theme = vec![
+        Row::choice("mode", "Modalità tema", "", &["Automatica", "Chiaro", "Scuro", "Nero puro"], 2, |_, _| {}),
+        Row::toggle("material-you", "Material You", "Usa una combinazione di colori Material generata", true, |_, _| {}),
+        seeds,
+        Row::link("fonts", "Font", "Scelta e importazione dei font").shows("Sistema"),
+    ];
+    let more = vec![
+        Row::slider("thickness", "Spessore cursore", "", 6.0, 4.0, (2.0, 10.0, 1.0), "6".into(), |_, _| {}),
+        Row::toggle("source", "Spotify Canvas", "", false, |_, _| {}).shifts(|_, _| {}),
+        Row::field("name", "Nome dispositivo", "Come lo vedono gli altri", "Portatile", |_, _| {}),
+        Row::action("clear", "Svuota cache dei brani", "", |_| {}).shows("120 MB").asks("I brani ascoltati di recente andranno scaricati di nuovo dalla rete."),
+    ];
+    let prefs = app.global::<crate::Prefs>();
+    prefs.set_page("appearance".into());
+    prefs.set_title("Aspetto".into());
+    prefs.set_groups(list(vec![
+        SettingGroup { title: "Tema".into(), note: SharedString::new(), rows: rows(theme) },
+        SettingGroup { title: "Altro".into(), note: "Una spiegazione sotto al gruppo.".into(), rows: rows(more) },
+    ]));
+}
+
+pub(super) fn connect(app: &App) {
+    show_root(app);
+    let prefs = app.global::<crate::Prefs>();
+    prefs.on_show(|page| with(|e| e.open_prefs(&page)));
+    prefs.on_back(|| with(|e| e.prefs_back()));
+    prefs.on_close(|| with(|e| e.close_prefs()));
+    prefs.on_search(|query| with(|e| e.search_prefs(&query)));
+    prefs.on_toggled(|id, on| with(|e| e.touch_row(&id, Value::On(on))));
+    prefs.on_picked(|id, i| {
+        with(|e| {
+            e.ui(|app| app.global::<crate::Prefs>().set_opened(SharedString::new()));
+            e.touch_row(&id, Value::Pick(i.max(0) as usize));
+        })
+    });
+    prefs.on_moved(|id, v| with(|e| e.touch_row(&id, Value::Number(v))));
+    prefs.on_pressed(|id| with(|e| e.touch_row(&id, Value::Press)));
+    prefs.on_typed(|id, text| with(|e| e.touch_row(&id, Value::Text(text.into()))));
+    prefs.on_shifted(|id, by| with(|e| e.touch_row(&id, Value::Shift(by))));
+}
+
+impl Engine {
+    fn pages(&self) -> Vec<Page> {
+        let mut all = self.look_pages();
+        all.extend(self.listen_pages());
+        all.extend(self.rest_pages());
+        all.extend(self.service_pages());
+        all
+    }
+
+    /// Cambia una scelta salvata e la fa valere subito.
+    pub(super) fn choose(self: &Rc<Self>, change: impl FnOnce(&mut Saved)) {
+        change(&mut self.saved.borrow_mut());
+        self.use_choices();
+        self.ui(|app| {
+            self.fill_options(app);
+            self.fill_words(app);
+        });
+        self.apply_soon(250);
+    }
+
+    fn touch_row(self: &Rc<Self>, id: &str, value: Value) {
+        // L'azione può ricostruire le righe: intanto la sua resta fuori dall'elenco.
+        let Some(act) = self.prefs.rows.borrow_mut().remove(id) else { return };
+        act(self, value);
+        self.prefs.rows.borrow_mut().entry(id.into()).or_insert(act);
+        self.refresh_prefs();
+    }
+
+    /// Apre le impostazioni a una pagina; vuota vuol dire dall'inizio.
+    pub(super) fn open_prefs(self: &Rc<Self>, page: &str) {
+        self.ui(|app| {
+            let prefs = app.global::<crate::Prefs>();
+            // Sul telefono si parte dall'elenco, sul computer dalla prima pagina.
+            let page = if page.is_empty() && !app.global::<Look>().get_compact() { ROOT[0].1[0].0 } else { page };
+            prefs.set_opened(SharedString::new());
+            prefs.set_asking(SharedString::new());
+            prefs.set_query(SharedString::new());
+            self.prefs.page.replace(page.into());
+            prefs.set_open(true);
+        });
+        self.show_cache();
+        self.refresh_prefs();
+    }
+
+    pub(super) fn close_prefs(&self) {
+        self.ui(|app| app.global::<crate::Prefs>().set_open(false));
+    }
+
+    pub(super) fn prefs_back(self: &Rc<Self>) {
+        let now = self.prefs.page.borrow().clone();
+        let parent = self.pages().into_iter().find(|p| p.id == now).map(|p| p.parent).unwrap_or_default();
+        let compact = self.app.upgrade().is_some_and(|app| app.global::<Look>().get_compact());
+        let searching = self.app.upgrade().is_some_and(|app| !app.global::<crate::Prefs>().get_query().is_empty());
+        if searching {
+            self.open_prefs(&now);
+        } else if !parent.is_empty() || (compact && !now.is_empty() && now != SERVICES) {
+            self.open_prefs(parent);
+        } else {
+            self.close_prefs();
+        }
+    }
+
+    fn search_prefs(self: &Rc<Self>, query: &str) {
+        self.ui(|app| app.global::<crate::Prefs>().set_query(query.into()));
+        self.refresh_prefs();
+    }
+
+    /// Ridisegna la pagina aperta. Se le righe sono le stesse le cambia dove stanno, così chi trascina
+    /// un cursore non lo perde.
+    pub(super) fn refresh_prefs(&self) {
+        let Some(app) = self.app.upgrade() else { return };
+        let prefs = app.global::<crate::Prefs>();
+        if !prefs.get_open() {
+            return;
+        }
+        let (query, now) = (prefs.get_query(), self.prefs.page.borrow().clone());
+        let mut groups: Vec<(SharedString, SharedString, Vec<Row>)> = Vec::new();
+        let (mut title, mut nested, mut services) = ("", false, false);
+        for page in self.pages() {
+            let own = page.id == now;
+            if own {
+                (title, nested) = (page.title, !page.parent.is_empty());
+                services = page.id == SERVICES || page.id.starts_with("s:");
+            }
+            for g in page.groups {
+                if !query.trim().is_empty() {
+                    let found = |r: &Row| r.data.kind != SettingKind::Info && matches(&query, &[&r.data.title, &r.data.note, page.title, g.title]);
+                    let rows: Vec<Row> = g.rows.into_iter().filter(found).collect();
+                    if rows.is_empty() {
+                        continue;
+                    }
+                    match groups.last_mut().filter(|last| last.0 == page.title) {
+                        Some(last) => last.2.extend(rows),
+                        None => groups.push((page.title.into(), SharedString::new(), rows)),
+                    }
+                } else if own && !g.rows.is_empty() {
+                    groups.push((g.title.into(), g.note.into(), g.rows));
+                }
+            }
+        }
+        let mut acts = self.prefs.rows.borrow_mut();
+        acts.clear();
+        let mut fresh = Vec::new();
+        for (title, note, rows) in groups {
+            let mut data = Vec::new();
+            for row in rows {
+                acts.insert(row.data.id.to_string(), row.act);
+                data.push(row.data);
+            }
+            fresh.push((title, note, data));
+        }
+        prefs.set_page(now.into());
+        prefs.set_title(title.into());
+        prefs.set_nested(nested);
+        prefs.set_services(services);
+        let mut shown = self.prefs.shown.borrow_mut();
+        let same = shown.len() == fresh.len()
+            && shown.iter().zip(&fresh).all(|(old, (.., new))| {
+                old.row_count() == new.len() && old.iter().zip(new).all(|(a, b)| a.id == b.id && a.kind == b.kind)
+            });
+        if same {
+            for (old, (.., new)) in shown.iter().zip(fresh) {
+                for (i, row) in new.into_iter().enumerate() {
+                    old.set_row_data(i, row);
+                }
+            }
+            return;
+        }
+        shown.clear();
+        let mut all = Vec::new();
+        for (title, note, rows) in fresh {
+            let rows = Rc::new(VecModel::from(rows));
+            shown.push(rows.clone());
+            all.push(SettingGroup { title, note, rows: rows.into() });
+        }
+        prefs.set_groups(list(all));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_ignores_case_accents_and_order() {
+        assert!(matches("qualita AUDIO", &["Qualità audio", "Più dati"]));
+        assert!(matches("dati qualità", &["Qualità audio", "Più dati"]));
+        assert!(!matches("testi", &["Qualità audio"]));
+    }
+
+    #[test]
+    fn rows_carry_what_they_do() {
+        let row = Row::slider("x", "Titolo", "", 1.5, 1.0, (0.5, 2.0, 0.05), "1,5×".into(), |s, v| s.volume = v).asks("Sicuro?");
+        assert_eq!((row.data.kind, row.data.value, row.data.initial), (SettingKind::Slider, 1.5, 1.0));
+        assert_eq!(row.data.confirm, "Sicuro?");
+        let row = Row::choice("y", "Scelta", "", &["Uno", "Due"], 1, |_, _| {});
+        assert_eq!((row.data.shown.as_str(), row.data.options.row_count()), ("Due", 2));
+    }
+}

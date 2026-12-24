@@ -1,6 +1,8 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, Palette as Desktop } from "std-widgets.slint";
 import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, DeckInfo } from "theme.slint";
-import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, SettingsPage, Setup, Options } from "settings.slint";
+import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Setup } from "settings.slint";
+import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
+import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading } from "state.slint";
 import { SearchPage, LibraryPage, CollectionPage, MobileHome, Problem } from "pages.slint";
 import { MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
@@ -21,7 +23,9 @@ export { Transition, Mix, DeckInfo, Row, Player, Mixing, Catalog, Nav, Page, Dia
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
-export { Options, Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Stats, Ranked, Together, Person, Wish }
+export { Prefs, Setting, SettingGroup, SettingKind, Tray }
+
+export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Stats, Ranked, Together, Person, Wish }
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -100,7 +104,8 @@ component Sidebar inherits SidePane {
         VerticalLayout {
             padding: 10px;
             NavItem { text: "I tuoi ascolti"; icon: @image-url("../assets/icons/visualizer.svg"); selected: root.page == Page.stats; clicked => { root.page = Page.stats; } }
-            NavItem { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); selected: root.page == Page.settings; clicked => { root.page = Page.settings; } }
+            NavItem { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); selected: Prefs.open && !Prefs.services; clicked => { Prefs.show(""); } }
+            NavItem { text: "Servizi collegati"; icon: @image-url("../assets/icons/link.svg"); selected: Prefs.open && Prefs.services; clicked => { Prefs.show("services"); } }
         }
     }
 }
@@ -246,6 +251,26 @@ component DjPage inherits ScrollView {
     }
 }
 
+// La riga che si sta cantando, con quella prima e quella dopo.
+component SungLines inherits VerticalLayout {
+    spacing: 4px;
+    for i in 3: Rectangle {
+        property <int> at: Lyrics.line + i - 1;
+        height: 36px;
+        border-radius: 18px;
+        background: i == 1 ? Theme.secondary-container : transparent;
+        Label {
+            width: parent.width - 24px;
+            horizontal-alignment: center;
+            text: at >= 0 && at < Lyrics.verses.length ? (Lyrics.verses[at].gap ? "♪" : Lyrics.verses[at].text) : i == 1 ? "♪" : "";
+            font-weight: 700;
+            color: i == 1 ? Theme.on-secondary-container : Theme.on-surface;
+            opacity: i == 1 ? 1 : 0.38;
+        }
+        TouchArea { clicked => { Nav.expanded = true; } }
+    }
+}
+
 component SidePanel inherits Rectangle {
     property <bool> tall: root.height > 720px;
     width: 336px;
@@ -255,6 +280,7 @@ component SidePanel inherits Rectangle {
     VerticalLayout {
         padding: 20px;
         spacing: 14px;
+        if Lyrics.synced && Look.line-shown && Look.line-above: SungLines { }
         Cover { height: root.tall ? 264px : 200px; song: Player.song; playing: Player.playing; progress: Player.progress; }
         VerticalLayout {
             spacing: 4px;
@@ -264,24 +290,7 @@ component SidePanel inherits Rectangle {
             Label { text: Player.song.artist; color: Theme.primary; }
         }
         if Sound.visualizer == 0: Visualizer { height: 36px; opacity: Player.playing ? 1 : 0.4; animate opacity { duration: 400ms; } }
-        if Lyrics.synced: VerticalLayout {
-            spacing: 4px;
-            for i in 3: Rectangle {
-                property <int> at: Lyrics.line + i - 1;
-                height: 36px;
-                border-radius: 18px;
-                background: i == 1 ? Theme.secondary-container : transparent;
-                Label {
-                    width: parent.width - 24px;
-                    horizontal-alignment: center;
-                    text: at >= 0 && at < Lyrics.verses.length ? (Lyrics.verses[at].gap ? "♪" : Lyrics.verses[at].text) : i == 1 ? "♪" : "";
-                    font-weight: 700;
-                    color: i == 1 ? Theme.on-secondary-container : Theme.on-surface;
-                    opacity: i == 1 ? 1 : 0.38;
-                }
-                TouchArea { clicked => { Nav.expanded = true; } }
-            }
-        }
+        if Lyrics.synced && Look.line-shown && !Look.line-above: SungLines { }
         VerticalLayout {
             vertical-stretch: 1;
             alignment: start;
@@ -289,7 +298,8 @@ component SidePanel inherits Rectangle {
                 Label { text: "In coda"; font-size: 16px; font-weight: 600; height: 32px; horizontal-stretch: 1; }
                 Button { height: 32px; text: "Tutta"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.go(Page.queue); } }
             }
-            for i in min(floor((root.height - (root.tall ? 446px : 382px) - (Lyrics.synced ? 130px : 0px)) / 64px), Player.upcoming): SongRow {
+            for i in min(floor((root.height - (root.tall ? 446px : 382px) - (Lyrics.synced && Look.line-shown ? 130px : 0px)) / 64px), Player.upcoming): SongRow {
+                grows: false;
                 property <int> at: Player.current + 1 + i;
                 song: Player.songs[at];
                 clicked => { Player.play(at); }
@@ -312,8 +322,13 @@ component PlayerBar inherits Rectangle {
     HorizontalLayout {
         padding-left: 18px; padding-right: 18px;
         spacing: 24px;
-        HorizontalLayout {
+        if Look.swapped: VerticalLayout {
             width: 280px;
+            alignment: center;
+            Transport { playing: root.playing; skip(n) => { root.skip(n); } }
+        }
+        HorizontalLayout {
+            width: Look.swapped ? 300px : 280px;
             spacing: 14px;
             VerticalLayout { alignment: center; Art { width: 60px; height: 60px; border-radius: Theme.cover; song: root.song; TouchArea {
                 clicked => { root.expand(); }
@@ -332,7 +347,7 @@ component PlayerBar inherits Rectangle {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
-            Transport { playing: root.playing; skip(n) => { root.skip(n); } }
+            if !Look.swapped: Transport { playing: root.playing; skip(n) => { root.skip(n); } }
             Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
         }
         HorizontalLayout {
@@ -343,7 +358,7 @@ component PlayerBar inherits Rectangle {
             Rectangle { width: 4px; }
             VerticalLayout { alignment: center; Slider { width: 64px; track: 8px; value <=> Player.volume; changed-to(v) => { Player.set-volume(v); } } }
             Rectangle { width: 4px; }
-            VerticalLayout { alignment: center; IconButton { label: Devices.elsewhere == "" ? "Dispositivi" : "La musica si sente su " + Devices.elsewhere; icon: @image-url("../assets/icons/cast.svg"); selected: Devices.elsewhere != ""; clicked => { Nav.dialog = Dialog.devices; } } }
+            if Look.cast-button || Devices.elsewhere != "": VerticalLayout { alignment: center; IconButton { label: Devices.elsewhere == "" ? "Dispositivi" : "La musica si sente su " + Devices.elsewhere; icon: @image-url("../assets/icons/cast.svg"); selected: Devices.elsewhere != ""; clicked => { Nav.dialog = Dialog.devices; } } }
             VerticalLayout { alignment: center; IconButton { label: Sound.sleep-left == "" ? "Timer di spegnimento" : "La musica si ferma tra " + Sound.sleep-left; icon: @image-url("../assets/icons/sleep.svg"); selected: Sound.sleep-left != ""; clicked => { Nav.dialog = Dialog.sleep; } } }
             VerticalLayout { alignment: center; IconButton { label: "Pannello laterale"; icon: @image-url("../assets/icons/sidebar.svg"); selected: root.panel; clicked => { root.panel = !root.panel; } } }
             VerticalLayout { alignment: center; IconButton { label: "Finestra piccola"; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { Nav.mini(true); } } }
@@ -425,7 +440,7 @@ component FullPlayer inherits Rectangle {
                     }
                     Rectangle { height: 1px; background: Theme.outline-variant; }
                     if !root.queue: LyricsView { vertical-stretch: 1; }
-                    if !root.queue: HorizontalLayout { padding-top: 8px; LyricsTools { } }
+                    if !root.queue && !Look.hide-controls: HorizontalLayout { padding-top: 8px; LyricsTools { } }
                     if root.queue: QueueList { vertical-stretch: 1; }
                 }
             }
@@ -476,15 +491,16 @@ export component App inherits Window {
     min-height: 120px;
     background: Theme.container-low;
     default-font-size: 14px;
+    default-font-family: Look.font;
 
     property <float> blend: Theme.side;
     animate blend { duration: 300ms; easing: ease-out; }
     changed blend => { Theme.blend = root.blend; }
 
     // Sotto questa larghezza l'app diventa quella del telefono.
-    property <bool> compact: root.width < 700px;
+    property <bool> compact: root.width < 700px || Look.bottom-bar;
     changed compact => { Look.compact = root.compact; }
-    init => { Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Nav.cover-seen = root.sees-cover; keys.focus(); }
+    init => { Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
@@ -500,14 +516,9 @@ export component App inherits Window {
     changed mix-crossfade => { Nav.settings-changed(); }
     property <CoverStyle> cover-style: Look.cover;
     changed cover-style => { Nav.settings-changed(); }
-    property <int> backdrop: Look.backdrop;
-    changed backdrop => { Nav.settings-changed(); }
-    property <int> colors: Look.colors;
-    changed colors => { Nav.settings-changed(); }
-    property <bool> black: Look.black;
-    changed black => { Nav.settings-changed(); }
-    property <int> visualizer: Sound.visualizer;
-    changed visualizer => { Nav.settings-changed(); }
+    // Il computer passa dal chiaro allo scuro.
+    property <bool> dark: Desktop.color-scheme != ColorScheme.light;
+    changed dark => { Look.system-changed(root.dark); }
     // Il motore calcola testo e frequenze solo quando si vedono.
     property <bool> sees-lyrics: root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue : root.side-panel;
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
@@ -515,8 +526,6 @@ export component App inherits Window {
     changed sees-sound => { Sound.watched = root.sees-sound; Nav.watching(); }
     property <bool> sees-cover: !Nav.setup && (root.compact ? Nav.expanded : Nav.expanded || root.side-panel);
     changed sees-cover => { Nav.cover-seen = root.sees-cover; Nav.watching(); }
-    property <bool> wavy: Look.wavy;
-    changed wavy => { Nav.settings-changed(); }
 
     // Slint copia negli appunti solo da un campo di testo.
     clip := TextInput { visible: false; width: 0px; height: 0px; }
@@ -541,7 +550,6 @@ export component App inherits Window {
         if Nav.page == Page.search: SearchPage { width: 100%; height: 100%; }
         if Nav.page == Page.library: LibraryPage { width: 100%; height: 100%; }
         if Nav.page == Page.collection: CollectionPage { width: 100%; height: 100%; }
-        if Nav.page == Page.settings: SettingsPage { width: 100%; height: 100%; song: Player.song; setup => { Nav.setup = true; } }
         if Nav.page == Page.dj: DjPage { width: 100%; height: 100%; }
         if Nav.page == Page.queue: QueuePage { width: 100%; height: 100%; }
         if Nav.page == Page.equalizer: EqualizerPage { width: 100%; height: 100%; }
@@ -588,6 +596,7 @@ export component App inherits Window {
     }
     if Recap.open: RecapStory { width: 100%; height: 100%; }
     if root.mini: MiniWindow { width: 100%; height: 100%; }
+    if Prefs.open: PrefsOverlay { width: 100%; height: 100%; }
     if !root.compact: PopupMenu { width: 100%; height: 100%; }
     Dialogs { width: 100%; height: 100%; }
     Toast { x: 0; y: root.height - self.height - (root.compact ? 156px : 108px); width: 100%; height: 60px; }

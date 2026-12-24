@@ -193,7 +193,7 @@ export component Dialogs inherits Rectangle {
                     text: Nav.dialog == Dialog.sleep ? "Timer di spegnimento" : Nav.dialog == Dialog.tempo ? "Velocità e tonalità"
                         : Nav.dialog == Dialog.playlist ? "Aggiungi a una playlist" : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? "Rinomina l'artista" : "Rinomina la playlist")
                         : Nav.dialog == Dialog.spotify ? "Collega Spotify" : Nav.dialog == Dialog.google ? "Collega YouTube Music"
-                        : Nav.dialog == Dialog.lastfm ? "Collega Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Collega ListenBrainz"
+                        : Nav.dialog == Dialog.lastfm ? "Collega Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Collega ListenBrainz" : Nav.dialog == Dialog.teal ? "Collega teal.fm"
                         : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : Nav.dialog == Dialog.import ? "Importa"
                         : Nav.dialog == Dialog.devices ? "Dove si sente la musica" : Nav.dialog == Dialog.help ? "Scorciatoie" : Nav.dialog == Dialog.report ? "Resoconto degli errori" : "";
                 }
@@ -250,7 +250,7 @@ export component Dialogs inherits Rectangle {
                     Label { text: fact.value; wrap: word-wrap; horizontal-stretch: 1; }
                 }
             }
-            if Nav.dialog == Dialog.spotify || Nav.dialog == Dialog.google || Nav.dialog == Dialog.lastfm || Nav.dialog == Dialog.listenbrainz: LoginDialog { }
+            if Nav.dialog == Dialog.spotify || Nav.dialog == Dialog.google || Nav.dialog == Dialog.lastfm || Nav.dialog == Dialog.listenbrainz || Nav.dialog == Dialog.teal: LoginDialog { }
         }
     }
 }

@@ -95,7 +95,7 @@ impl Engine {
         match shortcut {
             Shortcut::Search => nav.invoke_go(Page::Search),
             Shortcut::Help => dialog(Dialog::Help),
-            Shortcut::Settings => nav.invoke_go(Page::Settings),
+            Shortcut::Settings => if app.global::<crate::Prefs>().get_open() { self.close_prefs() } else { self.open_prefs("") },
             Shortcut::Reports => {
                 self.show_report();
                 dialog(Dialog::Report);
@@ -105,6 +105,8 @@ impl Engine {
                     nav.set_menu(false);
                 } else if nav.get_dialog() != Dialog::None {
                     nav.set_dialog(Dialog::None);
+                } else if app.global::<crate::Prefs>().get_open() {
+                    self.prefs_back();
                 } else if nav.get_expanded() {
                     nav.set_expanded(false);
                 } else if nav.get_page() != Page::Home {
@@ -115,8 +117,8 @@ impl Engine {
             Shortcut::PlayPause => self.deck.toggle(),
             Shortcut::Next => self.deck.next(),
             Shortcut::Previous => self.deck.previous(),
-            Shortcut::Forward => player.invoke_jump(5),
-            Shortcut::Rewind => player.invoke_jump(-5),
+            Shortcut::Forward => player.invoke_jump(self.saved.borrow().choices.seek_seconds),
+            Shortcut::Rewind => player.invoke_jump(-self.saved.borrow().choices.seek_seconds),
             Shortcut::SeekTenth(n) => player.invoke_seek(f32::from(n) / 10.0),
             Shortcut::VolumeUp => volume(player.get_volume() + 0.1),
             Shortcut::VolumeDown => volume(player.get_volume() - 0.1),
@@ -199,7 +201,7 @@ impl Engine {
         }
     }
 
-    fn show_report(&self) {
+    pub(super) fn show_report(&self) {
         let last = self.crashes.all().into_iter().next();
         self.ui(|app| app.global::<Help>().set_report(last.map(|r| r.text).unwrap_or_default().into()));
     }
