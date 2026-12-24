@@ -21,7 +21,10 @@ export component Marquee inherits Rectangle {
     clip: true;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
-    changed text => { root.moved = 0px; root.rest = 40; root.trips = 0; }
+    function again() { root.moved = 0px; root.rest = 40; root.trips = 0; }
+    changed text => { root.again(); }
+    // Quando ci sta tutto (il telefono girato) torna al suo posto.
+    changed long => { root.again(); }
     Timer {
         interval: 33ms;
         running: root.long && root.trips < 3;
@@ -34,7 +37,7 @@ export component Marquee inherits Rectangle {
             }
         }
     }
-    words := Text { x: -root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
+    words := Text { x: root.long ? -root.moved : 0px; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
     if root.long && root.moved > 0px: Text { x: root.trip - root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
     touch := TouchArea { enabled: root.long && root.trips >= 3; }
     property <bool> over: touch.has-hover;

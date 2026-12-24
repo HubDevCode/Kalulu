@@ -411,7 +411,7 @@ export component App inherits Window {
     // Le barre del telefono e la tastiera, quando c'è.
     // Le icone di sistema stanno a metà della loro barra: ciò che avanza sotto si somma ai margini
     // delle testate, e si vedrebbe un vuoto.
-    property <length> edge-top: root.safe-area-insets.top - min(14px, root.safe-area-insets.top * 30%);
+    property <length> edge-top: min(root.safe-area-insets.top, root.safe-area-insets.top / 2 + 10px);
     changed edge-top => { Look.top = root.edge-top; }
     property <length> edge-bottom: root.safe-area-insets.bottom;
     changed edge-bottom => { Look.bottom = root.edge-bottom; }
