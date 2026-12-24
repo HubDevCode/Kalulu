@@ -3,6 +3,7 @@ pub mod capture;
 pub mod decoder;
 pub mod engine;
 pub mod equalizer;
+pub mod film;
 pub mod gain;
 pub mod library;
 pub mod mpris;
