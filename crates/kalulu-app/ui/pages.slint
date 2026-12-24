@@ -532,46 +532,155 @@ export component LibraryPage inherits Rectangle {
     }
 }
 
-// Album, playlist e artista: copertina grande in alto, comandi e brani.
+// L'immagine di Meld in cima alle pagine: larga, coi lati che si perdono in una copia sfocata e il
+// fondo che diventa la pagina. Scorrendo resta indietro, cresce appena e si spegne.
+component Hero inherits Rectangle {
+    in property <Song> song;
+    // Quanto si è scorso, da 0 a 1.
+    in property <float> gone;
+    property <bool> strip: root.width >= 600px;
+    property <bool> wide: root.width >= 840px;
+    property <image> picture: root.strip ? Catalog.portrait-veil : Catalog.portrait;
+    property <bool> film: Catalog.film.width > 0;
+    clip: true;
+    // Finché non arriva quella grande si vede la copertina piccola.
+    stage := Rectangle {
+        y: -root.gone * root.height * 28%;
+        width: 100%; height: root.height;
+        opacity: 1 - root.gone * 0.72;
+        transform-scale: 1 + root.gone * 0.04;
+        background: @linear-gradient(145deg, song.tint 0%, song.shade 100%);
+        clip: true;
+        if song.cover.width > 0 && Catalog.portrait-haze.width == 0: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; opacity: 0.5; }
+        if Catalog.portrait-haze.width > 0: Image { width: 100%; height: 100%; source: Catalog.portrait-haze; image-fit: cover; }
+        if root.picture.width > 0 && !root.film: Image {
+            property <float> tall: self.source.height / self.source.width;
+            property <float> bias: root.wide ? 0.325 : root.strip ? 0.175 : 0.5;
+            property <float> shown;
+            init => { self.shown = 1; }
+            animate shown { duration: 350ms; easing: ease-out; }
+            opacity: self.shown;
+            source: root.picture;
+            width: min(root.width, 1400px);
+            height: max(root.height, self.width * self.tall);
+            y: (root.height - self.height) * self.bias;
+            image-fit: cover;
+        }
+        if root.film: Image { width: 100%; height: 100%; source: Catalog.film; image-fit: cover; }
+        if root.film && root.strip: Rectangle { background: @linear-gradient(90deg, Theme.surface.with-alpha(75%) 0%, transparent 10%, transparent 90%, Theme.surface.with-alpha(75%) 100%); }
+        Rectangle {
+            background: !root.strip ? @linear-gradient(180deg, #00000040 0%, transparent 20%, Theme.surface.with-alpha(28%) 56%, Theme.surface.with-alpha(80%) 80%, Theme.surface 100%)
+                : root.wide ? @linear-gradient(180deg, #00000040 0%, transparent 22%, Theme.surface.with-alpha(28%) 60%, Theme.surface.with-alpha(80%) 82%, Theme.surface 100%)
+                : @linear-gradient(180deg, #00000040 0%, transparent 30%, Theme.surface.with-alpha(50%) 60%, Theme.surface.with-alpha(88%) 85%, Theme.surface 100%);
+        }
+    }
+}
+
+// Un tasto della testata; `place` è 0 il primo della fila, 1 in mezzo, 2 l'ultimo, 3 da solo.
+component Pill inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> labelled: true;
+    in property <bool> strong;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    in property <int> place: 1;
+    callback clicked;
+    property <length> round: self.height / 2;
+    property <length> left: touch.pressed ? 8px : root.place == 0 || root.place == 3 ? root.round : 8px;
+    property <length> right: touch.pressed ? 8px : root.place == 2 || root.place == 3 ? root.round : 8px;
+    animate left, right { duration: Theme.quick; easing: ease-out-back; }
+    property <color> ink: root.strong ? Theme.on-primary : root.selected ? Theme.on-primary-container : Theme.on-surface;
+    height: 52px;
+    min-width: root.labelled ? row.preferred-width : self.height;
+    opacity: root.enabled ? 1 : 0.5;
+    border-top-left-radius: root.left; border-bottom-left-radius: root.left;
+    border-top-right-radius: root.right; border-bottom-right-radius: root.right;
+    background: (root.strong ? Theme.primary : root.selected ? Theme.primary-container : Theme.on-surface.with-alpha(16%)).mix(root.ink, touch.has-hover ? 92% : 100%);
+    animate background { duration: 150ms; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: root.labelled ? (Look.compact ? 14px : 22px) : 0px;
+        padding-right: self.padding-left;
+        spacing: 6px;
+        alignment: center;
+        VerticalLayout { alignment: center; Icon { width: root.labelled ? 20px : 24px; height: self.width; source: root.icon; tint: root.ink; } }
+        if root.labelled: Label { text: root.text; font-size: 16px; font-weight: root.strong ? 700 : 600; color: root.ink; }
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// Album, playlist, artista e genere, con la testata di Meld, i comandi e i brani.
 export component CollectionPage inherits Rectangle {
     property <Item> item: Nav.item;
     property <bool> artist: item.kind == Kind.artist;
-    background: @linear-gradient(180deg, item.song.tint.mix(Theme.surface, 48%) 0%, Theme.surface 62%);
-    ScrollView {
+    property <bool> wide: root.width >= 840px;
+    property <bool> pictured: item.song.art != "" || item.song.cover.width > 0 || Catalog.portrait.width > 0;
+    // Le misure di Meld. Senza un'immagine non serve tutto quel posto.
+    property <length> tall: !root.pictured ? 280px
+        : root.width < 600px ? max(360px, min(root.width * 1.1, root.height * 56%))
+        : root.wide ? max(440px, min(root.height * 78%, 640px))
+        : max(360px, min(root.height * 60%, 440px));
+    property <length> scrolled: max(0px, -scroll.content-y);
+    property <float> gone: clamp(root.scrolled / root.tall, 0, 1);
+    // La barra diventa piena quando l'immagine le è passata dietro.
+    property <bool> covered: root.scrolled >= root.tall - 64px;
+    background: Theme.surface;
+    Hero { x: 0; y: 0; width: root.width; height: root.tall; song: root.item.song; gone: root.gone; }
+    scroll := ScrollView {
         content-width: self.visible-width;
         VerticalLayout {
-            padding-top: 64px;
+            alignment: start;
+            Rectangle {
+                height: root.tall;
+                // Sotto alla testata la pagina comincia sfumata, non con un taglio.
+                Rectangle { y: parent.height - self.height; height: root.wide ? 24px : 18px; background: @linear-gradient(180deg, transparent 0%, Theme.surface 100%); }
+                VerticalLayout {
+                    y: parent.height - self.height - root.gone * 24px;
+                    height: self.preferred-height;
+                    padding-left: root.wide ? 32px : 16px; padding-right: self.padding-left;
+                    padding-bottom: root.wide ? 24px : 18px;
+                    opacity: clamp(1 - root.gone * 1.45, 0, 1);
+                    spacing: 6px;
+                    Text {
+                        text: item.song.title;
+                        font-size: root.wide ? 54px : 40px;
+                        font-weight: 850;
+                        letter-spacing: -1px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-height: (root.wide ? 66px : 49px) * 2;
+                        color: Theme.on-surface;
+                    }
+                    Muted { text: item.song.artist; font-size: 14px; horizontal-alignment: center; color: Theme.on-surface.with-alpha(82%); }
+                    Rectangle { height: 12px; }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 2px;
+                            if Catalog.can-save: Pill { place: 0; labelled: !Look.compact || root.width > 380px; selected: Catalog.saved; text: root.artist ? (Catalog.saved ? "Segui già" : "Segui") : Catalog.saved ? "Salvato" : "Salva"; icon: Catalog.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/add.svg"); clicked => { Catalog.save(); } }
+                            Pill { place: Catalog.can-save ? 1 : 0; strong: true; enabled: Catalog.songs.length > 0; text: "Riproduci"; icon: @image-url("../assets/icons/play.svg"); clicked => { Catalog.play(0); } }
+                            Pill { labelled: root.wide; enabled: Catalog.songs.length > 0; text: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.shuffle); } }
+                            Pill { place: 2; labelled: root.wide; enabled: Catalog.songs.length > 0; text: "Radio"; icon: @image-url("../assets/icons/radio.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.radio); } }
+                        }
+                        Pill { place: 3; labelled: false; selected: Lists.opened-kept; enabled: Catalog.songs.length > 0; text: Lists.opened-kept ? "Togli gli scarichi" : "Scarica"; icon: Lists.opened-kept ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); clicked => { Lists.save-opened(); } }
+                        Pill { place: 3; labelled: false; text: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 56px); } }
+                    }
+                }
+            }
+            Rectangle {
+            background: Theme.surface;
+            min-height: root.height - 64px;
+            VerticalLayout {
+            padding-top: 8px;
             padding-bottom: 16px;
             spacing: 16px;
             alignment: start;
-            Rectangle {
-                height: clamp(root.width * 52%, 160px, 240px);
-                if root.artist: Art {
-                    property <bool> large: Catalog.film.width > 0 || Catalog.portrait.width > 0;
-                    width: self.large ? min(root.width - 32px, self.height * 1.9) : self.height;
-                    height: 100%;
-                    animate width { duration: 400ms; easing: ease-out-back; }
-                    border-radius: self.large ? Theme.extra-large : self.height / 2;
-                    song: { id: item.song.id, tint: item.song.tint, shade: item.song.shade, cover: Catalog.film.width > 0 ? Catalog.film : Catalog.portrait.width > 0 ? Catalog.portrait : item.song.cover };
-                }
-                if !root.artist && Look.cover == CoverStyle.vinyl: Vinyl { width: 100%; height: 100%; song: item.song; arm: false; playing: Player.playing && Player.song.tint == item.song.tint; }
-                if !root.artist && Look.cover != CoverStyle.vinyl: Art { width: self.height; height: 100%; border-radius: Theme.large; song: item.song; }
-            }
-            VerticalLayout {
-                padding-left: 16px; padding-right: 16px;
-                spacing: 4px;
-                Label { text: item.song.title; font-size: 28px; font-weight: 700; horizontal-alignment: center; }
-                Muted { text: item.song.artist; font-size: 14px; horizontal-alignment: center; }
-            }
-            HorizontalLayout {
-                alignment: center;
-                spacing: 12px;
-                VerticalLayout { alignment: center; IconButton { label: "Salva"; filled: true; enabled: Catalog.can-save; selected: Catalog.saved; icon: Catalog.saved ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Catalog.save(); } } }
-                VerticalLayout { alignment: center; IconButton { label: Lists.opened-kept ? "Togli gli scarichi" : "Scarica"; filled: !self.selected; selected: Lists.opened-kept; enabled: Catalog.songs.length > 0; icon: Lists.opened-kept ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); clicked => { Lists.save-opened(); } } }
-                PlayButton { size: 64px; clicked => { Catalog.play(0); } }
-                VerticalLayout { alignment: center; IconButton { label: "Casuale"; filled: !self.selected; selected: Player.shuffle; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Player.toggle-shuffle(); } } }
-                VerticalLayout { alignment: center; IconButton { label: "Altro"; filled: true; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 48px); } } }
-            }
             if Catalog.loading: HorizontalLayout { padding-left: 8px; padding-right: 8px; SkeletonRows { } }
             if Catalog.error != "": Muted { height: 80px; horizontal-alignment: center; text: Catalog.error; }
             if !root.artist && !Catalog.loading && (Catalog.songs.length > 4 || Catalog.query != ""): FlexboxLayout {
@@ -604,6 +713,8 @@ export component CollectionPage inherits Rectangle {
             }
             for section in Catalog.related: StripShelf { title: section.title; items: section.items; }
             if Catalog.picking: Rectangle { height: 72px; }
+            }
+            }
         }
     }
     Confetti { x: 0; y: 0; width: 100%; height: 420px; count: Catalog.cheers; }
@@ -633,5 +744,12 @@ export component CollectionPage inherits Rectangle {
             IconButton { label: "Basta"; icon: @image-url("../assets/icons/close.svg"); clicked => { Catalog.pick-none(); Catalog.picking = false; } }
         }
     }
-    IconButton { x: 8px; y: 12px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    Rectangle {
+        y: 0; height: 64px;
+        opacity: root.covered ? 1 : 0;
+        animate opacity { duration: 180ms; }
+        background: Theme.surface;
+        Label { x: 64px; width: parent.width - 80px; height: 100%; vertical-alignment: center; text: item.song.title; font-size: 22px; font-weight: 600; }
+    }
+    IconButton { x: 8px; y: 12px; label: "Indietro"; filled: !root.covered; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
 }

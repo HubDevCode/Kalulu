@@ -29,6 +29,20 @@ const LYRICS: [&str; 8] = [
     "dentro agli occhi, dentro al mare",
 ];
 
+/// Una copertina inventata: un sole e delle onde nei colori del brano.
+fn picture(tint: u32, shade: u32, side: u32) -> slint::Image {
+    let part = |c: u32, at: u32| ((c >> at) & 255) as f32;
+    let pixels = (0..side * side).flat_map(|i| {
+        let (x, y) = ((i % side) as f32 / side as f32, (i / side) as f32 / side as f32);
+        let wave = ((x * 9.0).sin() * 0.05 + y - 0.62) * 9.0;
+        let sun = 1.0 - ((x - 0.62).hypot(y - 0.36) / 0.24).powi(6).min(1.0);
+        let light = (0.25 + 0.5 * (1.0 - y) + 0.6 * sun - 0.3 * wave.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+        [16, 8, 0].map(|at| (part(shade, at) + (part(tint, at) * 1.25 - part(shade, at)) * light).clamp(0.0, 255.0) as u8)
+    });
+    let bytes: Vec<u8> = pixels.collect();
+    slint::Image::from_rgb8(slint::SharedPixelBuffer::clone_from_slice(&bytes, side, side))
+}
+
 pub fn fill(app: &App) {
     let color = |c: u32| Color::from_argb_encoded(0xff00_0000 | c);
     let songs = SONGS.map(|(title, artist, tint, shade)| Song {
@@ -71,7 +85,14 @@ pub fn fill(app: &App) {
         (Kind::Artist, 2, "Quartiere 9", "Artista"),
         (Kind::Album, 3, "Fuori stagione", "Album · Alba Conti"),
     ]));
-    catalog.set_genres(items(&[
+    let pictured = |all: ModelRc<Item>| {
+        list(all.iter().map(|mut item| {
+            let at = SONGS.iter().position(|s| color(s.2) == item.song.tint).unwrap_or_default();
+            item.song.cover = picture(SONGS[at].2, SONGS[at].3, 96);
+            item
+        }))
+    };
+    catalog.set_genres(pictured(items(&[
         (Kind::Playlist, 2, "Pop", ""),
         (Kind::Playlist, 7, "Indie", ""),
         (Kind::Playlist, 9, "Hip hop", ""),
@@ -80,7 +101,11 @@ pub fn fill(app: &App) {
         (Kind::Playlist, 5, "Festa", ""),
         (Kind::Playlist, 3, "Jazz", ""),
         (Kind::Playlist, 1, "Classifiche", ""),
-    ]));
+    ])));
+    let large = picture(SONGS[1].2, SONGS[1].3, 700);
+    catalog.set_portrait(large.clone());
+    catalog.set_portrait_veil(large);
+    catalog.set_portrait_haze(picture(SONGS[1].2, SONGS[1].3, 48));
     let weak = app.as_weak();
     player.on_play(move |at| {
         let Some(app) = weak.upgrade() else { return };

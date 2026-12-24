@@ -222,6 +222,8 @@ impl Engine {
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
             catalog.set_portrait(Default::default());
+            catalog.set_portrait_veil(Default::default());
+            catalog.set_portrait_haze(Default::default());
             catalog.set_film(Default::default());
         });
         let wanted: Settings = self.saved.borrow().motion.clone();
@@ -230,9 +232,7 @@ impl Engine {
         work(move || visuals.artist(&name).ok().flatten(), move |e, art| {
             let Some(art) = art.filter(|_| e.opening.get() == turn) else { return };
             if let Some(image) = art.image {
-                e.covers.borrow_mut().ask(&image, LARGE, true);
-                e.portrait.replace(Some(image));
-                e.portrait_arrived();
+                e.show_hero(Some(&image));
             }
             if let Some(url) = art.video {
                 let visuals = e.visuals.clone();
@@ -244,11 +244,24 @@ impl Engine {
         });
     }
 
+    /// L'immagine in cima alla pagina. Quella di prima resta finché non arriva la nuova.
+    pub(super) fn show_hero(&self, url: Option<&str>) {
+        let Some(url) = url.filter(|u| !u.is_empty()) else { return };
+        self.covers.borrow_mut().ask(url, HERO, true);
+        self.portrait.replace(Some(url.into()));
+        self.portrait_arrived();
+    }
+
     pub(super) fn portrait_arrived(&self) {
         if let Some(url) = &*self.portrait.borrow()
-            && let Some(cover) = self.covers.borrow().get(url, LARGE)
+            && let Some(cover) = self.covers.borrow().get(url, HERO)
         {
-            self.ui(|app| app.global::<Catalog>().set_portrait(cover.image.clone()));
+            self.ui(|app| {
+                let catalog = app.global::<Catalog>();
+                catalog.set_portrait(cover.image.clone());
+                catalog.set_portrait_veil(cover.veil.clone().unwrap_or_default());
+                catalog.set_portrait_haze(cover.haze.clone().unwrap_or_default());
+            });
         }
     }
 

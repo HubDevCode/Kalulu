@@ -8,6 +8,7 @@ import { Sound, Backdrop } from "sound.slint";
 import { MenuRow, MenuEntries } from "menu.slint";
 import { QueueList } from "more.slint";
 import { Accounts } from "accounts.slint";
+import { SidePane } from "side.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Panel, Transport, Timeline } from "widgets.slint";
 
 component NavBarItem inherits Rectangle {
@@ -252,32 +253,17 @@ export component Drawer inherits Rectangle {
     visible: root.shown > 0;
     background: #000000.with-alpha(root.shown * 50%);
     TouchArea { enabled: Nav.drawer; clicked => { Nav.drawer = false; } }
-    side := Rectangle {
+    side := SidePane {
         x: -self.width * (1 - root.shown);
         width: min(root.width * 84%, 340px);
-        border-top-right-radius: Theme.large;
-        border-bottom-right-radius: Theme.large;
-        background: Theme.container-low;
-        clip: true;
-        TouchArea { }
-        SwipeGestureHandler { handle-swipe-left: true; swiped => { Nav.drawer = false; } }
+        height: root.height;
+        face: 72px;
+        head: 128px;
+        curve: 52px;
+        SwipeGestureHandler {
+        handle-swipe-left: true;
+        swiped => { Nav.drawer = false; }
         VerticalLayout {
-            Rectangle {
-                height: 128px;
-                border-bottom-right-radius: Theme.extra-large;
-                background: Theme.glow;
-                Rectangle {
-                    x: 20px;
-                    width: 72px; height: 72px;
-                    border-radius: 36px;
-                    border-width: 2px;
-                    border-color: Brand.violet;
-                    clip: true;
-                    Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
-                }
-                Image { x: 108px; y: 42px; width: 124px; source: @image-url("../assets/logo.png"); }
-                Muted { x: 108px; y: 70px; text: Accounts.google != "" ? Accounts.google : Accounts.spotify != "" ? Accounts.spotify : "Nessun account"; color: Theme.on-surface; }
-            }
             ScrollView {
                 vertical-stretch: 1;
                 content-width: self.visible-width;
@@ -298,6 +284,7 @@ export component Drawer inherits Rectangle {
                 }
             }
             HorizontalLayout { padding: 24px; padding-top: 8px; Muted { text: "Kalulu 0.1.0 · gratis e open source"; } }
+        }
         }
     }
 }

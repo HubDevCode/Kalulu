@@ -5,6 +5,7 @@ mod accounts;
 mod chosen;
 mod desktop;
 mod devices;
+mod genres;
 mod hearing;
 mod imports;
 mod lists;
@@ -17,7 +18,7 @@ mod stats;
 mod tone;
 mod words;
 
-use crate::covers::{Covers, LARGE, SMALL};
+use crate::covers::{Covers, HERO, LARGE, SMALL};
 use crate::*;
 use chrono::Timelike;
 use kalulu_data::Data;
@@ -129,6 +130,8 @@ struct Contents {
     songs: Vec<yt::Song>,
     more: Option<Continuation>,
     related: Vec<yt::Section>,
+    /// L'immagine larga di un artista.
+    banner: Option<String>,
     // Da Spotify.
     tracks: Vec<kalulu_spotify::model::Track>,
     unfinished: bool,
@@ -513,6 +516,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.search_podcasts("");
     engine.show_downloads();
     engine.sync_votes();
+    engine.find_photo();
     engine.load_home(false);
     engine.load_library();
     let data = engine.data.clone();
@@ -1168,6 +1172,7 @@ impl Engine {
             }
         });
         self.portrait_arrived();
+        self.show_photo();
     }
 
     /// Vero se è cambiato qualcosa.
@@ -1284,16 +1289,7 @@ impl Engine {
                 log("home", result);
             },
         );
-        let youtube = self.youtube.clone();
-        work(
-            move || youtube.page("FEmusic_moods_and_genres", None),
-            |e, page| {
-                if let Some(page) = log("generi", page) {
-                    let all: Vec<Found> = page.sections.into_iter().flat_map(|s| s.items).collect();
-                    e.ui(|app| app.global::<Catalog>().set_genres(e.items(&all)));
-                }
-            },
-        );
+        self.load_genres();
     }
 
     fn choose_chip(&self, i: i32) {
@@ -1573,6 +1569,8 @@ impl Engine {
             catalog.set_error(Default::default());
         });
         self.show_portrait(None, turn);
+        self.covers.borrow_mut().forget_heroes();
+        self.show_hero(Some(&item.song.art));
         self.forget_order();
         self.show_saved();
         self.show_kept();
@@ -1628,6 +1626,8 @@ impl Engine {
                     *old = card;
                 }
             }
+            let banner = contents.banner.clone();
+            self.show_hero(banner.as_deref().or(Some(app.global::<Nav>().get_item().song.art.as_str())));
             let artist = match &self.opened.borrow().place {
                 Some(Place::Here(Found::Artist(a))) => Some(a.title.clone()),
                 _ => None,
@@ -1802,7 +1802,7 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
                 subtitle: page.monthly_listeners.map(|n| format!("Ascoltatori al mese: {n}")).or(page.subscribers),
                 is_profile: a.is_profile,
             };
-            Ok(Contents { item: Some(Found::Artist(artist)), songs, related: page.sections, ..Default::default() })
+            Ok(Contents { item: Some(Found::Artist(artist)), songs, related: page.sections, banner: page.banner, ..Default::default() })
         }
         Found::Playlist(yt::Playlist { id, .. }) | Found::Podcast(yt::Podcast { id, .. }) => {
             let page = youtube.playlist(id)?;

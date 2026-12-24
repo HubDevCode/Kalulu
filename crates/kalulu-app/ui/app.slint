@@ -8,6 +8,7 @@ import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word } from "lyrics.slint";
 import { Sound, Visualizer, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
 import { Accounts } from "accounts.slint";
+import { SidePane } from "side.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
 import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapCard, RecapStory } from "extra.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
@@ -59,27 +60,11 @@ component NavGroup inherits Rectangle {
     }
 }
 
-component Sidebar inherits Rectangle {
+component Sidebar inherits SidePane {
     in-out property <Page> page;
     width: 256px;
     VerticalLayout {
         spacing: 10px;
-        Rectangle {
-            height: 104px;
-            border-bottom-right-radius: Theme.extra-large;
-            background: Theme.glow;
-            Rectangle {
-                x: 16px;
-                width: 60px; height: 60px;
-                border-radius: 30px;
-                border-width: 2px;
-                border-color: Brand.violet;
-                clip: true;
-                Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
-            }
-            Image { x: 92px; y: 32px; width: 124px; source: @image-url("../assets/logo.png"); }
-            Muted { x: 92px; y: 60px; text: Nav.greeting; color: Theme.on-surface; }
-        }
         groups := Flickable {
             vertical-stretch: 1;
             min-height: 120px;
@@ -542,7 +527,7 @@ export component App inherits Window {
         key-pressed(e) => { return Nav.key(e.text, self.held(e.modifiers), true) ? accept : reject; }
         key-released(e) => { return Nav.key(e.text, self.held(e.modifiers), false) ? accept : reject; }
     }
-    if !root.compact: Sidebar { x: 0; y: 0; height: root.height - 96px; page <=> Nav.page; }
+    if !root.compact: Sidebar { x: 0; y: 8px; height: root.height - 104px; page <=> Nav.page; }
     pane := Rectangle {
         x: root.compact ? 0px : 264px;
         y: 0;

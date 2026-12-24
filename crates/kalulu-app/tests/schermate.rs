@@ -30,7 +30,20 @@ fn schermate() {
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schermate");
     fs::create_dir_all(&dir).unwrap();
+    // SCHERMATE="album,cerca" ne disegna solo alcune, SCHERMATE="2/4" la seconda parte su quattro:
+    // così si dividono tra più processi.
+    let wanted = std::env::var("SCHERMATE").unwrap_or_default();
+    let part = wanted.split_once('/').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
+    let turn = std::cell::Cell::new(0);
     let shot = |name: &str| {
+        turn.set(turn.get() + 1);
+        let skip = match part {
+            Some((part, of)) => turn.get() % of != part % of,
+            None => !wanted.is_empty() && !wanted.split(',').any(|w| name.contains(w)),
+        };
+        if skip {
+            return;
+        }
         let size = window.size();
         let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
         // Il primo giro fa partire le animazioni, il secondo le trova finite.
@@ -79,6 +92,9 @@ fn schermate() {
     shot("insieme-stanza");
     nav.invoke_show(album.clone());
     shot("album");
+    window.set_size(PhysicalSize::new(1900, 1000));
+    shot("album-largo");
+    window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
     nav.invoke_open_menu_at(album.clone(), 700.0, 200.0);
     shot("menu");
     nav.set_menu(false);

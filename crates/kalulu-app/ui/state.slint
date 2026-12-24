@@ -137,8 +137,10 @@ export global Catalog {
     in-out property <int> library-sort;
     callback sort-library();
     callback move-cell(int, int);
-    // Immagine e filmato grandi dell'artista aperto.
+    // Immagine e filmato grandi in cima alla pagina: intera, coi lati che svaniscono, e sfocata.
     in property <image> portrait;
+    in property <image> portrait-veil;
+    in property <image> portrait-haze;
     in property <image> film;
     in property <[Item]> genres;
     in property <[Item]> results;

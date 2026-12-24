@@ -16,6 +16,12 @@ use std::time::Duration;
 pub const SMALL: u32 = 226;
 /// Lato della copertina del brano in ascolto.
 pub const LARGE: u32 = 640;
+/// L'immagine in cima a una pagina: larga fino a qui, con le sue proporzioni.
+pub const HERO: u32 = 1400;
+/// Più larga di così si taglia ai lati, o la sfumatura dei bordi resterebbe fuori.
+const WIDEST: f32 = 2.0;
+/// La parte di ogni lato che svanisce.
+const VEIL: f32 = 0.12;
 /// Lato dell'immagine sfocata.
 const HAZE: u32 = 72;
 const WORKERS: usize = 6;
@@ -32,6 +38,8 @@ pub struct Cover {
     pub haze: Option<Image>,
     /// La stessa, tonda e che svanisce ai bordi.
     pub mist: Option<Image>,
+    /// Quella della testata, coi lati che svaniscono.
+    pub veil: Option<Image>,
 }
 
 type Key = (String, u32);
@@ -41,6 +49,7 @@ struct Loaded {
     key: Key,
     pixels: Option<SharedPixelBuffer<Rgb8Pixel>>,
     haze: Option<SharedPixelBuffer<Rgb8Pixel>>,
+    veil: Option<SharedPixelBuffer<slint::Rgba8Pixel>>,
     tint: Rgb,
 }
 
@@ -106,6 +115,12 @@ impl Covers {
         self.queue.1.notify_one();
     }
 
+    /// Dimentica le testate: pesano molto e se ne guarda una alla volta.
+    pub fn forget_heroes(&mut self) {
+        self.ready.retain(|key, _| key.1 != HERO);
+        self.asked.retain(|key| key.1 != HERO);
+    }
+
     /// Prende quelle arrivate. Vero se ce n'è almeno una.
     pub fn collect(&mut self) -> bool {
         let done = std::mem::take(&mut self.queue.0.lock().unwrap().done);
@@ -122,6 +137,7 @@ impl Covers {
                     image: Image::from_rgb8(pixels),
                     mist: l.haze.as_ref().map(|h| Image::from_rgba8(misty(h))),
                     haze: l.haze.map(Image::from_rgb8),
+                    veil: l.veil.map(Image::from_rgba8),
                     tint: Color::from_rgb_u8(l.tint.red, l.tint.green, l.tint.blue),
                     shade: Color::from_rgb_u8(l.tint.red / 4, l.tint.green / 4, l.tint.blue / 4),
                 };
@@ -141,7 +157,7 @@ fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
     let stored = std::fs::read(own.unwrap_or(&file)).ok();
     let fresh = stored.is_none();
     if own.is_some() && fresh {
-        return Loaded { key, pixels: None, haze: None, tint: Rgb::new(0, 0, 0) };
+        return Loaded { key, pixels: None, haze: None, veil: None, tint: Rgb::new(0, 0, 0) };
     }
     let data = stored.or_else(|| {
         let mut response = agent.get(sized(&key.0, key.1)).call().ok()?;
@@ -152,19 +168,41 @@ fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
         std::fs::remove_file(&file).ok();
     }
     let Some(picture) = picture else {
-        return Loaded { key, pixels: None, haze: None, tint: Rgb::new(0, 0, 0) };
+        return Loaded { key, pixels: None, haze: None, veil: None, tint: Rgb::new(0, 0, 0) };
     };
     if let (true, Some(data)) = (fresh, &data) {
         std::fs::write(&file, data).ok();
     }
-    let square = picture.resize_to_fill(key.1, key.1, image::imageops::FilterType::Triangle).into_rgb8();
-    let tint = main_color(&square);
-    let pixels = SharedPixelBuffer::clone_from_slice(square.as_raw(), key.1, key.1);
-    let haze = (key.1 == LARGE).then(|| {
-        let soft = image::imageops::blur(&image::imageops::thumbnail(&square, HAZE, HAZE), HAZE as f32 / 12.0);
+    let ready = if key.1 == HERO {
+        let widest = (picture.height() as f32 * WIDEST) as u32;
+        let spare = picture.width().saturating_sub(widest);
+        let cut = picture.crop_imm(spare / 2, 0, picture.width() - spare, picture.height());
+        // Quelle piccole le ingrandisce lo schermo.
+        if cut.width() > HERO { cut.resize(HERO, HERO, image::imageops::FilterType::Triangle) } else { cut }
+    } else {
+        picture.resize_to_fill(key.1, key.1, image::imageops::FilterType::Triangle)
+    };
+    let ready = ready.into_rgb8();
+    let tint = main_color(&ready);
+    let pixels = SharedPixelBuffer::clone_from_slice(ready.as_raw(), ready.width(), ready.height());
+    let haze = (key.1 >= LARGE).then(|| {
+        let soft = image::imageops::blur(&image::imageops::thumbnail(&ready, HAZE, HAZE), HAZE as f32 / 12.0);
         SharedPixelBuffer::clone_from_slice(soft.as_raw(), HAZE, HAZE)
     });
-    Loaded { key, pixels: Some(pixels), haze, tint }
+    let veil = (key.1 == HERO).then(|| veiled(&ready));
+    Loaded { key, pixels: Some(pixels), haze, veil, tint }
+}
+
+/// L'immagine coi lati che svaniscono: sotto si vede quella sfocata.
+fn veiled(picture: &image::RgbImage) -> SharedPixelBuffer<slint::Rgba8Pixel> {
+    let width = picture.width();
+    let mut soft = SharedPixelBuffer::new(width, picture.height());
+    for (i, (to, from)) in soft.make_mut_slice().iter_mut().zip(picture.pixels()).enumerate() {
+        let x = (i as u32 % width) as f32 / width as f32;
+        let alpha = (x.min(1.0 - x) / VEIL).clamp(0.0, 1.0);
+        *to = slint::Rgba8Pixel { r: from[0], g: from[1], b: from[2], a: (alpha * 255.0) as u8 };
+    }
+    soft
 }
 
 /// Un cerchio pieno al centro e trasparente ai bordi.
@@ -236,6 +274,14 @@ mod tests {
         );
         let video = "https://i.ytimg.com/vi/abc/hq720.jpg?sqp=xyz";
         assert_eq!(sized(video, 226), video);
+    }
+
+    #[test]
+    fn the_sides_of_a_hero_fade_out() {
+        let soft = veiled(&image::RgbImage::from_pixel(100, 2, image::Rgb([9, 9, 9])));
+        let alpha = |x: usize| soft.as_slice()[x].a;
+        assert_eq!((alpha(0), alpha(50)), (0, 255));
+        assert!(alpha(6) > 100 && alpha(6) < 150 && alpha(99) < 40);
     }
 
     #[test]

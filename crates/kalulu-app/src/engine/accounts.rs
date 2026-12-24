@@ -21,8 +21,10 @@ const DISCORD_APP: &str = "1577777194028114022";
 pub(super) struct Secrets {
     google: Option<Google>,
     google_name: String,
+    google_photo: Option<String>,
     spotify: Session,
     spotify_name: String,
+    spotify_photo: Option<String>,
     /// I codici delle richieste di Spotify, che cambiano ogni tanto.
     hashes: Option<String>,
     lastfm: Keys,
@@ -394,6 +396,40 @@ impl Engine {
             }
             app.global::<Catalog>().set_kinds(list(kinds.into_iter().map(Into::into).collect()));
         });
+        self.show_photo();
+    }
+
+    /// La foto di chi è collegato: prima quella di Google, come il nome.
+    pub(super) fn show_photo(&self) {
+        let secrets = self.access.get();
+        let url = if secrets.google_name.is_empty() { secrets.spotify_photo } else { secrets.google_photo };
+        if let Some(url) = &url {
+            self.covers.borrow_mut().ask(url, SMALL, true);
+        }
+        let photo = url.and_then(|url| self.covers.borrow().get(&url, SMALL).map(|c| c.image.clone()));
+        self.ui(|app| app.global::<Accounts>().set_photo(photo.unwrap_or_default()));
+    }
+
+    /// Chi era già collegato quando le foto non si tenevano.
+    pub(super) fn find_photo(&self) {
+        let secrets = self.access.get();
+        if !secrets.google_name.is_empty() && secrets.google_photo.is_none() {
+            let youtube = self.youtube.clone();
+            work(move || youtube.who(), |e, who| {
+                if let Some(photo) = log("foto", who).and_then(|w| w.thumbnail) {
+                    e.access.change(|s| s.google_photo = Some(photo));
+                    e.show_photo();
+                }
+            });
+        } else if secrets.google_name.is_empty() && !secrets.spotify_name.is_empty() && secrets.spotify_photo.is_none() {
+            let spotify = self.spotify.clone();
+            work(move || spotify.profile(), |e, user| {
+                if let Some(photo) = log("foto", user).and_then(|u| u.image) {
+                    e.access.change(|s| s.spotify_photo = Some(photo));
+                    e.show_photo();
+                }
+            });
+        }
     }
 
     fn waiting(&self, busy: bool, error: &str) {
@@ -423,7 +459,10 @@ impl Engine {
             |e, user| match user {
                 Ok(user) => {
                     let name = user.name.unwrap_or(user.username);
-                    e.access.change(|s| s.spotify_name = if name.is_empty() { user.id } else { name });
+                    e.access.change(|s| {
+                        s.spotify_name = if name.is_empty() { user.id } else { name };
+                        s.spotify_photo = user.image;
+                    });
                     e.reader.library.reset();
                     e.likes.set_link(e.access.link());
                     e.logged_in();
@@ -457,6 +496,7 @@ impl Engine {
                     e.access.change(|s| {
                         s.google = Some(Google { cookie, page: who.page_id, user: 0 });
                         s.google_name = who.name;
+                        s.google_photo = who.thumbnail;
                     });
                     e.logged_in();
                     e.sync_votes();
@@ -488,7 +528,7 @@ impl Engine {
             Dialog::Spotify => {
                 self.spotify.logout();
                 self.visuals.set_spotify(None);
-                self.access.change(|s| s.spotify_name.clear());
+                self.access.change(|s| (s.spotify_name, s.spotify_photo) = Default::default());
                 self.reader.library.reset();
                 self.likes.set_link(Link::Disconnected);
                 self.load_home(true);
@@ -497,7 +537,7 @@ impl Engine {
             Dialog::Google => {
                 self.youtube.set_account(None);
                 self.tell_account();
-                self.access.change(|s| (s.google, s.google_name) = (None, String::new()));
+                self.access.change(|s| (s.google, s.google_name, s.google_photo) = Default::default());
                 self.load_home(true);
             }
             _ => {

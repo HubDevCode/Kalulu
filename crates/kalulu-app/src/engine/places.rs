@@ -111,7 +111,10 @@ impl Reader {
             row("Radio dai preferiti dimenticati", self.data.forgotten_favorites().unwrap_or_default()),
         ];
         match self.youtube.page("FEmusic_moods_and_genres", None) {
-            Ok(page) => related.extend(page.sections),
+            Ok(mut page) => {
+                page.sections.iter_mut().for_each(|s| genres::dress(&self.data, &mut s.items));
+                related.extend(page.sections);
+            }
             Err(e) if related.iter().all(|s| s.items.is_empty()) => return Err(problem(&e)),
             Err(_) => {}
         }
