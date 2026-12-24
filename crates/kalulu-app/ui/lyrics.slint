@@ -441,7 +441,7 @@ export component LyricsView inherits Rectangle {
     property <length> before;
     property <bool> free: !Lyrics.auto-scroll && !root.brief;
     property <bool> moving;
-    property <duration> began;
+    property <int> began;
     property <bool> down: true;
     property <length> fade-top: min(130px, self.height / 4);
     property <length> fade-bottom: min(160px, self.height / 4);
@@ -457,8 +457,9 @@ export component LyricsView inherits Rectangle {
             root.down = to > root.target;
             root.target = to;
             page.content-y = -to;
-            root.began = animation-tick();
-            root.moving = true;
+            root.began = Clock.ms;
+            // Nelle tre righe il rimbalzo non si vede.
+            root.moving = !root.brief;
         }
     }
     function resume() {
@@ -468,7 +469,7 @@ export component LyricsView inherits Rectangle {
     }
     // Il piccolo rimbalzo in fondo allo scorrimento, uguale per tutte.
     pure function bounce(wait: duration) -> length {
-        return root.swing((animation-tick() - root.began - wait) / 1ms) * (root.target - root.before);
+        return root.swing(Clock.ms - root.began - wait / 1ms) * (root.target - root.before);
     }
     pure function swing(t: float) -> float {
         return t <= 0 || t >= 1125 ? 0 : 0.02 * (t < 450 ? Motion.smooth(t / 450) : 1 - Motion.smooth((t - 450) / 675));

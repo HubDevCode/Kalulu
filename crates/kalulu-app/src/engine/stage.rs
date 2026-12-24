@@ -153,7 +153,7 @@ impl Engine {
     fn order_scene(&self, sound: Option<(Vec<f32>, f32)>) {
         let room = self.theatre.room.get();
         self.ui(|app| {
-            let scale = app.window().scale_factor().min(WIDEST / room.0.max(room.1).max(1.0));
+            let scale = app.window().scale_factor().min(WIDEST / room.0.max(room.1).max(1.0)).min(1.0);
             let mut painter = self.theatre.painter.borrow_mut();
             let painter = painter.get_or_insert_with(|| painter_of(&self.theatre));
             self.theatre.busy.store(painter.send(Job { sound, look: look(app), room, scale }).is_ok(), Relaxed);

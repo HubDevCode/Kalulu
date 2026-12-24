@@ -429,7 +429,7 @@ export component App inherits Window {
     property <Page> page: Nav.page;
     changed page => { Nav.visited(); }
     // Il motore calcola testo e frequenze solo quando si vedono.
-    property <bool> sees-lyrics: root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue || Nav.alone : root.side-panel;
+    property <bool> sees-lyrics: Show.full ? false : root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue || Nav.alone : root.side-panel;
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
     property <bool> sees-sound: Nav.page == Page.equalizer;
     property <bool> sees-show: Show.full || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open);
@@ -460,8 +460,11 @@ export component App inherits Window {
         key-pressed(e) => { return Nav.key(e.text, self.held(e.modifiers), true) ? accept : reject; }
         key-released(e) => { return Nav.key(e.text, self.held(e.modifiers), false) ? accept : reject; }
     }
-    if !root.compact: Sidebar { x: 0; y: 8px; height: root.height - 104px; }
+    // Sotto al player aperto non si disegna niente: ogni fotogramma ridisegna tutta la finestra.
+    property <bool> covered: Show.full || (root.compact ? Nav.risen : Nav.expanded);
+    if !root.compact: Sidebar { visible: !root.covered; x: 0; y: 8px; height: root.height - 104px; }
     pane := Rectangle {
+        visible: !root.covered;
         x: root.compact ? 0px : 264px;
         y: 0;
         width: root.width - self.x - (root.compact ? 0px : root.side-panel ? 352px : 8px);
@@ -483,8 +486,9 @@ export component App inherits Window {
         if Nav.page == Page.history: HistoryPage { width: 100%; height: 100%; }
         if Nav.page == Page.together: TogetherPage { width: 100%; height: 100%; }
     }
-    if root.side-panel && !root.compact: SidePanel { x: root.width - self.width - 8px; y: 0; height: pane.height; }
+    if root.side-panel && !root.compact && !root.covered: SidePanel { x: root.width - self.width - 8px; y: 0; height: pane.height; }
     if !root.compact: PlayerBar {
+        visible: !root.covered;
         y: root.height - self.height;
         song: Player.song;
         playing <=> Player.playing;
@@ -508,7 +512,7 @@ export component App inherits Window {
         skip(n) => { Player.skip(n); }
         close => { Nav.expanded = false; Nav.text-tools = false; if Nav.full { Nav.set-full(false); } }
     }
-    if root.compact: MobileBars { y: root.height - self.height; }
+    if root.compact: MobileBars { visible: !root.covered; y: root.height - self.height; }
     if root.compact: Drawer { width: 100%; height: 100%; }
     if root.compact: MobilePlayer { width: 100%; height: 100%; }
     if root.compact: MobileMenu { width: 100%; height: 100%; }
