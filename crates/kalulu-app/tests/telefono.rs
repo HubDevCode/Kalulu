@@ -144,25 +144,25 @@ fn il_dito() {
     phone.rest(400);
     let first = phone.pixels();
     let swipe = |from: f32, to: f32, ms: u64| {
-        phone.down(from, 300.0);
-        phone.slide(to, 303.0, ms);
+        phone.down(from, 400.0);
+        phone.slide(to, 403.0, ms);
         phone.up();
         phone.rest(700);
         phone.pixels()
     };
     let second = swipe(330.0, 180.0, 90);
     phone.shot("rapido-pagina-2");
-    assert!(!same(&first, &second, 200, 420), "il lancio non ha cambiato pagina");
+    assert!(!same(&first, &second, 320, 720), "il lancio non ha cambiato pagina");
     phone.rest(400);
-    assert!(same(&second, &phone.pixels(), 200, 420), "la riga si muove ancora da sola");
-    assert!(same(&first, &swipe(120.0, 270.0, 90), 200, 420), "tornando indietro non si ritrova la prima pagina");
-    assert!(same(&first, &swipe(300.0, 270.0, 400), 200, 420), "un tratto corto non torna al suo posto");
+    assert!(same(&second, &phone.pixels(), 320, 720), "la riga si muove ancora da sola");
+    assert!(same(&first, &swipe(120.0, 270.0, 90), 320, 720), "tornando indietro non si ritrova la prima pagina");
+    assert!(same(&first, &swipe(300.0, 270.0, 400), 320, 720), "un tratto corto non torna al suo posto");
     // Riprendendola al volo segue il dito da dove si trova.
-    phone.down(330.0, 300.0);
-    phone.slide(180.0, 303.0, 90);
+    phone.down(330.0, 400.0);
+    phone.slide(180.0, 403.0, 90);
     phone.up();
     phone.rest(60);
-    assert!(same(&first, &swipe(150.0, 330.0, 90), 200, 420), "presa al volo non torna indietro");
+    assert!(same(&first, &swipe(150.0, 330.0, 90), 320, 720), "presa al volo non torna indietro");
 
     // Tenuto premuto un brano si apre il menu, e quello non parte.
     nav.invoke_go(Page::History);
