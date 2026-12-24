@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Look } from "theme.slint";
+import { Clock, Theme, Look } from "theme.slint";
 import { Player } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, Panel, ButtonGroup, Slider, Switch } from "widgets.slint";
 
@@ -66,6 +66,7 @@ export global Sound {
 export component Visualizer inherits Rectangle {
     in property <color> tint: Theme.primary;
     in property <bool> mirrored;
+    in property <float> strength: 1;
     property <int> count: Sound.levels.length;
     property <length> step: root.width / max(1, root.count);
     for level[i] in Sound.levels: Rectangle {
@@ -75,7 +76,7 @@ export component Visualizer inherits Rectangle {
         width: root.step * 64%;
         height: self.tall;
         border-radius: self.width / 2;
-        background: root.tint.with-alpha(0.35 + 0.65 * level);
+        background: root.tint.with-alpha((0.35 + 0.65 * level) * root.strength);
     }
 }
 
@@ -86,25 +87,25 @@ export component Backdrop inherits Rectangle {
     property <float> blend: Player.haze-side;
     animate blend { duration: 900ms; easing: ease-in-out; }
     // Un giro ogni tre minuti: si vede il colore che scorre, non il disegno.
-    property <angle> turn;
-    Timer { interval: 50ms; running: Look.backdrop == 2 && Player.playing && root.visible; triggered => { root.turn = mod((root.turn + 0.1deg) / 1deg, 360) * 1deg; } }
+    property <angle> turn: Look.backdrop == 2 ? mod(Clock.slow * 0.002, 360) * 1deg : 0deg;
     if Look.backdrop == 1: Rectangle {
         Image { width: 100%; height: 100%; source: Player.haze-odd; image-fit: cover; opacity: 1 - root.blend; }
         Image { width: 100%; height: 100%; source: Player.haze-even; image-fit: cover; opacity: root.blend; }
     }
     if Look.backdrop == 2: Rectangle {
         property <length> big: max(root.width, root.height) * 1.5;
-        for spot in [{ x: 0.5, y: 0.5, size: 1.0, way: 1.0 }, { x: 0.12, y: 0.2, size: 0.62, way: -1.6 }, { x: 0.9, y: 0.85, size: 0.7, way: 1.3 }]: Rectangle {
+        for spot in [{ x: 0.5, y: 0.5, size: 1.0, way: 1.0 }, { x: 0.12, y: 0.2, size: 0.62, way: -1.6 }, { x: 0.9, y: 0.85, size: 0.7, way: 1.3 }]: blot := Rectangle {
             x: root.width * spot.x - self.width / 2;
             y: root.height * spot.y - self.height / 2;
             width: parent.big * spot.size;
             height: self.width;
-            opacity: spot.size == 1.0 ? 1 : 0.7;
+            // Nelle immagini, non qui: qui la macchia si disegnerebbe a parte, grande più dello schermo.
+            property <float> clear: spot.size == 1.0 ? 1 : 0.7;
             Rectangle {
                 width: 100%; height: 100%;
                 transform-rotation: root.turn * spot.way;
-                Image { width: 100%; height: 100%; source: spot.size == 1.0 ? Player.haze-odd : Player.mist-odd; image-fit: cover; opacity: 1 - root.blend; }
-                Image { width: 100%; height: 100%; source: spot.size == 1.0 ? Player.haze-even : Player.mist-even; image-fit: cover; opacity: root.blend; }
+                Image { width: 100%; height: 100%; source: spot.size == 1.0 ? Player.haze-odd : Player.mist-odd; image-fit: cover; visible: root.blend < 1; opacity: (1 - root.blend) * blot.clear; }
+                Image { width: 100%; height: 100%; source: spot.size == 1.0 ? Player.haze-even : Player.mist-even; image-fit: cover; visible: root.blend > 0; opacity: root.blend * blot.clear; }
             }
         }
     }
@@ -118,7 +119,7 @@ component Graph inherits Rectangle {
     border-radius: Theme.medium;
     background: Theme.container-low;
     clip: true;
-    Visualizer { opacity: 0.22; }
+    Visualizer { strength: 0.22; }
     for db in [-10, -5, 0, 5, 10]: Rectangle {
         y: root.height * (0.5 - db / (2 * Sound.span));
         height: 1px;

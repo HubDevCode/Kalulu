@@ -269,7 +269,7 @@ export component RecapCard inherits Rectangle {
         ArtistArt { width: 100%; height: 100%; song: { id: ["sole!", "terra", "luna"][i], cover: song.cover, tint: song.tint, shade: song.shade }; }
     }
     // Il coniglio, davanti a tutto.
-    Bunny { x: root.width - self.width - (root.narrow ? 6px : 26px); y: root.height - self.height * 0.86; width: root.height * 0.74; ink: Theme.on-primary-container; visible: Recap.covers.length == 0; }
+    Bunny { still: true; x: root.width - self.width - (root.narrow ? 6px : 26px); y: root.height - self.height * 0.86; width: root.height * 0.74; ink: Theme.on-primary-container; visible: Recap.covers.length == 0; }
     TouchArea { mouse-cursor: pointer; clicked => { Recap.start(); } }
     VerticalLayout {
         x: root.narrow ? 20px : 32px;

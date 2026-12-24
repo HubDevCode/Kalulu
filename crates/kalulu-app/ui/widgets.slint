@@ -1,4 +1,4 @@
-import { Theme, Song, Item, Kind, CoverStyle, Look, Wave } from "theme.slint";
+import { Clock, Theme, Song, Item, Kind, CoverStyle, Look, Wave } from "theme.slint";
 import { Player, Nav, Page } from "state.slint";
 import { LoadingShape } from "shapes.slint";
 
@@ -159,12 +159,11 @@ export component Vinyl inherits Rectangle {
     in property <bool> arm: true;
     in property <float> progress;
     // Tempo del giro, fermo in pausa.
-    property <angle> turn;
-    Timer {
-        interval: 33ms;
-        running: root.playing;
-        triggered => { root.turn = mod((root.turn + 6deg) / 1deg, 360) * 1deg; }
-    }
+    property <angle> turn: mod((root.sample ? root.own : Clock.ms) * 0.18, 360) * 1deg;
+    // Un esempio da guardare: gira anche se non suona niente.
+    in property <bool> sample;
+    property <int> own;
+    Timer { interval: 33ms; running: root.sample && root.visible; triggered => { root.own = mod(root.own + 33, 360000); } }
 
     disc := Rectangle {
         width: min(root.width, root.height);
@@ -200,8 +199,10 @@ export component Vinyl inherits Rectangle {
     if root.arm: Rectangle {
         property <length> d: disc.width;
         // Distanza della puntina dal centro, in diametri: 0.5 è il bordo, 0.22 la copertina.
-        property <float> reach: root.playing ? 0.48 - 0.24 * clamp(root.progress, 0, 1) : 0.62;
-        animate reach { duration: 450ms; easing: ease-in-out; }
+        // Si anima solo l'alzata: se si animasse anche il minutaggio, che cambia di continuo, non si fermerebbe mai.
+        property <float> down: root.playing ? 1 : 0;
+        animate down { duration: 450ms; easing: ease-in-out; }
+        property <float> reach: 0.62 - (0.14 + 0.24 * clamp(root.progress, 0, 1)) * self.down;
         // Triangolo perno-centro-puntina: lati 0.6177, 0.565 e `reach`. L'angolo tra il perno e
         // il centro è 150.95°, e la testina piegata sposta la puntina di 3.04°.
         property <angle> swing: 147.91deg - acos((0.7008 - reach * reach) / 0.698);
@@ -275,12 +276,11 @@ export component Cover inherits Rectangle {
 export component PlayingBars inherits Rectangle {
     in property <bool> moving: Player.playing;
     in property <color> tint: white;
-    property <float> beat;
+    property <float> beat: Clock.ms / 1000;
     property <length> wide: root.width * 20%;
     pure function tall(low: float, high: float, speed: float) -> length {
         return root.height * (root.moving ? low + (high - low) * abs(sin(root.beat * speed * 1rad)) : 0.25);
     }
-    Timer { interval: 66ms; running: root.moving && root.visible; triggered => { root.beat = root.beat > 2000 ? 0 : root.beat + 0.066; } }
     for i in 3: Rectangle {
         x: root.width * 10% + i * root.width * 30%;
         y: root.height - self.height;
@@ -288,7 +288,6 @@ export component PlayingBars inherits Rectangle {
         height: i == 0 ? root.tall(0.35, 1, 3.9) : i == 1 ? root.tall(0.25, 0.9, 3.1) : root.tall(0.5, 1, 4.6);
         border-radius: self.width / 2;
         background: root.tint;
-        animate height { duration: 90ms; }
     }
 }
 
@@ -300,6 +299,7 @@ export component SongRow inherits Rectangle {
     in property <bool> first;
     in property <bool> last;
     in property <length> corner: 16px;
+    in property <color> tone: Theme.container;
     // `length` dice quando, non quanto dura: si vede anche sul telefono, sotto al titolo.
     in property <bool> timed;
     // Si è tenuto premuto.
@@ -317,7 +317,7 @@ export component SongRow inherits Rectangle {
     // Dentro a una riga che scorre di lato non si trascina.
     in property <bool> swipes: true;
     height: root.grows ? max(64px, words.preferred-height + 12px) : 64px;
-    property <color> back: root.picked ? Theme.secondary-container : root.current ? Theme.primary-container : Theme.container;
+    property <color> back: root.picked ? Theme.secondary-container : root.current ? Theme.primary-container : root.tone;
     property <color> ink: root.current && !root.picked ? Theme.on-primary-container : Theme.on-surface;
     property <length> top: root.current ? root.height / 2 : root.first ? root.corner : 4px;
     property <length> low: root.current ? root.height / 2 : root.last ? root.corner : 4px;
@@ -327,8 +327,7 @@ export component SongRow inherits Rectangle {
     background: root.back.mix(root.ink, touch.pressed ? 88% : touch.has-hover ? 93% : 100%);
     animate background { duration: 150ms; }
     // La copertina del brano in ascolto gira nella sua forma.
-    property <float> turn;
-    Timer { interval: 66ms; running: root.current && Player.playing && root.visible; triggered => { root.turn = mod(root.turn + 1.6, 360); } }
+    property <float> turn: root.current ? mod(Clock.slow * 0.024, 360) : 0;
     // Sul telefono: verso destra suona dopo, verso sinistra va in coda, come in Meld.
     property <length> dragged: swipe.swiping ? clamp(swipe.current-position.x - swipe.pressed-position.x, -120px, 120px) : 0px;
     if root.dragged != 0px: Icon {
@@ -606,14 +605,9 @@ export component WaveBar inherits Seek {
     height: 24px;
     property <length> thick: Look.thickness * 1px;
     property <color> ink: Look.mono ? Theme.on-surface : Theme.primary;
-    property <length> phase;
+    property <length> phase: Look.wavy ? mod(Clock.ms * 0.04, 40) * 1px : 0px;
     property <length> swell: root.moving && Look.wavy ? 3px : 0px;
     animate swell { duration: 400ms; easing: ease-out; }
-    Timer {
-        interval: 33ms;
-        running: root.moving && Look.wavy;
-        triggered => { root.phase = mod((root.phase + 1.32px) / 1px, 40) * 1px; }
-    }
     // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.
     if root.head > 10px: Path {
         x: -root.thick / 2;

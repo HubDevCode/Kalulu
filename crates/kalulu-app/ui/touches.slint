@@ -1,5 +1,6 @@
 // Piccoli movimenti: titoli che scorrono, attese, coriandoli.
-import { Theme } from "theme.slint";
+import { Clock, Theme } from "theme.slint";
+import { Player } from "state.slint";
 import { Label } from "widgets.slint";
 
 // Un titolo che, se non ci sta, scorre tre volte e poi si ferma. Passandoci sopra riparte.
@@ -25,17 +26,22 @@ export component Marquee inherits Rectangle {
     changed text => { root.again(); }
     // Quando ci sta tutto (il telefono girato) torna al suo posto.
     changed long => { root.again(); }
+    // Mentre suona va insieme a tutto il resto, altrimenti da solo.
+    property <int> beat: root.long && root.trips < 3 ? Clock.ms : 0;
+    changed beat => { if Player.playing { root.step(); } }
+    function step() {
+        if !root.long || root.trips >= 3 { return; }
+        if root.rest > 0 {
+            root.rest -= 1;
+        } else {
+            root.moved += 1px;
+            if root.moved >= root.trip { root.moved = 0px; root.rest = 40; root.trips += 1; }
+        }
+    }
     Timer {
         interval: 33ms;
-        running: root.long && root.trips < 3;
-        triggered => {
-            if root.rest > 0 {
-                root.rest -= 1;
-            } else {
-                root.moved += 1px;
-                if root.moved >= root.trip { root.moved = 0px; root.rest = 40; root.trips += 1; }
-            }
-        }
+        running: root.long && root.trips < 3 && !Player.playing;
+        triggered => { root.step(); }
     }
     words := Text { x: root.long ? -root.moved : 0px; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
     if root.long && root.moved > 0px: Text { x: root.trip - root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }

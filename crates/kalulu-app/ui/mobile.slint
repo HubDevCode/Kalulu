@@ -177,6 +177,9 @@ component Sheet inherits Rectangle {
 export component MobilePlayer inherits Rectangle {
     property <float> shown: Nav.expanded ? 1 : 0;
     animate shown { duration: 400ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    property <bool> hides: root.shown >= 1;
+    init => { Nav.risen = root.hides; }
+    changed hides => { Nav.risen = root.hides; }
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
     // Col telefono girato la copertina sta a sinistra e il resto a destra.
     property <bool> wide: root.width > root.height;

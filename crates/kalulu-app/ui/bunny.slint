@@ -1,5 +1,5 @@
-import { Theme, Wave } from "theme.slint";
-import { Catalog } from "state.slint";
+import { Theme, Look, Wave } from "theme.slint";
+import { Catalog, Nav, Page } from "state.slint";
 import { LoadingShape } from "shapes.slint";
 
 // Il coniglio a tratti, di un colore solo. `phase` è 0 fermo, 1 ascolta, 2 cerca.
@@ -7,11 +7,13 @@ export component Bunny inherits Rectangle {
     in property <int> phase;
     in property <float> loud;
     in property <color> ink: white;
+    // Da solo in un angolo resta fermo: muoverlo costa quanto muovere tutta la finestra.
+    in property <bool> still;
     property <float> time;
     property <float> search: root.phase == 2 ? 1 : 0;
     animate search { duration: 600ms; easing: ease-in-out; }
     property <length> thick: root.width * 17 / 560;
-    Timer { interval: 33ms; running: root.visible; triggered => { root.time = root.time > 3000 ? 0 : root.time + 0.033; } }
+    Timer { interval: root.phase == 0 ? 66ms : 33ms; running: root.visible && !root.still; triggered => { root.time = root.time > 3000 ? 0 : root.time + (root.phase == 0 ? 0.066 : 0.033); } }
     height: self.width;
     // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.
     Path {
@@ -63,4 +65,73 @@ export component BunnyButton inherits Rectangle {
     if Catalog.hearing == 2: LoadingShape { width: root.size * 1.42; tint: root.fill; }
     Bunny { ink: Theme.on-primary-container; width: root.size * 80%; phase: Catalog.hearing; loud: Catalog.loudness; }
     tap := TouchArea { mouse-cursor: pointer; clicked => { Catalog.recognize(); } }
+}
+
+// Il saluto all'avvio: il coniglio si sveglia con la musica mentre la home si prepara. Quando è pronta
+// salta via, e la forma su cui stava si allarga fino a diventare l'app.
+export component Greeting inherits Rectangle {
+    property <duration> last;
+    property <float> time;
+    // Da 0 a 1 mentre se ne va.
+    property <float> leave;
+    property <bool> ready: Catalog.shelves.length > 0 || Catalog.problem != "" || Nav.page != Page.home || Nav.setup;
+    property <bool> leaving;
+    property <length> side: clamp(min(root.width, root.height) * 46%, 130px, 340px);
+    property <float> grown: clamp((root.leave - 0.4) / 0.45, 0, 1);
+    init => { root.last = animation-tick(); }
+    Timer {
+        interval: 16ms; running: true;
+        triggered => {
+            // Se il computer è impegnato si rallenta, senza saltare pezzi.
+            root.time += min(50, (animation-tick() - root.last) / 1ms) / 1000;
+            if root.leaving { root.leave = min(1, root.leave + min(50, (animation-tick() - root.last) / 1ms) / 800); }
+            root.last = animation-tick();
+            // La storia si vede intera, ma non si aspetta la rete all'infinito.
+            if root.time > 2.65 && (root.ready || root.time > 9) { root.leaving = true; }
+            if root.leave >= 1 { Nav.starting = false; }
+        }
+    }
+    // Il fondo ha il colore della forma, così il coniglio si legge anche quando ne esce.
+    background: Theme.primary-container;
+    opacity: root.leave < 0.85 ? 1 : 1 - (root.leave - 0.85) / 0.15;
+    clip: true;
+    accessible-role: progress-indicator;
+    accessible-label: "Kalulu si sta aprendo";
+    TouchArea { }
+    Path {
+        property <float> pop: min(1, root.time / 0.35);
+        width: root.side * 1.75 * (0.4 + 0.6 * (1 - pow(1 - self.pop, 3))) + max(root.width, root.height) * 2.2 * root.grown * root.grown;
+        height: self.width;
+        y: (root.height - self.height) / 2 - root.side * 0.16 * (1 - root.grown);
+        viewbox-width: 48; viewbox-height: 48;
+        commands: Wave.loading(root.time * 1000);
+        fill: Theme.primary-container.mix(Theme.on-primary-container, 86%).mix(Theme.surface, 1 - min(1, root.grown * 3));
+    }
+    bunny := Rectangle {
+        // Il quadrato del disegno è di 900 unità, il coniglio ne occupa 520.
+        width: root.side * 900 / 560; height: self.width;
+        y: root.height / 2 - root.side * 0.16 - self.height * 0.62 - root.height * pow(max(0, (root.leave - 0.3) / 0.35), 2);
+        property <length> thick: self.width * 17 / 900 * clamp(root.time / 0.35, 0.01, 1);
+        Path {
+            width: parent.width + parent.thick; height: self.width;
+            viewbox-x: -120; viewbox-y: -230; viewbox-width: 900; viewbox-height: 900;
+            commands: Wave.intro(false, root.time, root.leave);
+            stroke: Theme.on-primary-container; stroke-width: parent.thick;
+            stroke-line-cap: round; stroke-line-join: round;
+        }
+        Path {
+            width: 100%; height: 100%;
+            viewbox-x: -120; viewbox-y: -230; viewbox-width: 900; viewbox-height: 900;
+            commands: Wave.intro(true, root.time, root.leave);
+            fill: Theme.on-primary-container;
+        }
+    }
+    Image {
+        property <float> shown: clamp((root.time - 1.0) / 0.4, 0, 1);
+        width: root.side * 0.8;
+        y: root.height / 2 + root.side * 0.66 + 14px * pow(1 - self.shown, 3);
+        opacity: self.shown * max(0, 1 - root.leave * 4);
+        source: @image-url("../assets/logo.png");
+        colorize: Theme.on-primary-container;
+    }
 }

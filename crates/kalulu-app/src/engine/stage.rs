@@ -1,16 +1,16 @@
 //! Il visualizer in tempo reale: ascolta ciò che esce dalle casse e aggiorna i tratti.
 
+use super::pulse::Late;
 use super::*;
 use crate::Show;
 use crate::visualizer::{self, FRAME, Look, PALETTES, STYLES, Scene};
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::sync::mpsc::{Sender, channel};
 
-/// Nel riquadro bastano trenta scene al secondo, a tutto schermo ne servono sessanta.
-const SMALL_FRAME: Duration = Duration::from_millis(33);
-const FULL_FRAME: Duration = Duration::from_millis(16);
+/// Trenta scene al secondo: di più scalda il computer e non si vede.
+const EVERY_SCENE: Duration = Duration::from_millis(33);
 /// Il lato più lungo dell'immagine: di più scalda il computer e su forme così morbide non si vede.
-const WIDEST: f32 = 1024.0;
+const WIDEST: f32 = 800.0;
 
 /// Una scena da disegnare. Senza suono si ridisegna quella di prima.
 struct Job {
@@ -56,7 +56,7 @@ fn painter(busy: Arc<AtomicBool>) -> Sender<Job> {
                 busy.store(false, Relaxed);
                 if let Some(drawn) = drawn {
                     e.theatre.bass.set(drawn.1);
-                    e.ui(|app| show_drawn(app, drawn));
+                    e.with_pulse(Late::Scene, |app| show_drawn(app, drawn));
                 }
             });
         }
@@ -124,10 +124,9 @@ impl Engine {
                 timer.stop();
                 return;
             }
-            let every = if show.get_full() { FULL_FRAME } else { SMALL_FRAME };
-            if !timer.running() || timer.interval() != every {
+            if !timer.running() {
                 self.theatre.last.set(None);
-                timer.start(TimerMode::Repeated, every, || with(|e| e.show_scene()));
+                timer.start(TimerMode::Repeated, EVERY_SCENE, || with(|e| e.show_scene()));
             }
         });
     }
@@ -154,7 +153,7 @@ impl Engine {
     fn order_scene(&self, sound: Option<(Vec<f32>, f32)>) {
         let room = self.theatre.room.get();
         self.ui(|app| {
-            let scale = app.window().scale_factor().min(WIDEST / room.0.max(room.1).max(1.0));
+            let scale = app.window().scale_factor().min(WIDEST / room.0.max(room.1).max(1.0)).min(1.0);
             let mut painter = self.theatre.painter.borrow_mut();
             let painter = painter.get_or_insert_with(|| painter_of(&self.theatre));
             self.theatre.busy.store(painter.send(Job { sound, look: look(app), room, scale }).is_ok(), Relaxed);

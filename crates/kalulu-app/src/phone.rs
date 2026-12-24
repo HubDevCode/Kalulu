@@ -29,6 +29,9 @@ pub fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         _ => {}
     })?;
     let app = crate::open()?;
+    app.global::<crate::Nav>().set_starting(true);
+    // Gli schermi a 90 o 120 Hz: sessanta disegni al secondo bastano.
+    let _ = app.window().set_rendering_notifier(|state, _| crate::rest_between_frames(&state));
     let result = app.run();
     crate::close();
     if let Err(e) = result {

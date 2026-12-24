@@ -1,5 +1,6 @@
 //! Copertine animate, videoclip e filmati degli artisti.
 
+use super::pulse::Late;
 use super::*;
 use kalulu_player::film::{Film, Picture};
 use kalulu_youtube::Segment;
@@ -19,7 +20,7 @@ const FRAME: Duration = Duration::from_millis(38);
 /// Immagini pronte in anticipo: circa mezzo secondo, una ventina di MB.
 const AHEAD: usize = 14;
 /// Dopo una pausa così lunga (la rete, il computer sospeso) l'orologio riparte da qui.
-const LATE: Duration = Duration::from_millis(500);
+const BEHIND: Duration = Duration::from_millis(500);
 
 /// Un filmato che gira. Si ferma quando viene buttato.
 pub(super) struct Reel {
@@ -36,7 +37,7 @@ impl Drop for Reel {
     }
 }
 
-type Show = fn(&App, SharedPixelBuffer<Rgb8Pixel>);
+type Show = (Late, fn(&App, SharedPixelBuffer<Rgb8Pixel>));
 
 fn show_cover(app: &App, picture: SharedPixelBuffer<Rgb8Pixel>) {
     app.global::<Player>().set_film(Image::from_rgb8(picture));
@@ -161,7 +162,7 @@ fn run(source: &str, clip: &Clip, side: u32, stop: &Arc<AtomicBool>, paused: &At
             };
             let due = start + Duration::from_millis(picture.at_ms.saturating_sub(first));
             std::thread::sleep(due.saturating_duration_since(Instant::now()));
-            clock = (due.elapsed() < LATE).then_some((start, turn, first));
+            clock = (due.elapsed() < BEHIND).then_some((start, turn, first));
             // Se la grafica è indietro questa immagine si salta.
             if busy.swap(true, Relaxed) {
                 continue;
@@ -171,7 +172,12 @@ fn run(source: &str, clip: &Clip, side: u32, stop: &Arc<AtomicBool>, paused: &At
             on_screen(move |e| {
                 busy.store(false, Relaxed);
                 if !stop.load(Relaxed) {
-                    e.ui(|app| show(app, pixels));
+                    let (slot, show) = show;
+                    e.with_pulse(slot, move |app| {
+                        if !stop.load(Relaxed) {
+                            show(app, pixels);
+                        }
+                    });
                 }
             });
         }
@@ -270,10 +276,12 @@ fn follow(clip: &Clip, map: &[Segment], height: u32, beat: &Beat, stop: &Arc<Ato
                 let stop = stop.clone();
                 on_screen(move |e| {
                     if !stop.load(Relaxed) {
-                        e.ui(|app| {
-                            let player = app.global::<Player>();
-                            player.set_video(Image::from_rgb8(pixels));
-                            player.set_video_busy(false);
+                        e.with_pulse(Late::Video, move |app| {
+                            if !stop.load(Relaxed) {
+                                let player = app.global::<Player>();
+                                player.set_video(Image::from_rgb8(pixels));
+                                player.set_video_busy(false);
+                            }
                         });
                     }
                 });
@@ -453,10 +461,10 @@ impl Engine {
         let keep = clip.source != Source::MusicVideo;
         let source = move || if keep { Some(visuals.save(&url)?.to_string_lossy().into_owned()) } else { Some(url) };
         let (side, show): (u32, Show) = match clip.source {
-            Source::AppleMusic => (SIDE, show_cover),
-            Source::SpotifyCanvas => (CANVAS, show_canvas),
+            Source::AppleMusic => (SIDE, (Late::Film, show_cover)),
+            Source::SpotifyCanvas => (CANVAS, (Late::Canvas, show_canvas)),
             // Più grande dello schermo non serve a nessuno.
-            Source::MusicVideo => (Some(self.saved.borrow().motion.canvas_height).filter(|h| *h > 0).unwrap_or(CANVAS), show_canvas),
+            Source::MusicVideo => (Some(self.saved.borrow().motion.canvas_height).filter(|h| *h > 0).unwrap_or(CANVAS), (Late::Canvas, show_canvas)),
         };
         let mut reel = Reel::start(clip.clone(), side, source, show, move || broken.0.failed(&broken.1));
         reel.canvas = clip.source != Source::AppleMusic;
@@ -488,7 +496,7 @@ impl Engine {
                 let visuals = e.visuals.clone();
                 let clip = Clip::simple(Source::AppleMusic, url.clone());
                 let source = move || Some(visuals.save(&url)?.to_string_lossy().into_owned());
-                let reel = Reel::start(clip, SIDE, source, |app, picture| app.global::<Catalog>().set_film(Image::from_rgb8(picture)), || {});
+                let reel = Reel::start(clip, SIDE, source, (Late::Artist, |app, picture| app.global::<Catalog>().set_film(Image::from_rgb8(picture))), || {});
                 e.artist_reel.replace(Some(reel));
             }
         });

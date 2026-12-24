@@ -72,6 +72,13 @@ export global Brand {
     out property <color> violet: #8b5cf6;
 }
 
+// Il tempo passato ad ascoltare, in millisecondi: fermo in pausa. Chi si muove con la musica segue questo,
+// così la finestra si ridisegna una volta sola per tutti. `slow` va a scatti, per i giri lenti.
+export global Clock {
+    in property <int> ms;
+    in property <int> slow;
+}
+
 export global Wave {
     // Comandi SVG di un'onda larga `width`, spostata di `phase`.
     pure callback path(width: length, wavelength: length, amplitude: length, phase: length) -> string;
@@ -86,6 +93,8 @@ export global Wave {
     pure callback spinning(cover: image, turn: float) -> image;
     // Il coniglio: tratti o parti piene, secondi, quanto cerca e quanto sente.
     pure callback bunny(solid: bool, time: float, search: float, loud: float) -> string;
+    // Lo stesso che si sveglia all'avvio, dopo quei secondi; `leave` va da 0 a 1 mentre salta via.
+    pure callback intro(solid: bool, time: float, leave: float) -> string;
 }
 
 export struct Song {

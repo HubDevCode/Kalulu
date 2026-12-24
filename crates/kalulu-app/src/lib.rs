@@ -38,6 +38,8 @@ fn blank() -> Result<App, slint::PlatformError> {
     app.global::<Wave>().on_outline(|id| shapes::outline(&id).into());
     app.global::<Wave>().on_spinning(shapes::spinning);
     app.global::<Wave>().on_bunny(|solid, time, search, loud| bunny::draw(solid, time, search, loud).into());
+    app.global::<Wave>().on_intro(|solid, time, leave| bunny::intro(solid, time, leave).into());
+    app.global::<Nav>().set_version(env!("CARGO_PKG_VERSION").into());
     app.global::<Wave>().on_path(|width, wavelength, amplitude, phase| {
         theme::wave(width, wavelength, amplitude, phase).into()
     });
@@ -48,6 +50,19 @@ fn blank() -> Result<App, slint::PlatformError> {
 #[cfg(not(target_os = "android"))]
 fn deliver(_: &std::path::Path) -> Result<(), String> {
     Ok(())
+}
+
+/// Sugli schermi veloci (120, 165 Hz) ogni animazione ridisegnerebbe la finestra a ogni scatto dello schermo:
+/// sessanta volte al secondo bastano. Va chiamata a ogni passo del disegno.
+pub fn rest_between_frames(state: &slint::RenderingState) {
+    const LEAST: std::time::Duration = std::time::Duration::from_millis(15);
+    thread_local!(static LAST: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
+    if matches!(state, slint::RenderingState::BeforeRendering) {
+        if let Some(last) = LAST.get() {
+            std::thread::sleep(LEAST.saturating_sub(last.elapsed()));
+        }
+        LAST.set(Some(std::time::Instant::now()));
+    }
 }
 
 /// Prepara la finestra col motore acceso. Alla fine va chiamata [`close`].
@@ -87,10 +102,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let app = open()?;
+    app.global::<Nav>().set_starting(true);
     if let Some(instance) = instance {
         instance.listen(engine::called);
     }
     engine::called(link);
+    // Senza scheda grafica non si può sapere quando si disegna: lì il ritmo resta quello dello schermo.
+    let _ = app.window().set_rendering_notifier(|state, _| rest_between_frames(&state));
     // Il nome con cui il desktop riconosce la finestra.
     slint::set_xdg_app_id("kalulu")?;
     let result = app.run();
