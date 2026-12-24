@@ -37,7 +37,10 @@ pub(super) fn connect(app: &App) {
 
 /// Kalulu si vede o no. Quando non si vede testi, onde e filmati si fermano.
 pub fn seen(now: bool) {
-    with(|e| e.ui(|app| app.global::<Look>().set_asleep(!now)));
+    with(|e| {
+        e.ui(|app| app.global::<Look>().set_asleep(!now));
+        e.pace_pulse();
+    });
 }
 
 /// Vero se si può già; altrimenti lo si chiede e la risposta arriva a `connect`.

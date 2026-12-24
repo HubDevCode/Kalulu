@@ -65,7 +65,8 @@ impl Engine {
                 || app.global::<Show>().get_watched()
                 || app.global::<Sound>().get_watched()
                 || (lyrics.get_watched() && lyrics.get_synced());
-            let every = if fast { FAST } else { CALM };
+            // A schermo spento basta tenere il conto.
+            let every = if app.global::<Look>().get_asleep() { SLOW } else if fast { FAST } else { CALM };
             if !timer.running() || timer.interval() != every {
                 timer.start(TimerMode::Repeated, every, || with(|e| e.beat_once()));
             }
