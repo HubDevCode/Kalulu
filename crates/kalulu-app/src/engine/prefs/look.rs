@@ -1,12 +1,33 @@
 //! Aspetto: tema, font, disposizione, lettore e copertina.
 
 use super::*;
-use kalulu_visuals::{Settings as Films, Size};
+use kalulu_visuals::{Settings as Films, Size, Source};
 
 const DENSITIES: [f32; 10] = [2.0, 1.75, 1.5, 1.25, 1.15, 1.0, 0.85, 0.75, 0.65, 0.55];
 const SIZES: [Size; 4] = [Size::Low, Size::Medium, Size::High, Size::Original];
 const SIZE_NAMES: [&str; 4] = ["360p", "720p", "1080p", "Originale"];
-const HEIGHTS: [u32; 4] = [360, 480, 720, 1080];
+/// Zero è automatica.
+const HEIGHTS: [u32; 6] = [0, 2160, 1440, 1080, 720, 480];
+const HEIGHT_NAMES: [&str; 6] = ["Automatica", "2160p", "1440p", "1080p", "720p", "480p"];
+
+fn height_at(height: u32) -> i32 {
+    HEIGHTS.iter().position(|h| *h == height).unwrap_or(5) as i32
+}
+
+fn source_name(source: Source) -> &'static str {
+    match source {
+        Source::MusicVideo => "Video musicale da YouTube",
+        Source::SpotifyCanvas => "Canvas di Spotify",
+        Source::AppleMusic => "Apple Music",
+    }
+}
+
+/// Le fonti in ordine, comprese quelle spente.
+fn order(films: &Films) -> Vec<Source> {
+    let mut all = films.order.clone();
+    all.extend(Films::default().order.into_iter().filter(|s| !films.order.contains(s)));
+    all
+}
 
 fn size_at(size: Size) -> i32 {
     SIZES.iter().position(|s| *s == size).unwrap_or(1) as i32
@@ -85,6 +106,7 @@ impl Engine {
             group("Schede di navigazione", vec![
                 Row::choice("first-page", "Scheda iniziale predefinita", "Scegli la scheda da aprire all'avvio dell'app", &["Home", "Cerca", "Libreria"], c.first_page, |s, i| s.choices.first_page = i),
                 Row::toggle("bottom-bar", "Forza la barra di navigazione inferiore", "", c.bottom_bar, |s, on| s.choices.bottom_bar = on),
+                Row::link("spots", "Menu laterale e icone in alto", "Scegli quali pagine ci sono nel menu e accanto al logo sul telefono"),
             ]),
             group("Layout", vec![Row::switch(
                 "tray",
@@ -98,7 +120,7 @@ impl Engine {
             )]),
             group("Lettore", vec![
                 Row::link("player-style", "Stile lettore", "Lettore, copertina, sfondi, cursore, colore dei pulsanti"),
-                Row::link("artwork", "Copertina", "Copertine animate, fonti delle immagini e qualità video"),
+                Row::link("artwork", "Copertina", "Canvas, copertine animate, fonti e qualità video"),
             ]),
         ]);
 
@@ -123,25 +145,58 @@ impl Engine {
         ]);
 
         let films = &saved.motion;
+        let all = order(films);
+        let sources = all
+            .iter()
+            .enumerate()
+            .map(|(i, source)| {
+                let source = *source;
+                let able = match source {
+                    Source::AppleMusic => films.covers,
+                    Source::SpotifyCanvas => films.canvas,
+                    Source::MusicVideo => films.canvas && films.videos,
+                };
+                Row::switch(&format!("canvas-source:{source:?}"), source_name(source), "", !films.off.contains(&source), move |e, on| {
+                    e.film(|f| {
+                        f.off.retain(|s| *s != source);
+                        if !on {
+                            f.off.push(source);
+                        }
+                    })
+                })
+                .shifts(move |e, by| {
+                    e.film(|f| {
+                        f.order = order(f);
+                        shift(&mut f.order, i, by);
+                    })
+                })
+                .when(able)
+            })
+            .collect();
         let artwork = page("artwork", "Copertina", "appearance", vec![
             group("Riproduzione", vec![
-                Row::switch("canvas", "Canvas", "Quando scegli «Video» e il brano non ha un videoclip, mostra il breve filmato di Spotify", films.canvas, |e, on| e.film(|f| f.canvas = on)),
-                Row::switch("covers", "Copertine animate", "Quando scegli «Brano», mostra le copertine animate di Apple Music se ci sono. Richiede più spazio di archiviazione e dati", films.covers, |e, on| e.film(|f| f.covers = on)),
+                Row::switch("canvas", "Canvas", "Riproduci i video Canvas di Spotify e YouTube sullo sfondo del lettore aperto quando disponibili. Richiede più spazio di archiviazione e dati", films.canvas, |e, on| e.film(|f| f.canvas = on)),
+                Row::switch("covers", "Copertine animate", "Mostra le copertine animate da Apple Music, quando disponibili. Richiede più spazio di archiviazione e dati", films.covers, |e, on| e.film(|f| f.covers = on)),
                 Row::pick("cover-size", "Qualità copertine animate", "Le clip a risoluzione singola usano la risoluzione originale", &SIZE_NAMES, size_at(films.cover_size), |e, i| e.film(|f| f.cover_size = SIZES[i.min(3)])).when(films.covers),
+            ]),
+            noted("Ordine fonti Canvas", "Scegli la priorità delle fonti: si vede la prima che ha qualcosa per il brano. Quelle di Spotify e YouTube fanno da sfondo, quella di Apple Music anima la copertina.", sources),
+            group("Canvas video di YouTube", vec![
+                Row::pick("canvas-height", "Qualità canvas di YouTube", "Risoluzione per i video musicali di YouTube usati come sfondo canvas", &HEIGHT_NAMES, height_at(films.canvas_height), |e, i| e.film(|f| f.canvas_height = HEIGHTS[i.min(5)])).when(films.canvas && films.videos),
             ]),
             group("Artisti", vec![
                 Row::switch("artist-images", "Immagini artista Apple Music", "Usa immagini profilo ad alta risoluzione di Apple Music nelle pagine degli artisti", films.artist_images, |e, on| e.film(|f| f.artist_images = on)),
                 Row::switch("artist-videos", "Video profili artista Apple Music", "Riproduci i video profilo animati di Apple Music nelle pagine degli artisti quando disponibili", films.artist_videos, |e, on| e.film(|f| f.artist_videos = on)),
                 Row::pick("artist-size", "Qualità video profilo artista", "Scegli la risoluzione massima per i video animati del profilo artista", &SIZE_NAMES, size_at(films.artist_video_size), |e, i| e.film(|f| f.artist_video_size = SIZES[i.min(3)])).when(films.artist_videos),
             ]),
-            group("Videoclip", vec![Row::pick(
-                "video-height",
-                "Qualità dei videoclip",
-                "Risoluzione dei video musicali di YouTube",
-                &["360p", "480p", "720p", "1080p"],
-                HEIGHTS.iter().position(|h| *h == films.video_height).unwrap_or(1) as i32,
-                |e, i| e.film(|f| f.video_height = HEIGHTS[i.min(3)]),
-            )]),
+            group("Video musicali", vec![
+                Row::switch("videos", "Riproduci video musicali", "Mostra il video per i brani che ne hanno uno (consuma più dati)", films.videos, |e, on| {
+                    e.film(|f| f.videos = on);
+                    if !on {
+                        e.set_video(false);
+                    }
+                }),
+                Row::pick("video-height", "Qualità video musicale", "Risoluzione predefinita per i video musicali", &HEIGHT_NAMES, height_at(films.video_height), |e, i| e.film(|f| f.video_height = HEIGHTS[i.min(5)])).when(films.videos),
+            ]),
         ]);
 
         let fonts = self.fonts.borrow().clone();
@@ -180,7 +235,23 @@ impl Engine {
             .when(!saved.library.covers.is_empty()),
         );
         let covers = page("collections", "Copertine delle raccolte", "appearance", vec![noted("Raccolte", "Tocca una raccolta per scegliere un'immagine. Per le tue playlist usa «Cambia copertina» nel menu coi tre puntini.", covers)]);
-        vec![appearance, style, artwork, covers, fonts_page]
+        let names: Vec<&str> = std::iter::once("Nessuna").chain(spots::ALL.iter().map(|s| s.1)).collect();
+        let icons = ["Prima icona", "Seconda icona", "Terza icona"].iter().enumerate().map(|(at, title)| {
+            let chosen = c.top_icons.get(at).and_then(|id| spots::ALL.iter().position(|s| s.0 == id)).map_or(0, |i| i as i32 + 1);
+            Row::choice(&format!("icon:{at}"), title, "", &names, chosen, move |s, i| {
+                let id = (i as usize).checked_sub(1).and_then(|i| spots::ALL.get(i)).map(|s| s.0);
+                spots::place(&mut s.choices.top_icons, at, id);
+            })
+        });
+        let menu = spots::ALL.iter().map(|(id, title, _)| {
+            let on = !c.hidden_spots.iter().any(|h| h == id);
+            Row::toggle(&format!("spot:{id}"), title, "", on, move |s, on| spots::show(&mut s.choices.hidden_spots, id, on))
+        });
+        let spots = page("spots", "Menu laterale e icone in alto", "appearance", vec![
+            noted("Icone in alto sul telefono", "Stanno a destra del logo, nella Home.", icons.collect()),
+            noted("Menu laterale", "Impostazioni e Servizi collegati si aprono sempre anche toccando il profilo in cima al menu.", menu.collect()),
+        ]);
+        vec![appearance, style, artwork, covers, spots, fonts_page]
     }
 
     fn film(self: &Rc<Self>, change: impl FnOnce(&mut Films)) {
@@ -231,6 +302,12 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_sources_go_last() {
+        let films = Films { order: vec![Source::AppleMusic], ..Default::default() };
+        assert_eq!(order(&films), [Source::AppleMusic, Source::MusicVideo, Source::SpotifyCanvas]);
+    }
 
     #[test]
     fn rows_move_only_where_there_is_room() {

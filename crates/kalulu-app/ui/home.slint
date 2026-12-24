@@ -1,10 +1,11 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, Item, Kind } from "theme.slint";
-import { Player, Catalog, Nav, Page } from "state.slint";
+import { Player, Catalog, Nav } from "state.slint";
 import { Recap, RecapCard } from "extra.slint";
 import { SkeletonShelf } from "touches.slint";
 import { ContainedLoading } from "shapes.slint";
 import { SectionTitle, Carousel, SongPages, MoodGrid, SpeedDial } from "carousel.slint";
+import { Spots } from "spots.slint";
 import { Problem } from "pages.slint";
 import { Muted, IconButton, ChipRow, SongRow } from "widgets.slint";
 
@@ -63,7 +64,6 @@ export component HomePage inherits Rectangle {
         IconButton { x: 8px; label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } }
         Image { y: 14px; width: 118px; source: @image-url("../assets/logo.png"); }
         Muted { y: 36px; text: Nav.greeting; }
-        IconButton { x: parent.width - 88px; label: "I tuoi ascolti"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Nav.go(Page.stats); } }
-        IconButton { x: parent.width - 48px; label: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { Nav.go(Page.history); } }
+        for spot[i] in Spots.icons: IconButton { x: parent.width - 8px - (Spots.icons.length - i) * 40px; label: spot.text; icon: Spots.icon(spot.id); clicked => { Spots.visit(spot.id); } }
     }
 }

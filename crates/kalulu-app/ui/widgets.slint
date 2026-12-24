@@ -56,7 +56,7 @@ export component IconButton inherits Rectangle {
     opacity: root.enabled ? 1 : 0.38;
     border-radius: touch.pressed ? 8px : root.selected ? 12px : self.height / 2;
     animate border-radius { duration: Theme.quick; easing: ease-out-back; }
-    background: root.selected ? Theme.secondary-container : root.filled ? Theme.container-highest : transparent;
+    background: root.selected ? Theme.secondary-container : root.filled ? (Player.canvas-on ? #00000033 : Theme.container-highest) : transparent;
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;

@@ -1,0 +1,55 @@
+import { Kind } from "theme.slint";
+import { Nav, Page } from "state.slint";
+import { Prefs } from "prefs.slint";
+
+export struct Spot { id: string, text: string }
+export struct SpotGroup { title: string, rows: [Spot] }
+
+// Le pagine a cui portano il menu laterale e le icone in alto. Quali si vedono lo dice Rust.
+export global Spots {
+    in property <[SpotGroup]> groups;
+    in property <[Spot]> icons;
+    pure public function icon(id: string) -> image {
+        if id == "home" { return @image-url("../assets/icons/home.svg"); }
+        if id == "search" { return @image-url("../assets/icons/search.svg"); }
+        if id == "radio" { return @image-url("../assets/icons/radio.svg"); }
+        if id == "podcasts" { return @image-url("../assets/icons/podcast.svg"); }
+        if id == "queue" { return @image-url("../assets/icons/queue.svg"); }
+        if id == "dj" { return @image-url("../assets/icons/dj.svg"); }
+        if id == "equalizer" { return @image-url("../assets/icons/equalizer.svg"); }
+        if id == "history" { return @image-url("../assets/icons/history.svg"); }
+        if id == "together" { return @image-url("../assets/icons/group.svg"); }
+        if id == "stats" { return @image-url("../assets/icons/visualizer.svg"); }
+        if id == "library" { return @image-url("../assets/icons/library.svg"); }
+        if id == "downloads" { return @image-url("../assets/icons/download.svg"); }
+        if id == "local" { return @image-url("../assets/icons/computer.svg"); }
+        if id == "services" { return @image-url("../assets/icons/link.svg"); }
+        return @image-url("../assets/icons/settings.svg");
+    }
+    pure public function here(id: string) -> bool {
+        if id == "radio" || id == "local" { return Nav.page == Page.collection && Nav.item.song.id == id; }
+        if id == "settings" { return Prefs.open && !Prefs.services; }
+        if id == "services" { return Prefs.open && Prefs.services; }
+        return (id == "home" && Nav.page == Page.home) || (id == "search" && Nav.page == Page.search) || (id == "podcasts" && Nav.page == Page.podcasts)
+            || (id == "queue" && Nav.page == Page.queue) || (id == "dj" && Nav.page == Page.dj) || (id == "equalizer" && Nav.page == Page.equalizer)
+            || (id == "history" && Nav.page == Page.history) || (id == "together" && Nav.page == Page.together) || (id == "stats" && Nav.page == Page.stats)
+            || (id == "library" && Nav.page == Page.library) || (id == "downloads" && Nav.page == Page.downloads);
+    }
+    public function visit(id: string) {
+        if id == "home" { Nav.go(Page.home); }
+        if id == "search" { Nav.go(Page.search); }
+        if id == "podcasts" { Nav.go(Page.podcasts); }
+        if id == "queue" { Nav.go(Page.queue); }
+        if id == "dj" { Nav.go(Page.dj); }
+        if id == "equalizer" { Nav.go(Page.equalizer); }
+        if id == "history" { Nav.go(Page.history); }
+        if id == "together" { Nav.go(Page.together); }
+        if id == "stats" { Nav.go(Page.stats); }
+        if id == "library" { Nav.go(Page.library); }
+        if id == "downloads" { Nav.go(Page.downloads); }
+        if id == "radio" { Nav.show({ kind: Kind.playlist, song: { id: "radio", title: "Radio", artist: "Una stazione per ogni momento", tint: #7a5af0, shade: #1d1040 } }); }
+        if id == "local" { Nav.show({ kind: Kind.playlist, song: { id: "local", title: "Musica sul computer", tint: #7a5af0, shade: #1d1040 } }); }
+        if id == "settings" { Nav.drawer = false; Prefs.show(""); }
+        if id == "services" { Nav.drawer = false; Prefs.show("services"); }
+    }
+}

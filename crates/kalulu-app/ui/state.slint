@@ -63,6 +63,13 @@ export global Player {
     in property <bool> video-busy;
     in property <image> video;
     callback show-video(bool);
+    // Il Canvas: riempie lo sfondo del player aperto. La copia sfocata sta dietro a quelli stretti sul computer.
+    in property <image> canvas;
+    in property <image> canvas-soft;
+    out property <bool> canvas-on: root.canvas.width > 0 && !root.video-on;
+    out property <bool> canvas-tall: root.canvas.height > root.canvas.width;
+    // Toccando il Canvas restano solo titolo e riga del testo.
+    in-out property <bool> canvas-bare;
     // Caricamento o errore, al posto dell'artista.
     in property <string> note;
     in property <DeckInfo> deck;
@@ -262,6 +269,10 @@ export global Nav {
     callback undo();
     in-out property <bool> lyrics;
     in-out property <bool> queue;
+    // Il player grande da solo, senza testo né coda.
+    in-out property <bool> alone;
+    // I comandi del testo.
+    in-out property <bool> text-tools;
     in property <string> greeting: "Ciao";
     // Configurazione iniziale: al primo avvio e quando la si riapre dalle impostazioni.
     in-out property <bool> setup;
@@ -282,6 +293,7 @@ export global Nav {
         root.menu = false;
         root.lyrics = false;
         root.queue = false;
+        root.text-tools = false;
     }
     public function show(item: Item) {
         if item.kind == Kind.song {

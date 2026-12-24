@@ -4,7 +4,7 @@ use kalulu_app::{Catalog, CoverStyle, Dialog, Item, Kind, Look, Nav, Page, Playe
 use slint::{
     ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
     platform::{
-        Platform, WindowAdapter,
+        Platform, WindowAdapter, WindowEvent,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     },
 };
@@ -61,6 +61,25 @@ fn schermate() {
         png.set_color(png::ColorType::Rgb);
         let bytes: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
         png.write_header().unwrap().write_image_data(&bytes).unwrap();
+    };
+    // Fino in fondo con la rotella.
+    let scroll_down = || {
+        let size = window.size();
+        slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|_| {});
+        let position = slint::LogicalPosition::new(size.width as f32 * 0.5, size.height as f32 * 0.5);
+        window.dispatch_event(WindowEvent::PointerScrolled { position, delta_x: 0.0, delta_y: -50_000.0 });
+        window.dispatch_event(WindowEvent::PointerExited);
+    };
+    // Un Canvas finto: strisce di colore, così si vede com'è tagliato.
+    let clip = |width: u32, height: u32| {
+        let mut pixels = slint::SharedPixelBuffer::<Rgb8Pixel>::new(width, height);
+        for (i, p) in pixels.make_mut_slice().iter_mut().enumerate() {
+            let (x, y) = (i as u32 % width, i as u32 / width);
+            let wave = ((x + y) / 40 % 2) as u8 * 50;
+            *p = Rgb8Pixel { r: (x * 200 / width) as u8 + wave, g: 60 + wave, b: (y * 200 / height) as u8 + wave };
+        }
+        slint::Image::from_rgb8(pixels)
     };
     let (player, nav, look) = (app.global::<Player>(), app.global::<Nav>(), app.global::<Look>());
     let album = app.global::<Catalog>().get_shelves().row_data(3).unwrap().items.row_data(1).unwrap();
@@ -125,6 +144,8 @@ fn schermate() {
     app.global::<Catalog>().set_loudness(0.0);
     nav.invoke_show(album.clone());
     shot("album");
+    scroll_down();
+    shot("album-fondo");
     window.set_size(PhysicalSize::new(1900, 1000));
     shot("album-largo");
     window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
@@ -231,6 +252,26 @@ fn schermate() {
     look.set_cover(CoverStyle::Rounded);
     player.invoke_play(1);
     shot("player-copertina");
+    nav.set_text_tools(true);
+    shot("player-comandi-testo");
+    nav.set_text_tools(false);
+    nav.set_queue(true);
+    shot("player-coda");
+    nav.set_queue(false);
+    nav.set_alone(true);
+    shot("player-da-solo");
+    nav.set_alone(false);
+    player.set_canvas_soft(clip(36, 64));
+    player.set_canvas(clip(360, 640));
+    shot("player-canvas-stretto");
+    player.set_canvas_bare(true);
+    shot("player-canvas-solo");
+    player.set_canvas_bare(false);
+    player.set_canvas(clip(854, 480));
+    shot("player-canvas-largo");
+    player.set_canvas(Default::default());
+    window.set_size(PhysicalSize::new(860, 700));
+    shot("player-piccolo");
 
     // La pagina del DJ per intero, che non sta in uno schermo.
     nav.invoke_go(Page::Dj);
@@ -265,6 +306,21 @@ fn schermate() {
     window.set_size(PhysicalSize::new(412, 915));
     nav.invoke_show(album);
     shot("mobile-album");
+    scroll_down();
+    shot("mobile-album-fondo");
+    // Con i filtri che vanno a capo.
+    let past = app.global::<kalulu_app::Past>();
+    past.set_sort(1);
+    for (name, page) in [("libreria", Page::Library), ("coda", Page::Queue), ("scaricati", Page::Downloads), ("cronologia", Page::History)] {
+        nav.invoke_go(page);
+        if page == Page::Library {
+            app.global::<kalulu_app::Library>().set_filter(5);
+        }
+        shot("mobile-prima-di-scorrere");
+        scroll_down();
+        shot(&format!("mobile-{name}-fondo"));
+        app.global::<kalulu_app::Library>().set_filter(-1);
+    }
     nav.invoke_show(artist);
     shot("mobile-artista");
     nav.set_drawer(true);
@@ -296,6 +352,19 @@ fn schermate() {
     player.set_video_on(false);
     nav.set_lyrics(true);
     shot("mobile-testi");
+    nav.set_text_tools(true);
+    shot("mobile-comandi-testo");
+    nav.set_text_tools(false);
+    nav.set_lyrics(false);
+    nav.set_queue(true);
+    shot("mobile-scheda-coda");
+    nav.set_queue(false);
+    player.set_canvas(clip(360, 640));
+    shot("mobile-canvas");
+    player.set_canvas_bare(true);
+    shot("mobile-canvas-solo");
+    player.set_canvas_bare(false);
+    player.set_canvas(Default::default());
     nav.set_lyrics(false);
     nav.set_setup(true);
     nav.set_setup_step(2);

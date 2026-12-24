@@ -56,6 +56,14 @@ export global Prefs {
     // La scelta aperta e quella che aspetta conferma.
     in-out property <string> opened;
     in-out property <string> asking;
+    // I risultati della ricerca, quello aperto e la riga da far notare nella sua pagina.
+    in property <[SettingGroup]> found;
+    in property <string> picked-spot;
+    in property <string> marked;
+    // Dove si trova sullo schermo la riga accesa, per portarla in vista.
+    in-out property <length> marked-y;
+    in-out property <int> marks;
+    callback find(string);
     callback show(string);
     callback back();
     callback close();
@@ -198,11 +206,18 @@ component Row inherits Rectangle {
     property <bool> held;
     property <bool> asks: setting.confirm != "" && Prefs.asking == setting.id;
     property <bool> taps: setting.kind == SettingKind.toggle || setting.kind == SettingKind.choice || setting.kind == SettingKind.link || setting.kind == SettingKind.action;
-    property <color> ink: root.selected ? Theme.on-secondary-container : Theme.on-surface;
+    // Quella che si cercava: accesa, con le altre della pagina intorno.
+    property <bool> marked: Prefs.marked != "" && Prefs.marked == setting.id && !root.result;
+    in property <bool> result;
+    property <bool> shown-once;
+    Timer { interval: 60ms; running: root.marked && !root.shown-once; triggered => { root.shown-once = true; Prefs.marked-y = root.absolute-position.y; Prefs.marks += 1; } }
+    changed marked => { if !root.marked { root.shown-once = false; } }
+    property <color> ink: root.marked ? Theme.on-primary-container : root.selected ? Theme.on-secondary-container : Theme.on-surface;
+    property <color> faint: root.marked || root.selected ? root.ink : Theme.on-surface-variant;
     function press() {
         if setting.kind == SettingKind.toggle { Prefs.toggled(setting.id, !setting.on); }
         if setting.kind == SettingKind.choice { Prefs.opened = root.opens ? "" : setting.id; }
-        if setting.kind == SettingKind.link { Prefs.show(setting.id); }
+        if setting.kind == SettingKind.link { if root.result { Prefs.find(setting.id); } else { Prefs.show(setting.id); } }
         if setting.kind == SettingKind.action {
             if setting.confirm != "" { Prefs.asking = root.asks ? "" : setting.id; } else { Prefs.pressed(setting.id); }
         }
@@ -212,8 +227,8 @@ component Row inherits Rectangle {
     border-top-right-radius: self.border-top-left-radius;
     border-bottom-left-radius: root.last ? 20px : 4px;
     border-bottom-right-radius: self.border-bottom-left-radius;
-    background: (root.selected ? Theme.secondary-container : Theme.container-high).mix(root.ink, root.hovered && root.taps && setting.enabled ? 94% : 100%);
-    animate background { duration: 150ms; }
+    background: (root.marked ? Theme.primary-container : root.selected ? Theme.secondary-container : Theme.container-high).mix(root.ink, root.hovered && root.taps && setting.enabled ? 94% : 100%);
+    animate background { duration: 250ms; }
     clip: true;
     all := VerticalLayout {
         if setting.kind != SettingKind.widget: Rectangle {
@@ -222,20 +237,20 @@ component Row inherits Rectangle {
                 padding: 16px; padding-top: 12px; padding-bottom: 12px;
                 spacing: 16px;
                 if setting.icon > 23: VerticalLayout { alignment: center; Image { width: 26px; height: 26px; source: Prefs.icons[setting.icon - 1]; } }
-                if setting.icon > 0 && setting.icon < 24: VerticalLayout { alignment: center; Icon { source: Prefs.icons[setting.icon - 1]; tint: root.selected ? root.ink : Theme.on-surface-variant; } }
+                if setting.icon > 0 && setting.icon < 24: VerticalLayout { alignment: center; Icon { source: Prefs.icons[setting.icon - 1]; tint: root.faint; } }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     min-height: 40px;
                     alignment: center;
                     spacing: 2px;
                     Label { text: setting.title; font-size: 16px; font-weight: 500; wrap: word-wrap; color: root.ink; }
-                    if setting.note != "": Text { text: setting.note; font-size: 14px; wrap: word-wrap; color: root.selected ? root.ink : Theme.on-surface-variant; }
+                    if setting.note != "": Text { text: setting.note; font-size: 14px; wrap: word-wrap; color: root.faint; }
                 }
-                if setting.shown != "" && setting.kind != SettingKind.field: VerticalLayout { alignment: center; Label { text: setting.shown; max-width: 260px; font-weight: 600; color: Theme.primary; } }
+                if setting.shown != "" && setting.kind != SettingKind.field: VerticalLayout { alignment: center; Label { text: setting.shown; max-width: 260px; font-weight: 600; color: root.marked ? root.ink : Theme.primary; } }
                 if setting.kind == SettingKind.slider && abs(setting.value - setting.initial) > 0.001: VerticalLayout { alignment: center; IconButton { label: "Ripristina"; icon: @image-url("../assets/icons/history.svg"); clicked => { Prefs.moved(setting.id, setting.initial); } } }
                 if setting.kind == SettingKind.toggle: VerticalLayout { alignment: center; Toggle { on: setting.on; pressed: root.held; } }
                 if setting.kind == SettingKind.choice: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/down.svg"); tint: Theme.on-surface-variant; transform-rotation: root.opens ? 180deg : 0deg; animate transform-rotation { duration: Theme.quick; } } }
-                if setting.kind == SettingKind.link: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/chevron.svg"); tint: root.selected ? root.ink : Theme.on-surface-variant; } }
+                if setting.kind == SettingKind.link: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/chevron.svg"); tint: root.faint; } }
                 if setting.movable: Rectangle { width: 80px; }
             }
             if setting.kind == SettingKind.toggle: TouchArea {
@@ -356,12 +371,14 @@ component Row inherits Rectangle {
 component Groups inherits VerticalLayout {
     in property <[SettingGroup]> groups;
     in property <string> page;
+    // Sono risultati: toccandoli si va alla riga vera.
+    in property <bool> results;
     spacing: 20px;
     alignment: start;
     for group in root.groups: VerticalLayout {
         spacing: 2px;
         if group.title != "": HorizontalLayout { padding-left: 16px; padding-bottom: 8px; Label { text: group.title; font-size: 14px; font-weight: 600; color: Theme.primary; } }
-        for setting[i] in group.rows: Row { setting: setting; first: i == 0; last: i == group.rows.length - 1; selected: setting.kind == SettingKind.link && root.page != "" && setting.id == root.page; }
+        for setting[i] in group.rows: Row { setting: setting; first: i == 0; last: i == group.rows.length - 1; result: root.results; selected: setting.kind == SettingKind.link && root.page != "" && setting.id == root.page; }
         if group.note != "": HorizontalLayout { padding: 16px; padding-top: 8px; padding-bottom: 0px; Muted { text: group.note; wrap: word-wrap; } }
     }
 }
@@ -376,8 +393,9 @@ component SearchLine inherits Rectangle {
 export component PrefsOverlay inherits Rectangle {
     // Stretto: prima l'elenco, poi la pagina con la freccia per tornare.
     property <bool> narrow: root.width < 860px;
-    property <bool> both: !root.narrow && !Prefs.services;
-    property <bool> listing: root.narrow && !Prefs.services && Prefs.page == "" && Prefs.query == "";
+    property <bool> searching: Prefs.query != "";
+    property <bool> both: !root.narrow && (!Prefs.services || root.searching);
+    property <bool> listing: root.narrow && !Prefs.services && Prefs.page == "";
     property <bool> inner: Prefs.nested || (root.narrow && !root.listing && !Prefs.services);
     property <float> shown;
     init => { self.shown = 1; }
@@ -385,7 +403,7 @@ export component PrefsOverlay inherits Rectangle {
     background: #000000.with-alpha(root.shown * 50%);
     TouchArea { clicked => { Prefs.close(); } }
     card := Rectangle {
-        width: Look.compact ? root.width : min(Prefs.services ? 760px : 1180px, root.width - 48px);
+        width: Look.compact ? root.width : min(Prefs.services && !root.searching ? 760px : 1180px, root.width - 48px);
         height: Look.compact ? root.height : min(800px, root.height - 48px);
         opacity: root.shown;
         transform-scale: 0.96 + 0.04 * root.shown;
@@ -402,7 +420,13 @@ export component PrefsOverlay inherits Rectangle {
                 ScrollView {
                     vertical-stretch: 1;
                     content-width: self.visible-width;
-                    VerticalLayout { padding-right: 12px; Groups { groups: Prefs.root; page: Prefs.page; } }
+                    VerticalLayout {
+                        padding-right: 12px;
+                        alignment: start;
+                        if !root.searching: Groups { groups: Prefs.root; page: Prefs.page; }
+                        if root.searching && Prefs.found.length == 0: Muted { text: "Nessuna impostazione trovata"; horizontal-alignment: center; }
+                        if root.searching: Groups { groups: Prefs.found; page: Prefs.picked-spot; results: true; }
+                    }
                 }
             }
         }
@@ -414,7 +438,7 @@ export component PrefsOverlay inherits Rectangle {
                 padding-left: 16px; padding-right: 16px;
                 spacing: 8px;
                 if root.inner || Look.compact: VerticalLayout { alignment: center; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { if root.inner { Prefs.back(); } else { Prefs.close(); } } } }
-                Label { horizontal-stretch: 1; vertical-alignment: center; text: Prefs.query != "" ? "Risultati" : root.listing ? "Impostazioni" : Prefs.title; font-size: 28px; font-weight: 600; }
+                Label { horizontal-stretch: 1; vertical-alignment: center; text: root.listing ? (root.searching ? "Risultati" : "Impostazioni") : Prefs.title; font-size: 28px; font-weight: 600; }
                 if !Look.compact: VerticalLayout { alignment: center; IconButton { label: "Chiudi"; filled: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.close(); } } }
             }
             Rectangle {
@@ -426,17 +450,23 @@ export component PrefsOverlay inherits Rectangle {
                 background: Theme.container-low;
                 clip: true;
                 VerticalLayout {
-                    if root.narrow && !Prefs.services && (root.listing || Prefs.query != ""): VerticalLayout { padding: 16px; padding-bottom: 0px; SearchLine { } }
+                    if root.listing: VerticalLayout { padding: 16px; padding-bottom: 0px; SearchLine { } }
                     // Cambiando pagina si riparte dall'alto.
-                    for at in [Prefs.page]: ScrollView {
+                    for at in [Prefs.page]: view := ScrollView {
+                        property <int> marks: Prefs.marks;
+                        changed marks => {
+                            // La riga cercata va a un terzo dell'altezza, con le sue vicine sopra e sotto.
+                            view.content-y = clamp(view.content-y - (Prefs.marked-y - view.absolute-position.y - view.height / 3), min(0px, view.visible-height - view.content-height), 0px);
+                        }
                         vertical-stretch: 1;
                         content-width: self.visible-width;
                         VerticalLayout {
                             padding: 16px;
                             padding-bottom: 32px;
                             alignment: start;
-                            if Prefs.query != "" && Prefs.groups.length == 0: Muted { text: "Nessuna impostazione trovata"; horizontal-alignment: center; }
-                            Groups { groups: root.listing ? Prefs.root : Prefs.groups; }
+                            if root.listing && root.searching && Prefs.found.length == 0: Muted { text: "Nessuna impostazione trovata"; horizontal-alignment: center; }
+                            if !root.listing || !root.searching: Groups { groups: root.listing ? Prefs.root : Prefs.groups; }
+                            if root.listing && root.searching: Groups { groups: Prefs.found; results: true; }
                         }
                     }
                 }

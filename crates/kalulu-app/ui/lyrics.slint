@@ -1,6 +1,6 @@
 import { Theme, Look, Wave } from "theme.slint";
 import { Player, Nav, Dialog } from "state.slint";
-import { Icon, Label, Muted, IconButton, Button, ButtonGroup, Art } from "widgets.slint";
+import { Icon, Label, Muted, IconButton, Button, ButtonGroup, Switch, Art } from "widgets.slint";
 
 export struct Syllable {
     text: string,
@@ -554,34 +554,69 @@ export component LyricsView inherits Rectangle {
     }
 }
 
-// Comandi del testo: traduzione, pronuncia, grandezza, anticipo.
-export component LyricsTools inherits FlexboxLayout {
-    spacing: Look.compact ? 0px : 4px;
-    cross-axis-alignment: center;
-    IconButton { label: "Traduci"; selected: Lyrics.translate; icon: @image-url("../assets/icons/globe.svg"); clicked => { Lyrics.translate = !Lyrics.translate; Lyrics.help-changed(); } }
-    IconButton { label: "Pronuncia"; selected: Lyrics.romanize; icon: @image-url("../assets/icons/mic.svg"); clicked => { Lyrics.romanize = !Lyrics.romanize; Lyrics.help-changed(); } }
-    IconButton { label: "Più piccolo"; enabled: Lyrics.size > 24; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 2; Lyrics.style-changed(); } }
-    IconButton { label: "Più grande"; enabled: Lyrics.size < 60; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 2; Lyrics.style-changed(); } }
-    IconButton { label: "Cerca di nuovo"; icon: @image-url("../assets/icons/history.svg"); clicked => { Lyrics.refresh(); } }
-    IconButton { label: "Condividi le parole"; enabled: Lyrics.verses.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Lyrics.from = max(0, Lyrics.line); Nav.dialog = Dialog.verses; } }
-    if Lyrics.synced: IconButton { label: "Prima"; icon: @image-url("../assets/icons/back.svg"); clicked => { Lyrics.shift(-250); } }
-    if Lyrics.synced: Muted { text: (Lyrics.offset > 0 ? "+" : "") + Lyrics.offset / 1000 + " s"; height: 40px; }
-    if Lyrics.synced: IconButton { label: "Dopo"; icon: @image-url("../assets/icons/forward.svg"); clicked => { Lyrics.shift(250); } }
-}
-
-export component LyricsLook inherits VerticalLayout {
-    spacing: 12px;
-    Label { text: "Animazione delle parole"; font-size: 16px; font-weight: 600; }
-    Flickable {
-        height: 40px;
-        content-width: effects.preferred-width;
-        content-height: 40px;
-        effects := ButtonGroup {
-            width: self.preferred-width;
-            options: ["Apple", "Braccato", "Espressiva", "Semplice", "Nessuna"];
-            selected <=> Lyrics.effect;
-            chosen => { Lyrics.style-changed(); }
-        }
+// Una riga dei comandi del testo.
+component TextLine inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> first;
+    in property <bool> last;
+    border-top-left-radius: root.first ? 20px : 4px; border-top-right-radius: self.border-top-left-radius;
+    border-bottom-left-radius: root.last ? 20px : 4px; border-bottom-right-radius: self.border-bottom-left-radius;
+    background: Theme.container-high;
+    height: 56px;
+    HorizontalLayout {
+        padding-left: 16px; padding-right: 12px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: root.icon; tint: Theme.on-surface-variant; } }
+        Label { horizontal-stretch: 1; text: root.text; font-size: 15px; font-weight: 500; }
+        HorizontalLayout { padding-top: 8px; padding-bottom: 8px; spacing: 4px; @children }
     }
 }
 
+// I comandi del testo: traduzione, pronuncia, grandezza, anticipo, animazione.
+export component LyricsTools inherits VerticalLayout {
+    // Aperta un'altra finestra: questa si può chiudere.
+    callback done;
+    callback all;
+    spacing: 14px;
+    alignment: start;
+    VerticalLayout {
+        spacing: 3px;
+        TextLine { first: true; text: "Traduci"; icon: @image-url("../assets/icons/globe.svg"); VerticalLayout { alignment: center; Switch { label: "Traduci"; on <=> Lyrics.translate; toggled => { Lyrics.help-changed(); } } } }
+        TextLine { text: "Pronuncia"; icon: @image-url("../assets/icons/mic.svg"); VerticalLayout { alignment: center; Switch { label: "Pronuncia"; on <=> Lyrics.romanize; toggled => { Lyrics.help-changed(); } } } }
+        TextLine {
+            text: "Grandezza"; last: !Lyrics.synced; icon: @image-url("../assets/icons/text.svg");
+            IconButton { filled: true; label: "Più piccolo"; enabled: Lyrics.size > 24; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 2; Lyrics.style-changed(); } }
+            Label { width: 52px; horizontal-alignment: center; text: round(Lyrics.size); }
+            IconButton { filled: true; label: "Più grande"; enabled: Lyrics.size < 60; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 2; Lyrics.style-changed(); } }
+        }
+        if Lyrics.synced: TextLine {
+            text: "Anticipo"; last: true; icon: @image-url("../assets/icons/speed.svg");
+            IconButton { filled: true; label: "Prima"; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.shift(-250); } }
+            Label { width: 52px; horizontal-alignment: center; text: (Lyrics.offset > 0 ? "+" : "") + Lyrics.offset / 1000 + " s"; }
+            IconButton { filled: true; label: "Dopo"; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.shift(250); } }
+        }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        Muted { text: "Animazione delle parole"; font-weight: 600; }
+        Flickable {
+            height: 40px;
+            content-width: effects.preferred-width;
+            content-height: 40px;
+            effects := ButtonGroup {
+                width: self.preferred-width;
+                options: ["Apple", "Braccato", "Espressiva", "Semplice", "Nessuna"];
+                selected <=> Lyrics.effect;
+                chosen => { Lyrics.style-changed(); }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: center;
+        Button { text: "Cerca di nuovo"; tonal: true; icon: @image-url("../assets/icons/search.svg"); clicked => { Lyrics.refresh(); root.done(); } }
+        Button { text: "Condividi"; tonal: true; enabled: Lyrics.verses.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Lyrics.from = max(0, Lyrics.line); Nav.dialog = Dialog.verses; root.done(); } }
+    }
+    HorizontalLayout { alignment: center; Button { text: "Tutte le impostazioni dei testi"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.done(); root.all(); } } }
+}

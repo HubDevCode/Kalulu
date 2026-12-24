@@ -116,13 +116,41 @@ fn every_setting_does_what_it_says() {
     assert_eq!(rows(&prefs).into_iter().find(|r| r.id == first.id).map(|r| r.on), Some(!first.on));
     prefs.invoke_toggled(first.id, first.on);
 
-    // La ricerca guarda in tutte le pagine; da un risultato si può già scegliere.
+    // La ricerca guarda in tutte le pagine e porta alla riga, accesa tra le sue vicine.
+    let found = || prefs.get_found().iter().flat_map(|g| g.rows.iter().map(|r| r.id.to_string()).collect::<Vec<_>>()).collect::<Vec<_>>();
     prefs.invoke_search("velocita riproduzione".into());
-    assert!(rows(&prefs).iter().any(|r| r.id == "speed"));
+    let speed = found().into_iter().find(|id| id.ends_with("#speed")).unwrap();
+    prefs.invoke_find(speed.as_str().into());
+    assert_eq!(prefs.get_marked(), "speed");
+    assert!(rows(&prefs).len() > 1 && rows(&prefs).iter().any(|r| r.id == "speed"));
+    stage.rest(500);
     stage.shot("impostazioni-ricerca");
-    prefs.invoke_search("qwertyzx".into());
-    assert!(rows(&prefs).is_empty());
+    // Una riga in fondo a una pagina lunga deve finire in vista.
+    prefs.invoke_search("allinea i testi per cantante".into());
+    stage.rest(500);
+    assert_eq!((prefs.get_page().as_str(), prefs.get_marked().as_str()), ("lyrics", "sides"));
+    stage.shot("impostazioni-ricerca-in-fondo");
+    // Sul telefono prima i risultati, poi la pagina, e indietro ai risultati.
+    look.set_compact(true);
+    prefs.invoke_search("sfocatura".into());
+    assert!(prefs.get_page().is_empty() && !found().is_empty());
+    prefs.invoke_find(found()[0].as_str().into());
+    assert!(!prefs.get_page().is_empty() && !prefs.get_marked().is_empty());
     prefs.invoke_back();
+    assert!(prefs.get_page().is_empty() && prefs.get_marked().is_empty() && !found().is_empty());
+    look.set_compact(false);
+    prefs.invoke_search("qwertyzx".into());
+    assert!(found().is_empty());
+    prefs.invoke_search("".into());
+    // Le voci del menu e le icone in alto si scelgono.
+    let spots = app.global::<kalulu_app::Spots>();
+    let listed = || spots.get_groups().iter().flat_map(|g| g.rows.iter().map(|r| r.id.to_string()).collect::<Vec<_>>()).collect::<Vec<_>>();
+    assert!(!listed().iter().any(|id| ["settings", "services", "stats"].contains(&id.as_str())));
+    prefs.invoke_show("spots".into());
+    prefs.invoke_toggled("spot:stats".into(), true);
+    assert!(listed().contains(&"stats".into()));
+    prefs.invoke_picked("icon:2".into(), 14);
+    assert_eq!(spots.get_icons().iter().map(|s| s.id.to_string()).collect::<Vec<_>>(), ["stats", "history", "settings"]);
     prefs.invoke_show("fonts".into());
     prefs.invoke_back();
     assert_eq!(prefs.get_page(), "appearance");

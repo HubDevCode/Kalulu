@@ -48,12 +48,12 @@ fn the_last_features_talk_to_the_engine() {
     stage.shot("dispositivi");
     nav.set_dialog(Dialog::None);
 
-    // «Brano» mostra solo la copertina, «Video» il videoclip.
+    // Col Canvas spento «Brano» mostra solo la copertina, «Video» il videoclip.
     let motion = app.global::<Motion>();
     player.invoke_play(0);
     stage.wait("primo brano", 10, || player.get_current() == 0);
     motion.set_covers(true);
-    motion.set_videos(true);
+    motion.set_videos(false);
     motion.set_artists(true);
     motion.set_artist_videos(true);
     motion.invoke_changed_options();
@@ -74,7 +74,23 @@ fn the_last_features_talk_to_the_engine() {
     stage.wait("di nuovo la copertina", 5, || player.get_video().size().width == 0 && !player.get_video_on());
     stage.rest(1500);
     stage.shot("solo-copertina");
+    assert!(player.get_canvas().size().width == 0);
+    // Acceso, il filmato fa da sfondo al player aperto e gira anche in pausa.
+    motion.set_videos(true);
+    motion.invoke_changed_options();
+    stage.wait("canvas", 60, || player.get_canvas().size().width > 0);
+    player.invoke_toggle();
+    stage.wait("pausa", 5, || !player.get_playing());
+    let still = player.get_canvas().to_rgb8().unwrap();
+    stage.wait("canvas in pausa", 10, || player.get_canvas().to_rgb8().is_some_and(|f| f.as_bytes() != still.as_bytes()));
+    stage.rest(600);
+    stage.shot("canvas");
+    player.set_canvas_bare(true);
+    stage.rest(300);
+    stage.shot("canvas-solo");
+    player.invoke_toggle();
     nav.set_expanded(false);
+    stage.wait("senza canvas", 5, || player.get_canvas().size().width == 0 && !player.get_canvas_bare());
 
     // Pagina di un artista, e il suo nome cambiato.
     catalog.set_kind(4);

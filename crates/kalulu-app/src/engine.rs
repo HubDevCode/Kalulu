@@ -20,6 +20,7 @@ mod prefs;
 mod recap;
 mod rooms;
 mod share;
+mod spots;
 pub(crate) mod stage;
 mod stats;
 mod tone;
@@ -169,8 +170,6 @@ pub struct Engine {
     channels: RefCell<Vec<kalulu_youtube::Profile>>,
     /// Si guardano i videoclip al posto delle copertine; di quale brano, e come fermarlo.
     watching: Cell<bool>,
-    /// Il videoclip non c'è: si prova col filmato di Spotify.
-    canvas: Cell<bool>,
     /// Il video lo ha chiesto chi ascolta, non il cambio di brano.
     asked_video: Cell<bool>,
     watched: RefCell<String>,
@@ -318,6 +317,11 @@ fn dir(variable: &str, fallback: &str) -> PathBuf {
 /// Dove Kalulu tiene libreria, accessi e font.
 pub(crate) fn data_folder() -> PathBuf {
     dir("XDG_DATA_HOME", ".local/share")
+}
+
+/// Menu e icone di partenza, per le schermate.
+pub fn sample_spots(app: &App) {
+    spots::fill(app, &spots::hidden(), &spots::icons());
 }
 
 /// Una raccolta d'esempio, per le schermate.
@@ -483,7 +487,6 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         rooms: Default::default(),
         channels: Default::default(),
         watching: Default::default(),
-        canvas: Default::default(),
         asked_video: Default::default(),
         watched: Default::default(),
         video: Default::default(),

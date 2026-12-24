@@ -239,6 +239,7 @@ pub(super) fn connect(app: &App) {
     show_root(app);
     let prefs = app.global::<crate::Prefs>();
     prefs.on_show(|page| with(|e| e.open_prefs(&page)));
+    prefs.on_find(|spot| with(|e| e.go_to_row(&spot)));
     prefs.on_back(|| with(|e| e.prefs_back()));
     prefs.on_close(|| with(|e| e.close_prefs()));
     prefs.on_search(|query| with(|e| e.search_prefs(&query)));
@@ -276,6 +277,7 @@ impl Engine {
     }
 
     fn touch_row(self: &Rc<Self>, id: &str, value: Value) {
+        self.ui(|app| app.global::<crate::Prefs>().set_marked(SharedString::new()));
         // L'azione può ricostruire le righe: intanto la sua resta fuori dall'elenco.
         let Some(act) = self.prefs.rows.borrow_mut().remove(id) else { return };
         act(self, value);
@@ -292,6 +294,7 @@ impl Engine {
             prefs.set_opened(SharedString::new());
             prefs.set_asking(SharedString::new());
             prefs.set_query(SharedString::new());
+            prefs.set_marked(SharedString::new());
             self.prefs.page.replace(page.into());
             prefs.set_open(true);
         });
@@ -308,7 +311,12 @@ impl Engine {
         let parent = self.pages().into_iter().find(|p| p.id == now).map(|p| p.parent).unwrap_or_default();
         let compact = self.app.upgrade().is_some_and(|app| app.global::<Look>().get_compact());
         let searching = self.app.upgrade().is_some_and(|app| !app.global::<crate::Prefs>().get_query().is_empty());
-        if searching {
+        if searching && compact && !now.is_empty() {
+            // Dalla pagina si torna ai risultati.
+            self.prefs.page.replace(String::new());
+            self.ui(|app| app.global::<crate::Prefs>().set_marked(SharedString::new()));
+            self.refresh_prefs();
+        } else if searching {
             self.open_prefs(&now);
         } else if !parent.is_empty() || (compact && !now.is_empty() && now != SERVICES) {
             self.open_prefs(parent);
@@ -317,9 +325,72 @@ impl Engine {
         }
     }
 
+    /// Sul computer la pagina a destra segue il primo risultato; sul telefono ci si va toccandolo.
     fn search_prefs(self: &Rc<Self>, query: &str) {
-        self.ui(|app| app.global::<crate::Prefs>().set_query(query.into()));
+        let found = self.find_rows(query);
+        let compact = self.app.upgrade().is_some_and(|app| app.global::<Look>().get_compact());
+        let first = found.iter().flat_map(|(_, rows)| rows).map(|r| r.data.id.to_string()).next();
+        self.ui(|app| {
+            let prefs = app.global::<crate::Prefs>();
+            prefs.set_query(query.into());
+            prefs.set_marked(SharedString::new());
+            let groups = found.into_iter().map(|(title, rows)| SettingGroup {
+                title: title.into(),
+                note: SharedString::new(),
+                rows: list(rows.into_iter().map(|r| r.data).collect()),
+            });
+            prefs.set_found(list(groups.collect()));
+        });
+        if compact {
+            self.prefs.page.replace(String::new());
+            self.refresh_prefs();
+        } else if let Some(first) = first {
+            self.go_to_row(&first);
+        } else {
+            self.refresh_prefs();
+        }
+    }
+
+    /// Le righe trovate, raccolte per pagina. Il loro id dice dove portano: `pagina#riga`.
+    fn find_rows(&self, query: &str) -> Vec<(&'static str, Vec<Row>)> {
+        if query.trim().is_empty() {
+            return Vec::new();
+        }
+        let icon = |id: &str| ROOT.iter().flat_map(|(_, pages)| *pages).find(|p| p.0 == id).map(|p| p.1);
+        let mut all: Vec<(&'static str, Vec<Row>)> = Vec::new();
+        for page in self.pages() {
+            let icon = icon(page.id).or_else(|| icon(page.parent)).unwrap_or(1);
+            let mut rows = Vec::new();
+            for g in &page.groups {
+                let found = |r: &&Row| r.data.kind != SettingKind::Info && matches(query, &[&r.data.title, &r.data.note, page.title, g.title]);
+                rows.extend(g.rows.iter().filter(found).map(|r| Row::link(&format!("{}#{}", page.id, r.data.id), &r.data.title, &r.data.note).icon(icon)));
+            }
+            // Prima quelle che hanno la parola nel nome.
+            rows.sort_by_key(|r| !matches(query, &[&r.data.title]));
+            if !rows.is_empty() {
+                all.push((page.title, rows));
+            }
+        }
+        all.sort_by_key(|(_, rows)| !matches(query, &[&rows[0].data.title]));
+        all
+    }
+
+    /// Apre la pagina di un risultato, con la sua riga accesa in mezzo alle altre.
+    fn go_to_row(self: &Rc<Self>, spot: &str) {
+        let Some((page, row)) = spot.split_once('#') else { return };
+        self.prefs.page.replace(page.into());
+        self.ui(|app| {
+            let prefs = app.global::<crate::Prefs>();
+            prefs.set_opened(SharedString::new());
+            prefs.set_asking(SharedString::new());
+            prefs.set_marked(SharedString::new());
+        });
         self.refresh_prefs();
+        self.ui(|app| {
+            let prefs = app.global::<crate::Prefs>();
+            prefs.set_picked_spot(spot.into());
+            prefs.set_marked(row.into());
+        });
     }
 
     /// Ridisegna la pagina aperta. Se le righe sono le stesse le cambia dove stanno, così chi trascina
@@ -330,7 +401,7 @@ impl Engine {
         if !prefs.get_open() {
             return;
         }
-        let (query, now) = (prefs.get_query(), self.prefs.page.borrow().clone());
+        let now = self.prefs.page.borrow().clone();
         let mut groups: Vec<(SharedString, SharedString, Vec<Row>)> = Vec::new();
         let (mut title, mut nested, mut services) = ("", false, false);
         for page in self.pages() {
@@ -340,17 +411,7 @@ impl Engine {
                 services = page.id == SERVICES || page.id.starts_with("s:");
             }
             for g in page.groups {
-                if !query.trim().is_empty() {
-                    let found = |r: &Row| r.data.kind != SettingKind::Info && matches(&query, &[&r.data.title, &r.data.note, page.title, g.title]);
-                    let rows: Vec<Row> = g.rows.into_iter().filter(found).collect();
-                    if rows.is_empty() {
-                        continue;
-                    }
-                    match groups.last_mut().filter(|last| last.0 == page.title) {
-                        Some(last) => last.2.extend(rows),
-                        None => groups.push((page.title.into(), SharedString::new(), rows)),
-                    }
-                } else if own && !g.rows.is_empty() {
+                if own && !g.rows.is_empty() {
                     groups.push((g.title.into(), g.note.into(), g.rows));
                 }
             }

@@ -90,8 +90,9 @@ export component HistoryPage inherits Rectangle {
             }
             Rectangle {
                 background: Theme.surface;
-                min-height: root.height - 64px;
-                VerticalLayout {
+                // Senza contare le righe la pagina finirebbe prima dell'ultima.
+                min-height: max(root.height - 64px, inside.min-height);
+                inside := VerticalLayout {
                     x: (parent.width - self.width) / 2;
                     width: min(parent.width, 840px);
                     padding-left: root.wide ? 16px : 12px; padding-right: self.padding-left;

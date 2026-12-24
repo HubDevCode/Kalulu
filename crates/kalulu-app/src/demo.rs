@@ -335,6 +335,7 @@ fn more(app: &App, songs: &[Song]) {
     outside.set_note("http://127.0.0.1:8765/api/v1/operations".into());
     outside.set_clients(list([Choice { id: "1".into(), name: "Script di casa".into(), note: "Mai usato".into(), has: false }]));
     engine::sample_prefs(app);
+    engine::sample_spots(app);
     app.global::<Motion>().set_space("12 MB di filmati salvati".into());
     let catalog = app.global::<Catalog>();
     catalog.set_chips(list(["Energia", "Relax", "Allenamento", "Concentrazione"].map(Into::into)));

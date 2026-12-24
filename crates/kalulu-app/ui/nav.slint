@@ -1,6 +1,5 @@
-import { Theme, Look, Kind } from "theme.slint";
-import { Nav, Page } from "state.slint";
-import { Prefs } from "prefs.slint";
+import { Theme, Look } from "theme.slint";
+import { Spots } from "spots.slint";
 import { Icon, Label, Muted } from "widgets.slint";
 
 component NavItem inherits Rectangle {
@@ -38,11 +37,8 @@ component NavGroup inherits Rectangle {
     }
 }
 
-// Le voci del menu: le stesse, nello stesso ordine, sul computer e sul telefono.
+// Le voci del menu: le stesse, nello stesso ordine, sul computer e sul telefono. Quali ci sono si sceglie nelle impostazioni.
 export component NavSections inherits VerticalLayout {
-    pure function at(page: Page) -> bool { return Nav.page == page; }
-    pure function inside(id: string) -> bool { return Nav.page == Page.collection && Nav.item.song.id == id; }
-    spacing: 10px;
     groups := Flickable {
         vertical-stretch: 1;
         min-height: 120px;
@@ -51,35 +47,12 @@ export component NavSections inherits VerticalLayout {
         list := VerticalLayout {
             width: groups.width;
             padding-left: 10px; padding-right: 10px;
+            padding-bottom: 10px;
             spacing: 8px;
-            NavGroup {
-                title: "Scopri";
-                NavItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: root.at(Page.home); clicked => { Nav.go(Page.home); } }
-                NavItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: root.at(Page.search); clicked => { Nav.go(Page.search); } }
-                NavItem { text: "Radio"; icon: @image-url("../assets/icons/radio.svg"); selected: root.inside("radio"); clicked => { Nav.show({ kind: Kind.playlist, song: { id: "radio", title: "Radio", artist: "Una stazione per ogni momento", tint: #7a5af0, shade: #1d1040 } }); } }
-                NavItem { text: "Podcast"; icon: @image-url("../assets/icons/podcast.svg"); selected: root.at(Page.podcasts); clicked => { Nav.go(Page.podcasts); } }
-            }
-            NavGroup {
-                title: "La tua musica";
-                NavItem { text: "Coda"; icon: @image-url("../assets/icons/queue.svg"); selected: root.at(Page.queue); clicked => { Nav.go(Page.queue); } }
-                NavItem { text: "DJ Mixer"; icon: @image-url("../assets/icons/dj.svg"); selected: root.at(Page.dj); clicked => { Nav.go(Page.dj); } }
-                NavItem { text: "Equalizzatore"; icon: @image-url("../assets/icons/equalizer.svg"); selected: root.at(Page.equalizer); clicked => { Nav.go(Page.equalizer); } }
-                NavItem { text: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); selected: root.at(Page.history); clicked => { Nav.go(Page.history); } }
-                NavItem { text: "Ascolta insieme"; icon: @image-url("../assets/icons/group.svg"); selected: root.at(Page.together); clicked => { Nav.go(Page.together); } }
-            }
-            NavGroup {
-                title: "Libreria";
-                NavItem { text: "Playlist e album"; icon: @image-url("../assets/icons/library.svg"); selected: root.at(Page.library); clicked => { Nav.go(Page.library); } }
-                NavItem { text: "Scaricati"; icon: @image-url("../assets/icons/download.svg"); selected: root.at(Page.downloads); clicked => { Nav.go(Page.downloads); } }
-                NavItem { text: "Sul computer"; icon: @image-url("../assets/icons/album.svg"); selected: root.inside("local"); clicked => { Nav.show({ kind: Kind.playlist, song: { id: "local", title: "Musica sul computer", tint: #7a5af0, shade: #1d1040 } }); } }
+            for group in Spots.groups: NavGroup {
+                title: group.title;
+                for spot in group.rows: NavItem { text: spot.text; icon: Spots.icon(spot.id); selected: Spots.here(spot.id); clicked => { Spots.visit(spot.id); } }
             }
         }
-    }
-    VerticalLayout {
-        padding: 10px;
-        spacing: 2px;
-        NavItem { text: "I tuoi ascolti"; icon: @image-url("../assets/icons/visualizer.svg"); selected: root.at(Page.stats); clicked => { Nav.go(Page.stats); } }
-        NavItem { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); selected: Prefs.open && !Prefs.services; clicked => { Nav.drawer = false; Prefs.show(""); } }
-        NavItem { text: "Servizi collegati"; icon: @image-url("../assets/icons/link.svg"); selected: Prefs.open && Prefs.services; clicked => { Nav.drawer = false; Prefs.show("services"); } }
     }
 }

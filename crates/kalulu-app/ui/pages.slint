@@ -407,10 +407,11 @@ export component CollectionPage inherits Rectangle {
             }
             Rectangle {
             background: Theme.surface;
-            min-height: root.height - 64px;
-            VerticalLayout {
+            // Senza contare le righe la pagina finirebbe prima dell'ultima.
+            min-height: max(root.height - 64px, inside.min-height);
+            inside := VerticalLayout {
             padding-top: 8px;
-            padding-bottom: 16px;
+            padding-bottom: 32px;
             spacing: 16px;
             alignment: start;
             if Catalog.loading: HorizontalLayout { padding-left: 8px; padding-right: 8px; SkeletonRows { } }

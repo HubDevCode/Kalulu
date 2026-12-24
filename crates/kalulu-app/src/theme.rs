@@ -38,6 +38,7 @@ pub const SEEDS: [u32; 12] = [
 
 thread_local! {
     static TONE: RefCell<Tone> = const { RefCell::new(Tone { mode: 2, matugen: false, material_you: true, dynamic: true, seed: 0, palette: 0 }) };
+    static OVER_FILM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SYSTEM_DARK: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
@@ -56,10 +57,15 @@ pub fn seed(at: i32) -> Color {
     Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
+/// Sopra a un Canvas le scritte sono chiare anche col tema chiaro. Vero se cambia qualcosa.
+pub fn set_over_film(on: bool) -> bool {
+    OVER_FILM.replace(on) != on
+}
+
 /// La tavolozza di adesso, se la copertina è di questo colore.
 pub fn current(cover: Color) -> Palette {
     let tone = TONE.with_borrow(|t| *t);
-    let light = tone.mode == 1 || (tone.mode == 0 && !SYSTEM_DARK.get());
+    let light = !OVER_FILM.get() && (tone.mode == 1 || (tone.mode == 0 && !SYSTEM_DARK.get()));
     let black = tone.mode == 3;
     let from = match (tone.material_you, tone.dynamic) {
         (true, true) => cover,

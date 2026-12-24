@@ -6,8 +6,12 @@ use kalulu_youtube::Segment;
 use kalulu_visuals::{Clip, Settings, Source};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 
-/// Il lato corto dei filmati: di più non si nota e scalda il computer.
+/// Il lato corto delle copertine animate: di più non si nota e scalda il computer.
 const SIDE: u32 = 480;
+/// Il lato corto dei Canvas di Spotify, che sono fatti così.
+const CANVAS: u32 = 720;
+/// Il lato lungo della copia sfocata che sta dietro ai Canvas stretti.
+const SOFT: u32 = 64;
 /// Millisecondi di distanza dalla musica oltre i quali si salta al punto giusto.
 const JUMP: u64 = 1500;
 /// Al massimo venticinque immagini al secondo.
@@ -22,6 +26,8 @@ pub(super) struct Reel {
     pub url: String,
     stop: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
+    /// Fa da sfondo.
+    canvas: bool,
 }
 
 impl Drop for Reel {
@@ -30,21 +36,54 @@ impl Drop for Reel {
     }
 }
 
-type Show = fn(&App, Image);
+type Show = fn(&App, SharedPixelBuffer<Rgb8Pixel>);
+
+fn show_cover(app: &App, picture: SharedPixelBuffer<Rgb8Pixel>) {
+    app.global::<Player>().set_film(Image::from_rgb8(picture));
+}
+
+/// Il Canvas sullo sfondo. Per quelli stretti serve anche la copia sfocata che riempie i lati sul computer.
+fn show_canvas(app: &App, picture: SharedPixelBuffer<Rgb8Pixel>) {
+    let player = app.global::<Player>();
+    if picture.height() > picture.width() && !app.global::<Look>().get_compact() {
+        player.set_canvas_soft(Image::from_rgb8(soften(&picture)));
+    }
+    player.set_canvas(Image::from_rgb8(picture));
+}
+
+/// Pochi punti molto sfumati: ingranditi sembrano una sfocatura e non costano niente.
+fn soften(picture: &SharedPixelBuffer<Rgb8Pixel>) -> SharedPixelBuffer<Rgb8Pixel> {
+    let (w, h) = (picture.width(), picture.height());
+    let (small_w, small_h) = ((w * SOFT / h.max(1)).max(1), SOFT.min(h.max(1)));
+    let pixels = picture.as_slice();
+    // Quattro punti per casella bastano: poi si sfuma tutto.
+    let small = image::RgbImage::from_fn(small_w, small_h, |x, y| {
+        let mut sum = [0u32; 3];
+        for (dx, dy) in [(1, 1), (3, 1), (1, 3), (3, 3)] {
+            let at = ((y * 4 + dy) * h / (small_h * 4)) * w + (x * 4 + dx) * w / (small_w * 4);
+            let p = pixels[at as usize];
+            sum.iter_mut().zip([p.r, p.g, p.b]).for_each(|(s, c)| *s += u32::from(c));
+        }
+        image::Rgb(sum.map(|s| (s / 4) as u8))
+    });
+    let soft = image::imageops::blur(&small, 2.5);
+    SharedPixelBuffer::clone_from_slice(soft.as_raw(), soft.width(), soft.height())
+}
 
 impl Reel {
     /// `show` mette ogni immagine al suo posto; `failed` se il filmato non si vede.
     fn start(
         clip: Clip,
+        side: u32,
         source: impl FnOnce() -> Option<String> + Send + 'static,
         show: Show,
         failed: impl FnOnce() + Send + 'static,
     ) -> Self {
-        let reel = Self { url: clip.url.clone(), stop: Default::default(), paused: Default::default() };
+        let reel = Self { url: clip.url.clone(), stop: Default::default(), paused: Default::default(), canvas: false };
         let (stop, paused) = (reel.stop.clone(), reel.paused.clone());
         std::thread::spawn(move || {
             let played = source().ok_or_else(|| "non scaricato".to_owned()).and_then(|source| {
-                run(&source, &clip, &stop, &paused, show).map_err(|e| e.to_string())
+                run(&source, &clip, side, &stop, &paused, show).map_err(|e| e.to_string())
             });
             if let Err(e) = played
                 && !stop.load(Relaxed)
@@ -65,10 +104,11 @@ impl Reel {
 fn read(
     source: &str,
     clip: &Clip,
+    side: u32,
     stop: &AtomicBool,
     out: &std::sync::mpsc::SyncSender<(usize, Picture)>,
 ) -> Result<(), sound::decoder::Error> {
-    let mut film = Film::open(source, &clip.headers, SIDE)?;
+    let mut film = Film::open(source, &clip.headers, side)?;
     let parts = if clip.parts.is_empty() { vec![(0, u64::MAX)] } else { clip.parts.clone() };
     for turn in 0.. {
         let (from, to) = parts[turn % parts.len()];
@@ -99,10 +139,10 @@ fn read(
     Ok(())
 }
 
-fn run(source: &str, clip: &Clip, stop: &Arc<AtomicBool>, paused: &AtomicBool, show: Show) -> Result<(), sound::decoder::Error> {
-    let (out, pictures) = std::sync::mpsc::sync_channel(AHEAD);
+fn run(source: &str, clip: &Clip, side: u32, stop: &Arc<AtomicBool>, paused: &AtomicBool, show: Show) -> Result<(), sound::decoder::Error> {
+    let (out, pictures) = std::sync::mpsc::sync_channel(if side > CANVAS { AHEAD / 2 } else { AHEAD });
     std::thread::scope(|threads| {
-        let reader = threads.spawn(move || read(source, clip, stop, &out));
+        let reader = threads.spawn(move || read(source, clip, side, stop, &out));
         let busy = Arc::new(AtomicBool::new(false));
         let mut clock: Option<(Instant, usize, u64)> = None;
         for (turn, picture) in pictures {
@@ -130,7 +170,7 @@ fn run(source: &str, clip: &Clip, stop: &Arc<AtomicBool>, paused: &AtomicBool, s
             on_screen(move |e| {
                 busy.store(false, Relaxed);
                 if !stop.load(Relaxed) {
-                    e.ui(|app| show(app, Image::from_rgb8(pixels)));
+                    e.ui(|app| show(app, pixels));
                 }
             });
         }
@@ -150,7 +190,7 @@ pub(super) fn connect(app: &App) {
                 settings.artist_images = motion.get_artists();
                 settings.artist_videos = motion.get_artist_videos();
             });
-            e.use_canvas(e.canvas.get());
+            e.visuals.set_settings(e.saved.borrow().motion.clone());
             e.save_settings();
             e.show_motion();
         })
@@ -243,7 +283,7 @@ fn follow(clip: &Clip, map: &[Segment], height: u32, beat: &Beat, stop: &Arc<Ato
 impl Engine {
     /// Dalla copertina al videoclip e ritorno. Vale anche per i brani dopo, finché non si torna indietro.
     pub(super) fn set_video(&self, on: bool) {
-        self.watching.set(on);
+        self.watching.set(on && self.saved.borrow().motion.videos);
         self.show_video(true);
         self.show_motion();
     }
@@ -254,14 +294,13 @@ impl Engine {
         let Some(app) = self.app.upgrade() else { return };
         let player = app.global::<Player>();
         let song = state.song.clone().filter(|s| !s.id.starts_with("local_") && !s.is_podcast());
-        player.set_has_video(song.is_some());
+        player.set_has_video(song.is_some() && self.saved.borrow().motion.videos);
         let wanted = song.filter(|_| self.watching.get());
         let id = wanted.as_ref().map(|s| s.id.clone()).unwrap_or_default();
         if *self.watched.borrow() == id {
             return;
         }
         self.watched.replace(id.clone());
-        self.use_canvas(false);
         self.asked_video.set(asked);
         if let Some(old) = self.video.take() {
             old.store(true, Relaxed);
@@ -283,7 +322,7 @@ impl Engine {
                     eprintln!("videoclip: {e}");
                     "Non riesco ad aprire il videoclip"
                 }),
-                Ok(None) => Some("Questo brano non ha un videoclip"),
+                Ok(None) => Some("Nessun video musicale disponibile per questo brano"),
                 Err(e) => {
                     eprintln!("videoclip: {e}");
                     Some("Non riesco a trovare il videoclip")
@@ -291,15 +330,9 @@ impl Engine {
             };
             let Some(text) = problem.filter(|_| !stop.load(Relaxed)) else { return };
             on_screen(move |e| {
-                if *e.watched.borrow() != id {
-                    return;
+                if *e.watched.borrow() == id {
+                    e.no_video(text);
                 }
-                // Senza videoclip c'è forse il filmato breve di Spotify.
-                if e.saved.borrow().motion.canvas {
-                    e.use_canvas(true);
-                    return e.show_motion();
-                }
-                e.no_video(text);
             });
         });
     }
@@ -310,22 +343,11 @@ impl Engine {
             player.set_video_on(false);
             player.set_video_busy(false);
         });
-        self.use_canvas(false);
         if self.asked_video.replace(false) {
             self.watching.set(false);
             self.toast(why);
         }
         self.show_motion();
-    }
-
-    /// Con «Brano» si vede la copertina, al massimo quella animata; il filmato di Spotify solo con «Video».
-    fn use_canvas(&self, on: bool) {
-        self.canvas.set(on);
-        let mut films = self.saved.borrow().motion.clone();
-        films.off = vec![Source::MusicVideo];
-        films.canvas = on;
-        films.covers &= !on;
-        self.visuals.set_settings(films);
     }
 
     /// Dice ai videoclip a che punto è la musica.
@@ -339,7 +361,7 @@ impl Engine {
         motion.set_videos(saved.canvas);
         motion.set_artists(saved.artist_images);
         motion.set_artist_videos(saved.artist_videos);
-        self.use_canvas(self.canvas.get());
+        self.visuals.set_settings(saved);
         self.show_motion_space();
     }
 
@@ -353,44 +375,55 @@ impl Engine {
         self.show_video(false);
         let Some(app) = self.app.upgrade() else { return };
         let state = self.state.borrow().clone();
-        let seen = app.global::<Nav>().get_cover_seen() && if self.watching.get() { self.canvas.get() } else { self.saved.borrow().motion.covers };
+        let seen = app.global::<Nav>().get_cover_seen() && !app.global::<Player>().get_video_on();
         self.visuals.show(state.song.as_ref().filter(|_| seen));
-        if let Some(reel) = &*self.reel.borrow() {
-            reel.pause(!state.playing);
-        }
         self.show_clip();
+        self.pace_reel(&app, state.playing);
+        let player = app.global::<Player>();
+        if theme::set_over_film(app.global::<Nav>().get_expanded() && player.get_canvas_on()) {
+            recolor(&app, player.get_song().tint);
+        }
+    }
+
+    /// Il Canvas gira anche in pausa, come in Meld; la copertina animata segue la musica.
+    /// Se il testo copre tutto non si vede niente: ci si ferma.
+    fn pace_reel(&self, app: &App, playing: bool) {
+        let hidden = app.global::<Nav>().get_lyrics() && app.global::<Look>().get_compact();
+        if let Some(reel) = &*self.reel.borrow() {
+            reel.pause(hidden || !(playing || reel.canvas));
+        }
     }
 
     pub(super) fn show_clip(&self) {
+        let Some(app) = self.app.upgrade() else { return };
+        // Il Canvas è lo sfondo del player aperto; nel pannello di lato c'è solo la copertina.
+        let wide = app.global::<Nav>().get_expanded();
         let state = self.visuals.state();
-        let clip = state.clip().cloned();
-        let current = self.state.borrow().song.as_ref().map(|s| s.id.clone());
-        if self.canvas.get() && state.song.is_some() && state.song == current {
-            if clip.is_some() {
-                self.ui(|app| app.global::<Player>().set_video_busy(false));
-            } else if state.pending.is_empty() {
-                return self.no_video("Questo brano non ha un video");
-            }
-        }
+        let clip = if wide { state.clip() } else { state.cover() }.cloned();
         if clip.as_ref().map(|c| &c.url) == self.reel.borrow().as_ref().map(|r| &r.url) {
             return;
         }
         self.reel.take();
-        self.ui(|app| app.global::<Player>().set_film(Default::default()));
+        let player = app.global::<Player>();
+        player.set_film(Default::default());
+        player.set_canvas(Default::default());
+        player.set_canvas_soft(Default::default());
         let Some(clip) = clip else { return };
         let (visuals, url) = (self.visuals.clone(), clip.url.clone());
         let broken = (visuals.clone(), url.clone());
         // I filmati corti si tengono sul disco; il videoclip si guarda dalla rete.
         let keep = clip.source != Source::MusicVideo;
         let source = move || if keep { Some(visuals.save(&url)?.to_string_lossy().into_owned()) } else { Some(url) };
-        let reel = Reel::start(
-            clip,
-            source,
-            |app, image| app.global::<Player>().set_film(image),
-            move || broken.0.failed(&broken.1),
-        );
-        reel.pause(!self.state.borrow().playing);
+        let (side, show): (u32, Show) = match clip.source {
+            Source::AppleMusic => (SIDE, show_cover),
+            Source::SpotifyCanvas => (CANVAS, show_canvas),
+            // Più grande dello schermo non serve a nessuno.
+            Source::MusicVideo => (Some(self.saved.borrow().motion.canvas_height).filter(|h| *h > 0).unwrap_or(CANVAS), show_canvas),
+        };
+        let mut reel = Reel::start(clip.clone(), side, source, show, move || broken.0.failed(&broken.1));
+        reel.canvas = clip.source != Source::AppleMusic;
         self.reel.replace(Some(reel));
+        self.pace_reel(&app, self.state.borrow().playing);
     }
 
     /// Immagine e filmato grandi in cima alla pagina di un artista.
@@ -417,7 +450,7 @@ impl Engine {
                 let visuals = e.visuals.clone();
                 let clip = Clip::simple(Source::AppleMusic, url.clone());
                 let source = move || Some(visuals.save(&url)?.to_string_lossy().into_owned());
-                let reel = Reel::start(clip, source, |app, image| app.global::<Catalog>().set_film(image), || {});
+                let reel = Reel::start(clip, SIDE, source, |app, picture| app.global::<Catalog>().set_film(Image::from_rgb8(picture)), || {});
                 e.artist_reel.replace(Some(reel));
             }
         });
@@ -460,6 +493,15 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_soft_copy_keeps_shape_and_colour() {
+        let mut tall = SharedPixelBuffer::<Rgb8Pixel>::new(720, 1280);
+        tall.make_mut_slice().fill(Rgb8Pixel { r: 200, g: 40, b: 10 });
+        let soft = soften(&tall);
+        assert_eq!((soft.width(), soft.height()), (36, 64));
+        assert!(soft.as_slice().iter().all(|p| p.r.abs_diff(200) < 3 && p.g.abs_diff(40) < 3));
+    }
 
     #[test]
     fn the_film_follows_the_song() {

@@ -115,14 +115,33 @@ component ModeButton inherits Rectangle {
     TouchArea { clicked => { root.clicked(); } }
 }
 
-// Copertina o videoclip, sotto a «In riproduzione».
+// Copertina o videoclip.
 export component ModeSwitch inherits HorizontalLayout {
     spacing: 2px;
-    ModeButton { label: "Brano"; first: true; on: !Player.video-on; icon: @image-url("../assets/icons/headphones.svg"); clicked => { if Player.video-on { Player.show-video(false); } } }
+    ModeButton { label: "Brano"; first: true; on: !Player.video-on; icon: @image-url("../assets/icons/note.svg"); clicked => { if Player.video-on { Player.show-video(false); } } }
     ModeButton { label: "Video"; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { if !Player.video-on { Player.show-video(true); } } }
 }
 
+// Il Canvas dietro al player, con l'ombra di Meld che tiene leggibili le scritte.
+export component CanvasBack inherits Rectangle {
+    // A destra ci sono testo o coda.
+    in property <bool> busy;
+    property <float> shown: Player.canvas-on ? 1 : 0;
+    animate shown { duration: 300ms; }
+    out property <bool> covers: root.shown == 1;
+    visible: root.shown > 0;
+    opacity: root.shown;
+    background: black;
+    clip: true;
+    Image { width: 100%; height: 100%; source: Player.canvas-tall && !Look.compact ? Player.canvas-soft : Player.canvas; image-fit: cover; image-rendering: smooth; }
+    Rectangle { background: @linear-gradient(180deg, #000000a6 0%, #00000073 12%, #00000033 30%, #00000033 48%, #000000a6 64%, #000000cc 100%); }
+    if root.busy: Rectangle { background: @linear-gradient(90deg, transparent 38%, #00000080 58%, #00000099 100%); }
+}
+
 export component CoverSlide inherits Slide {
+    // Col Canvas acceso la copertina non c'è; sul computer quello stretto sta qui, intero.
+    property <bool> hollow: Player.canvas-on;
+    property <bool> framed: root.hollow && Player.canvas-tall && !Look.compact;
     property <bool> filming: Player.video-on && Player.video.width > 0;
     in property <bool> arm: true;
     in property <length> size: min(root.width, root.height);
@@ -133,7 +152,7 @@ export component CoverSlide inherits Slide {
         width: root.size; height: root.size;
         arm: false;
         song: root.other;
-        opacity: clamp(1 - abs((root.shift + root.side * root.width) / root.width) * 0.7, 0, 1);
+        opacity: root.hollow ? 0 : clamp(1 - abs((root.shift + root.side * root.width) / root.width) * 0.7, 0, 1);
     }
     Cover {
         x: root.gap + root.shift;
@@ -143,8 +162,21 @@ export component CoverSlide inherits Slide {
         song: root.song;
         playing: Player.playing && !root.moving;
         progress: Player.progress;
-        opacity: root.filming ? 0 : clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
+        opacity: root.filming || root.hollow ? 0 : clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
         animate opacity { duration: root.moving ? 0ms : 250ms; }
+    }
+    if root.framed: Rectangle {
+        property <float> shape: Player.canvas.width / max(1, Player.canvas.height);
+        width: min(root.width, root.height * self.shape);
+        height: self.width / self.shape;
+        x: (root.width - self.width) / 2 + root.shift;
+        y: (root.height - self.height) / 2;
+        border-radius: Theme.large;
+        background: black;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: #00000090;
+        clip: true;
+        Image { width: 100%; height: 100%; source: Player.canvas; image-fit: cover; }
     }
     if root.filming: Rectangle {
         property <float> shape: Player.video.width / max(1, Player.video.height);

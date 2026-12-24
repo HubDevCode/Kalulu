@@ -125,7 +125,7 @@ impl Engine {
                 Row::toggle("auto-scroll", "Scorrimento automatico del testo", "Scorri automaticamente i testi sincronizzati durante la riproduzione", style.auto_scroll, |s, on| s.style.auto_scroll = on),
                 Row::toggle("line-shown", "Riga attiva del testo", "Mostra il verso attuale del testo nel lettore", c.line_on_player, |s, on| s.choices.line_on_player = on),
                 Row::toggle("line-above", "Testo sopra la copertina", "Mostra il verso attuale sopra la copertina dell'album anziché sotto", c.line_above, |s, on| s.choices.line_above = on).when(c.line_on_player),
-                Row::toggle("hide-controls", "Nascondi controlli a schermo intero", "Nascondi i comandi sotto al testo quando è a schermo intero", c.hide_controls, |s, on| s.choices.hide_controls = on),
+                Row::toggle("hide-controls", "Nascondi controlli a schermo intero", "Nascondi il tasto delle impostazioni sopra al testo quando è a schermo intero", c.hide_controls, |s, on| s.choices.hide_controls = on),
             ]),
             group("Visualizzazione", vec![
                 Row::choice("ink", "Colore testi", "", &["Colore del tema", "Neutro"], i32::from(style.neutral), |s, i| s.style.neutral = i == 1),

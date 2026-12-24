@@ -9,23 +9,24 @@ import { SearchPage, CollectionPage } from "pages.slint";
 import { MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
 import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
-import { Sound, Visualizer, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
+import { Sound, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
 import { Accounts, Channel } from "accounts.slint";
 import { Show, StageCard, StageFull } from "show.slint";
 import { SidePane } from "side.slint";
 import { HomePage } from "home.slint";
 import { NavSections } from "nav.slint";
+import { Spots, Spot, SpotGroup } from "spots.slint";
 import { Match } from "heard.slint";
 import { Poster, Swatch } from "poster.slint";
 import { HistoryPage, Past, Day, Played } from "past.slint";
-import { CoverSlide, ModeSwitch } from "slide.slint";
+import { CoverSlide, ModeSwitch, CanvasBack } from "slide.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
 import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapStory } from "extra.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
 import { QueuePage, QueueList, DownloadsPage, StatsPage, Stats, Ranked } from "more.slint";
 import { Podcasts, Episode, PodcastsPage, PodcastPage } from "podcasts.slint";
 import { TogetherPage, Together, Person, Wish } from "together.slint";
-import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton, Art, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, Tab, ChipRow } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton, Art, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, ChipRow } from "widgets.slint";
 
 export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
@@ -37,7 +38,7 @@ export { Podcasts, Episode, Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
-export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Show, Stats, Ranked, Together, Person, Wish }
+export { Spots, Spot, SpotGroup, Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Show, Stats, Ranked, Together, Person, Wish }
 
 component Sidebar inherits SidePane {
     width: 256px;
@@ -209,6 +210,47 @@ component PlayerBar inherits Rectangle {
     }
 }
 
+// Testo, coda, comandi del testo, menu. Ritoccando quello acceso il player resta da solo.
+component PaneKeys inherits HorizontalLayout {
+    callback tools(length, length);
+    function choose(queue: bool) {
+        Nav.alone = !Nav.alone && Nav.queue == queue;
+        Nav.queue = queue;
+    }
+    spacing: 6px;
+    IconButton { filled: true; label: "Testi"; selected: !Nav.alone && !Nav.queue; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { root.choose(false); } }
+    IconButton { filled: true; label: "In coda"; selected: !Nav.alone && Nav.queue; icon: @image-url("../assets/icons/queue.svg"); clicked => { root.choose(true); } }
+    if !Nav.full || !Look.hide-controls: IconButton { filled: true; label: "Impostazioni del testo"; selected: Nav.text-tools; icon: @image-url("../assets/icons/text.svg"); clicked => { root.tools(self.absolute-position.x, self.absolute-position.y); } }
+    IconButton { filled: true; label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(self.absolute-position.x, self.absolute-position.y - 520px); } }
+}
+
+// I tasti sotto al player grande: cosa si vede, il brano, testo e coda.
+component PlayerKeys inherits VerticalLayout {
+    in property <bool> narrow;
+    in property <bool> liked;
+    in property <Song> song;
+    callback open-dj;
+    callback tools(length, length);
+    spacing: 8px;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        if Player.has-video && !root.narrow: ModeSwitch { }
+        IconButton { filled: true; label: "Avvia radio"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/radio.svg"); clicked => { Player.radio(root.song); } }
+        IconButton { filled: true; label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+        IconButton { filled: true; label: "Vinile o copertina"; selected: Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { Look.cover = Look.cover == CoverStyle.vinyl ? CoverStyle.rounded : CoverStyle.vinyl; } }
+        IconButton { filled: true; label: "Condividi"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: root.song }); } }
+        IconButton { filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
+        if !root.narrow: PaneKeys { tools(x, y) => { root.tools(x, y); } }
+    }
+    if root.narrow: HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        if Player.has-video: ModeSwitch { }
+        PaneKeys { tools(x, y) => { root.tools(x, y); } }
+    }
+}
+
 component FullPlayer inherits Rectangle {
     in property <[Song]> songs;
     in property <int> current;
@@ -217,76 +259,92 @@ component FullPlayer inherits Rectangle {
     in-out property <bool> playing;
     in-out property <float> progress;
     property <Song> song: Player.song;
-    in-out property <bool> queue;
     callback skip(int);
     callback play(int);
     callback close;
     callback open-dj;
-    Backdrop { width: 100%; height: 100%; }
-    if Sound.visualizer < 2: Visualizer { x: 0; y: root.height - self.height; width: (root.width - 68px) * 46% + 40px; height: 90px; opacity: Player.playing ? 0.35 : 0; animate opacity { duration: 500ms; } }
+    property <bool> bare: Player.canvas-on && Player.canvas-bare;
+    property <bool> split: !Nav.alone && !root.bare;
+    // Il posto del Canvas: più alto della copertina, che è piccola come nel concept.
+    property <length> stage: Player.canvas-on ? max(140px, root.height - (root.bare ? 450px : 470px)) : min(root.height * (Look.cover == CoverStyle.vinyl ? 32% : 36%), left.width * 60%);
+    Backdrop { width: 100%; height: 100%; visible: !film.covers; }
+    film := CanvasBack { width: 100%; height: 100%; busy: root.split; }
     TouchArea { }
     VerticalLayout {
         padding: 20px;
         spacing: 12px;
         HorizontalLayout {
-            VerticalLayout { alignment: start; Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } } }
+            spacing: 8px;
+            IconButton { filled: true; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } }
             Rectangle { horizontal-stretch: 1; }
-            VerticalLayout {
-                spacing: 6px;
-                Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
-                if Player.has-video: HorizontalLayout { alignment: center; ModeSwitch { } }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            VerticalLayout { alignment: start; IconButton { label: "Visualizer a tutto schermo"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Show.set-full(true); } } }
-            VerticalLayout { alignment: start;
-            Button { text: Nav.full ? "Esci da schermo intero" : "Schermo intero"; icon: Nav.full ? @image-url("../assets/icons/fullscreen-exit.svg") : @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.set-full(!Nav.full); } } }
+            IconButton { filled: true; label: "Visualizer a tutto schermo"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Show.set-full(true); } }
+            IconButton { filled: true; label: Nav.full ? "Esci da schermo intero" : "Schermo intero"; icon: Nav.full ? @image-url("../assets/icons/fullscreen-exit.svg") : @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.set-full(!Nav.full); } }
         }
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: 28px;
+            if !root.split: Rectangle { horizontal-stretch: 1; }
             left := VerticalLayout {
-                width: (root.width - 68px) * 46%;
+                width: root.split ? (root.width - 68px) * 46% : min(root.width - 40px, 720px);
                 padding-left: 16px;
                 spacing: 16px;
                 Rectangle { vertical-stretch: 2; }
-                // Piccola come nel concept: circa un terzo dell'altezza.
-                CoverSlide { height: min(root.height * (Look.cover == CoverStyle.vinyl ? 32% : 36%), left.width * 60%); }
+                CoverSlide { height: root.stage; tapped => { if Player.canvas-on { Player.canvas-bare = !Player.canvas-bare; } } }
                 Rectangle { vertical-stretch: 1; }
-                VerticalLayout {
-                    spacing: 6px;
-                    Muted { text: Player.note != "" ? Player.note : Player.deck.tempo == "" ? "" : Player.deck.tempo + " · " + Player.deck.key; font-weight: 600; }
-                    Marquee { text: song.title; size: 32px; }
-                    Label { text: song.artist; font-size: 18px; color: Theme.primary; }
+                if root.bare && Lyrics.synced && Look.line-shown && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: Label { text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
+                HorizontalLayout {
+                    spacing: 16px;
+                    if Player.canvas-on: VerticalLayout { alignment: center; Art { width: 64px; height: 64px; border-radius: Theme.cover; song: root.song; } }
+                    VerticalLayout {
+                        spacing: 6px;
+                        horizontal-stretch: 1;
+                        Muted { text: Player.note != "" ? Player.note : Player.deck.tempo == "" ? "" : Player.deck.tempo + " · " + Player.deck.key; font-weight: 600; }
+                        Marquee { text: song.title; size: 32px; }
+                        Label { text: song.artist; font-size: 18px; color: Theme.primary; }
+                    }
                 }
                 Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
                 Transport { size: 72px; playing: root.playing; skip(n) => { root.skip(n); } }
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 8px;
-                    Button { text: "Avvia radio"; tonal: true; enabled: Player.songs.length > 0; clicked => { Player.radio(root.song); } icon: @image-url("../assets/icons/radio.svg"); }
-                    IconButton { label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
-                    IconButton { label: "Vinile o copertina"; selected: Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { Look.cover = Look.cover == CoverStyle.vinyl ? CoverStyle.rounded : CoverStyle.vinyl; } }
-                    IconButton { label: "Condividi"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: root.song }); } }
-                    IconButton { label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(self.absolute-position.x, self.absolute-position.y - 520px); } }
-                    Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
+                if !root.bare: PlayerKeys {
+                    narrow: left.width < 540px;
+                    liked: root.liked;
+                    song: root.song;
+                    open-dj => { root.open-dj(); }
+                    tools(x, y) => { root.tools-x = x; root.tools-y = y; Nav.text-tools = true; }
                 }
                 Rectangle { vertical-stretch: 2; }
             }
-            Rectangle {
+            if !root.split: Rectangle { horizontal-stretch: 1; }
+            if root.split: Rectangle {
                 horizontal-stretch: 1;
                 VerticalLayout {
-                    padding: 20px;
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: 4px;
-                        Tab { text: "Testi"; icon: @image-url("../assets/icons/lyrics.svg"); selected: !root.queue; clicked => { root.queue = false; } }
-                        Tab { text: "In coda"; icon: @image-url("../assets/icons/queue.svg"); selected: root.queue; clicked => { root.queue = true; } }
-                    }
-                    if !root.queue: LyricsView { vertical-stretch: 1; }
-                    if !root.queue && !Look.hide-controls: HorizontalLayout { padding-top: 8px; LyricsTools { } }
-                    if root.queue: QueueList { vertical-stretch: 1; }
+                    padding: 20px; padding-top: 0px;
+                    if !Nav.queue: LyricsView { vertical-stretch: 1; }
+                    if Nav.queue: QueueList { vertical-stretch: 1; }
                 }
             }
+        }
+    }
+    // I comandi del testo, sopra alla loro icona.
+    property <length> tools-x;
+    property <length> tools-y;
+    if Nav.text-tools: Rectangle {
+        TouchArea { clicked => { Nav.text-tools = false; } }
+        Rectangle {
+            property <float> shown;
+            init => { self.shown = 1; }
+            animate shown { duration: 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            width: 400px;
+            height: tools.preferred-height;
+            x: clamp(root.tools-x + 20px - self.width / 2, 12px, max(12px, root.width - self.width - 12px));
+            y: clamp(root.tools-y - self.height - 12px, 12px, max(12px, root.height - self.height - 12px)) + (1 - self.shown) * 16px;
+            opacity: self.shown;
+            border-radius: Theme.extra-large;
+            background: Theme.container;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000090;
+            TouchArea { }
+            tools := LyricsTools { padding: 16px; done => { Nav.text-tools = false; } all => { Prefs.show("lyrics"); } }
         }
     }
 }
@@ -365,9 +423,9 @@ export component App inherits Window {
     property <Page> page: Nav.page;
     changed page => { Nav.visited(); }
     // Il motore calcola testo e frequenze solo quando si vedono.
-    property <bool> sees-lyrics: root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue : root.side-panel;
+    property <bool> sees-lyrics: root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue || Nav.alone : root.side-panel;
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
-    property <bool> sees-sound: Nav.page == Page.equalizer || (Sound.visualizer < 2 && !root.compact && Nav.expanded);
+    property <bool> sees-sound: Nav.page == Page.equalizer;
     property <bool> sees-show: Show.full || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open);
     changed sees-show => { Show.watched = root.sees-show; Nav.watching(); }
     property <bool> show-full: Show.full;
@@ -375,6 +433,14 @@ export component App inherits Window {
     changed sees-sound => { Sound.watched = root.sees-sound; Nav.watching(); }
     property <bool> sees-cover: !Nav.setup && (root.compact ? Nav.expanded : Nav.expanded || root.side-panel);
     changed sees-cover => { Nav.cover-seen = root.sees-cover; Nav.watching(); }
+
+    // Il Canvas c'è solo nel player aperto; finito quello, torna tutto com'era.
+    property <bool> big: Nav.expanded;
+    changed big => { Nav.text-tools = false; Nav.watching(); }
+    property <bool> filmed: Player.canvas-on && Nav.expanded;
+    changed filmed => { if !root.filmed { Player.canvas-bare = false; } Nav.watching(); }
+    property <bool> reads: root.compact && Nav.lyrics;
+    changed reads => { Nav.watching(); }
 
     // Slint copia negli appunti solo da un campo di testo.
     clip := TextInput { visible: false; width: 0px; height: 0px; }
@@ -421,7 +487,6 @@ export component App inherits Window {
         expand => { Nav.expanded = true; }
     }
     if Nav.expanded && !root.compact: FullPlayer {
-        queue <=> Nav.queue;
         width: 100%; height: 100%;
         songs: Player.songs;
         current: Player.current;
@@ -432,7 +497,7 @@ export component App inherits Window {
         playing <=> Player.playing;
         progress <=> Player.progress;
         skip(n) => { Player.skip(n); }
-        close => { Nav.expanded = false; if Nav.full { Nav.set-full(false); } }
+        close => { Nav.expanded = false; Nav.text-tools = false; if Nav.full { Nav.set-full(false); } }
     }
     if root.compact: MobileBars { y: root.height - self.height; }
     if root.compact: Drawer { width: 100%; height: 100%; }

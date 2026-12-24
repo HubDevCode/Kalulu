@@ -53,7 +53,11 @@ pub struct Settings {
     pub order: Vec<Source>,
     pub off: Vec<Source>,
     pub cover_size: Size,
+    /// I videoclip di YouTube: da guardare e come Canvas.
+    pub videos: bool,
+    /// Altezza dei videoclip e di quelli usati come Canvas; 0 decide Kalulu.
     pub video_height: u32,
+    pub canvas_height: u32,
     pub artist_images: bool,
     pub artist_videos: bool,
     pub artist_video_size: Size,
@@ -73,7 +77,9 @@ impl Default for Settings {
             ],
             off: Vec::new(),
             cover_size: Size::Medium,
+            videos: true,
             video_height: 480,
+            canvas_height: 480,
             artist_images: false,
             artist_videos: false,
             artist_video_size: Size::Medium,
@@ -89,10 +95,10 @@ impl Settings {
         all.extend(Self::default().order);
         let mut seen = Vec::new();
         for source in all {
-            let on = if source == Source::AppleMusic {
-                self.covers
-            } else {
-                self.canvas
+            let on = match source {
+                Source::AppleMusic => self.covers,
+                Source::SpotifyCanvas => self.canvas,
+                Source::MusicVideo => self.canvas && self.videos,
             };
             if on && !self.off.contains(&source) && !seen.contains(&source) {
                 seen.push(source);
@@ -137,7 +143,16 @@ impl Clip {
 impl State {
     /// Il filmato da mostrare. Finché una fonte più importante sta cercando, si aspetta.
     pub fn clip(&self) -> Option<&Clip> {
-        for source in &self.order {
+        self.best(|_| true)
+    }
+
+    /// Solo la copertina animata, dove il Canvas non si vede.
+    pub fn cover(&self) -> Option<&Clip> {
+        self.best(|s| s == Source::AppleMusic)
+    }
+
+    fn best(&self, wanted: impl Fn(Source) -> bool) -> Option<&Clip> {
+        for source in self.order.iter().filter(|s| wanted(**s)) {
             let found = self.clips.iter().find(|c| c.source == *source);
             if found.is_some() || self.pending.contains(source) {
                 return found;
@@ -316,7 +331,7 @@ impl Visuals {
     fn find(&self, source: Source, song: &Song, turn: u64) -> Option<Clip> {
         let still = || self.0.turn.load(SeqCst) == turn;
         match source {
-            Source::MusicVideo => patiently(still, || self.video_clip(song, &HashSet::new())),
+            Source::MusicVideo => patiently(still, || self.video_clip(song, &HashSet::new(), self.canvas_height())),
             Source::SpotifyCanvas => {
                 let account = self.0.spotify.lock().unwrap().clone();
                 let url = self.0.canvas.find(&query(song), account.as_ref());
@@ -334,7 +349,12 @@ impl Visuals {
         }
     }
 
-    fn video_clip(&self, song: &Song, excluded: &HashSet<String>) -> Result<Option<Clip>, Error> {
+    /// L'altezza dei videoclip che fanno da Canvas: sono sfondi, senza una scelta basta la 720.
+    fn canvas_height(&self) -> u32 {
+        Some(self.settings().canvas_height).filter(|h| *h > 0).unwrap_or(720)
+    }
+
+    fn video_clip(&self, song: &Song, excluded: &HashSet<String>, height: u32) -> Result<Option<Clip>, Error> {
         let id = if song.is_video() {
             song.id.clone()
         } else {
@@ -343,7 +363,6 @@ impl Visuals {
                 None => return Ok(None),
             }
         };
-        let height = self.settings().video_height;
         let video = self
             .0
             .youtube
@@ -359,7 +378,8 @@ impl Visuals {
     /// Il videoclip da guardare a tempo col brano, e dove si trova ogni pezzo della musica.
     pub fn film(&self, song: &Song) -> Result<Option<(Clip, Vec<Segment>)>, Error> {
         let map = if song.is_video() { Vec::new() } else { self.music_video(song)?.map(|c| c.map).unwrap_or_default() };
-        let clip = self.video_clip(song, &HashSet::new())?;
+        let height = Some(self.settings().video_height).filter(|h| *h > 0).unwrap_or(1080);
+        let clip = self.video_clip(song, &HashSet::new(), height)?;
         Ok(clip.map(|clip| (Clip { parts: Vec::new(), ..clip }, map)))
     }
 
@@ -460,7 +480,7 @@ impl Visuals {
             if this.0.turn.load(SeqCst) != turn {
                 return;
             }
-            let clip = this.video_clip(&song, &[broken.profile].into());
+            let clip = this.video_clip(&song, &[broken.profile].into(), this.canvas_height());
             this.change(turn, |state| {
                 state.pending.retain(|s| *s != Source::MusicVideo);
                 state.clips.extend(clip.ok().flatten());
@@ -613,6 +633,8 @@ mod tests {
         settings.canvas = true;
         settings.off = vec![Source::SpotifyCanvas];
         assert_eq!(settings.sources(), [Source::AppleMusic, Source::MusicVideo]);
+        settings.videos = false;
+        assert_eq!(settings.sources(), [Source::AppleMusic]);
     }
 
     #[test]
@@ -631,6 +653,7 @@ mod tests {
         state.pending.clear();
         assert_eq!(state.clip().unwrap().url, "a");
         state.clips.push(clip(Source::MusicVideo, "v".into()));
+        assert_eq!(state.cover().unwrap().url, "a");
         state.pending.push(Source::SpotifyCanvas);
         assert_eq!(state.clip().unwrap().url, "v");
     }
@@ -734,7 +757,7 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        let clip = visuals.video_clip(&song, &HashSet::new()).unwrap().unwrap();
+        let clip = visuals.video_clip(&song, &HashSet::new(), 480).unwrap().unwrap();
         println!("{} → {} {:?}", song.title, clip.profile, clip.parts);
         assert_eq!(clip.parts.len(), 4);
     }
