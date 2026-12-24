@@ -4,6 +4,7 @@ import { Player, Nav, Page, Dialog, Action, Lists, Imports } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, Switch, ButtonGroup } from "widgets.slint";
 import { SleepControls, TempoControls } from "sound.slint";
 import { Accounts, LoginDialog } from "accounts.slint";
+import { DevicesDialog, HelpDialog, ReportDialog } from "extra.slint";
 import { VersesCard } from "lyrics.slint";
 
 export component MenuRow inherits Rectangle {
@@ -51,6 +52,7 @@ export component MenuEntries inherits VerticalLayout {
     if !Nav.about.own: MenuRow { text: "Copia il collegamento"; icon: @image-url("../assets/icons/link.svg"); clicked => { root.act(Action.share); } }
     if Nav.about.inside: MenuRow { text: "Togli da questa playlist"; icon: @image-url("../assets/icons/remove.svg"); clicked => { root.act(Action.remove); } }
     if Nav.about.own: MenuRow { text: "Rinomina"; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.menu = false; Nav.dialog = Dialog.rename; } }
+    if root.artist: MenuRow { text: "Cambia nome"; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.menu = false; Nav.dialog = Dialog.rename; } }
     if Nav.about.convertible: MenuRow { text: "Copia tra le tue playlist"; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { root.act(Action.convert); } }
     if Nav.subject.kind == Kind.playlist: MenuRow { text: "Esporta in un file"; icon: @image-url("../assets/icons/share.svg"); clicked => { root.act(Action.export); } }
     if Nav.about.own: MenuRow { text: "Elimina la playlist"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.act(Action.delete); } }
@@ -189,15 +191,19 @@ export component Dialogs inherits Rectangle {
                 Heading {
                     horizontal-stretch: 1;
                     text: Nav.dialog == Dialog.sleep ? "Timer di spegnimento" : Nav.dialog == Dialog.tempo ? "Velocità e tonalità"
-                        : Nav.dialog == Dialog.playlist ? "Aggiungi a una playlist" : Nav.dialog == Dialog.rename ? "Rinomina la playlist"
+                        : Nav.dialog == Dialog.playlist ? "Aggiungi a una playlist" : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? "Rinomina l'artista" : "Rinomina la playlist")
                         : Nav.dialog == Dialog.spotify ? "Collega Spotify" : Nav.dialog == Dialog.google ? "Collega YouTube Music"
                         : Nav.dialog == Dialog.lastfm ? "Collega Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Collega ListenBrainz"
-                        : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : Nav.dialog == Dialog.import ? "Importa" : "";
+                        : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : Nav.dialog == Dialog.import ? "Importa"
+                        : Nav.dialog == Dialog.devices ? "Dove si sente la musica" : Nav.dialog == Dialog.help ? "Scorciatoie" : Nav.dialog == Dialog.report ? "Resoconto degli errori" : "";
                 }
                 IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
             if Nav.dialog == Dialog.verses: VersesCard { done => { root.close(); } }
             if Nav.dialog == Dialog.import: ImportDialog { done => { root.close(); } }
+            if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }
+            if Nav.dialog == Dialog.help: HelpDialog { room: root.height - 160px; }
+            if Nav.dialog == Dialog.report: ReportDialog { room: root.height - 200px; }
             if Nav.dialog == Dialog.sleep: SleepControls { done => { root.close(); } }
             if Nav.dialog == Dialog.tempo: TempoControls { }
             if Nav.dialog == Dialog.playlist: VerticalLayout {
@@ -234,7 +240,7 @@ export component Dialogs inherits Rectangle {
             if Nav.dialog == Dialog.rename: HorizontalLayout {
                 spacing: 8px;
                 new := Field { hint: Nav.subject.song.title; text: Nav.subject.song.title; accepted => { Lists.rename(self.text); root.close(); } }
-                VerticalLayout { alignment: center; Button { text: "Salva"; tonal: true; enabled: new.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { Lists.rename(new.text); root.close(); } } }
+                VerticalLayout { alignment: center; Button { text: "Salva"; tonal: true; enabled: new.text != "" || Nav.subject.kind == Kind.artist; icon: @image-url("../assets/icons/check.svg"); clicked => { Lists.rename(new.text); root.close(); } } }
             }
             if Nav.dialog == Dialog.details: VerticalLayout {
                 spacing: 12px;

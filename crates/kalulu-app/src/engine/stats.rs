@@ -10,13 +10,13 @@ pub(super) fn connect(app: &App) {
 }
 
 /// Un tempo a parole: `3 h 20 min`.
-fn lasting(ms: i64) -> String {
+pub(super) fn lasting(ms: i64) -> String {
     let minutes = ms / 60_000;
     if minutes >= 60 { format!("{} h {} min", minutes / 60, minutes % 60) } else { format!("{minutes} min") }
 }
 
 /// Ogni valore rispetto al più grande.
-fn relative(values: impl Iterator<Item = u32> + Clone) -> Vec<f32> {
+pub(super) fn relative(values: impl Iterator<Item = u32> + Clone) -> Vec<f32> {
     let top = values.clone().max().unwrap_or(0).max(1) as f32;
     values.map(|v| v as f32 / top).collect()
 }
@@ -47,15 +47,35 @@ impl Engine {
             2 => Some(365),
             _ => None,
         };
-        let data = self.data.clone();
+        let period = days;
+        let (data, lastfm) = (self.data.clone(), app.global::<Stats>().get_with_lastfm().then(|| self.lastfm_listens()));
+        let turn = self.counting.get() + 1;
+        self.counting.set(turn);
+        app.global::<Stats>().set_loading(lastfm.is_some());
         work(
             move || {
                 let now = kalulu_data::now_ms();
-                data.stats(days.map_or(0, |d| now - d * DAY_MS), now + 1).unwrap_or_default()
+                let from = days.map_or(0, |d| now - d * DAY_MS);
+                let listens = lastfm.map(|read| read(from, now)).unwrap_or_default();
+                let numbers = data.stats_with(from, now + 1, kalulu_data::Ranking::Time, &listens).unwrap_or_default();
+                // Un anno è il massimo che si riesce a leggere.
+                let first = days.filter(|d| *d > 30).map(|d| now - d * DAY_MS);
+                let weeks = data.activity(&numbers.days, first, now).unwrap_or_default();
+                (numbers, weeks)
             },
-            move |e, mut numbers| {
+            move |e, (mut numbers, weeks)| {
+                if e.counting.get() != turn {
+                    return;
+                }
+                let top = weeks.iter().flatten().flatten().map(|d| d.1).max().unwrap_or(0).max(1) as f32;
+                let days = weeks.iter().flatten().map(|d| d.as_ref().map_or(-1.0, |d| d.1 as f32 / top));
+                e.ui(|app| {
+                    let stats = app.global::<Stats>();
+                    stats.set_habits(list(days.collect()));
+                    stats.set_loading(false);
+                });
                 // Si vedono anche i giorni senza musica.
-                if let Some(days @ ..=30) = days {
+                if let Some(days @ ..=30) = period {
                     numbers.days = every_day(&numbers.days, chrono::Local::now().date_naive(), days);
                 }
                 e.show_stats(numbers)

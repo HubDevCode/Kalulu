@@ -11,14 +11,17 @@ pub(super) fn connect(app: &App) {
     let (player, nav, lists) = (app.global::<Player>(), app.global::<Nav>(), app.global::<Lists>());
     player.on_jump(|by| {
         with(|e| {
-            let at = e.player.position();
+            let at = e.position();
             let to = at.ms.saturating_add_signed(i64::from(by) * 1000).min(at.duration_ms);
-            e.player.seek(to);
+            e.deck.seek(to);
         })
     });
-    player.on_move(|from, to| with(|e| e.player.move_song(from.max(0) as usize, to.max(0) as usize)));
+    player.on_move(|from, to| with(|e| e.deck.move_song(from.max(0) as usize, to.max(0) as usize)));
     player.on_remove(|at| {
         with(|e| {
+            if e.deck.remove_elsewhere(at.max(0) as usize) {
+                return;
+            }
             let removed = e.player.remove(vec![at.max(0) as usize]);
             e.toast_with("Tolto dalla coda", "Annulla", move |e| {
                 if let Ok(removal) = removed.recv_timeout(Duration::from_secs(1)) {
@@ -27,7 +30,7 @@ pub(super) fn connect(app: &App) {
             });
         })
     });
-    player.on_clear(|| with(|e| e.player.clear_upcoming()));
+    player.on_clear(|| with(|e| e.deck.clear_upcoming()));
 
     nav.on_menu_opened(|| with(|e| e.menu_opened()));
     nav.on_act(|action| with(|e| e.act(action)));
@@ -53,7 +56,7 @@ pub(super) fn connect(app: &App) {
     lists.on_play(|at| {
         with(|e| {
             let songs = e.data.downloaded_songs(Sort::Added).unwrap_or_default();
-            e.player.play(songs.into_iter().map(|s| s.song).collect(), at.max(0) as usize, None);
+            e.deck.play(songs.into_iter().map(|s| s.song).collect(), at.max(0) as usize, None);
         })
     });
     lists.on_cancel(|id| with(|e| e.downloads.remove(&id)));
@@ -197,16 +200,16 @@ impl Engine {
             Action::Shuffle => self.gather(&item, |e, songs| e.play_shuffled(songs)),
             Action::Radio => self.gather(&item, |e, songs| {
                 if let Some(song) = songs.into_iter().next() {
-                    e.player.play_radio(song);
+                    e.deck.play_radio(song);
                 }
             }),
             Action::PlayNext => self.gather(&item, |e, songs| {
                 e.toast(&format!("Dopo questo: {}", quantity(songs.len())));
-                e.player.play_next(songs);
+                e.deck.play_next(songs);
             }),
             Action::Enqueue => self.gather(&item, |e, songs| {
                 e.toast(&format!("In coda: {}", quantity(songs.len())));
-                e.player.add_to_queue(songs);
+                e.deck.add_to_queue(songs);
             }),
             Action::Like => self.gather(&item, |e, songs| songs.first().into_iter().for_each(|s| e.like(s))),
             Action::Download => self.download(&item, &place),
@@ -293,7 +296,7 @@ impl Engine {
         }
     }
 
-    fn show(&self, found: Found) {
+    pub(super) fn show(&self, found: Found) {
         let item = self.item(&found);
         self.ui(|app| app.global::<Nav>().invoke_show(item));
     }
@@ -303,9 +306,9 @@ impl Engine {
         let kept = self.saved.borrow().player.keep_shuffle && self.state.borrow().queue.is_shuffled();
         let start = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         let start = start % songs.len().max(1);
-        self.player.play(songs, start, None);
+        self.deck.play(songs, start, None);
         if !kept {
-            self.player.toggle_shuffle();
+            self.deck.toggle_shuffle();
         }
     }
 
@@ -434,7 +437,13 @@ impl Engine {
     }
 
     fn rename(&self, name: &str) {
-        let Some(item) = self.subject().filter(|_| !name.is_empty()) else { return };
+        let Some(item) = self.subject() else { return };
+        if let Place::Here(Found::Artist(a)) = self.place(&item) {
+            return self.rename_artist(&a, &item, name);
+        }
+        if name.is_empty() {
+            return;
+        }
         let Some(id) = self.own_playlist(&self.place(&item)) else { return };
         let (new, name) = (name.to_owned(), name.to_owned());
         self.edit_playlists(
@@ -450,6 +459,33 @@ impl Engine {
                 })
             },
         );
+    }
+
+    /// Il nome scelto si vede dappertutto; vuoto rimette quello vero.
+    fn rename_artist(&self, artist: &yt::Artist, item: &Item, name: &str) {
+        let shown = {
+            let mut aliases = self.aliases.borrow_mut();
+            let now = aliases.resolve(Some(&artist.id), &artist.title);
+            if name.is_empty() {
+                aliases.clear(&artist.id, &now);
+            } else {
+                aliases.rename(&artist.id, &now, name);
+            }
+            log("nome dell'artista", self.data.set_aliases(&aliases));
+            aliases.resolve(Some(&artist.id), &artist.title)
+        };
+        self.ui(|app| {
+            let nav = app.global::<Nav>();
+            let mut open = nav.get_item();
+            if open.song.id == item.song.id {
+                open.song.title = shown.into();
+                nav.set_item(open);
+            }
+        });
+        self.show_cells();
+        self.show_songs();
+        self.home.contents_changed();
+        self.toast(if name.is_empty() { "Rimesso il nome vero" } else { "Nome cambiato" });
     }
 
     pub(super) fn playlists_changed(&self) {

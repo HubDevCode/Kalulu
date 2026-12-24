@@ -1,3 +1,4 @@
+import { Recap, RecapCard } from "extra.slint";
 import { SkeletonRows, SkeletonShelf, Confetti } from "touches.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
@@ -88,6 +89,7 @@ export component MobileHome inherits Rectangle {
             spacing: 24px;
             alignment: start;
             if Catalog.problem != "": HorizontalLayout { padding-left: 16px; padding-right: 16px; Problem { } }
+            if Recap.invited: HorizontalLayout { padding-left: 16px; padding-right: 16px; RecapCard { removable: true; } }
             if Catalog.chips.length > 0: HorizontalLayout { padding-left: 16px; ChipRow { options: Catalog.chips; selected: Catalog.chip; picked(i) => { Catalog.choose-chip(i); } } }
             if Catalog.quick.length > 0: VerticalLayout {
                 spacing: 8px;
@@ -401,12 +403,49 @@ component LibraryRow inherits Rectangle {
     tap := TouchArea { clicked => { Nav.show(root.item); } }
 }
 
+component SortChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> reverse;
+    in property <bool> arrow: true;
+    callback clicked;
+    height: 36px;
+    border-radius: root.selected ? 12px : 18px;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    background: root.selected ? Theme.secondary-container : touch.has-hover ? Theme.container-highest : Theme.container-high.with-alpha(70%);
+    accessible-role: button;
+    accessible-label: "Ordina: " + root.text;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 14px;
+        spacing: 4px;
+        Label { text: root.text; font-weight: 600; color: root.selected ? Theme.on-secondary-container : Theme.on-surface; }
+        if root.selected && root.arrow: VerticalLayout { alignment: center; Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/down.svg"); tint: Theme.on-secondary-container; transform-rotation: root.reverse ? 180deg : 0deg; } }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Il punto da cui si trascina una casella della libreria.
+component Grip inherits Rectangle {
+    out property <length> dx: touch.pressed ? touch.mouse-x - touch.pressed-x : 0px;
+    out property <length> dy: touch.pressed ? touch.mouse-y - touch.pressed-y : 0px;
+    callback moved;
+    width: 44px; height: 44px;
+    border-radius: 22px;
+    background: Theme.surface.with-alpha(75%);
+    for i in 3: Rectangle { y: 15px + i * 6px; width: 18px; height: 2px; border-radius: 1px; background: Theme.on-surface; }
+    touch := TouchArea { mouse-cursor: grab; pointer-event(e) => { if e.kind == PointerEventKind.up { root.moved(); } } }
+}
+
 export component LibraryPage inherits Rectangle {
     property <int> filter;
     property <int> columns: max(2, floor((root.width - 40px) / 190px));
     pure function shown(kind: Kind) -> bool {
         return root.filter == 0 || (root.filter == 1 && kind == Kind.playlist) || (root.filter == 2 && kind == Kind.album) || (root.filter == 3 && kind == Kind.artist);
     }
+    // Si riordina solo quando si vede tutto.
+    property <bool> by-hand: Catalog.library-sort == 2 && root.filter == 0;
     background: Theme.surface;
     Stave { }
     VerticalLayout {
@@ -422,6 +461,11 @@ export component LibraryPage inherits Rectangle {
             chips := HorizontalLayout {
                 padding-left: 16px; padding-right: 16px;
                 VerticalLayout { alignment: start; ButtonGroup { options: ["Tutto", "Playlist", "Album", "Artisti"]; selected <=> root.filter; } }
+                Rectangle { width: 16px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for name[i] in ["Recenti", "Titolo", "A mano"]: VerticalLayout { alignment: start; Rectangle { height: 2px; } SortChip { text: name; selected: Catalog.library-sort == i; arrow: false; clicked => { Catalog.library-sort = i; Catalog.sort-library(); } } }
+                }
             }
         }
         if Imports.doing != "": HorizontalLayout {
@@ -453,7 +497,8 @@ export component LibraryPage inherits Rectangle {
                     for item[i] in Catalog.library: Rectangle {
                         height: root.shown(item.kind) ? 92px : 0px;
                         clip: true;
-                        LibraryRow { width: 100%; item: item; flipped: root.filter == 0 && mod(i, 2) == 1; }
+                        LibraryRow { y: hold.dy; width: 100%; item: item; flipped: root.filter == 0 && mod(i, 2) == 1; }
+                        hold := Grip { visible: root.by-hand; x: parent.width / 2 - 22px; moved => { Catalog.move-cell(i, clamp(i + round(self.dy / 92px), 0, Catalog.library.length - 1)); } }
                     }
                 }
                 if !Look.compact: VerticalLayout {
@@ -467,11 +512,17 @@ export component LibraryPage inherits Rectangle {
                             height: card.height;
                             visible: self.there;
                             card := Card {
+                                x: grip.dx; y: grip.dy;
                                 width: (root.width - 40px) / root.columns;
                                 item: Catalog.library[parent.at];
                                 clicked => { Nav.show(self.item); }
                                 start => { Player.start(self.item); }
                                 menu(x, y) => { Nav.open-menu-at(self.item, x, y); }
+                            }
+                            grip := Grip {
+                                visible: root.by-hand;
+                                x: card.width - 58px; y: 14px;
+                                moved => { Catalog.move-cell(parent.at, clamp(parent.at + round(self.dx / card.width) + root.columns * round(self.dy / card.height), 0, Catalog.library.length - 1)); }
                             }
                         }
                     }
@@ -482,28 +533,6 @@ export component LibraryPage inherits Rectangle {
 }
 
 // Album, playlist e artista: copertina grande in alto, comandi e brani.
-component SortChip inherits Rectangle {
-    in property <string> text;
-    in property <bool> selected;
-    in property <bool> reverse;
-    callback clicked;
-    height: 36px;
-    border-radius: root.selected ? 12px : 18px;
-    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
-    background: root.selected ? Theme.secondary-container : touch.has-hover ? Theme.container-highest : Theme.container-high.with-alpha(70%);
-    accessible-role: button;
-    accessible-label: "Ordina: " + root.text;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.clicked(); }
-    HorizontalLayout {
-        padding-left: 14px; padding-right: 14px;
-        spacing: 4px;
-        Label { text: root.text; font-weight: 600; color: root.selected ? Theme.on-secondary-container : Theme.on-surface; }
-        if root.selected: VerticalLayout { alignment: center; Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/down.svg"); tint: Theme.on-secondary-container; transform-rotation: root.reverse ? 180deg : 0deg; } }
-    }
-    touch := TouchArea { clicked => { root.clicked(); } }
-}
-
 export component CollectionPage inherits Rectangle {
     property <Item> item: Nav.item;
     property <bool> artist: item.kind == Kind.artist;
@@ -517,7 +546,14 @@ export component CollectionPage inherits Rectangle {
             alignment: start;
             Rectangle {
                 height: clamp(root.width * 52%, 160px, 240px);
-                if root.artist: Art { width: self.height; height: 100%; border-radius: self.height / 2; song: item.song; }
+                if root.artist: Art {
+                    property <bool> large: Catalog.film.width > 0 || Catalog.portrait.width > 0;
+                    width: self.large ? min(root.width - 32px, self.height * 1.9) : self.height;
+                    height: 100%;
+                    animate width { duration: 400ms; easing: ease-out-back; }
+                    border-radius: self.large ? Theme.extra-large : self.height / 2;
+                    song: { id: item.song.id, tint: item.song.tint, shade: item.song.shade, cover: Catalog.film.width > 0 ? Catalog.film : Catalog.portrait.width > 0 ? Catalog.portrait : item.song.cover };
+                }
                 if !root.artist && Look.cover == CoverStyle.vinyl: Vinyl { width: 100%; height: 100%; song: item.song; arm: false; playing: Player.playing && Player.song.tint == item.song.tint; }
                 if !root.artist && Look.cover != CoverStyle.vinyl: Art { width: self.height; height: 100%; border-radius: Theme.large; song: item.song; }
             }

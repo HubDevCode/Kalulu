@@ -1,0 +1,246 @@
+//! Scorciatoie, link, colori del sistema e resoconti degli errori.
+
+use super::*;
+use kalulu_desktop::shortcuts::{LIST, Modal, Modifiers};
+use kalulu_desktop::{Key, Link, Shortcut};
+use slint::platform::Key as Special;
+
+pub(super) fn connect(app: &App) {
+    app.global::<Nav>().on_key(|text, modifiers, down| {
+        let mut ours = false;
+        with(|e| ours = e.key(&text, modifiers, down));
+        ours
+    });
+    let help = app.global::<Help>();
+    let keys = LIST.iter().flat_map(|(group, keys)| {
+        keys.iter().enumerate().map(move |(i, (name, text))| Keys {
+            group: if i == 0 { *group } else { "" }.into(),
+            name: (*name).into(),
+            text: (*text).into(),
+        })
+    });
+    help.set_keys(list(keys.collect()));
+    help.on_copy_report(|| {
+        with(|e| {
+            let report = e.app.upgrade().map(|app| app.global::<Help>().get_report()).unwrap_or_default();
+            e.copy(&report, "Resoconto copiato");
+        })
+    });
+    help.on_clear_reports(|| {
+        with(|e| {
+            e.crashes.clear();
+            e.show_report();
+        })
+    });
+}
+
+/// Il tasto come lo vuole l'elenco delle scorciatoie.
+fn key_of(text: &str) -> Option<Key> {
+    let special = |key: Special| text == SharedString::from(key).as_str();
+    Some(match () {
+        _ if text == " " => Key::Space,
+        _ if special(Special::LeftArrow) => Key::Left,
+        _ if special(Special::RightArrow) => Key::Right,
+        _ if special(Special::UpArrow) => Key::Up,
+        _ if special(Special::DownArrow) => Key::Down,
+        _ if special(Special::Escape) => Key::Escape,
+        _ if special(Special::F5) => Key::F5,
+        _ => {
+            let mut all = text.chars();
+            let (Some(c), None) = (all.next(), all.next()) else { return None };
+            // Gli altri tasti speciali non scrivono niente.
+            if c.is_control() || ('\u{F700}'..='\u{F8FF}').contains(&c) {
+                return None;
+            }
+            Key::Char(c)
+        }
+    })
+}
+
+impl Engine {
+    fn key(self: &Rc<Self>, text: &str, modifiers: i32, down: bool) -> bool {
+        let Some(key) = key_of(text) else { return false };
+        if !down {
+            return self.shortcuts.borrow_mut().released(key);
+        }
+        let Some(app) = self.app.upgrade() else { return false };
+        let (nav, recap) = (app.global::<Nav>(), app.global::<Recap>());
+        let context = kalulu_desktop::shortcuts::Context {
+            typing: false,
+            modal: match nav.get_dialog() {
+                Dialog::None if recap.get_open() || nav.get_setup() || nav.get_menu() => Modal::Other,
+                Dialog::None => Modal::None,
+                Dialog::Help => Modal::Help,
+                _ => Modal::Other,
+            },
+            background: true,
+            media_keys: true,
+            pairing: self.deck.connect.state().requests.iter().any(|r| r.needs_answer),
+        };
+        let modifiers = Modifiers { ctrl: modifiers & 1 != 0, alt: modifiers & 2 != 0, shift: modifiers & 4 != 0, logo: modifiers & 8 != 0 };
+        let found = self.shortcuts.borrow_mut().pressed(key, modifiers, context);
+        if let Some(Some(shortcut)) = found {
+            self.run(&app, shortcut);
+        }
+        found.is_some()
+    }
+
+    fn run(self: &Rc<Self>, app: &App, shortcut: Shortcut) {
+        let (player, nav) = (app.global::<Player>(), app.global::<Nav>());
+        let dialog = |wanted: Dialog| nav.set_dialog(if nav.get_dialog() == wanted { Dialog::None } else { wanted });
+        let volume = |v: f32| {
+            player.set_volume(v.clamp(0.0, 1.0));
+            player.invoke_set_volume(v.clamp(0.0, 1.0));
+        };
+        match shortcut {
+            Shortcut::Search => nav.invoke_go(Page::Search),
+            Shortcut::Help => dialog(Dialog::Help),
+            Shortcut::Settings => nav.invoke_go(Page::Settings),
+            Shortcut::Reports => {
+                self.show_report();
+                dialog(Dialog::Report);
+            }
+            Shortcut::Back => {
+                if nav.get_menu() {
+                    nav.set_menu(false);
+                } else if nav.get_dialog() != Dialog::None {
+                    nav.set_dialog(Dialog::None);
+                } else if nav.get_expanded() {
+                    nav.set_expanded(false);
+                } else if nav.get_page() != Page::Home {
+                    nav.invoke_back();
+                }
+            }
+            Shortcut::Refresh => self.load_home(true),
+            Shortcut::PlayPause => self.deck.toggle(),
+            Shortcut::Next => self.deck.next(),
+            Shortcut::Previous => self.deck.previous(),
+            Shortcut::Forward => player.invoke_jump(5),
+            Shortcut::Rewind => player.invoke_jump(-5),
+            Shortcut::SeekTenth(n) => player.invoke_seek(f32::from(n) / 10.0),
+            Shortcut::VolumeUp => volume(player.get_volume() + 0.1),
+            Shortcut::VolumeDown => volume(player.get_volume() - 0.1),
+            Shortcut::Mute => {
+                let now = player.get_volume();
+                if now > 0.0 {
+                    self.loud.set(now);
+                    volume(0.0);
+                } else {
+                    volume(self.loud.get().max(0.1));
+                }
+            }
+            Shortcut::Shuffle => self.deck.toggle_shuffle(),
+            Shortcut::Repeat => self.deck.cycle_repeat(),
+            Shortcut::Video => {
+                let motion = app.global::<Motion>();
+                let on = !(motion.get_covers() || motion.get_videos());
+                motion.set_covers(on);
+                motion.set_videos(on);
+                motion.invoke_changed_options();
+                self.toast(if on { "Copertine animate e videoclip accesi" } else { "Copertine ferme" });
+            }
+            Shortcut::Expand | Shortcut::Fullscreen => {
+                nav.set_expanded(!nav.get_expanded());
+                if shortcut == Shortcut::Fullscreen {
+                    app.window().set_fullscreen(nav.get_expanded());
+                }
+            }
+            Shortcut::Lyrics | Shortcut::Subtitles => {
+                let shown = nav.get_expanded() && !nav.get_queue();
+                nav.set_queue(false);
+                nav.set_expanded(!shown);
+            }
+            Shortcut::Queue => nav.invoke_go(Page::Queue),
+            Shortcut::Devices => dialog(Dialog::Devices),
+        }
+        if !nav.get_expanded() && app.window().is_fullscreen() {
+            app.window().set_fullscreen(false);
+        }
+    }
+
+    pub(super) fn open_link(self: &Rc<Self>, link: Link) {
+        let titled = |id: &str| (id.to_owned(), "Apro il link…".to_owned());
+        match link {
+            Link::Song { id, start_ms } => {
+                let youtube = self.youtube.clone();
+                work(
+                    move || log("link", youtube.songs(&[id.as_str()])).and_then(|s| s.into_iter().next()),
+                    move |e, song| match song {
+                        Some(song) => {
+                            e.deck.play_radio(song);
+                            if start_ms > 0 {
+                                e.deck.seek(start_ms);
+                            }
+                        }
+                        None => e.toast("Questo link non porta a un brano"),
+                    },
+                );
+            }
+            Link::Playlist(id) => {
+                let (id, title) = titled(&id);
+                self.show(Found::Playlist(yt::Playlist { id, title, ..Default::default() }));
+            }
+            Link::Album(id) => {
+                let (id, title) = titled(&id);
+                self.show(Found::Album(yt::Album { id, title, ..Default::default() }));
+            }
+            Link::Artist(id) => {
+                let (id, title) = titled(&id);
+                self.show(Found::Artist(yt::Artist { id, title, ..Default::default() }));
+            }
+            Link::Podcast(id) => {
+                let (id, title) = titled(&id);
+                self.show(Found::Podcast(yt::Podcast { id, title, ..Default::default() }));
+            }
+            Link::Room(code) => self.ui(|app| {
+                app.global::<Nav>().invoke_go(Page::Together);
+                app.global::<Together>().invoke_join(code.into());
+            }),
+        }
+    }
+
+    fn show_report(&self) {
+        let last = self.crashes.all().into_iter().next();
+        self.ui(|app| app.global::<Help>().set_report(last.map(|r| r.text).unwrap_or_default().into()));
+    }
+
+    /// Se l'ultima volta è andata male si può vedere perché.
+    pub(super) fn tell_crash(&self) {
+        if self.crashes.pending().is_some() {
+            self.crashes.dismiss();
+            self.show_report();
+            self.toast_with("L'ultima volta Kalulu si è chiuso male", "Perché", |e| {
+                e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Report));
+            });
+        }
+    }
+
+    /// Segue i colori scritti da Matugen, se c'è il suo file.
+    pub(super) fn watch_colors(&self) {
+        let file = dir("XDG_CONFIG_HOME", ".config").join("matugen.properties");
+        let watch = kalulu_desktop::matugen::watch(&file, |palette| {
+            on_screen(move |e| {
+                e.ui(|app| app.global::<Look>().set_has_system(palette.is_some()));
+                theme::set_system(palette);
+                e.ui(|app| recolor(app, app.global::<Player>().get_song().tint));
+            })
+        });
+        self.colors.replace(log("colori del sistema", watch));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_from_the_window() {
+        assert_eq!(key_of("k"), Some(Key::Char('k')));
+        assert_eq!(key_of(" "), Some(Key::Space));
+        assert_eq!(key_of(&SharedString::from(Special::LeftArrow)), Some(Key::Left));
+        assert_eq!(key_of(&SharedString::from(Special::F5)), Some(Key::F5));
+        assert_eq!(key_of(&SharedString::from(Special::Control)), None);
+        assert_eq!(key_of(&SharedString::from(Special::F1)), None);
+        assert_eq!(key_of(""), None);
+    }
+}

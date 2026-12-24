@@ -1,0 +1,388 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Brand, Look, Song, Kind } from "theme.slint";
+import { Nav, Choice, Ranked } from "state.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, Switch } from "widgets.slint";
+
+// Dove si può sentire la musica.
+export struct Device {
+    id: string,
+    name: string,
+    note: string,
+    // 0 computer, 1 telefono, 2 TV o cassa.
+    kind: int,
+    active: bool,
+    busy: bool,
+    paired: bool,
+}
+
+// Un altro dispositivo chiede di abbinarsi: il codice deve essere lo stesso sui due schermi.
+export struct Asking { id: string, name: string, code: string, waiting: bool }
+
+export global Devices {
+    in-out property <bool> enabled;
+    // Suona un altro dispositivo e da qui si comanda.
+    in property <string> elsewhere;
+    in property <[Device]> near;
+    in property <[Device]> casts;
+    in property <[Asking]> asking;
+    in property <string> address;
+    in property <string> problem;
+    callback watch();
+    callback set-enabled(bool);
+    callback here();
+    callback choose(string);
+    callback cast(string);
+    callback forget(string);
+    callback answer(string, bool);
+    callback connect-to(string);
+}
+
+// Altri programmi che comandano Kalulu.
+export global Outside {
+    in-out property <bool> enabled;
+    in-out property <bool> network;
+    in-out property <bool> mcp;
+    in property <string> note;
+    in property <[Choice]> clients;
+    // La chiave appena fatta: si vede solo finché non si chiude.
+    in-out property <string> key;
+    callback changed-options();
+    callback add(string);
+    callback revoke(string);
+    callback copy-key();
+}
+
+// Quello che si muove al posto delle copertine.
+export global Motion {
+    in-out property <bool> covers;
+    in-out property <bool> videos;
+    in-out property <bool> artists;
+    in-out property <bool> artist-videos;
+    in property <string> space;
+    callback changed-options();
+    callback clear();
+}
+
+// Chi traduce i testi.
+export global Translator {
+    // 0 Google, 1 DeepL, 2 DeepL con chiave, 3 un modello AI.
+    in-out property <int> engine;
+    in property <[string]> services;
+    in-out property <int> service;
+    in-out property <string> key;
+    in-out property <string> model;
+    in property <[string]> models;
+    in property <string> note;
+    callback changed-options();
+    callback find-models();
+}
+
+export struct Keys { group: string, name: string, text: string }
+
+export global Help {
+    in property <[Keys]> keys;
+    // Il resoconto dell'ultimo errore.
+    in property <string> report;
+    callback copy-report();
+    callback clear-reports();
+}
+
+export struct Chapter {
+    title: string,
+    big: string,
+    note: string,
+    list: [Ranked],
+    bars: [float],
+    first: string,
+    last: string,
+}
+
+export global Recap {
+    in property <int> year;
+    // L'invito nella home, a dicembre.
+    in property <bool> invited;
+    in property <bool> loading;
+    in-out property <bool> open;
+    in property <[Chapter]> chapters;
+    in-out property <int> at;
+    in-out property <bool> music: true;
+    callback start();
+    callback dismiss();
+    // Si è cambiato capitolo, si è spenta la musica o si è chiuso.
+    callback turned();
+}
+
+component Group inherits Muted { height: 24px; vertical-alignment: center; font-weight: 600; }
+
+component DeviceRow inherits Rectangle {
+    in property <Device> device;
+    callback clicked;
+    callback forget;
+    height: 60px;
+    border-radius: Theme.small;
+    background: device.active ? Theme.primary-container : Theme.on-surface.with-alpha(tap.pressed ? 12% : tap.has-hover ? 8% : 0%);
+    accessible-role: button;
+    accessible-label: device.name;
+    accessible-action-default => { root.clicked(); }
+    tap := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 8px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Icon {
+            source: device.kind == 2 ? @image-url("../assets/icons/cast.svg") : device.kind == 1 ? @image-url("../assets/icons/phone.svg") : @image-url("../assets/icons/computer.svg");
+            tint: device.active ? Theme.on-primary-container : Theme.on-surface-variant;
+        } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: device.name; font-weight: 600; color: device.active ? Theme.on-primary-container : Theme.on-surface; }
+            if device.note != "": Muted { text: device.note; color: device.active ? Theme.on-primary-container : Theme.on-surface-variant; }
+        }
+        if device.paired: VerticalLayout { alignment: center; IconButton { label: "Dimentica " + device.name; icon: @image-url("../assets/icons/close.svg"); clicked => { root.forget(); } } }
+    }
+}
+
+export component DevicesDialog inherits VerticalLayout {
+    in property <length> room;
+    spacing: 14px;
+    init => { Devices.watch(); }
+    if Devices.problem != "": Label { text: Devices.problem; wrap: word-wrap; color: Theme.tertiary; }
+    for one in Devices.asking: Rectangle {
+        border-radius: Theme.medium;
+        background: Theme.tertiary-container;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            Label { text: one.waiting ? "Conferma anche su " + one.name : one.name + " vuole collegarsi"; font-weight: 600; wrap: word-wrap; color: Theme.on-tertiary-container; }
+            Label { text: one.code; font-size: 30px; font-weight: 700; color: Theme.on-tertiary-container; }
+            Label { text: "Sull'altro schermo deve esserci lo stesso codice"; wrap: word-wrap; color: Theme.on-tertiary-container; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: one.waiting ? "Annulla" : "Rifiuta"; icon: @image-url("../assets/icons/close.svg"); clicked => { Devices.answer(one.id, false); } }
+                if !one.waiting: Button { text: "È uguale"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Devices.answer(one.id, true); } }
+            }
+        }
+    }
+    Flickable {
+        height: min(root.room, all.preferred-height);
+        content-height: all.preferred-height;
+        all := VerticalLayout {
+            spacing: 4px;
+            alignment: start;
+            DeviceRow {
+                device: { name: "Questo computer", note: Devices.elsewhere == "" ? "La musica si sente qui" : "Riporta qui la musica", active: Devices.elsewhere == "" };
+                clicked => { Devices.here(); }
+            }
+            Group { text: "TV e casse"; }
+            for device in Devices.casts: DeviceRow { device: device; clicked => { Devices.cast(device.id); } }
+            if Devices.casts.length == 0: Muted { height: 40px; vertical-alignment: center; text: "Cerco nella rete di casa…"; }
+            HorizontalLayout {
+                height: 44px;
+                Group { text: "Altri Kalulu e Meld"; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Switch { label: "Collega gli altri Kalulu e Meld"; on <=> Devices.enabled; toggled => { Devices.set-enabled(self.on); } } }
+            }
+            if !Devices.enabled: Muted { wrap: word-wrap; text: "Accendilo per spostare la musica da un dispositivo all'altro e comandarla da qui. Serve lo stesso account, o nessuno, su tutti e due."; }
+            if Devices.enabled: VerticalLayout {
+                spacing: 4px;
+                for device in Devices.near: DeviceRow { device: device; clicked => { Devices.choose(device.id); } forget => { Devices.forget(device.id); } }
+                if Devices.near.length == 0: Muted { height: 40px; vertical-alignment: center; text: "Nessuno, per ora"; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    address := Field { hint: "Indirizzo, se non compare"; accepted => { Devices.connect-to(self.text); } }
+                    VerticalLayout { alignment: center; Button { text: "Collega"; enabled: address.text != ""; icon: @image-url("../assets/icons/link.svg"); clicked => { Devices.connect-to(address.text); } } }
+                }
+                if Devices.address != "": Muted { text: "Da scrivere sull'altro: " + Devices.address; }
+            }
+        }
+    }
+}
+
+export component HelpDialog inherits Flickable {
+    in property <length> room;
+    height: min(root.room, all.preferred-height);
+    content-height: all.preferred-height;
+    all := VerticalLayout {
+        alignment: start;
+        for one in Help.keys: VerticalLayout {
+            if one.group != "": Label { height: 36px; vertical-alignment: bottom; text: one.group; font-weight: 700; color: Theme.primary; }
+            HorizontalLayout {
+                height: 30px;
+                Label { text: one.text; horizontal-stretch: 1; }
+                Label { text: one.name; font-weight: 600; color: Theme.on-surface-variant; }
+            }
+        }
+    }
+}
+
+export component ReportDialog inherits VerticalLayout {
+    in property <length> room;
+    spacing: 14px;
+    Muted { wrap: word-wrap; text: Help.report == "" ? "Nessun errore: tutto a posto." : "Kalulu si era chiuso male. Il resoconto resta su questo computer; nomi, chiavi e indirizzi sono già tolti."; }
+    if Help.report != "": Rectangle {
+        height: min(root.room - 90px, 300px);
+        border-radius: Theme.small;
+        background: Theme.container-highest;
+        clip: true;
+        Flickable {
+            x: 14px; y: 14px;
+            width: parent.width - 28px;
+            height: parent.height - 28px;
+            content-height: text.preferred-height;
+            text := Label { width: 100%; text: Help.report; font-size: 12px; wrap: word-wrap; overflow: clip; }
+        }
+    }
+    if Help.report != "": HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: "Cancella tutti"; icon: @image-url("../assets/icons/close.svg"); clicked => { Help.clear-reports(); } }
+        Button { text: "Copia"; tonal: true; icon: @image-url("../assets/icons/share.svg"); clicked => { Help.copy-report(); } }
+    }
+}
+
+// L'invito al riepilogo, nella home e tra gli ascolti.
+export component RecapCard inherits Rectangle {
+    in property <bool> removable;
+    height: 112px;
+    border-radius: Theme.extra-large;
+    clip: true;
+    background: @linear-gradient(110deg, Theme.primary-container 0%, Theme.tertiary-container 100%);
+    accessible-role: button;
+    accessible-label: "Apri il riepilogo dell'anno";
+    accessible-action-default => { Recap.start(); }
+    Rectangle { x: root.width - 170px; y: -50px; width: 210px; height: 210px; border-radius: 105px; background: Theme.tertiary.with-alpha(18%); }
+    Rectangle { x: root.width - 260px; y: 50px; width: 120px; height: 120px; border-radius: 60px; background: Theme.primary.with-alpha(18%); }
+    TouchArea { mouse-cursor: pointer; clicked => { Recap.start(); } }
+    HorizontalLayout {
+        padding: 24px;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Label { text: Recap.loading ? "Metto insieme i ricordi…" : "Il tuo " + Recap.year + " in musica"; font-size: Look.compact ? 20px : 26px; font-weight: 700; color: Theme.on-primary-container; }
+            Label { text: "Brani, artisti e serate dell'anno"; color: Theme.on-primary-container; }
+        }
+        if root.removable: VerticalLayout { alignment: center; IconButton { label: "Togli dalla home"; icon: @image-url("../assets/icons/close.svg"); clicked => { Recap.dismiss(); } } }
+    }
+}
+
+// Una riga in classifica nel riepilogo.
+component Place inherits Rectangle {
+    in property <Ranked> one;
+    in property <int> at;
+    property <float> shown;
+    init => { root.shown = 1; }
+    animate shown { duration: 500ms; delay: root.at * 110ms; easing: ease-out-back; }
+    height: 68px;
+    opacity: clamp(root.shown, 0, 1);
+    HorizontalLayout {
+        padding-left: (1 - root.shown) * 60px;
+        spacing: 16px;
+        Label { width: 36px; text: root.at + 1; font-size: 26px; font-weight: 700; color: Theme.primary; }
+        VerticalLayout { alignment: center; Art { width: 56px; height: 56px; song: one.song; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: one.song.title; font-size: 18px; font-weight: 700; }
+            Muted { text: one.note; }
+        }
+    }
+}
+
+// Il riepilogo dell'anno: un capitolo alla volta, che va avanti da solo.
+export component RecapStory inherits Rectangle {
+    property <Chapter> chapter: Recap.chapters[Recap.at];
+    property <int> last: Recap.chapters.length - 1;
+    property <float> time;
+    property <bool> held: left.pressed || right.pressed;
+    background: Theme.surface;
+    function go(to: int) {
+        if to > root.last { root.close(); } else if to >= 0 {
+            Recap.at = to;
+            root.time = 0;
+            Recap.turned();
+        }
+    }
+    function close() { Recap.open = false; Recap.turned(); }
+    init => { root.time = 0; keys.focus(); }
+    Timer {
+        interval: 50ms;
+        running: !root.held;
+        triggered => {
+            if root.time < 1 { root.time += 50 / 8000; } else if Recap.at < root.last { root.go(Recap.at + 1); }
+        }
+    }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.close(); return accept; }
+            if e.text == Key.RightArrow || e.text == " " { root.go(Recap.at + 1); return accept; }
+            if e.text == Key.LeftArrow { root.go(Recap.at - 1); return accept; }
+            return reject;
+        }
+    }
+    // Macchie di colore che si spostano a ogni capitolo.
+    for i in 3: Rectangle {
+        property <angle> turn: (Recap.at * 97deg) + i * 120deg;
+        animate turn { duration: 1200ms; easing: ease-in-out; }
+        width: max(root.width, root.height) * 75%;
+        height: self.width;
+        x: (root.width - self.width) / 2 + cos(self.turn) * root.width * 38%;
+        y: (root.height - self.height) / 2 + sin(self.turn) * root.height * 38%;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, (i == 0 ? Theme.primary : i == 1 ? Theme.tertiary : Theme.primary-container).with-alpha(38%) 0%, transparent 70%);
+    }
+    left := TouchArea { x: 0; width: 30%; clicked => { root.go(Recap.at - 1); } }
+    right := TouchArea { x: 30% * parent.width; width: 70%; clicked => { root.go(Recap.at + 1); } }
+    HorizontalLayout {
+        x: 20px; y: 16px;
+        width: parent.width - 40px;
+        height: 4px;
+        spacing: 6px;
+        for i in Recap.chapters.length: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 2px;
+            background: Theme.on-surface.with-alpha(25%);
+            Rectangle { x: 0; height: 100%; border-radius: 2px; width: parent.width * (i < Recap.at ? 1 : i == Recap.at ? clamp(root.time, 0, 1) : 0); background: Theme.on-surface; }
+        }
+    }
+    for index in [Recap.at]: VerticalLayout {
+        property <float> shown;
+        init => { self.shown = 1; }
+        animate shown { duration: 600ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        width: min(root.width - 48px, 720px);
+        x: (root.width - self.width) / 2;
+        height: 100%;
+        padding-top: 72px + (1 - self.shown) * 40px;
+        padding-bottom: 40px;
+        opacity: self.shown;
+        alignment: center;
+        spacing: 18px;
+        Label { text: chapter.title; font-size: Look.compact ? 20px : 26px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
+        if chapter.big != "": Label { text: chapter.big; font-size: Look.compact ? 44px : 84px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; color: Theme.primary; }
+        if chapter.bars.length > 0: Rectangle {
+            height: 200px;
+            for value[i] in chapter.bars: Rectangle {
+                property <length> step: parent.width / chapter.bars.length;
+                x: i * self.step;
+                y: parent.height - self.height;
+                width: self.step - 6px;
+                height: max(6px, parent.height * value);
+                border-radius: min(self.width / 2, 12px);
+                background: value >= 0.999 ? Theme.primary : Theme.primary.with-alpha(45%);
+            }
+        }
+        if chapter.bars.length > 0: HorizontalLayout { Muted { text: chapter.first; } Rectangle { } Muted { text: chapter.last; } }
+        if chapter.list.length > 0: VerticalLayout { for one[i] in chapter.list: Place { one: one; at: i; } }
+        if chapter.note != "": Label { text: chapter.note; font-size: Look.compact ? 16px : 20px; horizontal-alignment: center; wrap: word-wrap; color: Theme.on-surface-variant; }
+    }
+    HorizontalLayout {
+        x: root.width - self.width - 16px; y: 28px;
+        width: self.preferred-width; height: 40px;
+        spacing: 4px;
+        IconButton { label: Recap.music ? "Senza musica" : "Con la musica"; selected: Recap.music; icon: @image-url("../assets/icons/volume.svg"); clicked => { Recap.music = !Recap.music; Recap.turned(); } }
+        IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
+    }
+}

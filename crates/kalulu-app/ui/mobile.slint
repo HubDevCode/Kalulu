@@ -1,3 +1,4 @@
+import { Devices } from "extra.slint";
 import { Marquee } from "touches.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Brand, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
@@ -183,6 +184,7 @@ export component MobilePlayer inherits Rectangle {
                     Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
                     HorizontalLayout {
                         spacing: 4px;
+                        IconButton { label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
                         IconButton { label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
                         IconButton { label: "Coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
                     }

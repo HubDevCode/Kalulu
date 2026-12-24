@@ -127,6 +127,13 @@ pub struct State {
     order: Vec<Source>,
 }
 
+impl Clip {
+    /// Solo l'indirizzo, da mostrare tutto.
+    pub fn simple(source: Source, url: String) -> Self {
+        clip(source, url)
+    }
+}
+
 impl State {
     /// Il filmato da mostrare. Finché una fonte più importante sta cercando, si aspetta.
     pub fn clip(&self) -> Option<&Clip> {

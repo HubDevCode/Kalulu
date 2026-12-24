@@ -3,7 +3,7 @@ import { Song, Item, Kind, Row, DeckInfo } from "theme.slint";
 export enum Page { home, search, library, dj, settings, collection, queue, equalizer, podcasts, stats, together, downloads }
 
 // I riquadri che si aprono sopra a tutto.
-export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, details, verses, import }
+export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, details, verses, import, devices, help, report }
 
 // Che cosa si può fare con ciò a cui si riferisce il menu.
 export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert }
@@ -43,6 +43,8 @@ export global Player {
     in-out property <float> volume: 1;
     // Copertina grande del brano, quando è arrivata.
     in property <image> cover;
+    // Copertina animata o videoclip, quando c'è.
+    in property <image> film;
     // Caricamento o errore, al posto dell'artista.
     in property <string> note;
     in property <DeckInfo> deck;
@@ -61,7 +63,7 @@ export global Player {
     out property <Song> song: root.songs.length == 0
         ? { title: "Niente in ascolto", artist: "Scegli un brano", tint: #7a5af0, shade: #1d1040 }
         : { id: queued.id, title: queued.title, artist: queued.artist, tint: queued.tint, shade: queued.shade, art: queued.art,
-            cover: root.cover.width > 0 ? root.cover : queued.cover };
+            cover: root.film.width > 0 ? root.film : root.cover.width > 0 ? root.cover : queued.cover };
     // Quanti brani mostrare dopo quello attuale.
     out property <int> upcoming: clamp(root.songs.length - root.current - 1, 0, 50);
 
@@ -131,6 +133,13 @@ export global Catalog {
     in property <[Item]> recent;
     in property <[Row]> sections;
     in property <[Item]> library;
+    // 0 dal più recente, 1 per titolo, 2 a mano.
+    in-out property <int> library-sort;
+    callback sort-library();
+    callback move-cell(int, int);
+    // Immagine e filmato grandi dell'artista aperto.
+    in property <image> portrait;
+    in property <image> film;
     in property <[Item]> genres;
     in property <[Item]> results;
     in property <bool> searching;
@@ -201,6 +210,10 @@ export global Nav {
     in-out property <length> menu-y;
     in property <About> about;
     callback menu-opened();
+    // La copertina del brano in ascolto si vede.
+    in-out property <bool> cover-seen;
+    // Un tasto: chi lo preme con che cosa (1 Ctrl, 2 Alt, 4 Maiusc, 8 logo) e se è giù. Vero se era nostro.
+    callback key(string, int, bool) -> bool;
     callback act(Action);
     in-out property <Dialog> dialog;
     // Avviso in basso, con un tasto se si può tornare indietro.
@@ -302,3 +315,6 @@ export global Lists {
     in property <bool> opened-kept;
     in property <float> opened-progress;
 }
+
+// Una riga di una classifica.
+export struct Ranked { song: Song, note: string, part: float }

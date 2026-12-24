@@ -189,11 +189,14 @@ impl Engine {
             let start = tracks.iter().position(|i| i == chosen).unwrap_or(0);
             let tracks = tracks.iter().map(|i| o.tracks[*i].clone()).collect();
             let c = Contents { tracks, songs: own, unfinished: o.unfinished, ..Default::default() };
-            return self.play_spotify(source, &card.name, c, start);
+            if self.deck.remote().is_none() {
+                return self.play_spotify(source, &card.name, c, start);
+            }
+            return self.toast("Sull'altro dispositivo avvia tutta la lista dal menu");
         }
         if let Some(chosen) = seen_songs.get(at - seen_tracks.len().min(at)) {
             let start = songs.iter().position(|i| i == chosen).unwrap_or(0);
-            self.player.play(own, start, o.more.clone());
+            self.deck.play(own, start, o.more.clone());
         }
     }
 

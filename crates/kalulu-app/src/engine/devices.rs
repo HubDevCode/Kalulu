@@ -1,0 +1,420 @@
+//! La musica su altri dispositivi: altri Kalulu e Meld in casa, TV e casse.
+
+use super::*;
+use kalulu_cast::{Connection, Problem, Protocol};
+use kalulu_connect::{Account, Action as Do, Command, Connect, DeviceKind, PeerState, Playback, RepeatMode, SyncError};
+use kalulu_player::Queue;
+
+/// I comandi di chi ascolta: vanno al player, o al dispositivo che suona al suo posto.
+pub(super) struct Deck {
+    player: sound::Player,
+    pub connect: Connect,
+}
+
+impl Deck {
+    pub fn new(player: sound::Player, connect: Connect) -> Self {
+        Self { player, connect }
+    }
+
+    /// Quello che suona l'altro dispositivo, se da qui si comanda.
+    pub fn remote(&self) -> Option<Arc<Playback>> {
+        let state = self.connect.state();
+        state.playback.following.then(|| state.playback.playback.clone()).flatten()
+    }
+
+    /// Vero se il comando è andato altrove.
+    fn send(&self, command: Command) -> bool {
+        self.connect.state().enabled && self.connect.command(command)
+    }
+
+    pub fn play(&self, songs: Vec<yt::Song>, start: usize, more: Option<Continuation>) {
+        if !self.send(Command::play(&songs, start, None, more.is_some())) {
+            self.player.play(songs, start, more);
+        }
+    }
+
+    pub fn play_radio(&self, song: yt::Song) {
+        if !self.send(Command::radio(&song)) {
+            self.player.play_radio(song);
+        }
+    }
+
+    pub fn play_next(&self, songs: Vec<yt::Song>) {
+        if !self.send(Command::add(&songs, true, false)) {
+            self.player.play_next(songs);
+        }
+    }
+
+    pub fn add_to_queue(&self, songs: Vec<yt::Song>) {
+        if !self.send(Command::add(&songs, false, false)) {
+            self.player.add_to_queue(songs);
+        }
+    }
+
+    pub fn toggle(&self) {
+        let playing = self.remote().is_some_and(|p| p.playing);
+        if !self.send(if playing { Command::pause() } else { Command::new(Do::Play) }) {
+            self.player.toggle();
+        }
+    }
+
+    pub fn resume(&self) {
+        if !self.send(Command::new(Do::Play)) {
+            self.player.resume();
+        }
+    }
+
+    pub fn next(&self) {
+        if !self.send(Command::new(Do::Next)) {
+            self.player.next();
+        }
+    }
+
+    pub fn previous(&self) {
+        if !self.send(Command::new(Do::Previous)) {
+            self.player.previous();
+        }
+    }
+
+    pub fn play_index(&self, index: usize) {
+        if !self.send(Command::select(index)) {
+            self.player.play_index(index);
+        }
+    }
+
+    pub fn seek(&self, ms: u64) {
+        if !self.send(Command::seek(ms)) {
+            self.player.seek(ms);
+        }
+    }
+
+    pub fn toggle_shuffle(&self) {
+        if !self.send(Command::new(Do::Shuffle)) {
+            self.player.toggle_shuffle();
+        }
+    }
+
+    pub fn cycle_repeat(&self) {
+        let next = match self.remote().map(|p| p.repeat_mode) {
+            Some(RepeatMode::Off) => RepeatMode::All,
+            Some(RepeatMode::All) => RepeatMode::One,
+            _ => RepeatMode::Off,
+        };
+        if !self.send(Command::repeat(next)) {
+            self.player.cycle_repeat();
+        }
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        if self.remote().is_none() || !self.send(Command::volume(volume)) {
+            self.player.set_volume(volume);
+        }
+    }
+
+    pub fn move_song(&self, from: usize, to: usize) {
+        if !self.send(Command::move_song(from, to)) {
+            self.player.move_song(from, to);
+        }
+    }
+
+    /// Vero se il brano è stato tolto da un'altra parte.
+    pub fn remove_elsewhere(&self, at: usize) -> bool {
+        self.send(Command::remove([at]))
+    }
+
+    pub fn clear_upcoming(&self) {
+        if !self.send(Command::new(Do::Clear)) {
+            self.player.clear_upcoming();
+        }
+    }
+}
+
+/// Quello che suona l'altro, scritto come lo stato del player di qui.
+fn as_state(playback: &Playback, live: &sound::State) -> sound::State {
+    let songs: Vec<yt::Song> = playback.queue.displayed_items.iter().map(|t| t.song()).collect();
+    let index = playback.queue.index().unwrap_or(0).min(songs.len().saturating_sub(1));
+    let song = songs.get(index).cloned();
+    let mut queue = Queue::default();
+    if !songs.is_empty() {
+        queue.set(songs, index);
+    }
+    sound::State {
+        status: match playback.playback_error {
+            Some(_) => Status::Failed("Sull'altro dispositivo non parte".into()),
+            None if !playback.ready => Status::Loading,
+            None if playback.playing => Status::Playing,
+            None => Status::Paused,
+        },
+        playing: playback.playing,
+        queue: Arc::new(queue),
+        song,
+        duration_ms: playback.duration_ms.max(0) as u64,
+        repeat: match playback.repeat_mode {
+            RepeatMode::Off => Repeat::Off,
+            RepeatMode::All => Repeat::All,
+            RepeatMode::One => Repeat::One,
+        },
+        volume: playback.volume,
+        title: playback.title.clone(),
+        ..live.clone()
+    }
+}
+
+fn protocol(p: Protocol) -> &'static str {
+    match p {
+        Protocol::GoogleCast => "Google Cast",
+        Protocol::Dlna => "DLNA",
+        Protocol::Sonos => "Sonos",
+        Protocol::Fcast => "FCast",
+    }
+}
+
+fn trouble(problem: Problem) -> &'static str {
+    match problem {
+        Problem::NoMusic => "Fai partire un brano, poi scegli dove sentirlo",
+        Problem::InRoom => "Insieme ad altri la musica si sente solo da qui",
+        Problem::ConnectionFailed => "Non riesco a collegarmi",
+        Problem::Unsupported => "Questo brano lì non si può sentire",
+        Problem::PlaybackFailed => "L'apparecchio ha smesso di rispondere",
+        Problem::PortBusy => "Un altro programma usa la porta da cui trasmetto",
+        Problem::Unreachable => "L'apparecchio non riesce a prendere il brano: di solito è il firewall, porta 57643",
+    }
+}
+
+fn refused(error: SyncError) -> &'static str {
+    match error {
+        SyncError::Conflict => "Un altro dispositivo comanda già",
+        SyncError::UnshareableQueue => "Nella coda ci sono file che stanno solo qui",
+        SyncError::NotAllowed => "L'altro dispositivo non lo permette",
+        SyncError::StaleQueue => "Intanto la coda è cambiata: riprova",
+        SyncError::TooLarge => "La coda è troppo lunga",
+        SyncError::Unavailable | SyncError::InvalidMessage => "L'altro dispositivo non risponde",
+    }
+}
+
+pub(super) fn connect(app: &App) {
+    let devices = app.global::<Devices>();
+    devices.on_watch(|| {
+        with(|e| {
+            e.caster.clear_problem();
+            e.caster.search(true);
+            if e.deck.connect.state().enabled {
+                e.deck.connect.search_again();
+            }
+            e.show_devices();
+        })
+    });
+    devices.on_set_enabled(|on| with(|e| e.deck.connect.set_enabled(on)));
+    devices.on_here(|| {
+        with(|e| {
+            if e.caster.state().connection != Connection::Off {
+                e.caster.disconnect();
+            }
+            if e.deck.remote().is_some() {
+                e.deck.connect.play_here();
+            }
+        })
+    });
+    devices.on_choose(|id| {
+        with(|e| {
+            let state = e.deck.connect.state();
+            match state.peers.iter().find(|p| p.id == id.as_str()) {
+                Some(p) if p.state == PeerState::Connected => {
+                    if e.caster.state().connection != Connection::Off {
+                        e.caster.disconnect();
+                    }
+                    e.deck.connect.play_on(&id)
+                }
+                Some(_) => e.deck.connect.pair(&id),
+                None => e.toast("Aprilo prima sull'altro dispositivo"),
+            }
+        })
+    });
+    devices.on_cast(|id| {
+        with(|e| {
+            let state = e.caster.state();
+            if state.device.as_ref().is_some_and(|d| d.id == id.as_str()) {
+                e.caster.disconnect();
+            } else if let Some(device) = state.devices.iter().find(|d| d.id == id.as_str()) {
+                e.caster.clear_problem();
+                e.caster.connect(device);
+            }
+        })
+    });
+    devices.on_forget(|id| with(|e| e.deck.connect.forget(&id)));
+    devices.on_answer(|id, yes| {
+        with(|e| {
+            if let Ok(id) = id.parse() {
+                e.deck.connect.answer(id, yes);
+            }
+        })
+    });
+    devices.on_connect_to(|address| {
+        with(|e| {
+            if !e.deck.connect.connect_to(address.trim()) {
+                e.toast("Scrivi l'indirizzo come 192.168.1.5:4000");
+            }
+        })
+    });
+}
+
+impl Engine {
+    /// Dove è arrivata la musica, qui o altrove.
+    pub(super) fn position(&self) -> sound::Position {
+        match self.deck.remote() {
+            Some(playback) => sound::Position {
+                ms: self.deck.connect.position_ms().unwrap_or(0),
+                duration_ms: playback.duration_ms.max(0) as u64,
+                ..Default::default()
+            },
+            None => self.player.position(),
+        }
+    }
+
+    /// Dice agli altri dispositivi con quale account si è qui.
+    pub(super) fn tell_account(&self) {
+        let (youtube, connect) = (self.youtube.clone(), self.deck.connect.clone());
+        if !youtube.is_authenticated() {
+            return connect.set_account(Account::Anonymous);
+        }
+        connect.set_account(Account::Unresolved);
+        std::thread::spawn(move || {
+            if let Some(Some(id)) = log("account", youtube.account_id()) {
+                connect.set_account(Account::Known(id));
+            }
+        });
+    }
+
+    /// Da chiamare spesso: se non è cambiato niente non costa.
+    pub(super) fn show_devices(&self) {
+        let (state, cast) = (self.deck.connect.state(), self.caster.state());
+        let Some(app) = self.app.upgrade() else { return };
+        // Le TV si cercano solo mentre si guarda l'elenco.
+        let watched = app.global::<Nav>().get_dialog() == Dialog::Devices;
+        if !watched && cast.searching {
+            self.caster.search(false);
+        }
+        let seen = (state.clone(), cast.clone());
+        let old = self.seen_devices.replace(Some(seen));
+        if old.as_ref().is_some_and(|(s, c)| Arc::ptr_eq(s, &state) && Arc::ptr_eq(c, &cast)) {
+            return;
+        }
+        let was = old.as_ref().and_then(|(s, _)| s.playback.following.then(|| s.playback.playback.clone()).flatten());
+        match (&was, self.deck.remote()) {
+            (Some(old), Some(new)) if Arc::ptr_eq(old, &new) => {}
+            (_, Some(new)) => self.show_state(Arc::new(as_state(&new, &self.player.state()))),
+            (Some(_), None) => self.show_state(self.player.state()),
+            (None, None) => {}
+        }
+        // Una richiesta di abbinamento si deve vedere subito.
+        let asked = |s: &kalulu_connect::State| s.requests.iter().filter(|r| r.needs_answer).count();
+        if asked(&state) > old.as_ref().map_or(0, |(s, _)| asked(s)) {
+            app.global::<Nav>().set_dialog(Dialog::Devices);
+        }
+
+        let target = state.playback.following.then(|| state.playback.target.clone()).flatten();
+        let near = state.peers.iter().map(|p| Device {
+            id: p.id.as_str().into(),
+            name: if p.name.is_empty() { p.host.as_str().into() } else { p.name.as_str().into() },
+            note: match p.state {
+                _ if target.as_ref() == Some(&p.id) => "La musica si sente qui",
+                PeerState::Connected if state.playback.controllers.contains(&p.id) => "Sta comandando questo computer",
+                PeerState::Connected => "Pronto",
+                PeerState::Connecting | PeerState::Pairing => "Mi collego…",
+                PeerState::OtherAccount => "Usa un altro account",
+                PeerState::UnknownAccount => "Non so ancora che account usa",
+                PeerState::Failed => "Non risponde",
+                PeerState::Found | PeerState::Disconnected if p.paired => "Tocca per collegarlo",
+                PeerState::Found | PeerState::Disconnected => "Tocca per abbinarlo",
+            }
+            .into(),
+            kind: if matches!(p.kind, DeviceKind::Desktop | DeviceKind::Unknown) { 0 } else { 1 },
+            active: target.as_ref() == Some(&p.id),
+            busy: matches!(p.state, PeerState::Connecting | PeerState::Pairing),
+            paired: p.paired,
+        });
+        // Quelli abbinati ma spenti si possono comunque dimenticare.
+        let away = state.paired.iter().filter(|d| !state.peers.iter().any(|p| p.id == d.id)).map(|d| Device {
+            id: d.id.as_str().into(),
+            name: d.name.as_str().into(),
+            note: "Adesso non c'è".into(),
+            kind: if d.kind == DeviceKind::Desktop { 0 } else { 1 },
+            paired: true,
+            ..Default::default()
+        });
+        let current = cast.device.as_ref().filter(|_| cast.connection != Connection::Off);
+        let mut all: Vec<_> = cast.devices.iter().collect();
+        all.extend(current.filter(|c| !cast.devices.iter().any(|d| d.id == c.id)));
+        let casts = all.into_iter().map(|d| {
+            let chosen = current.is_some_and(|c| c.id == d.id);
+            Device {
+                id: d.id.as_str().into(),
+                name: d.name.as_str().into(),
+                note: match cast.connection {
+                    Connection::Connecting if chosen => "Mi collego…",
+                    Connection::On if chosen => "La musica si sente qui",
+                    _ => protocol(d.protocol),
+                }
+                .into(),
+                kind: 2,
+                active: chosen && cast.connection == Connection::On,
+                busy: chosen && cast.connection == Connection::Connecting,
+                paired: false,
+            }
+        });
+        let asking = state.requests.iter().map(|r| Asking {
+            id: r.id.to_string().into(),
+            name: r.name.as_str().into(),
+            code: r.code.as_str().into(),
+            waiting: !r.needs_answer,
+        });
+        let elsewhere = match (&target, current) {
+            (Some(id), _) => state.peers.iter().find(|p| p.id == *id).map_or("Altro dispositivo", |p| p.name.as_str()),
+            (_, Some(d)) if cast.connection == Connection::On => d.name.as_str(),
+            _ => "",
+        };
+        let problem = match (cast.problem, state.playback.error) {
+            (Some(p), _) => trouble(p),
+            (_, Some(e)) => refused(e),
+            _ if state.server_failed => "Non riesco ad ascoltare la rete: gli altri non possono collegarsi",
+            _ if state.direct_failed => "A quell'indirizzo non risponde nessuno",
+            _ => "",
+        };
+        let devices = app.global::<Devices>();
+        devices.set_enabled(state.enabled);
+        devices.set_near(list(near.chain(away).collect()));
+        devices.set_casts(list(casts.collect()));
+        devices.set_asking(list(asking.collect()));
+        devices.set_elsewhere(elsewhere.into());
+        devices.set_address(state.address.as_deref().unwrap_or_default().into());
+        devices.set_problem(problem.into());
+        // Fuori dall'elenco un guaio si dice con un avviso.
+        let before = old.map(|(_, c)| c.problem);
+        if !watched && !problem.is_empty() && before != Some(cast.problem) {
+            self.toast(problem);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kalulu_connect::{QueueState, Track};
+
+    #[test]
+    fn the_other_device_looks_like_the_player() {
+        let song = |id: &str| yt::Song { id: id.into(), title: id.into(), ..Default::default() };
+        let queue = QueueState {
+            displayed_items: Arc::new(vec![Track::new(&song("a"), false), Track::new(&song("b"), false)]),
+            current_index: 1,
+            ..Default::default()
+        };
+        let playback = Playback { queue, playing: true, ready: true, duration_ms: 90_000, volume: 0.5, repeat_mode: RepeatMode::One, ..Default::default() };
+        let state = as_state(&playback, &sound::State::default());
+        assert_eq!(state.song.unwrap().id, "b");
+        assert_eq!((state.queue.entries().len(), state.queue.current_index()), (2, Some(1)));
+        assert_eq!((state.status, state.repeat, state.duration_ms), (Status::Playing, Repeat::One, 90_000));
+        // Una coda vuota non deve rompere niente.
+        assert!(as_state(&Playback::default(), &sound::State::default()).song.is_none());
+    }
+}

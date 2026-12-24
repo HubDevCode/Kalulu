@@ -42,8 +42,8 @@ pub(super) fn connect(app: &App) {
     lyrics.on_seek(|line| {
         with(|e| {
             if let Some(start) = e.words.starts.borrow().get(line.max(0) as usize) {
-                e.player.seek(start.saturating_add_signed(-e.words.offset.get()));
-                e.player.resume();
+                e.deck.seek(start.saturating_add_signed(-e.words.offset.get()));
+                e.deck.resume();
             }
         })
     });
@@ -74,11 +74,17 @@ pub(super) fn connect(app: &App) {
             e.ui(|app| options.romanize = app.global::<Lyrics>().get_romanize());
             e.saved.borrow_mut().lyrics = options.clone();
             e.finder.set_options(options);
+            e.use_translator();
             e.save_settings();
             e.find_lyrics(false);
         })
     });
-    app.global::<Nav>().on_watching(|| with(|e| e.pace()));
+    app.global::<Nav>().on_watching(|| {
+        with(|e| {
+            e.pace();
+            e.show_motion();
+        })
+    });
 }
 
 impl Engine {
@@ -203,7 +209,7 @@ impl Engine {
                 // Il pannello laterale lo riprende quando si torna a guardarlo.
                 return;
             }
-            let at = self.player.position().ms.saturating_add_signed(self.words.offset.get());
+            let at = self.position().ms.saturating_add_signed(self.words.offset.get());
             lyrics.set_now(at as i32);
             lyrics.set_line(line_at(&self.words.starts.borrow(), at));
         });

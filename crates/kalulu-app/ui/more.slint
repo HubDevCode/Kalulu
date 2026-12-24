@@ -1,6 +1,7 @@
 import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Look, Song, Item, Kind } from "theme.slint";
-import { Player, Nav, Page, Lists, Fact, Catalog } from "state.slint";
+import { Player, Nav, Page, Lists, Fact, Catalog, Ranked } from "state.slint";
+import { RecapCard } from "extra.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars } from "widgets.slint";
 
 // Una riga della coda: si trascina dalla maniglia e si toglie con la croce.
@@ -133,7 +134,7 @@ export component DownloadsPage inherits ScrollView {
     }
 }
 
-export struct Ranked { song: Song, note: string, part: float }
+export { Ranked }
 
 export global Stats {
     // 0 settimana, 1 mese, 2 anno, 3 sempre.
@@ -150,7 +151,29 @@ export global Stats {
     in property <[float]> days;
     in property <string> first-day;
     in property <string> last-day;
+    // Quanto si è ascoltato ogni giorno, settimana per settimana; -1 fuori dal periodo.
+    in property <[float]> habits;
+    // Si possono contare anche gli ascolti di Last.fm.
+    in property <bool> can-lastfm;
+    in-out property <bool> with-lastfm;
+    in property <bool> loading;
     callback load();
+}
+
+// La mappa delle abitudini: una colonna per settimana, da lunedì.
+component Habits inherits Rectangle {
+    property <int> weeks: ceil(Stats.habits.length / 7);
+    property <length> step: min(22px, root.width / max(1, root.weeks));
+    height: root.step * 7;
+    for value[i] in Stats.habits: Rectangle {
+        x: floor(i / 7) * root.step;
+        y: mod(i, 7) * root.step;
+        width: root.step * 0.84;
+        height: self.width;
+        border-radius: self.width * 0.28;
+        visible: value >= 0;
+        background: value == 0 ? Theme.container-highest : Theme.primary.with-alpha(0.25 + 0.75 * value);
+    }
 }
 
 component Number inherits Panel {
@@ -221,7 +244,13 @@ export component StatsPage inherits ScrollView {
         spacing: 20px;
         alignment: start;
         Label { text: "I tuoi ascolti"; font-size: 30px; font-weight: 700; }
+        RecapCard { }
         ButtonGroup { options: Look.compact ? ["7 giorni", "Mese", "Anno", "Tutto"] : ["Ultimi 7 giorni", "Ultimo mese", "Ultimo anno", "Da sempre"]; selected <=> Stats.period; chosen => { Stats.load(); } }
+        if Stats.can-lastfm: HorizontalLayout {
+            spacing: 12px;
+            Muted { horizontal-stretch: 1; vertical-alignment: center; text: Stats.loading ? "Leggo da Last.fm…" : "Conta anche gli ascolti di Last.fm"; }
+            Switch { label: "Conta anche gli ascolti di Last.fm"; on <=> Stats.with-lastfm; toggled => { Stats.load(); } }
+        }
         for r in Look.compact ? 2 : 1: HorizontalLayout {
             spacing: 12px;
             for n in Look.compact ? 2 : 4: Number {
@@ -239,6 +268,15 @@ export component StatsPage inherits ScrollView {
                 Label { text: "Giorno per giorno"; font-size: 18px; font-weight: 700; }
                 Bars { values: Stats.days; }
                 HorizontalLayout { Muted { text: Stats.first-day; } Rectangle { } Muted { text: Stats.last-day; } }
+            }
+        }
+        Panel {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Label { text: "Le tue abitudini"; font-size: 18px; font-weight: 700; }
+                Habits { }
+                Muted { text: "Una colonna per settimana, da lunedì a domenica"; }
             }
         }
         Panel {

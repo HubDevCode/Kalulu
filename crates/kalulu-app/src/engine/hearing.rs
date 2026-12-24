@@ -79,6 +79,6 @@ impl Engine {
             thumbnail: found.cover,
             ..Default::default()
         };
-        self.toast_with(&format!("È {}", song.title), "Ascolta", move |e| e.player.play_radio(song));
+        self.toast_with(&format!("È {}", song.title), "Ascolta", move |e| e.deck.play_radio(song));
     }
 }

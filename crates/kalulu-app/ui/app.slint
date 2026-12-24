@@ -9,6 +9,7 @@ import { Lyrics, LyricsView, LyricsTools, Verse, Word } from "lyrics.slint";
 import { Sound, Visualizer, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
 import { Accounts } from "accounts.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
+import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapCard, RecapStory } from "extra.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
 import { QueuePage, QueueList, DownloadsPage, StatsPage, Stats, Ranked, PodcastsPage, TogetherPage, Together, Person, Wish } from "more.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, Tab, ChipRow } from "widgets.slint";
@@ -16,6 +17,8 @@ import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover
 export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
 export { Transition, Mix, DeckInfo, Row, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading }
+
+export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
 export { Options, Lyrics, Verse, Word, Sound, Band, Named, Accounts, Stats, Ranked, Together, Person, Wish }
 
@@ -127,6 +130,7 @@ component Home inherits ScrollView {
         spacing: 32px;
         alignment: start;
         if Catalog.problem != "": Problem { }
+        if Recap.invited: RecapCard { removable: true; }
         if Catalog.chips.length > 0: ChipRow { options: Catalog.chips; selected: Catalog.chip; picked(i) => { Catalog.choose-chip(i); } }
         if Catalog.sections.length == 0 && Catalog.quick.length == 0 && Catalog.problem == "": VerticalLayout { spacing: 32px; SkeletonShelf { } SkeletonShelf { } }
         if Catalog.quick.length > 0: Shelf {
@@ -333,7 +337,7 @@ component PlayerBar inherits Rectangle {
                 spacing: 4px;
                 horizontal-stretch: 1;
                 Marquee { text: song.title; }
-                Muted { text: Player.note != "" ? Player.note : song.artist; }
+                Muted { text: Player.note != "" ? Player.note : Devices.elsewhere != "" ? "Su " + Devices.elsewhere : song.artist; }
             }
             VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
         }
@@ -350,8 +354,9 @@ component PlayerBar inherits Rectangle {
             spacing: 0px;
             VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/volume.svg"); tint: Theme.on-surface-variant; } }
             Rectangle { width: 4px; }
-            VerticalLayout { alignment: center; Slider { width: 84px; track: 8px; value <=> Player.volume; changed-to(v) => { Player.set-volume(v); } } }
+            VerticalLayout { alignment: center; Slider { width: 64px; track: 8px; value <=> Player.volume; changed-to(v) => { Player.set-volume(v); } } }
             Rectangle { width: 4px; }
+            VerticalLayout { alignment: center; IconButton { label: Devices.elsewhere == "" ? "Dispositivi" : "La musica si sente su " + Devices.elsewhere; icon: @image-url("../assets/icons/cast.svg"); selected: Devices.elsewhere != ""; clicked => { Nav.dialog = Dialog.devices; } } }
             VerticalLayout { alignment: center; IconButton { label: Sound.sleep-left == "" ? "Timer di spegnimento" : "La musica si ferma tra " + Sound.sleep-left; icon: @image-url("../assets/icons/sleep.svg"); selected: Sound.sleep-left != ""; clicked => { Nav.dialog = Dialog.sleep; } } }
             VerticalLayout { alignment: center; IconButton { label: "Pannello laterale"; icon: @image-url("../assets/icons/sidebar.svg"); selected: root.panel; clicked => { root.panel = !root.panel; } } }
             VerticalLayout { alignment: center; IconButton { label: "Finestra piccola"; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { Nav.mini(true); } } }
@@ -492,7 +497,7 @@ export component App inherits Window {
     // Sotto questa larghezza l'app diventa quella del telefono.
     property <bool> compact: root.width < 700px;
     changed compact => { Look.compact = root.compact; }
-    init => { Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; keys.focus(); }
+    init => { Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Nav.cover-seen = root.sees-cover; keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
@@ -521,6 +526,8 @@ export component App inherits Window {
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
     property <bool> sees-sound: Nav.page == Page.equalizer || (Sound.visualizer < 2 && !root.compact && (Nav.expanded || root.side-panel));
     changed sees-sound => { Sound.watched = root.sees-sound; Nav.watching(); }
+    property <bool> sees-cover: !Nav.setup && (root.compact ? Nav.expanded : Nav.expanded || root.side-panel);
+    changed sees-cover => { Nav.cover-seen = root.sees-cover; Nav.watching(); }
     property <bool> wavy: Look.wavy;
     changed wavy => { Nav.settings-changed(); }
 
@@ -529,24 +536,9 @@ export component App inherits Window {
     public function copy-text(text: string) { clip.text = text; clip.select-all(); clip.copy(); }
 
     keys := FocusScope {
-        key-pressed(e) => {
-            if e.text == Key.Escape {
-                if Nav.menu { Nav.menu = false; } else if Nav.dialog != Dialog.none { Nav.dialog = Dialog.none; } else if Nav.expanded { Nav.expanded = false; }
-                return accept;
-            }
-            if e.modifiers.control && e.text == "f" { Nav.go(Page.search); return accept; }
-            if e.text == " " || e.text == "k" { Player.toggle(); return accept; }
-            if e.text == Key.RightArrow { if e.modifiers.control { Player.skip(1); } else { Player.jump(5); } return accept; }
-            if e.text == Key.LeftArrow { if e.modifiers.control { Player.skip(-1); } else { Player.jump(-5); } return accept; }
-            if e.text == Key.UpArrow { Player.volume = min(1, Player.volume + 0.05); Player.set-volume(Player.volume); return accept; }
-            if e.text == Key.DownArrow { Player.volume = max(0, Player.volume - 0.05); Player.set-volume(Player.volume); return accept; }
-            if e.text == "f" { Nav.expanded = !Nav.expanded; return accept; }
-            if e.text == "l" { Player.like(); return accept; }
-            if e.text == "s" { Player.toggle-shuffle(); return accept; }
-            if e.text == "r" { Player.cycle-repeat(); return accept; }
-            if e.text == "q" { Nav.go(Page.queue); return accept; }
-            return reject;
-        }
+        pure function held(m: KeyboardModifiers) -> int { return (m.control ? 1 : 0) + (m.alt ? 2 : 0) + (m.shift ? 4 : 0) + (m.meta ? 8 : 0); }
+        key-pressed(e) => { return Nav.key(e.text, self.held(e.modifiers), true) ? accept : reject; }
+        key-released(e) => { return Nav.key(e.text, self.held(e.modifiers), false) ? accept : reject; }
     }
     if !root.compact: Sidebar { x: 0; y: 0; height: root.height - 96px; page <=> Nav.page; }
     pane := Rectangle {
@@ -607,6 +599,7 @@ export component App inherits Window {
         step <=> Nav.setup-step;
         done => { Nav.setup = false; Nav.setup-step = 0; Nav.setup-done(); }
     }
+    if Recap.open: RecapStory { width: 100%; height: 100%; }
     if root.mini: MiniWindow { width: 100%; height: 100%; }
     if !root.compact: PopupMenu { width: 100%; height: 100%; }
     Dialogs { width: 100%; height: 100%; }

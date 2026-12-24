@@ -36,7 +36,25 @@ pub fn close() {
 
 /// Apre Kalulu e aspetta che si chiuda.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let link = std::env::args().nth(1);
+    let folder = std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::PathBuf::from(d).join("kalulu"));
+    // Una copia sola: la seconda passa il link alla prima e si chiude.
+    let instance = match &folder {
+        Some(folder) => match kalulu_desktop::Instance::claim(folder, link.as_deref()) {
+            Ok(None) => return Ok(()),
+            Ok(instance) => instance,
+            Err(e) => {
+                eprintln!("copia unica: {e}");
+                None
+            }
+        },
+        None => None,
+    };
     let app = open()?;
+    if let Some(instance) = instance {
+        instance.listen(engine::called);
+    }
+    engine::called(link);
     // Il nome con cui il desktop riconosce la finestra.
     slint::set_xdg_app_id("kalulu")?;
     let result = app.run();
@@ -56,7 +74,8 @@ fn recolor(app: &App, tint: Color) {
     let theme = app.global::<Theme>();
     let look = app.global::<Look>();
     let tint = if look.get_colors() == 1 { VIOLET } else { tint };
-    let palette = theme::palette(tint, look.get_black());
+    let system = if look.get_colors() == 2 { theme::system(look.get_black()) } else { None };
+    let palette = system.unwrap_or_else(|| theme::palette(tint, look.get_black()));
     if theme.get_side() == 0.0 {
         theme.set_odd(palette);
         theme.set_side(1.0);

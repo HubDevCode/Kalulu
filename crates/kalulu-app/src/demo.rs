@@ -214,6 +214,47 @@ fn more(app: &App, songs: &[Song]) {
     together.set_people(list([person("Alba", true, true), person("Leo", false, false)]));
     together.set_joins(list([person("Vera", false, false)]));
     together.set_wishes(list([Wish { id: "1".into(), from: "Leo".into(), title: "Neon · Quartiere 9".into() }]));
+    stats.set_habits(list((0..105).map(|d| if d > 102 { -1.0 } else { (d as f32 * 2.3).sin().max(0.0) })));
+    let ranked = |from: usize| {
+        list(songs[from..from + 5].iter().map(|song| Ranked { song: song.clone(), note: "3 h 12 min".into(), part: 1.0 }).collect::<Vec<_>>())
+    };
+    let recap = app.global::<Recap>();
+    recap.set_year(2026);
+    recap.set_invited(true);
+    recap.set_chapters(list([
+        Chapter { title: "Hai ascoltato musica per".into(), big: "38412 minuti".into(), note: "Sono 26,7 giorni interi".into(), ..Default::default() },
+        Chapter { title: "I brani che non hai mollato".into(), list: ranked(0), ..Default::default() },
+        Chapter {
+            title: "Le tue ore preferite".into(),
+            bars: list((0..14).map(|h| ((h as f32) / 4.5).sin().abs())),
+            first: "8:00".into(),
+            last: "21:00".into(),
+            note: "Il momento migliore: le 18:00".into(),
+            ..Default::default()
+        },
+    ]));
+    let devices = app.global::<Devices>();
+    let device = |id: &str, name: &str, note: &str, kind, active| Device {
+        id: id.into(),
+        name: name.into(),
+        note: note.into(),
+        kind,
+        active,
+        paired: kind == 1,
+        ..Default::default()
+    };
+    devices.set_enabled(true);
+    devices.set_casts(list([device("1", "Salotto", "Google Cast", 2, false), device("2", "Cucina", "Sonos", 2, false)]));
+    devices.set_near(list([device("3", "Telefono di Alba", "La musica si sente qui", 1, true)]));
+    devices.set_elsewhere("Telefono di Alba".into());
+    devices.set_address("192.168.1.5:4000".into());
+    let key = |group: &str, name: &str, text: &str| Keys { group: group.into(), name: name.into(), text: text.into() };
+    app.global::<Help>().set_keys(list([key("Riproduzione", "Spazio", "Suona o metti in pausa"), key("", "S", "Casuale"), key("Vista", "F", "Schermo intero")]));
+    let outside = app.global::<Outside>();
+    outside.set_enabled(true);
+    outside.set_note("http://127.0.0.1:8765/api/v1/operations".into());
+    outside.set_clients(list([Choice { id: "1".into(), name: "Script di casa".into(), note: "Mai usato".into(), has: false }]));
+    app.global::<Motion>().set_space("12 MB di filmati salvati".into());
     let catalog = app.global::<Catalog>();
     catalog.set_chips(list(["Energia", "Relax", "Allenamento", "Concentrazione"].map(Into::into)));
     catalog.set_podcasts(catalog.get_library());

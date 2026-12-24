@@ -27,6 +27,8 @@ pub(super) struct Secrets {
     hashes: Option<String>,
     lastfm: Keys,
     scrobble: Vec<Scrobble>,
+    /// Chi traduce i testi, con la sua chiave.
+    translator: kalulu_lyrics::Engine,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -87,6 +89,14 @@ impl Access {
 
     pub fn scrobble(&self) -> Vec<Scrobble> {
         self.get().scrobble
+    }
+
+    pub fn translator(&self) -> kalulu_lyrics::Engine {
+        self.get().translator
+    }
+
+    pub fn set_translator(&self, engine: kalulu_lyrics::Engine) {
+        self.change(|s| s.translator = engine);
     }
 
     pub fn link(&self) -> Link {
@@ -341,7 +351,8 @@ impl Engine {
         self.online.set_preferences(c.preferences());
         *self.filter.lock().unwrap() = c.filter.clone();
         self.home.set_options(c.home());
-        self.finder.set_options(saved.lyrics.clone());
+        self.use_translator();
+        self.remote.set_filter(c.filter.clone());
         self.votes.set_options(c.votes());
         self.auto_backup.set_frequency(c.auto_backup());
         self.likes.set_options(c.likes());
@@ -365,6 +376,7 @@ impl Engine {
             let accounts = app.global::<Accounts>();
             accounts.set_spotify(secrets.spotify_name.as_str().into());
             accounts.set_google(secrets.google_name.as_str().into());
+            app.global::<Stats>().set_can_lastfm(!name(true).is_empty());
             accounts.set_lastfm(name(true));
             accounts.set_listenbrainz(name(false));
             accounts.set_spotify_note(match (&likes.result, likes.syncing) {
@@ -394,6 +406,8 @@ impl Engine {
 
     fn logged_in(&self) {
         self.waiting(false, "");
+        self.visuals.set_spotify(self.spotify.is_logged_in().then(|| self.spotify.clone()));
+        self.tell_account();
         self.ui(|app| app.global::<Nav>().set_dialog(Dialog::None));
         self.show_accounts();
         self.toast("Account collegato");
@@ -473,6 +487,7 @@ impl Engine {
         match which {
             Dialog::Spotify => {
                 self.spotify.logout();
+                self.visuals.set_spotify(None);
                 self.access.change(|s| s.spotify_name.clear());
                 self.reader.library.reset();
                 self.likes.set_link(Link::Disconnected);
@@ -481,6 +496,7 @@ impl Engine {
             }
             Dialog::Google => {
                 self.youtube.set_account(None);
+                self.tell_account();
                 self.access.change(|s| (s.google, s.google_name) = (None, String::new()));
                 self.load_home(true);
             }

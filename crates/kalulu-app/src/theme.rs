@@ -6,6 +6,43 @@ use material_colors::{
     theme::ThemeBuilder,
 };
 use slint::Color;
+use std::cell::RefCell;
+
+thread_local! {
+    static SYSTEM: RefCell<Option<kalulu_desktop::Palette>> = const { RefCell::new(None) };
+}
+
+/// I colori scelti da Matugen; `None` se non ci sono più.
+pub fn set_system(palette: Option<kalulu_desktop::Palette>) {
+    SYSTEM.set(palette);
+}
+
+/// I colori del sistema, se ci sono.
+pub fn system(black: bool) -> Option<Palette> {
+    SYSTEM.with_borrow(|p| {
+        let p = p.as_ref()?;
+        let c = |role| p.color(role, true).map(|[r, g, b]| Color::from_rgb_u8(r, g, b));
+        Some(Palette {
+            primary: c("primary")?,
+            on_primary: c("on_primary")?,
+            primary_container: c("primary_container")?,
+            on_primary_container: c("on_primary_container")?,
+            secondary_container: c("secondary_container")?,
+            on_secondary_container: c("on_secondary_container")?,
+            tertiary: c("tertiary")?,
+            tertiary_container: c("tertiary_container")?,
+            on_tertiary_container: c("on_tertiary_container")?,
+            surface: if black { Color::from_rgb_u8(0, 0, 0) } else { c("surface")? },
+            container_low: c("surface_container_low")?,
+            container: c("surface_container")?,
+            container_high: c("surface_container_high")?,
+            container_highest: c("surface_container_highest")?,
+            on_surface: c("on_surface")?,
+            on_surface_variant: c("on_surface_variant")?,
+            outline_variant: c("outline_variant")?,
+        })
+    })
+}
 
 /// Ricava i ruoli scuri di Material 3 da un colore della copertina, con le regole di Meld:
 /// la variante dipende da quanto è acceso il colore e la specifica è quella del 2025.

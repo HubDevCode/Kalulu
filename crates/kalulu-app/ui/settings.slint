@@ -1,10 +1,11 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song } from "theme.slint";
-import { Nav } from "state.slint";
+import { Nav, Dialog } from "state.slint";
 import { Lyrics, LyricsLook } from "lyrics.slint";
 import { Sound } from "sound.slint";
+import { Outside, Motion, Translator, Help } from "extra.slint";
 import { Accounts, AccountList } from "accounts.slint";
-import { Icon, Label, Muted, Heading, Button, Art, Vinyl, Panel, ButtonGroup, Slider, Switch, Field } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Art, Vinyl, Panel, ButtonGroup, Slider, Switch, Field } from "widgets.slint";
 
 export enum Transition { none, crossfade, dj }
 
@@ -254,6 +255,22 @@ export global Options {
     in property <int> blocked;
 }
 
+// Una scelta tra tante.
+component Pick inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 34px;
+    border-radius: root.selected ? 10px : 17px;
+    background: root.selected ? Theme.secondary-container : Theme.on-surface.with-alpha(touch.has-hover ? 14% : 8%);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout { padding-left: 14px; padding-right: 14px; Label { text: root.text; color: root.selected ? Theme.on-secondary-container : Theme.on-surface; } }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
 component Section inherits VerticalLayout {
     in property <string> title;
     spacing: 12px;
@@ -276,12 +293,24 @@ export component SettingsPage inherits ScrollView {
             CoverChoice { song: root.song; }
             SwitchRow { title: "Barra ondulata"; text: "La barra del brano si muove mentre ascolti"; on <=> Look.wavy; }
             Label { text: "Colori"; font-size: 16px; font-weight: 600; }
-            Strip { options: ["Dalla copertina", "Viola Kalulu"]; selected <=> Look.colors; }
+            Strip { options: Look.has-system ? ["Dalla copertina", "Viola Kalulu", "Del computer"] : ["Dalla copertina", "Viola Kalulu"]; selected <=> Look.colors; }
             SwitchRow { title: "Nero puro"; text: "Sfondi spenti sugli schermi OLED"; on <=> Look.black; }
             Label { text: "Sfondo del player"; font-size: 16px; font-weight: 600; }
             Strip { options: ["Sfumatura", "Sfocato", "Liquido", "Tinta unita"]; selected <=> Look.backdrop; }
             Label { text: "Barre che seguono la musica"; font-size: 16px; font-weight: 600; }
             Strip { options: ["Ovunque", "Solo a schermo intero", "Mai"]; selected <=> Sound.visualizer; }
+        }
+        Section {
+            title: "Copertine che si muovono";
+            SwitchRow { title: "Copertine animate"; text: "Quelle di Apple Music, quando l'album ce l'ha"; on <=> Motion.covers; toggled => { Motion.changed-options(); } }
+            SwitchRow { title: "Videoclip"; text: "Pezzetti del video, o il filmato di Spotify, al posto della copertina. Usa più rete e più batteria"; on <=> Motion.videos; toggled => { Motion.changed-options(); } }
+            SwitchRow { title: "Foto grandi degli artisti"; text: "In cima alla loro pagina"; on <=> Motion.artists; toggled => { Motion.changed-options(); } }
+            SwitchRow { title: "Filmati degli artisti"; text: "Al posto della foto, quando c'è"; on <=> Motion.artist-videos; toggled => { Motion.changed-options(); } }
+            HorizontalLayout {
+                spacing: 16px;
+                Muted { horizontal-stretch: 1; vertical-alignment: center; text: Motion.space; }
+                Button { text: "Svuota"; icon: @image-url("../assets/icons/close.svg"); clicked => { Motion.clear(); } }
+            }
         }
         Section {
             title: "Account";
@@ -331,6 +360,33 @@ export component SettingsPage inherits ScrollView {
             }
         }
         Section {
+            title: "Chi traduce";
+            Strip { options: ["Google", "DeepL", "DeepL con chiave", "Un modello AI"]; selected <=> Translator.engine; chosen => { Translator.changed-options(); } }
+            if Translator.engine == 3: VerticalLayout {
+                spacing: 12px;
+                FlexboxLayout {
+                    spacing: 8px;
+                    for name[i] in Translator.services: Pick { text: name; selected: Translator.service == i; clicked => { Translator.service = i; Translator.model = ""; Translator.changed-options(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Field { hint: "Modello"; text <=> Translator.model; accepted => { Translator.changed-options(); } }
+                    VerticalLayout { alignment: center; Button { text: "Elenco"; icon: @image-url("../assets/icons/search.svg"); clicked => { Translator.find-models(); } } }
+                }
+                if Translator.models.length > 0: FlexboxLayout {
+                    spacing: 6px;
+                    for name in Translator.models: Pick { text: name; selected: Translator.model == name; clicked => { Translator.model = name; Translator.changed-options(); } }
+                }
+                if Translator.note != "": Muted { text: Translator.note; wrap: word-wrap; }
+            }
+            if Translator.engine >= 2: HorizontalLayout {
+                spacing: 8px;
+                Field { hint: "Chiave"; secret: true; text <=> Translator.key; accepted => { Translator.changed-options(); } }
+                VerticalLayout { alignment: center; Button { text: "Usa"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Translator.changed-options(); } } }
+            }
+            if Translator.engine >= 2: Muted { wrap: word-wrap; text: "La chiave resta su questo computer, fuori dalle copie di sicurezza."; }
+        }
+        Section {
             title: "Contenuti e privacy";
             SwitchRow { title: "Nascondi i brani espliciti"; text: "Spariscono da home, ricerca e radio"; on <=> Options.hide-explicit; toggled => { Options.changed-options(); } }
             SwitchRow { title: "Nascondi i video"; text: "Restano solo le versioni dei dischi"; on <=> Options.hide-videos; toggled => { Options.changed-options(); } }
@@ -360,8 +416,39 @@ export component SettingsPage inherits ScrollView {
             Label { text: "Copia automatica"; font-size: 16px; font-weight: 600; }
             Strip { options: ["Mai", "Ogni giorno", "Ogni settimana", "Ogni mese"]; selected <=> Options.auto-backup; chosen => { Options.changed-options(); } }
         }
-        HorizontalLayout {
-            alignment: start;
+        Section {
+            title: "Altri programmi";
+            SwitchRow { title: "Lascia comandare Kalulu"; text: "Script e assistenti possono cercare, creare playlist e far partire la musica"; on <=> Outside.enabled; toggled => { Outside.changed-options(); } }
+            if Outside.enabled: VerticalLayout {
+                spacing: 20px;
+                SwitchRow { title: "Anche per gli assistenti AI"; text: "Offre le stesse cose come strumenti MCP"; on <=> Outside.mcp; toggled => { Outside.changed-options(); } }
+                SwitchRow { title: "Anche dagli altri dispositivi di casa"; text: "Attenzione: le chiavi viaggiano in chiaro. Accendilo solo in una rete di cui ti fidi"; on <=> Outside.network; toggled => { Outside.changed-options(); } }
+                Muted { text: Outside.note; wrap: word-wrap; }
+                for client in Outside.clients: HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 2px; Label { text: client.name; font-weight: 600; } Muted { text: client.note; } }
+                    VerticalLayout { alignment: center; IconButton { label: "Togli " + client.name; icon: @image-url("../assets/icons/close.svg"); clicked => { Outside.revoke(client.id); } } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    program := Field { hint: "Nome del programma"; accepted => { Outside.add(self.text); } }
+                    VerticalLayout { alignment: center; Button { text: "Dai una chiave"; tonal: true; enabled: program.text != ""; icon: @image-url("../assets/icons/add.svg"); clicked => { Outside.add(program.text); } } }
+                }
+                if Outside.key != "": VerticalLayout {
+                    spacing: 8px;
+                    Label { text: "Copiala adesso: non si potrà più rivedere"; font-weight: 600; color: Theme.tertiary; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Muted { horizontal-stretch: 1; text: Outside.key; vertical-alignment: center; }
+                        Button { text: "Copia"; tonal: true; icon: @image-url("../assets/icons/share.svg"); clicked => { Outside.copy-key(); Outside.key = ""; } }
+                    }
+                }
+            }
+        }
+        FlexboxLayout {
+            spacing: 8px;
+            Button { text: "Scorciatoie da tastiera"; tonal: true; icon: @image-url("../assets/icons/info.svg"); clicked => { Nav.dialog = Dialog.help; } }
+            Button { text: "Resoconto degli errori"; icon: @image-url("../assets/icons/note.svg"); clicked => { Nav.dialog = Dialog.report; } }
             Button { text: "Rifai la configurazione iniziale"; tonal: true; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.setup(); } }
         }
     }

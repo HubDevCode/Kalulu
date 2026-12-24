@@ -89,6 +89,9 @@ fn schermate() {
         ("importa", Dialog::Import),
         ("spotify", Dialog::Spotify),
         ("lastfm", Dialog::Lastfm),
+        ("dispositivi", Dialog::Devices),
+        ("scorciatoie", Dialog::Help),
+        ("errori", Dialog::Report),
     ] {
         nav.set_dialog(dialog);
         shot(&format!("riquadro-{name}"));
@@ -117,6 +120,18 @@ fn schermate() {
     nav.set_toast_action("Annulla".into());
     shot("avviso");
     nav.set_toast("".into());
+    let recap = app.global::<kalulu_app::Recap>();
+    recap.set_open(true);
+    for i in 0..3 {
+        recap.set_at(i);
+        shot(&format!("riepilogo-{}", i + 1));
+    }
+    recap.set_open(false);
+    let catalog = app.global::<Catalog>();
+    catalog.set_library_sort(2);
+    nav.set_page(Page::Library);
+    shot("libreria-a-mano");
+    catalog.set_library_sort(0);
     nav.set_page(Page::Dj);
     shot("dj");
     nav.set_page(Page::Settings);
