@@ -17,5 +17,5 @@ foto-louis.webp    Louis Armstrong, 1938-1948, William P. Gottlieb
     https://commons.wikimedia.org/wiki/File:La_Donna_E_Mobile_Rigoletto.ogg
     I tempi delle parole vengono dai sottotitoli della stessa pagina.
 
-Le altre musiche della pagina sono originali: le compone js/musica.js al momento, nel browser.
-The other music on the page is original: js/musica.js composes it live, in the browser.
+La musica del mix del DJ è originale: la compone js/musica.js al momento, nel browser. Per gli altri brani: ../audio/CREDITI.txt
+The music in the DJ mix is original: js/musica.js composes it live, in the browser. For the other songs: ../audio/CREDITI.txt
