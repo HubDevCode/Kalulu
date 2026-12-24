@@ -203,7 +203,6 @@ component PlayerBar inherits Rectangle {
             if Look.cast-button || Devices.elsewhere != "": VerticalLayout { alignment: center; IconButton { label: Devices.elsewhere == "" ? "Dispositivi" : "La musica si sente su " + Devices.elsewhere; icon: @image-url("../assets/icons/cast.svg"); selected: Devices.elsewhere != ""; clicked => { Nav.dialog = Dialog.devices; } } }
             VerticalLayout { alignment: center; IconButton { label: Sound.sleep-left == "" ? "Timer di spegnimento" : "La musica si ferma tra " + Sound.sleep-left; icon: @image-url("../assets/icons/sleep.svg"); selected: Sound.sleep-left != ""; clicked => { Nav.dialog = Dialog.sleep; } } }
             VerticalLayout { alignment: center; IconButton { label: "Pannello laterale"; icon: @image-url("../assets/icons/sidebar.svg"); selected: root.panel; clicked => { root.panel = !root.panel; } } }
-            VerticalLayout { alignment: center; IconButton { label: "Finestra piccola"; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { Nav.mini(true); } } }
             VerticalLayout { alignment: center; IconButton { label: "Schermo intero"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { root.expand(); Nav.set-full(true); } } }
         }
     }
