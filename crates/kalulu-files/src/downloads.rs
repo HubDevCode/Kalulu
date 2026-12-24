@@ -302,6 +302,7 @@ impl Inner {
         let mut from = match &opened.body {
             Body::File(path) => Box::new(File::open(path)?) as Box<dyn Read>,
             Body::Stream(audio) => Box::new(audio.download.reader()),
+            Body::Live(_) => return Err(Stop::Failed("è una diretta".into())),
         };
         let mut to = File::create(part)?;
         let mut buffer = vec![0; 64 * 1024];

@@ -31,26 +31,31 @@ La logica non dipende dalla grafica: espone stato, comandi ed eventi.
 
 ## Stato
 
-Fatto e provato dal vivo (senza account):
+Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spuntano quando sono scritte e provate.
 
-- [x] Analisi, piano e mix di base (`kalulu-dj`)
-- [x] YouTube: client, firme, parametro `n`, SABR, ripieghi, ricerca, sfoglia, home, code, radio; l'audio parte mentre si scarica (`kalulu-youtube`)
-- [x] Player: FFmpeg, PipeWire, coda, precaricamento, gapless, dissolvenza, mix DJ, normalizzazione, cache, MPRIS (`kalulu-player`)
+### Fatto
 
-Fatto e provato solo con dati finti:
+- [x] YouTube: client, firme, `n`, SABR, ripieghi, ricerca, sfoglia, home, code, radio, dirette, account, cronologia sul server, podcast, versione audio dei video (`kalulu-youtube`), token PO (`kalulu-token`)
+- [x] Player: FFmpeg, PipeWire, coda, gapless, dissolvenza, mix DJ, normalizzazione, cache, MPRIS, equalizzatore, velocità e tono, spettro, timer, silenzi (`kalulu-player`)
+- [x] Dati: libreria, playlist, cronologia, statistiche, impostazioni, backup, database di Meld (`kalulu-data`)
+- [x] Spotify: accesso, libreria, ricerca, modifiche, abbinamento, coda, "mi piace", home, mix (`kalulu-spotify`)
+- [x] Home e libreria mescolata (`kalulu-home`)
+- [x] Testi: 10 fonti, parola per parola, modifica, pronuncia, traduzione (anche DeepL senza chiave), elenco dei modelli AI (`kalulu-lyrics`)
+- [x] Servizi: Last.fm, ListenBrainz, teal, Discord, SponsorBlock, riconoscimento (`kalulu-services`)
+- [x] Download e file locali (`kalulu-files`), Insieme (`kalulu-together`)
+- [x] Coda salvata ogni 30 secondi, voti, resoconti, preset, playlist qui e su YouTube con annulla, lista di Spotify in playlist (`kalulu-core`)
 
-- [x] Dati: libreria, playlist, cronologia, statistiche, impostazioni, backup, lettura del database di Meld (`kalulu-data`)
-- [x] Spotify: accesso, libreria, ricerca, modifiche alle playlist, abbinamento, coda, "mi piace", home, mix da quello che si ascolta (`kalulu-spotify`)
+### Mancava al confronto
 
-- [x] Home unita con le regole di Meld (provata dal vivo senza account) e libreria mescolata (`kalulu-home`)
-- [x] Testi: 10 fonti, tempi per parola, videoclip riadattati, modifica a mano, pronuncia, traduzione (`kalulu-lyrics`; dal vivo rispondono tutte tranne SimpMusic, che dà 403)
+- [x] Importazione di playlist: CSV, M3U, testo, Spotify, Apple Music, Deezer, Tidal, Amazon; esportazione CSV e M3U (`kalulu-import`; Amazon solo con pagina finta)
+- [x] Librerie di altre app: InnerTune, ViMusic, Kreate, SimpMusic, Prism, BitChord; backup automatico (`kalulu-data`)
+- [ ] Device Connect
+- [ ] Cast: Google Cast, DLNA, FCast
+- [ ] Copertine animate e videoclip
+- [ ] Riepilogo dell'anno, statistiche mancanti, alias degli artisti
+- [ ] API remota, aggiornamenti, scorciatoie, link
+- [ ] Testi: Lyprio (vuole una chiave privata di Metrolist), pronuncia del thai senza rete
 
-Manca:
-
-- [ ] YouTube: token PO, azioni con l'account (mi piace, iscrizioni, playlist, cronologia), podcast, versione audio dei video, dirette
-- [ ] Player: tempo e tono, equalizzatore, salvataggio della coda ogni tanto (oggi lo fa chi chiama `session()`)
-- [ ] Spotify: conversione di una lista in playlist locale, liste tenute scaricate
-- [ ] Testi: Lyprio (vuole una chiave privata di Metrolist), DeepL senza chiave, pronuncia del thai senza rete, scelta dei modelli AI dal loro elenco
-- [ ] Tutta la tappa 7
+Non si portano per ora: Android, iOS e quello che esiste solo lì (widget, Android Auto, notifiche, Wear).
 
 Da provare con un account vero, che qui non c'era: tutto l'accesso a Spotify e a Google.

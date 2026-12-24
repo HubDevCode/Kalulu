@@ -84,6 +84,13 @@ fn longest_session(plays: &[(i64, i64)]) -> Option<Session> {
     best
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlayValues {
+    pub plays: i64,
+    pub heard_ms: i64,
+    pub last_at: i64,
+}
+
 impl Data {
     /// Registra un ascolto. Chi chiama decide se è durato abbastanza.
     pub fn record_play(
@@ -229,6 +236,24 @@ impl Data {
             .into_iter()
             .map(|s| s.song)
             .collect())
+    }
+
+    /// Per ogni brano quante volte, per quanto tempo e quando è stato ascoltato l'ultima volta.
+    pub fn play_values(&self) -> Result<HashMap<String, PlayValues>> {
+        self.read(|c| {
+            let mut query = c.prepare(
+                "SELECT song_id, COUNT(*), SUM(heard_ms), MAX(at) FROM event GROUP BY song_id",
+            )?;
+            let row = |r: &rusqlite::Row| {
+                let values = PlayValues {
+                    plays: r.get(1)?,
+                    heard_ms: r.get(2)?,
+                    last_at: r.get(3)?,
+                };
+                Ok((r.get(0)?, values))
+            };
+            query.query_map([], row)?.collect()
+        })
     }
 
     /// Non conta più un brano (`song`), un artista (`artist`) o un album (`album`) nelle statistiche.

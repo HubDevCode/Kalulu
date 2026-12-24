@@ -14,7 +14,7 @@ pub(crate) mod ff {
 
 use kalulu_dj::Frame;
 use std::ffi::{CStr, c_int, c_void};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::ptr;
 
 /// Frequenza interna di tutto il player.
@@ -101,6 +101,7 @@ pub struct Decoder {
     /// Istante da raggiungere dopo un salto: quelli prima si buttano.
     skip_to: Option<f64>,
     draining: bool,
+    seekable: bool,
 }
 
 // SAFETY: il decoder è usato da un solo thread alla volta e FFmpeg non lega i contesti al thread.
@@ -123,8 +124,15 @@ impl Decoder {
 
     fn with(mut media: Box<dyn Media>, rate: u32, mono: bool) -> Result<Self, Error> {
         let io_error = |e: std::io::Error| Error::Read(e.to_string());
-        let len = media.seek(SeekFrom::End(0)).map_err(io_error)? as i64;
-        media.seek(SeekFrom::Start(0)).map_err(io_error)?;
+        // In una diretta si può solo andare avanti.
+        let seekable = match media.seek(SeekFrom::End(0)) {
+            Err(e) if e.kind() == ErrorKind::Unsupported => None,
+            len => Some(len.map_err(io_error)? as i64),
+        };
+        if seekable.is_some() {
+            media.seek(SeekFrom::Start(0)).map_err(io_error)?;
+        }
+        let len = seekable.unwrap_or(-1);
         let mut d = Self {
             input: Box::into_raw(Box::new(Input {
                 media,
@@ -144,6 +152,7 @@ impl Decoder {
             mono,
             skip_to: None,
             draining: false,
+            seekable: seekable.is_some(),
         };
         // SAFETY: i contesti sono controllati prima dell'uso; se qualcosa fallisce `drop` libera quello che c'è.
         unsafe {
@@ -157,7 +166,7 @@ impl Decoder {
                 d.input.cast(),
                 Some(read),
                 None,
-                Some(seek),
+                seekable.map(|_| seek as _),
             );
             d.format = ff::avformat_alloc_context();
             if d.io.is_null() || d.format.is_null() {
@@ -348,6 +357,9 @@ impl Decoder {
 
     /// Va al millisecondo esatto.
     pub fn seek(&mut self, ms: u64) -> Result<(), Error> {
+        if !self.seekable {
+            return Ok(());
+        }
         let target = ms as f64 / 1000.0;
         // SAFETY: contesti aperti; dopo il salto si svuota tutto quello che era in coda.
         unsafe {

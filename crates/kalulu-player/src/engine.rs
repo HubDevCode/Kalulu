@@ -4,6 +4,7 @@ use crate::decoder::{self, RATE};
 use crate::equalizer::{Filters, Profile, Spectrum};
 use crate::gain::limit;
 use crate::output::{Output, Ring};
+use crate::silence::Silence;
 use crate::tempo::Stretch;
 use crate::track::{Shelf, Track};
 use kalulu_dj::{Frame, Mixer, Parts, Source, Style, Transition};
@@ -41,7 +42,7 @@ enum Command {
     Seek(u64),
     Stop,
     StopAtEnd(bool),
-    SkipSilence(bool),
+    SkipSilence(bool, bool),
     Speed(f64, f64),
     Equalizer(Option<Profile>),
 }
@@ -110,12 +111,12 @@ impl Engine {
             buffering: false,
             starving: None,
             stop_at_end: false,
-            skip_silence: false,
+            silence: Silence::default(),
+            loud: Vec::new(),
             stretch: None,
             filters: None,
             spectrum: spectrum.clone(),
             ready: Vec::new(),
-            silent: 0,
             announced: None,
             finishing: None,
             paused_since: Some(Instant::now()),
@@ -172,9 +173,9 @@ impl Engine {
         self.send(Command::StopAtEnd(stop));
     }
 
-    /// Salta i silenzi più lunghi di due secondi dentro ai brani.
-    pub fn skip_silence(&self, skip: bool) {
-        self.send(Command::SkipSilence(skip));
+    /// Accorcia i silenzi dentro ai brani; con `instant` quelli lunghi si saltano del tutto.
+    pub fn skip_silence(&self, skip: bool, instant: bool) {
+        self.send(Command::SkipSilence(skip, instant));
     }
 
     pub fn set_speed(&self, speed: f64, pitch: f64) {
@@ -251,14 +252,14 @@ struct Worker {
     buffering: bool,
     starving: Option<Instant>,
     stop_at_end: bool,
-    skip_silence: bool,
+    silence: Silence,
+    /// Quello che resta di un pezzo tolti i silenzi.
+    loud: Vec<Frame>,
     stretch: Option<Stretch>,
     filters: Option<Filters>,
     spectrum: Arc<Spectrum>,
     /// Audio finito che non entrava ancora nell'anello.
     ready: Vec<Frame>,
-    /// Istanti di silenzio di fila.
-    silent: usize,
     announced: Option<u64>,
     /// Brano finito di scrivere ma non ancora di suonare.
     finishing: Option<Event>,
@@ -382,7 +383,9 @@ impl Worker {
                 self.announced = None;
             }
             Command::StopAtEnd(stop) => self.stop_at_end = stop,
-            Command::SkipSilence(skip) => self.skip_silence = skip,
+            Command::SkipSilence(skip, instant) => {
+                (self.silence.enabled, self.silence.instant) = (skip, instant);
+            }
             Command::Speed(speed, pitch) => {
                 if let Some(old) = &mut self.stretch {
                     old.finish(&mut self.ready);
@@ -403,6 +406,7 @@ impl Worker {
     fn cut(&mut self) {
         self.ring.flush();
         self.ready.clear();
+        self.silence.reset();
         if let Some(old) = &self.stretch {
             self.stretch = Stretch::new(old.speed(), old.pitch());
         }
@@ -422,10 +426,9 @@ impl Worker {
         let mark = Mark {
             at: self.ring.written(),
             key: deck.key,
-            position: deck
-                .track
-                .position()
-                .saturating_sub(self.stretch.as_ref().map_or(0, Stretch::pending)),
+            position: deck.track.position().saturating_sub(
+                self.stretch.as_ref().map_or(0, Stretch::pending) + self.silence.pending(),
+            ),
             mix,
             speed: self.stretch.as_ref().map_or(1.0, Stretch::speed),
         };
@@ -464,9 +467,15 @@ impl Worker {
             }
             match self.render(&mut block) {
                 Some(0) => continue,
-                Some(n) if self.is_dead_air(&block[..n]) => {}
+                Some(n) if self.silence.enabled || self.silence.pending() > 0 => {
+                    self.pass(&block[..n]);
+                }
                 Some(n) => self.finish_block(&mut block[..n]),
                 None => {
+                    if matches!(self.source, Playing::Nothing) && self.silence.pending() > 0 {
+                        self.pass(&[]);
+                        continue;
+                    }
                     if let (Playing::Nothing, Some(stretch)) = (&self.source, &mut self.stretch)
                         && stretch.pending() > 0
                     {
@@ -499,20 +508,30 @@ impl Worker {
         self.spectrum.hear(block);
         match &mut self.stretch {
             Some(stretch) => stretch.push(block, &mut self.ready),
+            // Un silenzio tenuto da parte può non entrare tutto insieme.
+            None if block.len() > self.ring.space() => self.ready.extend_from_slice(block),
             None => self.ring.write(block),
         }
     }
 
-    fn is_dead_air(&mut self, block: &[Frame]) -> bool {
-        let quiet = block
-            .iter()
-            .all(|f| f[0].abs().max(f[1].abs()) < 256.0 / 32768.0);
-        self.silent = if quiet && matches!(self.source, Playing::One(_)) {
-            self.silent + block.len()
+    /// Toglie i silenzi e manda avanti il resto.
+    fn pass(&mut self, block: &[Frame]) {
+        let mut loud = std::mem::take(&mut self.loud);
+        loud.clear();
+        if let Playing::One(deck) = &self.source {
+            self.silence.push(block, &mut loud);
+            let track = &deck.track;
+            let position = track.position() * 1000 / u64::from(RATE);
+            if let Some(ms) = self.silence.jump(position, track.duration_ms()) {
+                track.seek(ms);
+                self.silence.reset();
+            }
         } else {
-            0
-        };
-        self.skip_silence && self.silent > 2 * RATE as usize
+            self.silence.finish(&mut loud);
+            loud.extend(block);
+        }
+        self.finish_block(&mut loud);
+        self.loud = loud;
     }
 
     /// Prepara un pezzo. `None` se non c'è niente di pronto, `Some(0)` se è cambiato brano.

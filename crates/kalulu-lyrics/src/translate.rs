@@ -1,10 +1,11 @@
 //! Traduzione dei testi con Google, DeepL o un modello scelto da chi ascolta.
 
 use crate::Error;
+use kalulu_youtube::Locale;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, DefaultHasher, Hash, Hasher, RandomState};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -23,15 +24,67 @@ pub struct Preset {
     pub url: &'static str,
     pub model: &'static str,
     pub needs_key: bool,
+    /// Il suo nome su models.dev.
+    pub dev: Option<&'static str>,
+    /// Dà l'elenco dei modelli anche senza chiave.
+    pub public_list: bool,
+    /// I modelli Claude si chiedono con il protocollo di Anthropic.
+    pub mixed: bool,
+    /// Chi fa i modelli, non un negozio di modelli d'altri.
+    pub direct: bool,
 }
 
-const fn preset(name: &'static str, url: &'static str, model: &'static str) -> Preset {
+impl Preset {
+    /// Il motore pronto da usare per questo servizio.
+    pub fn engine(&self, key: &str, model: &str, prompt: &str) -> Engine {
+        let claude = self.mixed && model.to_lowercase().starts_with("claude");
+        Engine::Ai {
+            protocol: if claude {
+                Protocol::Anthropic
+            } else {
+                self.protocol
+            },
+            url: if claude {
+                self.url.replace("/chat/completions", "/messages")
+            } else {
+                self.url.into()
+            },
+            key: key.into(),
+            model: model.into(),
+            prompt: prompt.into(),
+        }
+    }
+}
+
+const fn preset(
+    name: &'static str,
+    url: &'static str,
+    model: &'static str,
+    dev: &'static str,
+) -> Preset {
     Preset {
         name,
         protocol: Protocol::OpenAi,
         url,
         model,
         needs_key: true,
+        dev: Some(dev),
+        public_list: false,
+        mixed: false,
+        direct: false,
+    }
+}
+
+/// Chi fa i suoi modelli.
+const fn maker(
+    name: &'static str,
+    url: &'static str,
+    model: &'static str,
+    dev: &'static str,
+) -> Preset {
+    Preset {
+        direct: true,
+        ..preset(name, url, model, dev)
     }
 }
 
@@ -39,75 +92,103 @@ const GEMINI: &str =
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
 
 pub const PRESETS: &[Preset] = &[
-    preset(
-        "OpenRouter",
-        "https://openrouter.ai/api/v1/chat/completions",
-        "openrouter/free",
-    ),
-    preset(
-        "OpenCode Zen",
-        "https://opencode.ai/zen/v1/chat/completions",
-        "deepseek-v4-flash",
-    ),
-    preset(
-        "OpenCode Go",
-        "https://opencode.ai/zen/go/v1/chat/completions",
-        "glm-5.3-flash",
-    ),
+    Preset {
+        public_list: true,
+        ..preset(
+            "OpenRouter",
+            "https://openrouter.ai/api/v1/chat/completions",
+            "qwen/qwen3.7-flash",
+            "openrouter",
+        )
+    },
+    Preset {
+        public_list: true,
+        mixed: true,
+        ..preset(
+            "OpenCode Zen",
+            "https://opencode.ai/zen/v1/chat/completions",
+            "deepseek-v4-flash",
+            "opencode",
+        )
+    },
+    Preset {
+        public_list: true,
+        mixed: true,
+        ..preset(
+            "OpenCode Go",
+            "https://opencode.ai/zen/go/v1/chat/completions",
+            "glm-5.3-flash",
+            "opencode-go",
+        )
+    },
     Preset {
         needs_key: false,
+        public_list: true,
+        dev: None,
         ..preset(
             "Kilo",
             "https://ai-gateway.kilo.ai/api/v1/chat/completions",
             "kilo-auto/free",
+            "",
         )
     },
     preset(
         "Groq",
         "https://api.groq.com/openai/v1/chat/completions",
         "openai/gpt-oss-20b",
+        "groq",
     ),
-    preset(
+    maker(
         "OpenAI",
         "https://api.openai.com/v1/chat/completions",
         "gpt-6-luna",
+        "openai",
     ),
     Preset {
         protocol: Protocol::Anthropic,
-        ..preset(
+        ..maker(
             "Anthropic",
             "https://api.anthropic.com/v1/messages",
             "claude-haiku-5-5",
+            "anthropic",
         )
     },
     Preset {
         protocol: Protocol::Gemini,
-        ..preset("Gemini", GEMINI, "gemini-flash-lite-latest")
+        ..maker("Gemini", GEMINI, "gemini-flash-lite-latest", "google")
     },
-    preset(
+    maker(
         "xAI",
         "https://api.x.ai/v1/chat/completions",
         "grok-build-0.1",
+        "xai",
     ),
-    preset(
+    maker(
         "Mistral",
         "https://api.mistral.ai/v1/chat/completions",
         "mistral-small-latest",
+        "mistral",
     ),
-    preset(
-        "Inception",
-        "https://api.inceptionlabs.ai/v1/chat/completions",
-        "mercury-2.5",
-    ),
-    preset(
+    Preset {
+        public_list: true,
+        ..maker(
+            "Inception",
+            "https://api.inceptionlabs.ai/v1/chat/completions",
+            "mercury-2.5",
+            "inception",
+        )
+    },
+    maker(
         "DeepSeek",
         "https://api.deepseek.com/v1/chat/completions",
         "deepseek-flash",
+        "deepseek",
     ),
-    preset(
+    maker(
         "Perplexity",
         "https://api.perplexity.ai/chat/completions",
         "sonar",
+        "perplexity",
     ),
 ];
 
@@ -116,6 +197,8 @@ pub enum Engine {
     /// Senza chiave.
     #[default]
     Google,
+    /// DeepL come lo usa la sua estensione per il browser, senza chiave.
+    DeepLFree,
     DeepL {
         key: String,
         /// `default`, `more`, `less`…
@@ -152,6 +235,8 @@ const SYSTEM: &str = "You are a lyrics localization engine. Return only JSON tha
 
 pub(crate) struct Translator {
     agent: ureq::Agent,
+    /// Codice a caso che DeepL vuole da chi non ha una chiave.
+    instance: String,
 }
 
 /// Chiave della memoria: cambia con il testo, la lingua e il motore, ma non contiene la chiave d'accesso.
@@ -159,6 +244,7 @@ pub(crate) fn memory_key(lines: &[String], target: &str, engine: &Engine, mode: 
     let mut hasher = DefaultHasher::new();
     let engine = match engine {
         Engine::Google => vec!["google"],
+        Engine::DeepLFree => vec!["deepl"],
         Engine::DeepL { formality, .. } => vec!["deepl", formality],
         Engine::Ai {
             url, model, prompt, ..
@@ -257,11 +343,22 @@ fn read_lines(content: &str, count: usize) -> Option<Vec<String>> {
         .filter(|l| l.len() == count)
 }
 
-fn deepl_language(code: &str) -> String {
-    match code.to_lowercase().as_str() {
-        c if c.starts_with("zh") => "ZH".into(),
-        c => c.to_uppercase(),
+/// Inglese e portoghese cambiano da un paese all'altro.
+fn deepl_language(code: &str, country: &str) -> String {
+    let country = country.to_uppercase();
+    match (code.to_lowercase().as_str(), country.as_str()) {
+        ("zh-cn" | "zh-hans", _) => "zh-Hans".into(),
+        ("zh-tw" | "zh-hant", _) => "zh-Hant".into(),
+        ("en", "US" | "GB") | ("pt", "PT" | "BR") => format!("{code}-{country}"),
+        _ => code.into(),
     }
+}
+
+fn uuid() -> String {
+    let random = || RandomState::new().build_hasher().finish();
+    let hex = format!("{:016x}{:016x}", random(), random());
+    let parts = [&hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..]];
+    parts.join("-")
 }
 
 impl Translator {
@@ -273,7 +370,10 @@ impl Translator {
             .user_agent("Kalulu")
             .build()
             .into();
-        Self { agent }
+        Self {
+            agent,
+            instance: uuid(),
+        }
     }
 
     pub fn translate(
@@ -288,6 +388,10 @@ impl Translator {
         }
         let translated = match engine {
             Engine::Google => self.google(lines, target, mode)?,
+            Engine::DeepLFree => Translated {
+                lines: self.deepl_free(lines, target)?,
+                ..Default::default()
+            },
             Engine::DeepL { key, .. } if key.trim().is_empty() => return Err(Error::NeedsKey),
             Engine::DeepL { key, formality } => Translated {
                 lines: self.deepl(lines, target, key, formality)?,
@@ -403,7 +507,7 @@ impl Translator {
         // DeepL accetta al massimo 50 righe per volta.
         let mut result = Vec::with_capacity(lines.len());
         for lines in lines.chunks(50) {
-            let mut body = json!({ "text": lines, "target_lang": deepl_language(target), "preserve_formatting": true });
+            let mut body = json!({ "text": lines, "target_lang": deepl_language(target, &Locale::system().country).to_uppercase(), "preserve_formatting": true });
             if !formality.is_empty() && formality != "default" {
                 body["formality"] = formality.into();
             }
@@ -425,6 +529,39 @@ impl Translator {
             );
         }
         Ok(result)
+    }
+
+    fn deepl_free(&self, lines: &[String], target: &str) -> Result<Vec<String>, Error> {
+        let target = deepl_language(target, &Locale::system().country);
+        in_batches(lines, 1400, |batch| {
+            let body = json!({
+                "text": batch,
+                "target_lang": target,
+                "usage_type": "translate",
+                "app_information": {
+                    "app_version": "1.59.0",
+                    "app_build": "10059000",
+                    "app_name": "chromeExtension",
+                    "os": "macOS",
+                    "os_version": "10.15.7",
+                    "device": "MacIntel",
+                    "instance_id": self.instance,
+                },
+            });
+            let mut reply = self
+                .agent
+                .post("https://oneshot-free.www.deepl.com/v1/translate")
+                .header("Origin", "chrome-extension://cofdbpoegempjloogbagkncekinflcnj")
+                .header("Authorization", "None")
+                .send_json(body)?;
+            if !reply.status().is_success() {
+                return Err(Error::Status(reply.status().as_u16()));
+            }
+            let reply: Value = reply.body_mut().read_json()?;
+            let texts = reply["translations"].as_array().ok_or(Error::Unexpected)?;
+            let text = |t: &Value| t["text"].as_str().map(Into::into);
+            Ok(texts.iter().filter_map(text).collect())
+        })
     }
 
     fn question(&self, lines: &[String], target: &str, mode: Mode) -> String {
@@ -631,6 +768,34 @@ mod tests {
             aligned(&lines, &["a".into(), "".into(), "b".into(), "c".into()])
                 && !aligned(&lines, &["a".into(), "x".into(), "b".into(), "c".into()])
         );
+    }
+
+    #[test]
+    fn lingue_di_deepl_e_modelli_misti() {
+        assert_eq!(deepl_language("en", "gb"), "en-GB");
+        assert_eq!(deepl_language("pt", "IT"), "pt");
+        assert_eq!(deepl_language("zh-CN", ""), "zh-Hans");
+        assert_eq!(uuid().split('-').map(str::len).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+        let zen = PRESETS.iter().find(|p| p.mixed).unwrap();
+        let Engine::Ai { protocol, url, .. } = zen.engine("k", "claude-haiku", "") else {
+            panic!()
+        };
+        assert_eq!(
+            (protocol, url.as_str()),
+            (Protocol::Anthropic, "https://opencode.ai/zen/v1/messages")
+        );
+    }
+
+    /// `cargo test -p kalulu-lyrics -- --ignored deepl_dal_vivo --nocapture`
+    #[test]
+    #[ignore = "usa la rete"]
+    fn deepl_dal_vivo() {
+        let lines = ["Good morning".to_string(), String::new(), "The sea is blue".into()];
+        let found = Translator::new()
+            .translate(&lines, "it", &Engine::DeepLFree, Mode::Translate)
+            .unwrap();
+        println!("{:?}", found.lines);
+        assert!(found.lines[1].is_empty() && found.lines[2].contains("mare"));
     }
 
     #[test]

@@ -12,6 +12,8 @@ mod cipher;
 mod client;
 mod format;
 pub mod health;
+pub mod hls;
+mod live;
 mod media;
 pub mod names;
 pub mod pages;
@@ -26,10 +28,11 @@ mod versions;
 pub use catalog::Hints;
 pub use client::Client;
 pub use format::{AudioQuality, Format};
+pub use live::{Live, LiveReader};
 pub use media::{Download, Failure, Reader};
 pub use player::{Reason, Tracking};
 pub use report::Reporter;
-pub use resolve::{Audio, Options, nonce, profile_of};
+pub use resolve::{Audio, Opening, Options, nonce, profile_of};
 pub use session::{Account, Locale};
 pub use token::{TokenProvider, Tokens};
 
@@ -59,6 +62,10 @@ pub enum Error {
 }
 
 impl Error {
+    pub fn is_not_found(&self) -> bool {
+        matches!(self, Error::Http(ureq::Error::StatusCode(404)))
+    }
+
     /// Problema di rete, non del brano: conviene riprovare più tardi e non saltare.
     pub fn is_network(&self) -> bool {
         matches!(self, Error::Http(e) if !matches!(e, ureq::Error::StatusCode(_)))

@@ -86,6 +86,13 @@ impl Account {
             .map(|(_, v)| v)
     }
 
+    /// Riconosce l'account senza svelare i cookie: serve a non mandare a uno quello che era per un altro.
+    pub fn key(&self) -> Option<String> {
+        let page = self.delegated_id.as_deref().unwrap_or_default();
+        let digest = Sha1::digest(format!("{} {} {page}", self.sapisid()?, self.auth_user));
+        Some(digest.iter().map(|b| format!("{b:02x}")).collect())
+    }
+
     pub fn is_valid(&self) -> bool {
         self.sapisid().is_some()
     }

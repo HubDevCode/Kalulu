@@ -2770,6 +2770,8 @@ dependencies = [
  "kalulu-youtube",
  "serde",
  "tempfile",
+ "thiserror 2.0.24",
+ "ureq",
 ]
 
 [[package]]
@@ -2777,11 +2779,13 @@ name = "kalulu-data"
 version = "0.1.0"
 dependencies = [
  "kalulu-youtube",
+ "roxmltree",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "unicode-normalization",
  "zip",
 ]
 
@@ -2818,6 +2822,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-import"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "kalulu-core",
+ "kalulu-data",
+ "kalulu-files",
+ "kalulu-youtube",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "kalulu-lyrics"
 version = "0.1.0"
 dependencies = [
@@ -2831,6 +2853,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
+ "sha2",
  "thiserror 2.0.24",
  "ureq",
 ]

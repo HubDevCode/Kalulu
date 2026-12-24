@@ -52,8 +52,10 @@ pub struct Settings {
     /// A coda finita continua con brani simili.
     pub autoplay: bool,
     pub skip_on_error: bool,
-    /// Salta i silenzi lunghi dentro ai brani.
+    /// Accorcia i silenzi dentro ai brani.
     pub skip_silence: bool,
+    /// Con `skip_silence`, salta avanti di quindici secondi dopo due di silenzio.
+    pub skip_silence_instant: bool,
     pub no_duplicates: bool,
     /// Da 0,5 a 2.
     pub speed: f64,
@@ -78,6 +80,7 @@ impl Default for Settings {
             autoplay: true,
             skip_on_error: false,
             skip_silence: false,
+            skip_silence_instant: false,
             no_duplicates: false,
             speed: 1.0,
             pitch: 1.0,
@@ -111,6 +114,8 @@ pub struct State {
     pub queue: Arc<Queue>,
     pub song: Option<Song>,
     pub duration_ms: u64,
+    /// Una diretta: niente durata e niente salti.
+    pub live: bool,
     /// Formato e bitrate di quello che si sente, per la schermata dei dettagli.
     pub quality: Option<(String, u32)>,
     pub repeat: Repeat,
@@ -844,7 +849,14 @@ impl Drop for Split {
 }
 
 impl Slot {
+    fn is_live(&self) -> bool {
+        self.loaded.as_ref().is_some_and(|l| l.opened.is_live())
+    }
+
     fn duration_ms(&self) -> u64 {
+        if self.is_live() {
+            return 0;
+        }
         let known = u64::from(self.entry.song.duration.unwrap_or(0)) * 1000;
         let Some(loaded) = &self.loaded else {
             return known;
@@ -955,8 +967,10 @@ impl Core {
             .as_ref()
             .and_then(|s| s.loaded.as_ref())
             .map(|l| &l.opened.meta);
+        let live = self.current.as_ref().is_some_and(Slot::is_live);
         let song = self.queue.current().map(|e| e.song.clone());
         let new = State {
+            live,
             status: self.status.clone(),
             playing: self.playing,
             duration_ms: self
@@ -1108,6 +1122,9 @@ impl Core {
                 }
                 .as_mut()
                 .expect("trovato sopra");
+                if opened.is_live() {
+                    slot.start_ms = 0;
+                }
                 let gain = normalization(opened.meta.loudness_db, self.settings.loudness);
                 // Finché il brano suona, lo scarico deve restare vivo: lo tiene chi lo decodifica.
                 let keep = opened.clone();
@@ -1195,6 +1212,9 @@ impl Core {
     }
 
     fn seek(&mut self, ms: u64) {
+        if self.current.as_ref().is_some_and(Slot::is_live) {
+            return;
+        }
         let duration = self.current.as_ref().map_or(0, Slot::duration_ms);
         let ms = if duration > 0 {
             ms.min(duration.saturating_sub(200))
@@ -1864,7 +1884,7 @@ impl Core {
         let new_equalizer = settings.equalizer != self.settings.equalizer;
         self.settings = settings;
         let (engine, settings) = (&self.shared.engine, &self.settings);
-        engine.skip_silence(settings.skip_silence);
+        engine.skip_silence(settings.skip_silence, settings.skip_silence_instant);
         if new_speed {
             let pitch = if settings.linked_pitch {
                 settings.speed

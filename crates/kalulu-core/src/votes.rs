@@ -132,7 +132,35 @@ impl Votes {
         self.queue(song, if liked { Choice::Like } else { Choice::None })
     }
 
+    /// Tanti "mi piace" insieme; il primo resta in cima. Dà quanti sono nuovi.
+    pub fn like_all(&self, songs: &[Song]) -> Result<usize> {
+        let (mut new, mut seen) = (0, HashSet::new());
+        let once: Vec<&Song> = songs.iter().filter(|s| seen.insert(&s.id)).collect();
+        for song in once.into_iter().rev() {
+            if !self.0.data.is_liked(&song.id)? {
+                self.0.data.set_liked(song, true)?;
+                unblock_song(&self.0.data, &song.id)?;
+                (self.0.on_vote)(&song.id, true);
+                self.remember(song, Choice::Like)?;
+                new += 1;
+            }
+        }
+        self.flush_later();
+        Ok(new)
+    }
+
     /// Un brano che non piace non si mostra più e non si suona da solo.
+    /// "Mi piace" già salvati da un'altra parte, come una libreria importata: resta da dirli a YouTube.
+    pub fn send_likes(&self, songs: &[Song]) -> Result<()> {
+        for song in songs.iter().rev() {
+            unblock_song(&self.0.data, &song.id)?;
+            (self.0.on_vote)(&song.id, true);
+            self.remember(song, Choice::Like)?;
+        }
+        self.flush_later();
+        Ok(())
+    }
+
     pub fn set_disliked(&self, song: &Song, disliked: bool) -> Result<()> {
         let data = &self.0.data;
         if disliked {
@@ -155,6 +183,12 @@ impl Votes {
     }
 
     fn queue(&self, song: &Song, choice: Choice) -> Result<()> {
+        self.remember(song, choice)?;
+        self.flush_later();
+        Ok(())
+    }
+
+    fn remember(&self, song: &Song, choice: Choice) -> Result<()> {
         let (data, id) = (&self.0.data, song.id.as_str());
         if id.starts_with("local_") {
             return Ok(());
@@ -170,9 +204,7 @@ impl Votes {
         if held && choice == Choice::None {
             return Ok(());
         }
-        data.put(PENDING, id, &Pending { choice, sent: None })?;
-        self.flush_later();
-        Ok(())
+        data.put(PENDING, id, &Pending { choice, sent: None })
     }
 
     fn flush_later(&self) {
