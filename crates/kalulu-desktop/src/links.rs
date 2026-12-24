@@ -67,6 +67,51 @@ pub fn song_link(id: &str) -> String {
     format!("https://song.link/y/{id}")
 }
 
+/// Il file che dice al computer chi apre i link `kalulu://`. `None` se il percorso non ci si può scrivere.
+fn entry(program: &str) -> Option<String> {
+    if program.is_empty() || program.chars().any(char::is_control) {
+        return None;
+    }
+    // Le regole dei file .desktop: prima le virgolette, poi le barre della stringa.
+    let mut quoted = String::new();
+    for c in program.chars() {
+        match c {
+            '\\' => quoted.push_str(r"\\\\"),
+            '"' | '`' | '$' => quoted.extend([r"\\", c.encode_utf8(&mut [0; 4])]),
+            '%' => quoted.push_str("%%"),
+            _ => quoted.push(c),
+        }
+    }
+    Some(format!(
+        "[Desktop Entry]\nType=Application\nName=Kalulu\nNoDisplay=true\nExec=\"{quoted}\" %u\nMimeType=x-scheme-handler/kalulu;\nStartupWMClass=kalulu\n"
+    ))
+}
+
+/// Fa aprire a questa copia di Kalulu i link `kalulu://`. Non tocca niente se è già così.
+pub fn register() -> std::io::Result<()> {
+    use std::{env, fs, path::PathBuf, process::Command};
+    const NAME: &str = "kalulu-link.desktop";
+    // Dentro una AppImage il programma sta in una cartella che sparisce: conta il file vero.
+    let program = match env::var_os("APPIMAGE") {
+        Some(file) => PathBuf::from(file),
+        None => env::current_exe()?,
+    };
+    let Some(text) = program.to_str().and_then(entry) else { return Ok(()) };
+    let data = env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|d| d.is_absolute());
+    let Some(data) = data.or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share"))) else { return Ok(()) };
+    let folder = data.join("applications");
+    let file = folder.join(NAME);
+    if fs::read_to_string(&file).is_ok_and(|now| now == text) {
+        return Ok(());
+    }
+    fs::create_dir_all(&folder)?;
+    fs::write(&file, text)?;
+    Command::new("xdg-mime").args(["default", NAME, "x-scheme-handler/kalulu"]).status()?;
+    // Non c'è dappertutto, e senza funziona lo stesso.
+    Command::new("update-desktop-database").arg(&folder).status().ok();
+    Ok(())
+}
+
 fn is_metrolist(host: &str) -> bool {
     host == "metrolist.cc" || host.ends_with(".metrolist.cc")
 }
@@ -433,5 +478,19 @@ mod tests {
         }
         let list = Link::Playlist(id("VLPL12")).share();
         assert_eq!(list, "https://music.youtube.com/playlist?list=PL12");
+    }
+
+    #[test]
+    fn the_program_path_is_quoted() {
+        assert!(entry("/opt/Il mio/kalulu").unwrap().contains("\nExec=\"/opt/Il mio/kalulu\" %u\n"));
+        assert!(entry("/a%b$c").unwrap().contains(r#"Exec="/a%%b\\$c" %u"#));
+        assert_eq!(entry("/a\nExec=altro"), None);
+    }
+
+    #[test]
+    #[ignore = "scrive nelle cartelle dell'utente: va lanciata con HOME e XDG finti"]
+    fn register_dal_vivo() {
+        register().unwrap();
+        register().unwrap();
     }
 }

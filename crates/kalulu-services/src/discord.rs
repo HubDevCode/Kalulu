@@ -18,6 +18,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// L'applicazione registrata su discord.com con cui si mostra lo stato. Il codice è pubblico.
 pub const APPLICATION: &str = "1585677389633953834";
+/// Discord accetta solo pulsanti `https://`: questa pagina apre `kalulu://`, o scarica Kalulu se manca.
+const PAGE: &str = "https://hubdevcode.github.io/Kalulu/ascolta/";
 /// Discord accetta cinque aggiornamenti ogni venti secondi.
 const PAUSE: Duration = Duration::from_secs(4);
 /// In pausa lo stato resta ancora un po', poi sparisce.
@@ -30,8 +32,33 @@ pub struct Button {
     pub url: String,
 }
 
+/// Dove porta un pulsante già pronto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listen {
+    YouTube,
+    Kalulu,
+    Both,
+    Nowhere,
+}
+
+impl Listen {
+    pub const ALL: [Self; 4] = [Self::YouTube, Self::Kalulu, Self::Both, Self::Nowhere];
+
+    pub fn buttons(self) -> [Button; 2] {
+        let button = |label: &str, url: &str| Button { enabled: !label.is_empty(), label: label.into(), url: url.into() };
+        let (youtube, kalulu) = (button("Ascolta su YouTube Music", "{song.url}"), button("Ascolta su Kalulu", "{kalulu.url}"));
+        let none = button("", "");
+        match self {
+            Self::YouTube => [youtube, none],
+            Self::Kalulu => [kalulu, none],
+            Self::Both => [kalulu, youtube],
+            Self::Nowhere => [none.clone(), none],
+        }
+    }
+}
+
 /// Nei testi si possono usare `{song.name}`, `{song.url}`, `{artist.name}`, `{artist.url}`,
-/// `{album.name}`, `{album.url}` e `{song.id}`.
+/// `{album.name}`, `{album.url}`, `{song.id}` e `{kalulu.url}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Options {
@@ -50,11 +77,6 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        let button = |label: &str, url: &str| Button {
-            enabled: true,
-            label: label.into(),
-            url: url.into(),
-        };
         Self {
             enabled: false,
             artist_icon: true,
@@ -64,13 +86,7 @@ impl Default for Options {
             details: "{song.name}".into(),
             state: "{artist.name}".into(),
             album: "{album.name}".into(),
-            buttons: [
-                button("Ascolta su YouTube Music", "{song.url}"),
-                Button {
-                    enabled: false,
-                    ..button("", "")
-                },
-            ],
+            buttons: Listen::YouTube.buttons(),
         }
     }
 }
@@ -106,6 +122,7 @@ fn render(template: &str, song: &Song) -> String {
         ("song.title", &song.title),
         ("song.url", &song_url),
         ("song.id", &song.id),
+        ("kalulu.url", &format!("{PAGE}?v={}", song.id)),
         ("video.id", &song.id),
         ("artist.name", &artists.join(", ")),
         ("artist.url", artist_url.as_deref().unwrap_or_default()),
@@ -193,7 +210,8 @@ fn activity(options: &Options, playing: &Playing, now_ms: u64) -> Value {
             && (url.starts_with("https://") || url.starts_with("http://"));
         Some(json!({ "label": field(&render(&b.label, song), 32).filter(|_| good)?, "url": url }))
     };
-    let buttons: Vec<Value> = texts.buttons.iter().filter_map(button).collect();
+    // I pulsanti si scelgono anche senza la modalità avanzata.
+    let buttons: Vec<Value> = options.buttons.iter().filter_map(button).collect();
     if !buttons.is_empty() {
         out["buttons"] = json!(buttons);
     }
@@ -637,5 +655,17 @@ mod tests {
             (&json!("42"), &json!("SET_ACTIVITY"))
         );
         assert_eq!(set["args"]["activity"]["details"], "a");
+    }
+
+    #[test]
+    fn the_button_can_open_kalulu() {
+        let song = Song { id: "R93xV3v718s".into(), title: "Onde".into(), ..Default::default() };
+        let playing = Playing { song, artist_icon: None, position_ms: 0, duration_ms: None, speed: 1.0, playing: true, loading: false };
+        let shown = |listen: Listen| preview(&Options { buttons: listen.buttons(), ..Default::default() }, &playing)["buttons"].clone();
+        let kalulu = json!({ "label": "Ascolta su Kalulu", "url": "https://hubdevcode.github.io/Kalulu/ascolta/?v=R93xV3v718s" });
+        assert_eq!(shown(Listen::Kalulu), json!([kalulu]));
+        assert_eq!(shown(Listen::Both)[0], kalulu);
+        assert_eq!(shown(Listen::Both).as_array().unwrap().len(), 2);
+        assert!(shown(Listen::Nowhere).is_null());
     }
 }

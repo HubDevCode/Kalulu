@@ -1,5 +1,6 @@
 //! I servizi collegati: Spotify, Discord, ascolti, dispositivi, programmi e stanze.
 
+use kalulu_services::discord::Listen;
 use super::*;
 use kalulu_connect::PeerState;
 use kalulu_remote::State as Served;
@@ -140,7 +141,16 @@ fn discord_page(c: &Choices, signed: bool) -> Page {
         Row::field(id, title, "", now, move |e, text| e.choose(|s| set(&mut s.choices.discord, text.into())))
     };
     let mut advanced = vec![Row::toggle("discord-advanced", "Modalità avanzata", "Scegli tu che cosa si legge. Puoi usare {song.name}, {artist.name}, {album.name} e i loro .url", d.advanced, |s, on| s.choices.discord.advanced = on).when(d.enabled)];
-    let mut buttons = Vec::new();
+    let ready = Listen::ALL.iter().position(|l| l.buttons() == d.buttons);
+    let mut places = vec!["YouTube Music", "Kalulu", "Kalulu e YouTube Music", "Nessuno"];
+    if ready.is_none() {
+        places.push("Personalizzato");
+    }
+    let mut buttons = vec![Row::choice("discord-listen", "Ascolta su…", "Kalulu apre il brano nell'app; a chi non ce l'ha propone l'ultima versione", &places, ready.unwrap_or(4) as i32, |s, i| {
+        if let Some(listen) = Listen::ALL.get(i as usize) {
+            s.choices.discord.buttons = listen.buttons();
+        }
+    }).when(d.enabled)];
     if own {
         let kind = KINDS.iter().position(|k| *k == d.kind).unwrap_or(1) as i32;
         advanced.extend([
@@ -173,7 +183,7 @@ fn discord_page(c: &Choices, signed: bool) -> Page {
             Row::toggle("discord-artist", "Foto dell'artista", "Piccola, accanto alla copertina", d.artist_icon, |s, on| s.choices.discord.artist_icon = on).when(d.enabled),
         ]),
         group("Personalizza", advanced),
-        group("Pulsanti", buttons),
+        noted("Pulsanti", "I pulsanti li vedono gli altri: sul tuo profilo Discord di solito non te li mostra.", buttons),
     ])
 }
 

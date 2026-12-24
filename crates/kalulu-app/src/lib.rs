@@ -68,6 +68,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
         None => None,
     };
+    // I pulsanti «Ascolta su Kalulu» aprono questo programma.
+    std::thread::spawn(|| {
+        if let Err(e) = kalulu_desktop::register() {
+            eprintln!("link kalulu://: {e}");
+        }
+    });
     let app = open()?;
     if let Some(instance) = instance {
         instance.listen(engine::called);

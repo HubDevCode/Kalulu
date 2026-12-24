@@ -64,7 +64,12 @@ pub(super) fn connect(app: &App) {
     presence.on_save(|id, text| {
         with(|e| {
             e.choose(|s| {
-                let plain = line(&mut Options::default(), &id).map(|t| t.clone()).unwrap_or_default();
+                // Il testo normale di un pulsante dipende da dove porta.
+                let mut normal = Options::default();
+                if s.choices.discord.buttons[0].url.contains("{kalulu.url}") {
+                    normal.buttons = discord::Listen::Both.buttons();
+                }
+                let plain = line(&mut normal, &id).map(|t| t.clone()).unwrap_or_default();
                 if let Some(place) = line(&mut s.choices.discord, &id) {
                     *place = if text.trim().is_empty() { plain } else { text.trim().into() };
                 }

@@ -159,6 +159,15 @@ fn every_setting_does_what_it_says() {
     stage.shot("discord");
     stage.rest(500);
     stage.shot("discord-senza-account");
+    prefs.invoke_toggled("discord-on".into(), true);
+    prefs.invoke_picked("discord-listen".into(), 2);
+    assert_eq!(presence.get_buttons().iter().collect::<Vec<_>>(), ["Ascolta su Kalulu", "Ascolta su YouTube Music"]);
+    prefs.invoke_picked("discord-listen".into(), 1);
+    assert_eq!(presence.get_buttons().iter().collect::<Vec<_>>(), ["Ascolta su Kalulu"]);
+    stage.shot("discord");
+    stage.rest(500);
+    stage.shot("discord-pulsante");
+    prefs.invoke_toggled("discord-on".into(), false);
     presence.invoke_edit(true);
     presence.set_target("state".into());
     assert_eq!(presence.invoke_template("state".into()), "{artist.name}");
