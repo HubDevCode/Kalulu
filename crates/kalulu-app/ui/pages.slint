@@ -276,7 +276,7 @@ component Hero inherits Rectangle {
         clip: true;
         if song.cover.width > 0 && Catalog.portrait-haze.width == 0: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; opacity: 0.5; }
         if Catalog.portrait-haze.width > 0: Image { width: 100%; height: 100%; source: Catalog.portrait-haze; image-fit: cover; }
-        if root.picture.width > 0 && !root.film: Image {
+        if root.picture.width > 0 && !root.film && !Catalog.portrait-drawn: Image {
             property <float> tall: self.source.height / self.source.width;
             property <float> bias: root.wide ? 0.325 : root.strip ? 0.175 : 0.5;
             property <float> shown;
@@ -288,6 +288,13 @@ component Hero inherits Rectangle {
             height: max(root.height, self.width * self.tall);
             y: (root.height - self.height) * self.bias;
             image-fit: cover;
+        }
+        if Catalog.portrait-drawn && !root.film: Rectangle {
+            width: min(200px, root.height * 46%); height: self.width;
+            x: (parent.width - self.width) / 2; y: 44px;
+            border-radius: 28px;
+            clip: true;
+            Image { width: 100%; height: 100%; source: Catalog.portrait.width > 0 ? Catalog.portrait : song.cover; image-fit: cover; }
         }
         if root.film: Image { width: 100%; height: 100%; source: Catalog.film; image-fit: cover; }
         if root.film && root.strip: Rectangle { background: @linear-gradient(90deg, Theme.surface.with-alpha(75%) 0%, transparent 10%, transparent 90%, Theme.surface.with-alpha(75%) 100%); }

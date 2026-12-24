@@ -414,31 +414,75 @@ fn smooth(points: &[(f32, f32)], closed: bool) -> PathBuilder {
     out
 }
 
+/// Aloni e fondo si disegnano così più piccoli: sono sfumati, ingranditi si vedono uguali e costano molto meno.
+const SOFT: f32 = 4.0;
+
 /// La scena già disegnata sul suo fondo, con l'alone dei bassi. `scale` è quanti punti veri per ogni punto.
 pub fn render(scene: &Scene, look: &Look, w: f32, h: f32, scale: f32) -> Option<Pixmap> {
     let mut picture = Pixmap::new((w * scale).round() as u32, (h * scale).round() as u32)?;
-    let paint = |[r, g, b]: Color, alpha: f32| skia::Color::from_rgba8(r, g, b, (alpha.clamp(0.0, 1.0) * 255.0) as u8);
-    picture.fill(paint(GROUND, 1.0));
+    let strokes = scene.draw(look, w, h);
     // Le montagne coprono col fondo ciò che sta dietro: un alone le farebbe sembrare ritagliate.
-    if look.style != 5 {
-        let (middle, reach) = (skia::Point::from_xy(w * scale / 2.0, h * scale / 2.0), w.max(h) * scale * (0.45 + 0.175 * scene.bass) * 0.7);
-        let stops = vec![skia::GradientStop::new(0.0, paint(look.colors[0], 0.16 + 0.4 * scene.bass)), skia::GradientStop::new(1.0, paint(look.colors[0], 0.0))];
-        let shader = skia::RadialGradient::new(middle, 0.0, middle, reach, stops, skia::SpreadMode::Pad, skia::Transform::identity());
-        let whole = skia::Rect::from_xywh(0.0, 0.0, picture.width() as f32, picture.height() as f32);
-        if let (Some(shader), Some(whole)) = (shader, whole) {
-            picture.fill_rect(whole, &skia::Paint { shader, ..Default::default() }, skia::Transform::identity(), None);
-        }
+    if look.style == 5 {
+        picture.fill(tone(GROUND, 1.0));
+        strokes.iter().for_each(|s| ink(&mut picture, s, scale));
+        return Some(picture);
     }
-    let turn = skia::Transform::from_scale(scale, scale);
-    for stroke in scene.draw(look, w, h) {
-        let ink = skia::Paint { shader: skia::Shader::SolidColor(paint(stroke.color, stroke.alpha)), anti_alias: true, ..Default::default() };
-        if stroke.width == 0.0 {
-            picture.fill_path(&stroke.path, &ink, skia::FillRule::Winding, turn, None);
-        } else {
-            picture.stroke_path(&stroke.path, &ink, &skia::Stroke { width: stroke.width, ..Default::default() }, turn, None);
-        }
+    let small = scale / SOFT;
+    let mut soft = Pixmap::new((w * small).ceil() as u32, (h * small).ceil() as u32)?;
+    soft.fill(tone(GROUND, 1.0));
+    let (middle, reach) = (skia::Point::from_xy(w * small / 2.0, h * small / 2.0), w.max(h) * small * (0.45 + 0.175 * scene.bass) * 0.7);
+    let stops = vec![skia::GradientStop::new(0.0, tone(look.colors[0], 0.16 + 0.4 * scene.bass)), skia::GradientStop::new(1.0, tone(look.colors[0], 0.0))];
+    let shader = skia::RadialGradient::new(middle, 0.0, middle, reach, stops, skia::SpreadMode::Pad, skia::Transform::identity());
+    let whole = skia::Rect::from_xywh(0.0, 0.0, soft.width() as f32, soft.height() as f32);
+    if let (Some(shader), Some(whole)) = (shader, whole) {
+        soft.fill_rect(whole, &skia::Paint { shader, ..Default::default() }, skia::Transform::identity(), None);
     }
+    let glows = |s: &&Stroke| s.width > 0.0 && s.alpha < 0.3;
+    strokes.iter().filter(glows).for_each(|s| ink(&mut soft, s, small));
+    enlarge(&soft, &mut picture);
+    strokes.iter().filter(|s| !glows(s)).for_each(|s| ink(&mut picture, s, scale));
     Some(picture)
+}
+
+fn tone([r, g, b]: Color, alpha: f32) -> skia::Color {
+    skia::Color::from_rgba8(r, g, b, (alpha.clamp(0.0, 1.0) * 255.0) as u8)
+}
+
+fn ink(picture: &mut Pixmap, stroke: &Stroke, scale: f32) {
+    let paint = skia::Paint { shader: skia::Shader::SolidColor(tone(stroke.color, stroke.alpha)), anti_alias: true, ..Default::default() };
+    let turn = skia::Transform::from_scale(scale, scale);
+    if stroke.width == 0.0 {
+        picture.fill_path(&stroke.path, &paint, skia::FillRule::Winding, turn, None);
+    } else {
+        picture.stroke_path(&stroke.path, &paint, &skia::Stroke { width: stroke.width, ..Default::default() }, turn, None);
+    }
+}
+
+/// Ingrandisce sfumando tra un punto e l'altro.
+fn enlarge(from: &Pixmap, to: &mut Pixmap) {
+    let steps = |small: u32, large: u32| -> Vec<(usize, usize, u32)> {
+        (0..large)
+            .map(|i| {
+                let at = ((i as f32 + 0.5) * small as f32 / large as f32 - 0.5).max(0.0);
+                (at as usize, (at as usize + 1).min(small as usize - 1), (at.fract() * 256.0) as u32)
+            })
+            .collect()
+    };
+    let (width, across) = (from.width() as usize * 4, steps(from.width(), to.width()));
+    let down = steps(from.height(), to.height());
+    let row_size = to.width() as usize * 4;
+    let mut line = vec![0u32; width];
+    for (row, &(up, low, part)) in to.data_mut().chunks_exact_mut(row_size).zip(&down) {
+        let (up, low) = (&from.data()[up * width..][..width], &from.data()[low * width..][..width]);
+        for ((out, a), b) in line.iter_mut().zip(up).zip(low) {
+            *out = *a as u32 * (256 - part) + *b as u32 * part;
+        }
+        for (out, &(left, right, part)) in row.chunks_exact_mut(4).zip(&across) {
+            for c in 0..4 {
+                out[c] = ((line[left * 4 + c] * (256 - part) + line[right * 4 + c] * part + (1 << 15)) >> 16) as u8;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -509,7 +553,7 @@ mod tests {
         (0..60).for_each(|_| scene.step(&tone(90.0, 0.9), 1.0 / 60.0));
         for style in 0..STYLES.len() {
             let look = Look { style, colors: palette(2, [[0; 3]; 3]), dust: true, power: 1.0 };
-            for (w, h, scale) in [(328.0, 180.0, 1.5), (1920.0, 1080.0, 0.6)] {
+            for (w, h, scale) in [(328.0, 180.0, 1.5), (1920.0, 1080.0, 0.5334)] {
                 let start = std::time::Instant::now();
                 (0..40).for_each(|_| assert!(render(&scene, &look, w, h, scale).is_some()));
                 println!("{} {w}x{h}: {:.1} ms", STYLES[style], start.elapsed().as_secs_f32() * 25.0);

@@ -8,6 +8,8 @@ export struct Episode {
     song: Song,
     // Descrizione e, in una riga, ascolti, data e durata.
     about: string,
+    // La descrizione senza gli a capo, per le righe.
+    brief: string,
     stats: string,
     // Quanto se n'è già ascoltato.
     part: float,
@@ -96,7 +98,7 @@ component EpisodeRow inherits Rectangle {
                 name := Label { width: 100%; text: episode.song.title; font-size: 15px; font-weight: 600; wrap: word-wrap; max-height: 40px; color: root.current ? Theme.primary : Theme.on-surface; }
                 TouchArea { mouse-cursor: pointer; clicked => { root.details(); } }
             }
-            if episode.about != "": Muted { text: episode.about; wrap: word-wrap; max-height: 36px; }
+            if episode.brief != "": Muted { text: episode.brief; wrap: word-wrap; max-height: 36px; }
             if root.started: Rectangle {
                 height: 4px;
                 border-radius: 2px;

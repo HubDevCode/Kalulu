@@ -421,6 +421,7 @@ fn sample_podcasts(app: &App) {
     let episode = |at: usize, title: &str, stats: &str, part: f32, played: bool| Episode {
         song: named(at, title, "Radio Marea"),
         about: "Una chiacchierata sul mare d'inverno, le canzoni nate sui traghetti e chi le ha scritte. Ospite in studio Vera Nova, che ci suona due brani mai sentiti prima.".into(),
+        brief: "Una chiacchierata sul mare d'inverno, le canzoni nate sui traghetti e chi le ha scritte. Ospite in studio Vera Nova, che ci suona due brani mai sentiti prima.".into(),
         stats: stats.into(),
         part,
         played,

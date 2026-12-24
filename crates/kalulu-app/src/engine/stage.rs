@@ -10,7 +10,7 @@ use std::sync::mpsc::{Sender, channel};
 const SMALL_FRAME: Duration = Duration::from_millis(33);
 const FULL_FRAME: Duration = Duration::from_millis(16);
 /// Il lato più lungo dell'immagine: di più scalda il computer e su forme così morbide non si vede.
-const WIDEST: f32 = 1280.0;
+const WIDEST: f32 = 1024.0;
 
 /// Una scena da disegnare. Senza suono si ridisegna quella di prima.
 struct Job {

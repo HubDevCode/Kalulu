@@ -402,6 +402,7 @@ impl Engine {
             catalog.set_portrait(Default::default());
             catalog.set_portrait_veil(Default::default());
             catalog.set_portrait_haze(Default::default());
+            catalog.set_portrait_drawn(false);
             catalog.set_film(Default::default());
         });
         let wanted: Settings = self.saved.borrow().motion.clone();
@@ -427,6 +428,7 @@ impl Engine {
         let Some(url) = url.filter(|u| !u.is_empty()) else { return };
         self.covers.borrow_mut().ask(url, HERO, true);
         self.portrait.replace(Some(url.into()));
+        self.ui(|app| app.global::<Catalog>().set_portrait_drawn(url.starts_with(crate::covers::BUILT_IN)));
         self.portrait_arrived();
     }
 

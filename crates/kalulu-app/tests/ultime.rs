@@ -48,7 +48,7 @@ fn the_last_features_talk_to_the_engine() {
     stage.shot("dispositivi");
     nav.set_dialog(Dialog::None);
 
-    // Copertina animata.
+    // «Brano» mostra solo la copertina, «Video» il videoclip.
     let motion = app.global::<Motion>();
     player.invoke_play(0);
     stage.wait("primo brano", 10, || player.get_current() == 0);
@@ -58,14 +58,20 @@ fn the_last_features_talk_to_the_engine() {
     motion.set_artist_videos(true);
     motion.invoke_changed_options();
     stage.wait("musica", 20, || player.get_playing());
-    stage.wait("filmato al posto della copertina", 45, || player.get_film().size().width > 0);
+    stage.rest(4000);
+    assert!(player.get_film().size().width == 0 && player.get_video().size().width == 0);
+    player.invoke_show_video(true);
+    stage.wait("videoclip", 45, || player.get_video().size().width > 0);
     // Deve cambiare molte volte, non solo una.
     for turn in 0..60 {
-        let first = player.get_film().to_rgb8().unwrap();
-        stage.wait(&format!("immagine {turn}"), 10, || player.get_film().to_rgb8().is_some_and(|f| f.as_bytes() != first.as_bytes()));
+        let first = player.get_video().to_rgb8().unwrap();
+        stage.wait(&format!("immagine {turn}"), 10, || player.get_video().to_rgb8().is_some_and(|f| f.as_bytes() != first.as_bytes()));
     }
     nav.set_expanded(true);
     stage.shot("filmato");
+    player.invoke_show_video(false);
+    stage.wait("di nuovo la copertina", 5, || player.get_video().size().width == 0 && !player.get_video_on());
+    stage.shot("solo-copertina");
     nav.set_expanded(false);
 
     // Pagina di un artista, e il suo nome cambiato.

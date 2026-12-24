@@ -142,6 +142,11 @@ pub(super) fn connect(app: &App) {
     });
 }
 
+/// L'inizio di una descrizione, tutto di seguito.
+fn brief(text: &str) -> String {
+    text.split_whitespace().take(60).collect::<Vec<_>>().join(" ")
+}
+
 impl Engine {
     pub(super) fn progress_of(&self, song: &yt::Song) -> (u64, bool) {
         progress(&self.data, song)
@@ -159,6 +164,7 @@ impl Engine {
         Episode {
             song: self.song(song),
             about: song.description.clone().unwrap_or_default().into(),
+            brief: brief(song.description.as_deref().unwrap_or_default()).into(),
             stats: stats.replace(" · ", " • ").into(),
             part: if length == 0 { 0.0 } else { (at as f32 / length as f32).min(1.0) },
             played,
@@ -426,6 +432,12 @@ mod tests {
 
     fn episode(id: &str) -> yt::Song {
         yt::Song { id: id.into(), title: format!("Puntata {id}"), podcast_id: Some("MPSPx".into()), duration: Some(1000), ..Default::default() }
+    }
+
+    #[test]
+    fn a_brief_has_no_line_breaks() {
+        assert_eq!(brief("Uno.\n\n Due\ttre \n"), "Uno. Due tre");
+        assert_eq!(brief(&"a ".repeat(500)).split(' ').count(), 60);
     }
 
     #[test]

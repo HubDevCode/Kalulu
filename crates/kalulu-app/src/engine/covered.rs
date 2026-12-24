@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn a_chosen_picture_is_copied_and_made_smaller() {
-        let folder = std::env::temp_dir().join(format!("kalulu-copertine-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("kalulu-copertina-scelta-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let source = folder.join("a.png");
         image::RgbaImage::from_pixel(2400, 1200, image::Rgba([200, 10, 10, 255])).save(&source).unwrap();

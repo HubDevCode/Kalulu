@@ -162,8 +162,15 @@ fn every_page_talks_to_the_engine() {
     let page = |id: &str| kalulu_app::Item { kind: Kind::Playlist, song: kalulu_app::Song { id: id.into(), title: id.into(), ..Default::default() } };
     nav.invoke_show(page("radio"));
     stage.wait("radio", 20, || catalog.get_related().row_count() > 0);
+    stage.wait("copertina della radio", 10, || catalog.get_portrait().size().width > 0 && catalog.get_portrait_drawn());
+    stage.shot("radio");
     catalog.invoke_search_podcasts("storia".into());
     stage.wait("podcast", 20, || catalog.get_podcasts().row_count() > 0);
+    let podcasts = app.global::<kalulu_app::Podcasts>();
+    nav.invoke_show(catalog.get_podcasts().row_data(0).unwrap());
+    stage.wait("episodi", 30, || podcasts.get_inside() && podcasts.get_episodes().row_count() > 0);
+    stage.rest(1500);
+    stage.shot("podcast-aperto");
     // Un ascolto conta dopo trenta secondi.
     stage.rest(29_000);
     player.invoke_skip(1);
