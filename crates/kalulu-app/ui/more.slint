@@ -157,15 +157,13 @@ component Number inherits Panel {
     in property <string> value;
     in property <string> name;
     in property <bool> strong;
-    preferred-width: 0; horizontal-stretch: 1;
-    min-width: 150px;
     height: 112px;
     background: root.strong ? Theme.primary-container : Theme.container;
     VerticalLayout {
         padding: 20px;
         alignment: center;
         spacing: 6px;
-        Label { text: root.value; font-size: 28px; font-weight: 700; color: root.strong ? Theme.on-primary-container : Theme.on-surface; }
+        Label { text: root.value; font-size: 24px; font-weight: 700; color: root.strong ? Theme.on-primary-container : Theme.on-surface; }
         Muted { text: root.name; color: root.strong ? Theme.on-primary-container : Theme.on-surface-variant; }
     }
 }
@@ -224,12 +222,15 @@ export component StatsPage inherits ScrollView {
         alignment: start;
         Label { text: "I tuoi ascolti"; font-size: 30px; font-weight: 700; }
         ButtonGroup { options: Look.compact ? ["7 giorni", "Mese", "Anno", "Tutto"] : ["Ultimi 7 giorni", "Ultimo mese", "Ultimo anno", "Da sempre"]; selected <=> Stats.period; chosen => { Stats.load(); } }
-        FlexboxLayout {
+        for r in Look.compact ? 2 : 1: HorizontalLayout {
             spacing: 12px;
-            Number { value: Stats.time; name: "di musica"; strong: true; }
-            Number { value: Stats.plays; name: "ascolti"; }
-            Number { value: Stats.streak; name: "sessione più lunga"; }
-            Number { value: Stats.favourite-hour; name: "ora preferita"; }
+            for n in Look.compact ? 2 : 4: Number {
+                property <int> at: r * 2 + n;
+                preferred-width: 0; min-width: 0; horizontal-stretch: 1;
+                value: [Stats.time, Stats.plays, Stats.streak, Stats.favourite-hour][self.at];
+                name: ["di musica", "ascolti", "di fila al massimo", "ora preferita"][self.at];
+                strong: self.at == 0;
+            }
         }
         Panel {
             VerticalLayout {
@@ -390,8 +391,10 @@ export component TogetherPage inherits ScrollView {
                     opacity: one.online ? 1 : 0.5;
                     Avatar { }
                     VerticalLayout { horizontal-stretch: 1; alignment: center; Label { text: one.name + (one.me ? " (tu)" : ""); font-weight: 600; } Muted { text: one.host ? "Guida la stanza" : one.online ? "Ascolta" : "Si sta ricollegando"; } }
-                    if Together.host && !one.me: Button { text: "Fai guidare"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Together.make-host(one.id); } }
-                    if Together.host && !one.me: Button { text: "Allontana"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.kick(one.id); } }
+                    if Together.host && !one.me && Look.compact: VerticalLayout { alignment: center; IconButton { label: "Fai guidare"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Together.make-host(one.id); } } }
+                    if Together.host && !one.me && Look.compact: VerticalLayout { alignment: center; IconButton { label: "Allontana"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.kick(one.id); } } }
+                    if Together.host && !one.me && !Look.compact: Button { text: "Fai guidare"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Together.make-host(one.id); } }
+                    if Together.host && !one.me && !Look.compact: Button { text: "Allontana"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.kick(one.id); } }
                 }
             }
         }

@@ -246,7 +246,7 @@ export component LyricsView inherits Rectangle {
 
 // Comandi del testo: traduzione, pronuncia, grandezza, anticipo.
 export component LyricsTools inherits FlexboxLayout {
-    spacing: 4px;
+    spacing: Look.compact ? 0px : 4px;
     cross-axis-alignment: center;
     IconButton { label: "Traduci"; selected: Lyrics.translate; icon: @image-url("../assets/icons/globe.svg"); clicked => { Lyrics.translate = !Lyrics.translate; Lyrics.help-changed(); } }
     IconButton { label: "Pronuncia"; selected: Lyrics.romanize; icon: @image-url("../assets/icons/mic.svg"); clicked => { Lyrics.romanize = !Lyrics.romanize; Lyrics.help-changed(); } }
@@ -254,9 +254,9 @@ export component LyricsTools inherits FlexboxLayout {
     IconButton { label: "Più piccolo"; enabled: Lyrics.size > 0.65; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 0.1; Lyrics.style-changed(); } }
     IconButton { label: "Più grande"; enabled: Lyrics.size < 1.75; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 0.1; Lyrics.style-changed(); } }
     IconButton { label: "Cerca di nuovo"; icon: @image-url("../assets/icons/history.svg"); clicked => { Lyrics.refresh(); } }
-    if Lyrics.synced: Button { text: "−"; icon: @image-url("../assets/icons/back.svg"); clicked => { Lyrics.shift(-250); } }
+    if Lyrics.synced: IconButton { label: "Prima"; icon: @image-url("../assets/icons/back.svg"); clicked => { Lyrics.shift(-250); } }
     if Lyrics.synced: Muted { text: (Lyrics.offset > 0 ? "+" : "") + Lyrics.offset / 1000 + " s"; height: 40px; }
-    if Lyrics.synced: Button { text: "+"; icon: @image-url("../assets/icons/forward.svg"); clicked => { Lyrics.shift(250); } }
+    if Lyrics.synced: IconButton { label: "Dopo"; icon: @image-url("../assets/icons/forward.svg"); clicked => { Lyrics.shift(250); } }
 }
 
 export component LyricsLook inherits VerticalLayout {

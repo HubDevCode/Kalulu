@@ -1,102 +1,18 @@
 //! L'app col motore vero, senza finestra: rete, audio a volume zero e immagini in `target/dal-vero`.
 //! `XDG_CONFIG_HOME=… XDG_DATA_HOME=… XDG_CACHE_HOME=… cargo test --test dal_vero -- --ignored --nocapture`
 
-use kalulu_app::{App, Catalog, Kind, Mix, Mixing, Nav, Page, Player};
-use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{EventLoopProxy, Platform, WindowAdapter, WindowEvent};
-use slint::{ComponentHandle, EventLoopError, Model, PhysicalSize, PlatformError, Rgb8Pixel};
-use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use kalulu_app::{Catalog, Kind, Mix, Mixing, Nav, Page, Player};
+use palco::open;
+use slint::{ComponentHandle, Model, PhysicalSize};
 use std::time::{Duration, Instant};
 
-type Job = Box<dyn FnOnce() + Send>;
-
-struct Screenless {
-    window: Rc<MinimalSoftwareWindow>,
-    jobs: Sender<Job>,
-}
-
-struct Proxy(Sender<Job>);
-
-impl EventLoopProxy for Proxy {
-    fn quit_event_loop(&self) -> Result<(), EventLoopError> {
-        Ok(())
-    }
-    fn invoke_from_event_loop(&self, job: Job) -> Result<(), EventLoopError> {
-        self.0.send(job).map_err(|_| EventLoopError::EventLoopTerminated)
-    }
-}
-
-impl Platform for Screenless {
-    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
-        Ok(self.window.clone())
-    }
-    fn new_event_loop_proxy(&self) -> Option<Box<dyn EventLoopProxy>> {
-        Some(Box::new(Proxy(self.jobs.clone())))
-    }
-}
-
-struct Stage {
-    window: Rc<MinimalSoftwareWindow>,
-    jobs: Receiver<Job>,
-    start: Instant,
-}
-
-impl Stage {
-    fn turn(&self) {
-        if let Ok(job) = self.jobs.recv_timeout(Duration::from_millis(10)) {
-            job();
-        }
-        slint::platform::update_timers_and_animations();
-    }
-
-    fn wait(&self, what: &str, limit: u64, ready: impl Fn() -> bool) {
-        let from = Instant::now();
-        while !ready() {
-            assert!(from.elapsed() < Duration::from_secs(limit), "{what}: troppo tempo");
-            self.turn();
-        }
-        println!("{:>6} ms  {what} in {} ms", self.start.elapsed().as_millis(), from.elapsed().as_millis());
-    }
-
-    fn rest(&self, ms: u64) {
-        let from = Instant::now();
-        while from.elapsed() < Duration::from_millis(ms) {
-            self.turn();
-        }
-    }
-
-    fn shot(&self, name: &str) {
-        let size = self.window.size();
-        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
-        self.window.request_redraw();
-        self.window.draw_if_needed(|r| {
-            r.render(&mut pixels, size.width as usize);
-        });
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/dal-vero");
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();
-        let mut png = png::Encoder::new(std::io::BufWriter::new(file), size.width, size.height);
-        png.set_color(png::ColorType::Rgb);
-        let bytes: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
-        png.write_header().unwrap().write_image_data(&bytes).unwrap();
-    }
-}
+mod palco;
 
 #[test]
 #[ignore = "usa la rete e l'audio"]
 fn plays_searches_and_browses() {
-    for variable in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"] {
-        assert!(std::env::var_os(variable).is_some(), "{variable} deve puntare a una cartella di prova");
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    let (jobs, receiver) = channel();
-    slint::platform::set_platform(Box::new(Screenless { window: window.clone(), jobs })).unwrap();
-    let stage = Stage { window: window.clone(), jobs: receiver, start: Instant::now() };
-    let app: App = kalulu_app::open().unwrap();
-    app.show().unwrap();
-    window.set_size(PhysicalSize::new(1440, 900));
-    window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+    let (app, stage) = open();
+    let window = stage.window.clone();
     let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
     player.invoke_set_volume(0.0);
     nav.set_setup(false);
