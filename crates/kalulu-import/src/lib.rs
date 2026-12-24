@@ -10,7 +10,7 @@ pub mod web;
 
 pub use export::{Format, export};
 pub use importer::{Destination, Finder, Importer, Outcome, Progress, Status};
-pub use text::{Columns, Csv, decode, parse, prepare_file};
+pub use text::{Columns, Csv, decode, parse, prepare_file, video_id};
 pub use web::{Provider, load as load_link, provider_of};
 
 use std::path::PathBuf;

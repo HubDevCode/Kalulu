@@ -96,6 +96,13 @@ impl Queue {
         self.current = (!self.entries.is_empty()).then(|| before.min(self.entries.len() - 1));
     }
 
+    /// Una coda nuova tutta mescolata, anche il primo brano.
+    pub fn set_shuffled(&mut self, songs: Vec<Song>) {
+        self.set(songs, 0);
+        shuffle(&mut self.entries);
+        self.shuffled = !self.entries.is_empty();
+    }
+
     pub fn clear(&mut self) {
         *self = Self {
             next_key: self.next_key,

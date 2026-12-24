@@ -508,6 +508,47 @@ impl Player {
         });
     }
 
+    /// Una coda chiesta da fuori: parte solo se `choice` è ancora uno di `expected`, perché nel frattempo
+    /// chi ascolta può aver scelto altro. Restituisce il nuovo valore di `choice`.
+    pub fn play_if(
+        &self,
+        songs: Vec<Song>,
+        shuffle: bool,
+        title: Option<String>,
+        expected: Vec<u64>,
+    ) -> Option<u64> {
+        let (sender, answer) = channel();
+        self.ask(move |c| {
+            if songs.is_empty() || !expected.contains(&c.choice) {
+                return false;
+            }
+            if let Some(Room {
+                guest: Some(asked), ..
+            }) = &c.room
+            {
+                asked.send((songs, 0)).ok();
+                return sender.send(c.choice).is_ok();
+            }
+            c.choose();
+            if shuffle {
+                c.queue.set_shuffled(songs);
+            } else {
+                c.queue.set(songs, 0);
+            }
+            c.more = None;
+            c.title = title;
+            c.queue_changed = true;
+            c.load(0);
+            sender.send(c.choice).is_ok()
+        });
+        answer.try_recv().ok()
+    }
+
+    /// Aspetta che gli ordini dati finora siano eseguiti, per leggere uno stato aggiornato.
+    pub fn settle(&self) {
+        self.ask(|_| true);
+    }
+
     /// Il nome della coda appena avviata.
     pub fn set_title(&self, title: Option<String>) {
         self.command(move |c| c.title = title);
@@ -2559,6 +2600,30 @@ mod tests {
             s.song.as_ref().is_some_and(|s| s.id == "c9") && s.choice == 1
         });
         assert!(!s.player.room_load(songs("a9"), None, Some(0)));
+    }
+
+    #[test]
+    fn coda_chiesta_da_fuori() {
+        let s = scene(quiet());
+        let first = s.player.state().choice;
+        let title = Some("Lista".to_string());
+        let play = |ids, shuffle, expected| {
+            s.player
+                .play_if(songs(ids), shuffle, title.clone(), vec![expected])
+        };
+        let second = play("a9 b9 c9 d9", true, first).unwrap();
+        let state = s.player.state();
+        assert!(state.queue.is_shuffled() && state.queue.current_index() == Some(0));
+        assert_eq!((state.queue.entries().len(), &state.title), (4, &title));
+        // Chi ascolta sceglie altro: la richiesta partita prima non vale più.
+        s.player.play(songs("e9"), 0, None);
+        assert_eq!(play("f9", false, second), None);
+        assert_eq!(s.player.state().queue.entries().len(), 1);
+        assert!(play("f9 g9", false, second + 1).is_some());
+        assert!(!s.player.state().queue.is_shuffled());
+        s.player.pause();
+        s.player.settle();
+        assert!(!s.player.state().playing);
     }
 
     #[test]
