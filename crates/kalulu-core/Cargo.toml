@@ -7,9 +7,11 @@ license.workspace = true
 
 [dependencies]
 kalulu-data = { path = "../kalulu-data" }
+kalulu-files = { path = "../kalulu-files" }
 kalulu-home = { path = "../kalulu-home" }
 kalulu-player = { path = "../kalulu-player" }
 kalulu-services = { path = "../kalulu-services" }
+kalulu-spotify = { path = "../kalulu-spotify" }
 kalulu-youtube.workspace = true
 serde = { version = "1", features = ["derive"] }
 

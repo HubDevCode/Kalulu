@@ -2658,9 +2658,11 @@ name = "kalulu-core"
 version = "0.1.0"
 dependencies = [
  "kalulu-data",
+ "kalulu-files",
  "kalulu-home",
  "kalulu-player",
  "kalulu-services",
+ "kalulu-spotify",
  "kalulu-youtube",
  "serde",
  "tempfile",

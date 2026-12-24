@@ -12,10 +12,12 @@ mod net;
 mod parse;
 mod playback;
 mod resolver;
+mod search;
 
 pub use api::{Range, Save, Spotify};
 pub use auth::Session;
 pub use library::{Library, Source};
 pub use likes::{Likes, Link};
 pub use playback::{Pages, Playback, Request, Summary};
-pub use resolver::{Match, Resolver};
+pub use resolver::{Finder, Found, Match, Resolver};
+pub use search::{Kind, Results};

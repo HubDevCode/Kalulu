@@ -616,6 +616,11 @@ impl Downloads {
         self.0.data.get::<Kept>(LISTS, id).ok().flatten().is_some()
     }
 
+    /// Non tiene più aggiornata la lista, ma i suoi brani restano.
+    pub fn forget_list(&self, id: &str) {
+        self.0.data.delete(LISTS, Some(id)).ok();
+    }
+
     /// Cancella i brani di una lista, tranne quelli che stanno anche in un'altra.
     pub fn drop_list(&self, id: &str) {
         let mut lists = self.kept_lists();
