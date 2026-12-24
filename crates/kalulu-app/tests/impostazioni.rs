@@ -23,6 +23,8 @@ fn every_setting_does_what_it_says() {
     nav.set_setup(false);
     stage.rest(300);
     prefs.invoke_show("".into());
+    // Il pannello compare con una dissolvenza.
+    stage.rest(500);
     assert!(prefs.get_open() && prefs.get_page() == "appearance");
     let mut todo: Vec<_> = prefs.get_root().iter().flat_map(|g| g.rows.iter().map(|r| r.id).collect::<Vec<_>>()).collect();
     todo.push("services".into());
