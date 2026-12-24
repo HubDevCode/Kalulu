@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "other",
   "buildCommand": "echo 'Static site: no build step'",
   "outputDirectory": "."
 }
