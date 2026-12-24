@@ -20,6 +20,8 @@ const DISCORD_APP: &str = "1577777194028114022";
 pub(super) struct Secrets {
     google: Option<Google>,
     google_name: String,
+    /// Il nome del canale o l'indirizzo, sotto al nome.
+    google_handle: String,
     google_photo: Option<String>,
     spotify: Session,
     spotify_name: String,
@@ -85,7 +87,8 @@ impl Access {
     }
 
     pub fn keys(&self) -> Keys {
-        self.get().lastfm
+        // Chi ha messo le sue le tiene; gli altri usano quelle dell'app.
+        Some(self.get().lastfm).filter(|k| !k.key.is_empty()).unwrap_or_else(Keys::built_in)
     }
 
     pub fn scrobble(&self) -> Vec<Scrobble> {
@@ -333,6 +336,37 @@ impl Choices {
     }
 }
 
+/// Toglie ciò che si copia per sbaglio insieme al cookie.
+fn clean_cookie(text: &str) -> String {
+    let text = text.trim();
+    let text = text.strip_prefix("Cookie:").or(text.strip_prefix("cookie:")).unwrap_or(text);
+    text.trim().trim_end_matches(';').replace(['\n', '\r'], "").trim().to_owned()
+}
+
+/// Il token di Meld: un pezzo per riga, col suo nome tra asterischi.
+fn read_token(text: &str) -> (Google, Option<String>) {
+    let field = |name: &str| {
+        let rest = text.split_once(&format!("***{name}***"))?.1.trim_start().strip_prefix('=')?;
+        let value = rest.split("***").next()?.trim();
+        Some(value.to_owned()).filter(|v| !v.is_empty())
+    };
+    let cookie = if text.contains("***") { field("INNERTUBE COOKIE").unwrap_or_default() } else { text.to_owned() };
+    // `canale||account`; se dopo le sbarre non c'è niente è l'account principale, che non va mandato.
+    let page = field("DATASYNC ID").filter(|v| !v.ends_with("||")).map(|v| v.split("||").next().unwrap_or_default().to_owned());
+    let user = field("AUTH USER").and_then(|v| v.parse().ok()).unwrap_or_default();
+    (Google { cookie: clean_cookie(&cookie), page, user }, field("VISITOR DATA"))
+}
+
+fn write_token(g: &Google, visitor: Option<&str>, name: &str, handle: &str) -> String {
+    let mut lines = vec![format!("***INNERTUBE COOKIE*** ={}", g.cookie)];
+    lines.extend(visitor.map(|v| format!("***VISITOR DATA*** ={v}")));
+    lines.extend(g.page.as_ref().map(|p| format!("***DATASYNC ID*** ={p}")));
+    lines.push(format!("***AUTH USER*** ={}", g.user));
+    lines.push(format!("***ACCOUNT NAME*** ={name}"));
+    lines.push(format!("***ACCOUNT CHANNEL HANDLE*** ={handle}"));
+    lines.join("\n")
+}
+
 pub(super) fn connect(app: &App) {
     let accounts = app.global::<Accounts>();
     accounts.on_paste(|which, cookie| {
@@ -342,11 +376,23 @@ pub(super) fn connect(app: &App) {
             _ => {}
         })
     });
-    accounts.on_login_lastfm(|key, secret, name, password| {
+    let beside = kalulu_token::can_login();
+    accounts.set_window(beside);
+    accounts.on_open_window(|which| with(|e| e.open_site(which)));
+    accounts.on_visit(|url| {
         with(|e| {
-            let keys = Keys { key: key.trim().into(), secret: secret.trim().into() };
-            e.scrobbler.set_keys(keys.clone());
-            e.access.change(|s| s.lastfm = keys);
+            if !share::open_outside(&url) {
+                e.copy(&url, "Non riesco ad aprire il browser: indirizzo copiato");
+            }
+        })
+    });
+    accounts.on_show_token(|| with(|e| e.show_token()));
+    accounts.on_save_token(|text| with(|e| e.save_token(&text)));
+    accounts.on_copy_token(|| with(|e| e.copy(&e.token_text(), "Token copiato: non darlo a nessuno")));
+    accounts.on_show_channels(|| with(|e| e.show_channels()));
+    accounts.on_choose_channel(|i| with(|e| e.choose_channel(i.max(0) as usize)));
+    accounts.on_login_lastfm(|name, password| {
+        with(|e| {
             let scrobbler = e.scrobbler.clone();
             e.login_scrobble(move || scrobbler.login_lastfm(name.trim(), &password));
         })
@@ -477,7 +523,12 @@ impl Engine {
             self.covers.borrow_mut().ask(url, SMALL, true);
         }
         let photo = url.and_then(|url| self.covers.borrow().get(&url, SMALL).map(|c| c.image.clone()));
-        self.ui(|app| app.global::<Accounts>().set_photo(photo.unwrap_or_default()));
+        self.ui(|app| {
+            let accounts = app.global::<Accounts>();
+            accounts.set_photo_cut(photo.clone().map(|p| crate::shapes::artist(p, "account")).unwrap_or_default());
+            accounts.set_photo(photo.unwrap_or_default());
+            accounts.set_handle(secrets.google_handle.as_str().into());
+        });
     }
 
     /// Chi era già collegato quando le foto non si tenevano.
@@ -545,8 +596,13 @@ impl Engine {
     }
 
     pub(super) fn login_google(&self, cookie: String) {
-        let cookie = cookie.strip_prefix("Cookie:").or(cookie.strip_prefix("cookie:")).unwrap_or(&cookie).trim().to_owned();
-        let account = Account { cookie: cookie.clone(), ..Default::default() };
+        self.enter_google(Google { cookie: clean_cookie(&cookie), ..Default::default() }, None, true);
+    }
+
+    /// Prova l'account e solo se funziona lo tiene. `close` chiude la finestra quando è fatto.
+    fn enter_google(&self, google: Google, visitor: Option<String>, close: bool) {
+        let mut google = google;
+        let mut account = Account { cookie: google.cookie.clone(), delegated_id: google.page.clone(), auth_user: google.user };
         if !account.is_valid() {
             return self.waiting(false, "In questo cookie manca SAPISID: copia tutta la riga, dopo aver fatto l'accesso");
         }
@@ -554,27 +610,137 @@ impl Engine {
         self.waiting(true, "");
         work(
             move || {
-                youtube.set_account(Some(account));
-                let who = youtube.who();
+                youtube.set_account(Some(account.clone()));
+                if visitor.is_some() {
+                    youtube.set_visitor(visitor);
+                }
+                let mut who = youtube.who();
+                if who.is_err() && google.page.take().is_some() {
+                    // In un token il codice può essere quello dell'account principale e non di un canale.
+                    account.delegated_id = None;
+                    youtube.set_account(Some(account));
+                    who = youtube.who();
+                }
                 if who.is_err() {
                     youtube.set_account(before);
                 }
-                who
+                who.map(|who| (who, google))
             },
             move |e, who| match who {
-                Ok(who) => {
+                Ok((who, google)) => {
                     e.access.change(|s| {
-                        s.google = Some(Google { cookie, page: who.page_id, user: 0 });
+                        let page = google.page.or(who.page_id);
+                        s.google = Some(Google { cookie: google.cookie, page, user: google.user });
                         s.google_name = who.name;
+                        s.google_handle = who.handle.or(who.email).unwrap_or_default();
                         s.google_photo = who.thumbnail;
                     });
-                    e.logged_in();
+                    if close {
+                        e.logged_in();
+                    } else {
+                        e.waiting(false, "");
+                        e.tell_account();
+                        e.show_accounts();
+                        e.toast("Account aggiornato");
+                    }
                     e.sync_votes();
                     e.load_home(true);
                 }
                 Err(error) => e.waiting(false, &format!("Non riesco a entrare: {error}")),
             },
         );
+    }
+
+    /// La finestra col sito vero: quando si è entrati si legge il cookie e si va avanti da soli.
+    fn open_site(&self, which: Dialog) {
+        let site = if which == Dialog::Spotify { "spotify" } else { "google" };
+        self.waiting(true, "");
+        work(
+            move || kalulu_token::login(site),
+            move |e, login| match login {
+                kalulu_token::Login::Cookie(cookie) if which == Dialog::Spotify => e.login_spotify(cookie),
+                kalulu_token::Login::Cookie(cookie) => e.login_google(cookie),
+                kalulu_token::Login::Closed => e.waiting(false, "La finestra si è chiusa prima di entrare"),
+                kalulu_token::Login::Unavailable => {
+                    e.ui(|app| app.global::<Accounts>().set_window(false));
+                    e.waiting(false, "La finestra non si apre: serve WebKitGTK 4.1. Intanto puoi incollare il cookie");
+                }
+            },
+        );
+    }
+
+    fn token_text(&self) -> String {
+        let secrets = self.access.get();
+        let Some(g) = &secrets.google else { return String::new() };
+        write_token(g, self.youtube.visitor().as_deref(), &secrets.google_name, &secrets.google_handle)
+    }
+
+    fn show_token(&self) {
+        let text = self.token_text();
+        self.ui(|app| app.global::<Accounts>().set_token(text.into()));
+    }
+
+    fn save_token(&self, text: &str) {
+        let (mut google, visitor) = read_token(text);
+        // Lo stesso cookie senza canale tiene quello di adesso.
+        if let Some(now) = self.access.get().google.filter(|now| now.cookie == google.cookie && !text.contains("***")) {
+            (google.page, google.user) = (now.page, now.user);
+        }
+        self.enter_google(google, visitor, true);
+    }
+
+    fn show_channels(&self) {
+        if !self.youtube.is_authenticated() {
+            return self.waiting(false, "Prima accedi a YouTube Music");
+        }
+        let youtube = self.youtube.clone();
+        self.waiting(true, "");
+        work(
+            move || youtube.profiles(),
+            |e, found| match found {
+                Ok(found) => {
+                    let now = e.access.get().google.and_then(|g| g.page);
+                    // Se nessuno ha il codice di adesso, vale quello che dice YouTube.
+                    let known = now.is_some() && found.iter().any(|p| p.page_id == now);
+                    let photo = |url: &Option<String>| {
+                        let url = url.as_deref()?;
+                        e.covers.borrow_mut().ask(url, SMALL, true);
+                        e.covers.borrow().get(url, SMALL).map(|c| c.image.clone())
+                    };
+                    let rows = found.iter().map(|p| Channel {
+                        name: p.name.as_str().into(),
+                        note: p.handle.as_deref().or(p.email.as_deref()).unwrap_or_default().into(),
+                        photo: photo(&p.thumbnail).unwrap_or_default(),
+                        chosen: if known { p.page_id == now } else { p.selected },
+                    });
+                    e.ui(|app| app.global::<Accounts>().set_channels(list(rows.collect())));
+                    e.channels.replace(found);
+                    e.waiting(false, "");
+                }
+                Err(error) => e.waiting(false, &format!("Non riesco a leggere i canali: {error}")),
+            },
+        );
+    }
+
+    /// Le foto dei canali arrivano dopo.
+    pub(super) fn show_channel_photos(&self) {
+        let (channels, covers) = (self.channels.borrow(), self.covers.borrow());
+        self.ui(|app| {
+            let rows = app.global::<Accounts>().get_channels();
+            for (i, channel) in channels.iter().enumerate() {
+                let Some(mut row) = rows.row_data(i).filter(|r| r.photo.size().width == 0) else { continue };
+                if let Some(cover) = channel.thumbnail.as_deref().and_then(|url| covers.get(url, SMALL)) {
+                    row.photo = cover.image.clone();
+                    rows.set_row_data(i, row);
+                }
+            }
+        });
+    }
+
+    fn choose_channel(&self, i: usize) {
+        let Some(page) = self.channels.borrow().get(i).map(|c| c.page_id.clone()) else { return };
+        let Some(now) = self.access.get().google else { return };
+        self.enter_google(Google { page, ..now }, None, true);
     }
 
     pub(super) fn open_login(&self, which: Dialog) {
@@ -602,7 +768,7 @@ impl Engine {
         work(login, |e, account| match account {
             Ok(account) => {
                 e.access.change(|s| {
-                    let same = |a: &Scrobble| std::mem::discriminant(&a.service) == std::mem::discriminant(&account.service);
+                    let same = |a: &Scrobble| prefs::service_name(&a.service).0 == prefs::service_name(&account.service).0;
                     s.scrobble.retain(|a| !same(a));
                     s.scrobble.push(account);
                 });
@@ -627,7 +793,7 @@ impl Engine {
             Dialog::Google => {
                 self.youtube.set_account(None);
                 self.tell_account();
-                self.access.change(|s| (s.google, s.google_name, s.google_photo) = Default::default());
+                self.access.change(|s| (s.google, s.google_name, s.google_photo, s.google_handle) = Default::default());
                 self.load_home(true);
             }
             _ => {
@@ -723,6 +889,27 @@ impl Engine {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_token_goes_out_and_comes_back() {
+        let g = Google { cookie: "SAPISID=a/b; HSID=c".into(), page: Some("1234".into()), user: 2 };
+        let text = write_token(&g, Some("Cgt%3D%3D"), "Nome", "@nome");
+        let (back, visitor) = read_token(&text);
+        assert_eq!((back.cookie, back.page, back.user, visitor.as_deref()), (g.cookie, g.page, 2, Some("Cgt%3D%3D")));
+        let (main, _) = read_token("***INNERTUBE COOKIE*** =SAPISID=x\n***DATASYNC ID*** =99||\n***AUTH USER*** =0");
+        assert_eq!((main.cookie.as_str(), main.page), ("SAPISID=x", None));
+        assert_eq!(read_token("***DATASYNC ID*** =77||99").0.page.as_deref(), Some("77"));
+        assert_eq!(read_token("Cookie: SAPISID=x; A=b;\n").0.cookie, "SAPISID=x; A=b");
+    }
+
+    #[test]
+    fn everyone_has_the_keys_of_lastfm() {
+        let access = Access::load(std::env::temp_dir().join("kalulu-che-non-esiste.json"));
+        assert_eq!(access.keys(), Keys::built_in());
+        let own = Keys { key: "mia".into(), secret: "x".into() };
+        access.0.1.lock().unwrap().lastfm = own.clone();
+        assert_eq!(access.keys(), own);
+    }
 
     #[test]
     fn secrets_are_only_for_the_user_and_survive() {

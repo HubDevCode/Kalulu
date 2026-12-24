@@ -128,6 +128,10 @@ fn schermate() {
         ("importa", Dialog::Import),
         ("spotify", Dialog::Spotify),
         ("lastfm", Dialog::Lastfm),
+        ("google", Dialog::Google),
+        ("account", Dialog::Account),
+        ("token", Dialog::Token),
+        ("canali", Dialog::Channels),
         ("dispositivi", Dialog::Devices),
         ("scorciatoie", Dialog::Help),
         ("errori", Dialog::Report),
@@ -255,6 +259,8 @@ fn schermate() {
     nav.invoke_open_player_menu(0.0, 0.0);
     shot("mobile-menu-player");
     nav.set_menu(false);
+    nav.set_dialog(Dialog::Account);
+    shot("mobile-account");
     nav.set_dialog(Dialog::Sleep);
     shot("mobile-timer");
     nav.set_dialog(Dialog::Verses);

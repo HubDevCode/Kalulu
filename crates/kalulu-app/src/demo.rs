@@ -344,6 +344,12 @@ fn more(app: &App, songs: &[Song]) {
         font: String::new(),
     };
     app.global::<Player>().set_has_video(true);
+    let accounts = app.global::<Accounts>();
+    accounts.set_window(true);
+    accounts.set_handle("@alba".into());
+    accounts.set_token("***INNERTUBE COOKIE*** =…".into());
+    let channel = |name: &str, note: &str, chosen| Channel { name: name.into(), note: note.into(), photo: song.cover.clone(), chosen };
+    accounts.set_channels(list([channel("Alba", "@alba", true), channel("Alba dal vivo", "@albalive", false)]));
     let sharing = app.global::<Poster>();
     if let Some(p) = poster.draw(&crate::poster::Style { back: 3, ..Default::default() }, 420) {
         sharing.set_preview(slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(p.as_raw(), p.width(), p.height())));

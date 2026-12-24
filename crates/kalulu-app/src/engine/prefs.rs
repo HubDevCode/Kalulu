@@ -5,6 +5,7 @@ mod listen;
 mod look;
 mod rest;
 mod services;
+pub(super) use services::service_name;
 
 use super::*;
 

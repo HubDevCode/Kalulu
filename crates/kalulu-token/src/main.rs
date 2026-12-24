@@ -1,6 +1,8 @@
 //! Una pagina di YouTube senza finestra. Legge uno script per riga e risponde con una riga.
 //! È un processo a parte: se WebKit cade o manca, la musica va avanti lo stesso.
 
+mod login;
+
 use libloading::{Library, Symbol};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -122,6 +124,10 @@ extern "C" fn on_script(script: Pointer) -> c_int {
 }
 
 fn main() {
+    let mut wishes = std::env::args().skip(1);
+    if wishes.next().as_deref() == Some("--accedi") {
+        login::open(&wishes.next().unwrap_or_default());
+    }
     let Some(agent) = std::env::args().nth(1).and_then(|a| CString::new(a).ok()) else {
         eprintln!("Serve a Kalulu, non si lancia a mano");
         std::process::exit(2);

@@ -107,6 +107,44 @@ impl Page {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Login {
+    /// La riga dei cookie del sito.
+    Cookie(String),
+    /// La finestra è stata chiusa.
+    Closed,
+    /// Su questo computer la finestra non si può aprire.
+    Unavailable,
+}
+
+/// Se accanto all'app c'è il programma che apre la finestra di accesso.
+pub fn can_login() -> bool {
+    beside_app().is_file()
+}
+
+fn beside_app() -> PathBuf {
+    std::env::current_exe().unwrap_or_default().with_file_name("kalulu-token")
+}
+
+/// Apre il sito vero (`google` o `spotify`) e aspetta che si entri. Può durare minuti.
+pub fn login(site: &str) -> Login {
+    let command = Command::new(beside_app()).args(["--accedi", site]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+    let Ok(mut child) = command else { return Login::Unavailable };
+    // Tenerlo aperto dice alla finestra che Kalulu c'è ancora.
+    let input = child.stdin.take();
+    let mut line = String::new();
+    if let Some(output) = child.stdout.take() {
+        BufReader::new(output).read_line(&mut line).ok();
+    }
+    let code = child.wait().ok().and_then(|s| s.code());
+    drop(input);
+    match serde_json::from_str::<Value>(&line).ok().and_then(|v| v["cookie"].as_str().map(String::from)) {
+        Some(cookie) => Login::Cookie(cookie),
+        None if code == Some(0) => Login::Closed,
+        None => Login::Unavailable,
+    }
+}
+
 /// Una pagina che ha superato la sfida di YouTube.
 struct Minter {
     page: Page,
@@ -137,8 +175,7 @@ pub struct PageTokens {
 impl PageTokens {
     /// Il programma sta accanto a quello principale.
     pub fn beside_app() -> Arc<Self> {
-        let app = std::env::current_exe().unwrap_or_default();
-        Self::new(app.with_file_name("kalulu-token"))
+        Self::new(beside_app())
     }
 
     pub fn new(program: PathBuf) -> Arc<Self> {

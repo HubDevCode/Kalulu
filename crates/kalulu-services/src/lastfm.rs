@@ -23,6 +23,13 @@ pub struct Keys {
     pub secret: String,
 }
 
+impl Keys {
+    /// Quelle dell'app da cui viene Kalulu: sono pubbliche, scritte nel suo codice apposta per chi la compila.
+    pub fn built_in() -> Self {
+        Self { key: "b78b45822bf96da886e41623cd85a280".into(), secret: "2194dc94997f0d60e65266c8fb832095".into() }
+    }
+}
+
 #[derive(Clone)]
 pub struct LastFm {
     pub(crate) agent: Agent,

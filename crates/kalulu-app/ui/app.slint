@@ -10,7 +10,7 @@ import { MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
 import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
 import { Sound, Visualizer, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
-import { Accounts } from "accounts.slint";
+import { Accounts, Channel } from "accounts.slint";
 import { SidePane } from "side.slint";
 import { HomePage } from "home.slint";
 import { NavSections } from "nav.slint";
@@ -34,7 +34,7 @@ export { Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
-export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Stats, Ranked, Together, Person, Wish }
+export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Stats, Ranked, Together, Person, Wish }
 
 component Sidebar inherits SidePane {
     width: 256px;
@@ -438,6 +438,6 @@ export component App inherits Window {
     if root.mini: MiniWindow { width: 100%; height: 100%; }
     if Prefs.open: PrefsOverlay { width: 100%; height: 100%; }
     if !root.compact: PopupMenu { width: 100%; height: 100%; }
-    Dialogs { width: 100%; height: 100%; }
+    Dialogs { width: 100%; height: 100%; settings(services) => { Prefs.show(services ? "services" : ""); } }
     Toast { x: 0; y: root.height - self.height - (root.compact ? 156px : 108px); width: 100%; height: 60px; }
 }

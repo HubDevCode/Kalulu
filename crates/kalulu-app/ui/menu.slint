@@ -3,7 +3,7 @@ import { Theme, Look, Kind } from "theme.slint";
 import { Player, Nav, Page, Dialog, Action, Lists, Imports, MenuEntry, MenuGroup } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Slider, Switch, ButtonGroup } from "widgets.slint";
 import { SleepControls, TempoControls } from "sound.slint";
-import { Accounts, LoginDialog } from "accounts.slint";
+import { Accounts, LoginDialog, AccountCard, TokenCard, ChannelsCard } from "accounts.slint";
 import { DevicesDialog, HelpDialog, ReportDialog } from "extra.slint";
 import { ShareCard } from "poster.slint";
 
@@ -322,6 +322,8 @@ component ImportDialog inherits VerticalLayout {
 
 // Riquadri sopra a tutto: timer, velocità, playlist, accessi.
 export component Dialogs inherits Rectangle {
+    // Vero per i servizi collegati, falso per le impostazioni.
+    callback settings(bool);
     property <bool> open: Nav.dialog != Dialog.none;
     property <float> shown: root.open ? 1 : 0;
     animate shown { duration: 220ms; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -348,8 +350,8 @@ export component Dialogs inherits Rectangle {
                     horizontal-stretch: 1;
                     text: Nav.dialog == Dialog.tempo ? "Velocità e tonalità"
                         : Nav.dialog == Dialog.playlist ? "Aggiungi a una playlist" : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? "Rinomina l'artista" : "Rinomina la playlist")
-                        : Nav.dialog == Dialog.spotify ? "Collega Spotify" : Nav.dialog == Dialog.google ? "Collega YouTube Music"
-                        : Nav.dialog == Dialog.lastfm ? "Collega Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Collega ListenBrainz" : Nav.dialog == Dialog.teal ? "Collega teal.fm"
+                        : Nav.dialog == Dialog.spotify ? "Accedi a Spotify" : Nav.dialog == Dialog.google ? "Accedi a YouTube Music"
+                        : Nav.dialog == Dialog.lastfm ? "Connetti Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Connetti ListenBrainz" : Nav.dialog == Dialog.sonosphere ? "Connetti Sonosphere" : Nav.dialog == Dialog.account ? "Account" : Nav.dialog == Dialog.token ? "Token di accesso" : Nav.dialog == Dialog.channels ? "Cambia canale YouTube" : Nav.dialog == Dialog.teal ? "Connetti teal.fm"
                         : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : Nav.dialog == Dialog.share ? "Condividi" : Nav.dialog == Dialog.import ? "Importa"
                         : Nav.dialog == Dialog.devices ? "Dove si sente la musica" : Nav.dialog == Dialog.help ? "Scorciatoie" : Nav.dialog == Dialog.report ? "Resoconto degli errori" : "";
                 }
@@ -406,7 +408,10 @@ export component Dialogs inherits Rectangle {
                     Label { text: fact.value; wrap: word-wrap; horizontal-stretch: 1; }
                 }
             }
-            if Nav.dialog == Dialog.spotify || Nav.dialog == Dialog.google || Nav.dialog == Dialog.lastfm || Nav.dialog == Dialog.listenbrainz || Nav.dialog == Dialog.teal: LoginDialog { }
+            if Nav.dialog == Dialog.spotify || Nav.dialog == Dialog.google || Nav.dialog == Dialog.lastfm || Nav.dialog == Dialog.listenbrainz || Nav.dialog == Dialog.sonosphere || Nav.dialog == Dialog.teal: LoginDialog { }
+            if Nav.dialog == Dialog.account: AccountCard { done => { root.close(); } settings(services) => { root.close(); root.settings(services); } }
+            if Nav.dialog == Dialog.token: TokenCard { }
+            if Nav.dialog == Dialog.channels: ChannelsCard { room: root.height - 180px; }
         }
     }
 }

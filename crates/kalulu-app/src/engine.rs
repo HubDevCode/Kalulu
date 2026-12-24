@@ -159,6 +159,7 @@ pub struct Engine {
     visuals: kalulu_visuals::Visuals,
     reel: RefCell<Option<motion::Reel>>,
     sharing: RefCell<share::Sharing>,
+    channels: RefCell<Vec<kalulu_youtube::Profile>>,
     /// Si guardano i videoclip al posto delle copertine; di quale brano, e come fermarlo.
     watching: Cell<bool>,
     watched: RefCell<String>,
@@ -459,6 +460,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         visuals,
         reel: Default::default(),
         sharing: Default::default(),
+        channels: Default::default(),
         watching: Default::default(),
         watched: Default::default(),
         video: Default::default(),
@@ -1297,6 +1299,7 @@ impl Engine {
             repaint(&catalog.get_shelves(), |row| row.pictured && self.paint(&mut row.thumb));
             self.paint_past(app);
             self.paint_matches(app);
+            self.show_channel_photos();
             let mut item = nav.get_item();
             if self.paint(&mut item.song) {
                 nav.set_item(item);

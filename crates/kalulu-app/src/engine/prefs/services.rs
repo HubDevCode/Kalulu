@@ -21,7 +21,7 @@ fn port(text: &str, zero: bool) -> Option<u16> {
     text.parse().ok().filter(|p| *p >= 1024 || (zero && *p == 0))
 }
 
-fn service_name(service: &Service) -> (&'static str, String) {
+pub(in crate::engine) fn service_name(service: &Service) -> (&'static str, String) {
     match service {
         Service::LastFm { name, .. } => ("Last.fm", name.clone()),
         Service::ListenBrainz { name, root, .. } if root.contains("sonosphere") => ("Sonosphere", name.clone()),
@@ -190,11 +190,13 @@ fn scrobble_page(c: &Choices, accounts: &[kalulu_services::scrobble::Account]) -
             .asks("Gli ascolti già mandati restano sul profilo."),
         ]));
     }
-    groups.push(group("Aggiungi un account", vec![
+    let has = |name: &str| accounts.iter().any(|a| service_name(&a.service).0 == name);
+    groups.push(group("Aggiungi un account", [
         Row::action("add-lastfm", "Last.fm", "Con nome utente e password", |e| e.open_login(Dialog::Lastfm)),
-        Row::action("add-listenbrainz", "ListenBrainz", "Con il token del profilo. Vale anche per Sonosphere, scrivendo il suo indirizzo", |e| e.open_login(Dialog::Listenbrainz)),
+        Row::action("add-listenbrainz", "ListenBrainz", "Con il token del profilo", |e| e.open_login(Dialog::Listenbrainz)),
+        Row::action("add-sonosphere", "Sonosphere", "Con il token creato nelle sue impostazioni", |e| e.open_login(Dialog::Sonosphere)),
         Row::action("add-teal", "teal.fm", "Con un account Bluesky o AT Protocol", |e| e.open_login(Dialog::Teal)),
-    ]));
+    ].into_iter().filter(|r| !has(&r.data.title)).collect()));
     groups.push(group("Quando conta un ascolto", vec![
         Row::slider("scrobble-percent", "Ritardo", "Quanto brano serve ascoltare", rules.percent * 100.0, 50.0, (10.0, 100.0, 5.0), format!("{:.0}%", rules.percent * 100.0), |s, v| s.choices.rules.percent = v / 100.0),
         Row::slider("scrobble-min", "Durata minima del brano", "", rules.min_duration as f32, 30.0, (10.0, 600.0, 10.0), format!("{} s", rules.min_duration), |s, v| s.choices.rules.min_duration = v as u32),

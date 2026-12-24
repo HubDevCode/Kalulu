@@ -1,6 +1,10 @@
-import { Theme, Look } from "theme.slint";
-import { Nav, Dialog } from "state.slint";
-import { Icon, Label, Muted, Button, Field, Panel, Switch } from "widgets.slint";
+import { Theme, Look, Wave } from "theme.slint";
+import { Nav, Dialog, Page } from "state.slint";
+import { SkeletonRows } from "touches.slint";
+import { LoadingShape } from "shapes.slint";
+import { Icon, IconButton, Label, Muted, Button, Field, Panel, Switch } from "widgets.slint";
+
+export struct Channel { name: string, note: string, photo: image, chosen: bool }
 
 export global Accounts {
     // Nome di chi è collegato, vuoto se non lo è nessuno.
@@ -12,6 +16,9 @@ export global Accounts {
     in property <string> listenbrainz;
     in property <string> spotify-note;
     in property <string> google-note;
+    // Come si vede chi è collegato: la foto nella sua forma e il nome sotto al nome.
+    in property <image> photo-cut;
+    in property <string> handle;
     // Si sta aspettando una risposta, e che cosa non è andato.
     in property <bool> busy;
     in-out property <string> error;
@@ -20,15 +27,59 @@ export global Accounts {
     callback open-window(Dialog);
     // Il cookie copiato dal browser.
     callback paste(Dialog, string);
-    callback login-lastfm(/* chiave */ string, /* segreto */ string, /* nome */ string, /* password */ string);
+    // Il token di accesso: tutto ciò che serve per entrare, da leggere o cambiare.
+    in property <string> token;
+    callback show-token();
+    callback save-token(string);
+    callback copy-token();
+    // I canali dell'account Google.
+    in property <[Channel]> channels;
+    callback show-channels();
+    callback choose-channel(int);
+    callback login-lastfm(/* nome */ string, /* password */ string);
     callback login-listenbrainz(/* indirizzo */ string, /* token */ string);
     callback login-teal(/* nome */ string, /* password */ string);
     callback logout(Dialog);
+    callback visit(string);
 }
 
+component WebLink inherits Rectangle {
+    in property <string> text;
+    in property <string> url;
+    height: 40px;
+    width: line.preferred-width;
+    border-radius: 20px;
+    background: Theme.primary.with-alpha(tap.pressed ? 14% : tap.has-hover ? 8% : 0%);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { Accounts.visit(root.url); }
+    line := HorizontalLayout {
+        padding-left: 14px; padding-right: 14px;
+        spacing: 8px;
+        Label { text: root.text; font-weight: 600; color: Theme.primary; }
+        VerticalLayout { alignment: center; Icon { width: 18px; height: 18px; source: @image-url("../assets/icons/open.svg"); tint: Theme.primary; } }
+    }
+    tap := TouchArea { clicked => { Accounts.visit(root.url); } }
+}
+
+// Gli accessi di Meld: il sito vero per Spotify e Google, nome e password per gli altri.
 export component LoginDialog inherits VerticalLayout {
     property <bool> site: Nav.dialog == Dialog.spotify || Nav.dialog == Dialog.google;
+    property <bool> lastfm: Nav.dialog == Dialog.lastfm;
+    property <bool> teal: Nav.dialog == Dialog.teal;
+    property <bool> brainz: Nav.dialog == Dialog.listenbrainz;
     property <bool> by-hand: !Accounts.window;
+    property <string> name;
+    property <string> word;
+    property <string> server;
+    property <bool> ready: !Accounts.busy && root.word != "" && (root.name != "" || !(root.lastfm || root.teal));
+    function connect() {
+        if !root.ready { return; }
+        if root.site { Accounts.paste(Nav.dialog, root.word); }
+        else if root.lastfm { Accounts.login-lastfm(root.name, root.word); }
+        else if root.teal { Accounts.login-teal(root.name, root.word); }
+        else { Accounts.login-listenbrainz(root.brainz ? root.server : "https://sonosphere.fm/1", root.word); }
+    }
     spacing: 14px;
     init => { Accounts.error = ""; }
     if root.site: Muted {
@@ -37,48 +88,238 @@ export component LoginDialog inherits VerticalLayout {
             : "Con l'account ritrovi i tuoi mi piace, le playlist e consigli fatti per te. L'accesso resta su questo computer.";
         wrap: word-wrap;
     }
-    if root.site && Accounts.window: HorizontalLayout {
+    if root.site && Accounts.window: Button { text: Accounts.busy ? "Finisci nella finestra che si è aperta" : "Accedi dal sito"; tonal: true; enabled: !Accounts.busy; icon: @image-url("../assets/icons/open.svg"); clicked => { Accounts.open-window(Nav.dialog); } }
+    if root.site && !root.by-hand: Button { text: "Incolla un cookie"; icon: @image-url("../assets/icons/token.svg"); clicked => { root.by-hand = true; } }
+    if root.site && root.by-hand: Muted {
+        text: Nav.dialog == Dialog.spotify
+            ? "Apri open.spotify.com nel browser dove hai già fatto l'accesso, premi F12, Applicazione, Cookie, e copia qui il valore di sp_dc."
+            : "Apri music.youtube.com nel browser dove hai già fatto l'accesso, premi F12, Rete, ricarica, scegli una richiesta \"browse\" e copia qui la riga Cookie.";
+        wrap: word-wrap;
+    }
+    if root.teal: Muted { text: "Gli ascolti su teal.fm sono pubblici: li può leggere chiunque."; wrap: word-wrap; }
+    if root.lastfm || root.teal: Field { hint: root.teal ? "Nome utente, per esempio nome.bsky.social" : "Nome utente"; edited(t) => { root.name = t; } }
+    if !root.site || root.by-hand: Field {
+        hint: root.lastfm ? "Password" : root.teal ? "Password per le app" : root.site ? (Nav.dialog == Dialog.spotify ? "sp_dc" : "Cookie") : root.brainz ? "Token utente ListenBrainz" : "Token di Sonosphere";
+        secret: true;
+        edited(t) => { root.word = t; }
+        accepted => { root.connect(); }
+    }
+    if root.brainz: Field { hint: "Indirizzo del server (facoltativo)"; edited(t) => { root.server = t; } }
+    if !root.site && !root.lastfm: HorizontalLayout {
         alignment: start;
-        spacing: 8px;
-        Button { text: "Apri la pagina di accesso"; tonal: true; enabled: !Accounts.busy; icon: @image-url("../assets/icons/link.svg"); clicked => { Accounts.open-window(Nav.dialog); } }
-        if !root.by-hand: Button { text: "Usa un cookie"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.by-hand = true; } }
+        WebLink { text: root.teal ? "Password per le app" : root.brainz ? "Token utente ListenBrainz" : "Token di Sonosphere"; url: root.teal ? "https://bsky.app/settings/app-passwords" : root.brainz ? "https://listenbrainz.org/settings/" : "https://sonosphere.fm/settings/applications"; }
     }
-    if root.site && root.by-hand: VerticalLayout {
-        spacing: 10px;
-        Muted {
-            text: Nav.dialog == Dialog.spotify
-                ? "Apri open.spotify.com nel browser dove hai già fatto l'accesso, premi F12, Applicazione, Cookie, e copia qui il valore di sp_dc."
-                : "Apri music.youtube.com nel browser dove hai già fatto l'accesso, premi F12, Rete, ricarica, scegli una richiesta \"browse\" e copia qui la riga Cookie.";
-            wrap: word-wrap;
-        }
-        cookie := Field { hint: Nav.dialog == Dialog.spotify ? "sp_dc" : "Cookie"; secret: true; accepted => { Accounts.paste(Nav.dialog, self.text); } }
-        HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: cookie.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.paste(Nav.dialog, cookie.text); } } }
+    if !root.site: HorizontalLayout {
+        alignment: start;
+        WebLink { text: "Crea un account"; url: root.lastfm ? "https://www.last.fm/join" : root.teal ? "https://bsky.app/" : root.brainz ? "https://listenbrainz.org/login/musicbrainz/?login_hint=register" : "https://sonosphere.fm/join"; }
     }
-    if Nav.dialog == Dialog.lastfm: VerticalLayout {
-        spacing: 10px;
-        Muted { text: "Servono una chiave e un segreto, gratis su last.fm/api, oltre al tuo accesso."; wrap: word-wrap; }
-        key := Field { hint: "Chiave API"; }
-        secret := Field { hint: "Segreto"; secret: true; }
-        name := Field { hint: "Nome utente"; }
-        password := Field { hint: "Password"; secret: true; }
-        HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: name.text != "" && password.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.login-lastfm(key.text, secret.text, name.text, password.text); } } }
-    }
-    if Nav.dialog == Dialog.listenbrainz: VerticalLayout {
-        spacing: 10px;
-        Muted { text: "Copia il token dal tuo profilo su listenbrainz.org. L'indirizzo serve solo per un altro server."; wrap: word-wrap; }
-        token := Field { hint: "Token"; secret: true; }
-        server := Field { hint: "Indirizzo (facoltativo)"; }
-        HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: token.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.login-listenbrainz(server.text, token.text); } } }
-    }
-    if Nav.dialog == Dialog.teal: VerticalLayout {
-        spacing: 10px;
-        Muted { text: "Usa una password per le app, che si crea nelle impostazioni di Bluesky: non quella dell'account."; wrap: word-wrap; }
-        who := Field { hint: "Nome utente, per esempio nome.bsky.social"; }
-        word := Field { hint: "Password per le app"; secret: true; }
-        HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: who.text != "" && word.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.login-teal(who.text, word.text); word.text = ""; } } }
-    }
-    if Accounts.busy: Muted { text: "Aspetto una risposta…"; }
     if Accounts.error != "": Label { text: Accounts.error; wrap: word-wrap; color: Theme.primary; font-weight: 600; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        if Accounts.busy: VerticalLayout { alignment: center; LoadingShape { width: 32px; } }
+        Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Nav.dialog = Dialog.none; } }
+        if !root.site || root.by-hand: Button { text: "Connetti"; tonal: true; enabled: root.ready; icon: @image-url("../assets/icons/check.svg"); clicked => { root.connect(); } }
+    }
+}
+
+component AccountLine inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> first;
+    in property <bool> last;
+    in property <bool> small;
+    callback clicked;
+    height: root.small ? 48px : 60px;
+    background: Theme.container-highest;
+    border-top-left-radius: root.first ? 24px : 6px;
+    border-top-right-radius: root.first ? 24px : 6px;
+    border-bottom-left-radius: root.last ? 24px : 6px;
+    border-bottom-right-radius: root.last ? 24px : 6px;
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    Rectangle { background: Theme.on-surface.with-alpha(tap.pressed ? 12% : tap.has-hover ? 8% : 0%); }
+    HorizontalLayout {
+        padding-left: 18px; padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Icon { width: root.small ? 20px : 26px; height: self.width; source: root.icon; tint: root.small ? Theme.on-surface-variant : Theme.primary; } }
+        Label { text: root.text; font-size: root.small ? 14px : 16px; font-weight: root.small ? 400 : 600; color: root.small ? Theme.on-surface-variant : Theme.on-surface; }
+    }
+    tap := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Il menu dell'account: chi sei, il token, la cronologia, i servizi e le impostazioni.
+export component AccountCard inherits VerticalLayout {
+    property <bool> google: Accounts.google != "";
+    property <bool> spotify-only: !root.google && Accounts.spotify != "";
+    property <bool> leaving;
+    callback done;
+    callback settings(bool);
+    spacing: 12px;
+    VerticalLayout {
+        spacing: 4px;
+        Rectangle {
+            height: 96px;
+            background: Theme.container-highest;
+            border-top-left-radius: 24px; border-top-right-radius: 24px;
+            border-bottom-left-radius: 6px; border-bottom-right-radius: 6px;
+            clip: true;
+            Rectangle { background: Theme.on-surface.with-alpha(all.has-hover ? 8% : 0%); }
+            all := TouchArea { clicked => { if root.google { root.settings(false); } else { Nav.dialog = Dialog.google; } } }
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 16px;
+                Rectangle {
+                    property <float> shown;
+                    animate shown { duration: 600ms; easing: ease-out-back; }
+                    init => { self.shown = 1; }
+                    width: 64px;
+                    Rectangle {
+                        width: 64px * (0.6 + 0.4 * parent.shown); height: self.width;
+                        Path { width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; commands: Wave.outline("account"); fill: Theme.primary; }
+                        if Accounts.photo-cut.width > 0: Image { width: parent.width * 88%; height: self.width; source: Accounts.photo-cut; }
+                        if Accounts.photo-cut.width == 0: Icon { width: 32px; height: 32px; source: @image-url("../assets/icons/artist.svg"); tint: Theme.on-primary; }
+                    }
+                    TouchArea {
+                        accessible-role: button;
+                        accessible-label: root.google ? "Cambia canale YouTube" : "Accedi";
+                        accessible-action-default => { self.clicked(); }
+                        clicked => { if root.google { Nav.dialog = Dialog.channels; } else { Nav.dialog = Dialog.google; } }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Label { text: root.google ? Accounts.google : "Accedi"; font-size: 22px; font-weight: 700; }
+                    if root.google && Accounts.handle != "": Muted { text: Accounts.handle; }
+                    if root.spotify-only: Muted { text: "Spotify: " + Accounts.spotify; }
+                }
+                if root.google: VerticalLayout { alignment: center; IconButton { label: "Esci"; icon: @image-url("../assets/icons/logout.svg"); clicked => { root.leaving = true; } } }
+            }
+        }
+        if root.google: AccountLine { small: true; text: "Cambia canale YouTube"; icon: @image-url("../assets/icons/group.svg"); clicked => { Nav.dialog = Dialog.channels; } }
+        AccountLine { small: true; last: true; text: root.google ? "Tocca per vedere o modificare i token" : "Accedi con il token"; icon: @image-url("../assets/icons/token.svg"); clicked => { Nav.dialog = Dialog.token; } }
+    }
+    if root.leaving: Rectangle {
+        border-radius: 24px;
+        background: Theme.tertiary-container;
+        VerticalLayout {
+            padding: 18px;
+            spacing: 10px;
+            Label { text: "Vuoi disconnetterti?"; font-size: 16px; font-weight: 700; color: Theme.on-tertiary-container; }
+            Label { text: "Verrai disconnesso dal tuo account YouTube Music su questo dispositivo. I contenuti locali e scaricati rimarranno disponibili."; wrap: word-wrap; color: Theme.on-tertiary-container; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.leaving = false; } }
+                Button { text: "Esci"; tonal: true; icon: @image-url("../assets/icons/logout.svg"); clicked => { root.leaving = false; Accounts.logout(Dialog.google); } }
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 4px;
+        AccountLine { first: true; text: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { root.done(); Nav.go(Page.history); Nav.visited(); } }
+        AccountLine { last: true; text: "Statistiche"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { root.done(); Nav.go(Page.stats); Nav.visited(); } }
+    }
+    VerticalLayout {
+        spacing: 4px;
+        AccountLine { first: true; text: "Servizi collegati"; icon: @image-url("../assets/icons/link.svg"); clicked => { root.settings(true); } }
+        AccountLine { last: true; text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.settings(false); } }
+    }
+    Muted { text: "Kalulu · software libero, GPL-3.0"; horizontal-alignment: center; font-size: 12px; }
+}
+
+// Tutto l'accesso in un testo: si legge, si copia su un altro computer, si incolla qui.
+export component TokenCard inherits VerticalLayout {
+    property <bool> seen;
+    spacing: 14px;
+    init => { Accounts.error = ""; Accounts.show-token(); text.text = Accounts.token; }
+    Muted { text: "Chi ha questo testo entra nel tuo account: non darlo a nessuno. Puoi incollarci il token di Kalulu o di Meld, oppure la sola riga Cookie di music.youtube.com."; wrap: word-wrap; }
+    Rectangle {
+        height: 220px;
+        border-radius: 24px;
+        background: Theme.container-highest;
+        border-width: text.has-focus ? 2px : 0px;
+        border-color: Theme.primary;
+        clip: true;
+        TouchArea { mouse-cursor: MouseCursor.text; clicked => { root.seen = true; text.focus(); } }
+        view := Flickable {
+            x: 16px; y: 14px;
+            width: parent.width - 32px;
+            height: parent.height - 28px;
+            visible: root.seen || text.text == "";
+            content-height: max(self.height, text.preferred-height);
+            text := TextInput {
+                width: view.width;
+                single-line: false;
+                wrap: char-wrap;
+                font-size: 13px;
+                color: Theme.on-surface;
+                selection-background-color: Theme.primary;
+                selection-foreground-color: Theme.on-primary;
+                accessible-role: AccessibleRole.text-input;
+                accessible-label: "Token di accesso";
+            }
+        }
+        if text.text == "" && !text.has-focus: Muted { x: 16px; y: 14px; text: "***INNERTUBE COOKIE*** =…"; }
+        if !root.seen && text.text != "": VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            HorizontalLayout { alignment: center; Icon { source: @image-url("../assets/icons/hide.svg"); tint: Theme.on-surface-variant; } }
+            Muted { text: "Nascosto: tocca per vederlo"; horizontal-alignment: center; }
+        }
+    }
+    if Accounts.error != "": Label { text: Accounts.error; wrap: word-wrap; color: Theme.primary; font-weight: 600; }
+    HorizontalLayout {
+        spacing: 8px;
+        if Accounts.token != "": Button { text: "Copia"; icon: @image-url("../assets/icons/token.svg"); clicked => { Accounts.copy-token(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if Accounts.busy: VerticalLayout { alignment: center; LoadingShape { width: 32px; } }
+        Button { text: Accounts.busy ? "Salvo…" : "Salva modifiche"; tonal: true; enabled: !Accounts.busy && text.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.save-token(text.text); } }
+    }
+}
+
+// I canali dell'account, come li mostra Meld.
+export component ChannelsCard inherits VerticalLayout {
+    in property <length> room;
+    spacing: 8px;
+    init => { Accounts.error = ""; Accounts.show-channels(); }
+    if Accounts.busy && Accounts.channels.length == 0: SkeletonRows { count: 3; }
+    if Accounts.error != "": Label { text: Accounts.error; wrap: word-wrap; color: Theme.primary; font-weight: 600; }
+    Flickable {
+        height: min(root.room, rows.preferred-height);
+        content-height: rows.preferred-height;
+        rows := VerticalLayout {
+            spacing: 8px;
+            for one[i] in Accounts.channels: Rectangle {
+                height: 72px;
+                border-radius: 12px;
+                background: one.chosen ? Theme.primary-container : Theme.container-highest;
+                clip: true;
+                accessible-role: button;
+                accessible-label: one.name;
+                accessible-action-default => { Accounts.choose-channel(i); }
+                property <color> ink: one.chosen ? Theme.on-primary-container : Theme.on-surface;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    VerticalLayout { alignment: center; Rectangle { width: 40px; height: 40px; border-radius: 20px; clip: true; background: Theme.secondary-container; if one.photo.width > 0: Image { width: 100%; height: 100%; source: one.photo; image-fit: cover; } } }
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; spacing: 2px; Label { text: one.name; font-size: 16px; color: ink; } Muted { text: one.note; color: ink.with-alpha(75%); } }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 20px; height: 20px; border-radius: 10px; border-width: 2px; border-color: one.chosen ? ink : ink.with-alpha(70%);
+                            if one.chosen: Rectangle { width: 10px; height: 10px; border-radius: 5px; background: ink; }
+                        }
+                    }
+                }
+                TouchArea { enabled: !Accounts.busy; clicked => { Accounts.choose-channel(i); } }
+            }
+        }
+    }
 }
 
 export component AccountRow inherits Panel {
