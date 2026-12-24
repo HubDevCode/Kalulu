@@ -3,7 +3,7 @@ import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, H
 import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Setup } from "settings.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
-import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading } from "state.slint";
+import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
 import { Library, LibraryPage } from "library.slint";
 import { SearchPage, CollectionPage } from "pages.slint";
 import { MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
@@ -15,8 +15,9 @@ import { SidePane } from "side.slint";
 import { HomePage } from "home.slint";
 import { NavSections } from "nav.slint";
 import { Match } from "heard.slint";
+import { Poster, Swatch } from "poster.slint";
 import { HistoryPage, Past, Day, Played } from "past.slint";
-import { CoverSlide } from "slide.slint";
+import { CoverSlide, ModeSwitch } from "slide.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
 import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapStory } from "extra.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
@@ -25,11 +26,11 @@ import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton,
 
 export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
-export { Transition, Mix, DeckInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading }
+export { Transition, Mix, DeckInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup }
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
-export { Library, Match, Past, Day, Played }
+export { Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
@@ -224,9 +225,16 @@ component FullPlayer inherits Rectangle {
         padding: 20px;
         spacing: 12px;
         HorizontalLayout {
-            Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } }
-            Rectangle { }
-            Button { text: Nav.full ? "Esci da schermo intero" : "Schermo intero"; icon: Nav.full ? @image-url("../assets/icons/fullscreen-exit.svg") : @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.set-full(!Nav.full); } }
+            VerticalLayout { alignment: start; Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } } }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout {
+                spacing: 6px;
+                Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
+                if Player.has-video: HorizontalLayout { alignment: center; ModeSwitch { } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout { alignment: start;
+            Button { text: Nav.full ? "Esci da schermo intero" : "Schermo intero"; icon: Nav.full ? @image-url("../assets/icons/fullscreen-exit.svg") : @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.set-full(!Nav.full); } } }
         }
         HorizontalLayout {
             vertical-stretch: 1;
@@ -253,7 +261,8 @@ component FullPlayer inherits Rectangle {
                     Button { text: "Avvia radio"; tonal: true; enabled: Player.songs.length > 0; clicked => { Player.radio(root.song); } icon: @image-url("../assets/icons/radio.svg"); }
                     IconButton { label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
                     IconButton { label: "Vinile o copertina"; selected: Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { Look.cover = Look.cover == CoverStyle.vinyl ? CoverStyle.rounded : CoverStyle.vinyl; } }
-                    IconButton { label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at({ kind: Kind.song, song: root.song }, self.absolute-position.x, self.absolute-position.y - 420px); } }
+                    IconButton { label: "Condividi"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: root.song }); } }
+                    IconButton { label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(self.absolute-position.x, self.absolute-position.y - 520px); } }
                     Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
                 }
                 Rectangle { vertical-stretch: 2; }

@@ -40,7 +40,7 @@ fn radius(shape: Shape, angle: f32) -> f32 {
         // Due panini sovrapposti: un quadrato morbido stretto a metà.
         Bun => {
             let square = (angle.cos().abs().powi(5) + angle.sin().abs().powi(5)).powf(-0.2);
-            square * (1.0 - 0.14 * (-(angle.sin() / 0.16).powi(2)).exp())
+            0.97 * square * (1.0 - 0.14 * (-(angle.sin() / 0.16).powi(2)).exp())
         }
         Pentagon => {
             let part = TAU / 5.0;

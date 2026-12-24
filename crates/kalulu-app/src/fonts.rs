@@ -30,7 +30,7 @@ pub const DOWNLOADS: [Download; 2] = [
 /// Un font più grande di così non è un font.
 const MAX_BYTES: u64 = 40 << 20;
 
-fn folder() -> PathBuf {
+pub(crate) fn folder() -> PathBuf {
     crate::engine::data_folder().join("font")
 }
 

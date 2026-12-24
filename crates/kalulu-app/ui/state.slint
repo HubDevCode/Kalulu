@@ -3,10 +3,14 @@ import { Song, Item, Kind, Row, HomeShelf, DeckInfo } from "theme.slint";
 export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads, history }
 
 // I riquadri che si aprono sopra a tutto.
-export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, teal, details, verses, import, devices, help, report }
+export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, teal, details, verses, share, import, devices, help, report }
 
 // Che cosa si può fare con ciò a cui si riferisce il menu.
-export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert }
+export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert, add, rename, tempo, sleep, equalizer, together }
+
+// Una voce del menu, con l'icona per numero. Due sole voci senza spiegazione stanno affiancate.
+export struct MenuEntry { icon: int, text: string, note: string, act: Action }
+export struct MenuGroup { rows: [MenuEntry], pair: bool }
 
 export struct About {
     liked: bool,
@@ -45,6 +49,12 @@ export global Player {
     in property <image> cover;
     // Copertina animata o videoclip, quando c'è.
     in property <image> film;
+    // Il videoclip a tempo con la musica, al posto della copertina.
+    in property <bool> has-video;
+    in property <bool> video-on;
+    in property <bool> video-busy;
+    in property <image> video;
+    callback show-video(bool);
     // Caricamento o errore, al posto dell'artista.
     in property <string> note;
     in property <DeckInfo> deck;
@@ -220,6 +230,10 @@ export global Nav {
     in-out property <length> menu-x;
     in-out property <length> menu-y;
     in property <About> about;
+    // Il menu del player ha il volume al posto dei tasti in alto.
+    in-out property <bool> menu-player;
+    in property <[MenuEntry]> menu-tiles;
+    in property <[MenuGroup]> menu-groups;
     callback menu-opened();
     // La copertina del brano in ascolto si vede.
     in-out property <bool> cover-seen;
@@ -268,7 +282,19 @@ export global Nav {
     public function open-menu(song: Song) {
         root.open-menu-at({ kind: Kind.song, song: song }, 0px, 0px);
     }
+    public function share(item: Item) {
+        root.subject = item;
+        root.act(Action.share);
+    }
+    public function open-player-menu(x: length, y: length) {
+        root.menu-player = true;
+        root.raise-menu({ kind: Kind.song, song: Player.song }, x, y);
+    }
     public function open-menu-at(item: Item, x: length, y: length) {
+        root.menu-player = false;
+        root.raise-menu(item, x, y);
+    }
+    function raise-menu(item: Item, x: length, y: length) {
         root.subject = item;
         root.menu-x = x;
         root.menu-y = y;

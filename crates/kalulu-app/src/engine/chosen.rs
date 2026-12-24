@@ -82,21 +82,6 @@ pub(super) fn connect(app: &App) {
             })
         })
     });
-    let lyrics = app.global::<Lyrics>();
-    lyrics.on_copy_verses(|| {
-        with(|e| {
-            let mut text = String::new();
-            e.ui(|app| {
-                let lyrics = app.global::<Lyrics>();
-                let (from, count) = (lyrics.get_from().max(0) as usize, lyrics.get_count().max(0) as usize);
-                let rows: Vec<String> = lyrics.get_verses().iter().skip(from).take(count).map(|v| v.text.to_string()).collect();
-                let song = app.global::<Player>().get_song();
-                text = format!("{}\n\n{} · {}", rows.join("\n"), song.title, song.artist);
-            });
-            e.copy(&text, "Parole copiate");
-        })
-    });
-    lyrics.on_save_card(|x, y, width, height| with(|e| e.save_card([x, y, width, height])));
 }
 
 /// I posti di `all` nell'ordine voluto; `key` dà titolo, artista e secondi.
@@ -268,46 +253,6 @@ impl Engine {
         let text = format!("Tolti {}", lists::quantity(ids.len()));
         self.remove_from(playlist, ids, text);
     }
-
-    /// Salva come immagine il riquadro delle parole, preso dalla finestra così com'è disegnato.
-    fn save_card(&self, place: [f32; 4]) {
-        let Some(app) = self.app.upgrade() else { return };
-        let window = app.window();
-        let shot = match window.take_snapshot() {
-            Ok(shot) => shot,
-            Err(e) => return self.toast(&format!("Non riesco a fare l'immagine: {e}")),
-        };
-        let scale = window.scale_factor();
-        let [x, y, width, height] = place.map(|v| (v.max(0.0) * scale).round() as u32);
-        let Some(all) = image::RgbaImage::from_raw(shot.width(), shot.height(), shot.as_bytes().to_vec()) else { return };
-        let mut card = image::imageops::crop_imm(&all, x, y, width, height).to_image();
-        round_corners(&mut card, 28.0 * scale);
-        let name = format!("{}.png", app.global::<Player>().get_song().title.replace('/', "-"));
-        work(
-            move || {
-                let path = rfd::FileDialog::new().set_title("Salva l'immagine").set_file_name(name).save_file()?;
-                Some(card.save_with_format(path, image::ImageFormat::Png).map_err(|e| e.to_string()))
-            },
-            |e, saved| match saved {
-                Some(Ok(())) => {
-                    e.ui(|app| app.global::<Nav>().set_dialog(Dialog::None));
-                    e.toast("Immagine salvata");
-                }
-                Some(Err(why)) => e.toast(&format!("Non riesco a salvarla: {why}")),
-                None => {}
-            },
-        );
-    }
-}
-
-fn round_corners(image: &mut image::RgbaImage, radius: f32) {
-    let (width, height) = (image.width() as f32, image.height() as f32);
-    for (x, y, pixel) in image.enumerate_pixels_mut() {
-        let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
-        let out = |at: f32, size: f32| (radius - at).max(at - (size - radius)).max(0.0);
-        let inside = (radius + 0.5 - out(x, width).hypot(out(y, height))).clamp(0.0, 1.0);
-        pixel[3] = (f32::from(pixel[3]) * inside) as u8;
-    }
 }
 
 #[cfg(test)]
@@ -328,12 +273,5 @@ mod tests {
         assert_eq!(o.seen().1, [1, 2, 0]);
         o.query = "eta".into();
         assert_eq!((o.seen().1, o.ordered().1), (vec![2, 0], vec![1, 2, 0]));
-    }
-
-    #[test]
-    fn cards_have_round_corners() {
-        let mut card = image::RgbaImage::from_pixel(60, 40, image::Rgba([9, 9, 9, 255]));
-        round_corners(&mut card, 12.0);
-        assert_eq!((card.get_pixel(0, 0)[3], card.get_pixel(30, 0)[3], card.get_pixel(30, 20)[3]), (0, 255, 255));
     }
 }

@@ -1,6 +1,6 @@
 //! Disegna le schermate in PNG senza aprire finestre: `target/schermate/*.png`.
 
-use kalulu_app::{Catalog, CoverStyle, Dialog, Look, Nav, Page, Player, Prefs};
+use kalulu_app::{Catalog, CoverStyle, Dialog, Item, Kind, Look, Nav, Page, Player, Prefs};
 use slint::{
     ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
     platform::{
@@ -117,6 +117,9 @@ fn schermate() {
     window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
     nav.invoke_open_menu_at(album.clone(), 700.0, 200.0);
     shot("menu");
+    let song = Item { kind: Kind::Song, song: player.get_song() };
+    nav.invoke_open_menu_at(song, 700.0, 60.0);
+    shot("menu-brano");
     nav.set_menu(false);
     for (name, dialog) in [
         ("timer", Dialog::Sleep),
@@ -249,9 +252,18 @@ fn schermate() {
     player.set_waiting(true);
     shot("mobile-player-attesa");
     player.set_waiting(false);
-    nav.set_menu(true);
-    shot("mobile-menu-brano");
+    nav.invoke_open_player_menu(0.0, 0.0);
+    shot("mobile-menu-player");
     nav.set_menu(false);
+    nav.set_dialog(Dialog::Sleep);
+    shot("mobile-timer");
+    nav.set_dialog(Dialog::Verses);
+    shot("mobile-condividi");
+    nav.set_dialog(Dialog::None);
+    player.set_video_on(true);
+    player.set_video(player.get_song().cover);
+    shot("mobile-player-video");
+    player.set_video_on(false);
     nav.set_lyrics(true);
     shot("mobile-testi");
     nav.set_lyrics(false);

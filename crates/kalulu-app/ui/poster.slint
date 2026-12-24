@@ -1,0 +1,212 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look } from "theme.slint";
+import { Nav, Dialog } from "state.slint";
+import { Lyrics } from "lyrics.slint";
+import { ContainedLoading } from "shapes.slint";
+import { Icon, Label, Muted, IconButton, Button, Field, Slider, Switch, ChipRow, ButtonGroup } from "widgets.slint";
+
+export struct Swatch { ink: color, code: string }
+
+// L'immagine da condividere e i posti dove mandarla. La disegna Rust.
+export global Poster {
+    in property <image> preview;
+    in property <bool> busy;
+    in-out property <bool> story: true;
+    in-out property <int> layout;
+    in-out property <int> back;
+    in-out property <int> align;
+    in-out property <float> text: 1;
+    in-out property <float> size: 1;
+    in-out property <bool> logo: true;
+    in-out property <bool> cover: true;
+    // Codici dei colori, vuoti se li decide la copertina.
+    in-out property <string> back-color;
+    in-out property <string> ink;
+    in-out property <string> second;
+    in property <[Swatch]> swatches;
+    // Il collegamento, se ce n'è uno.
+    in property <string> address;
+    // Il codice da inquadrare col telefono, e che cosa apre.
+    in property <image> code;
+    in property <string> phone;
+    callback open-words();
+    callback changed();
+    callback save();
+    callback copy-image();
+    callback copy-text();
+    callback copy-link();
+    callback send(int);
+    callback to-phone();
+    callback closed();
+}
+
+component Swatches inherits VerticalLayout {
+    in property <string> title;
+    in-out property <string> chosen;
+    callback picked;
+    spacing: 8px;
+    Label { text: root.title; font-weight: 600; }
+    Flickable {
+        height: 44px;
+        content-width: colors.preferred-width;
+        content-height: 44px;
+        colors := HorizontalLayout {
+            width: self.preferred-width;
+            spacing: 8px;
+            Rectangle {
+                width: 74px; height: 40px;
+                border-radius: root.chosen == "" ? 20px : 12px;
+                background: root.chosen == "" ? Theme.primary : Theme.container-highest;
+                accessible-role: button;
+                accessible-label: root.title + ": automatico";
+                accessible-action-default => { root.chosen = ""; root.picked(); }
+                Label { text: "Auto"; font-weight: 600; horizontal-alignment: center; color: root.chosen == "" ? Theme.on-primary : Theme.on-surface-variant; }
+                TouchArea { clicked => { root.chosen = ""; root.picked(); } }
+            }
+            for one in Poster.swatches: Rectangle {
+                width: 40px; height: 40px;
+                border-radius: root.chosen == one.code ? 12px : 20px;
+                animate border-radius { duration: 200ms; easing: ease-out; }
+                background: one.ink;
+                border-width: root.chosen == one.code ? 3px : 1px;
+                border-color: root.chosen == one.code ? Theme.primary : Theme.outline-variant;
+                accessible-role: button;
+                accessible-label: root.title + ": " + one.code;
+                accessible-action-default => { root.chosen = one.code; root.picked(); }
+                TouchArea { clicked => { root.chosen = one.code; root.picked(); } }
+            }
+            Field { width: 130px; hint: "#rrggbb"; accepted => { root.chosen = self.text; root.picked(); } }
+        }
+    }
+}
+
+component Goal inherits VerticalLayout {
+    in property <string> name;
+    in property <string> letter;
+    in property <color> tint;
+    in property <color> ink: white;
+    in property <image> icon;
+    callback clicked;
+    width: 76px;
+    spacing: 6px;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 52px; height: 52px;
+            border-radius: tap.pressed ? 14px : 26px;
+            animate border-radius { duration: 200ms; easing: ease-out-back; }
+            background: tap.has-hover ? root.tint.brighter(12%) : root.tint;
+            accessible-role: button;
+            accessible-label: root.name;
+            accessible-action-default => { root.clicked(); }
+            if root.letter != "": Label { text: root.letter; font-size: 22px; font-weight: 800; color: root.ink; horizontal-alignment: center; }
+            if root.letter == "": Icon { source: root.icon; tint: root.ink; }
+            tap := TouchArea { clicked => { root.clicked(); } }
+        }
+    }
+    Muted { text: root.name; font-size: 12px; horizontal-alignment: center; }
+}
+
+component Amount inherits VerticalLayout {
+    in property <string> name;
+    in property <float> from;
+    in property <float> to;
+    in-out property <float> value;
+    callback moved;
+    spacing: 2px;
+    Label { text: root.name + ": " + round(root.value * 100) + "%"; font-weight: 600; }
+    Slider { track: 10px; value: (root.value - root.from) / (root.to - root.from); changed-to(v) => { root.value = root.from + v * (root.to - root.from); root.moved(); } }
+}
+
+export component ShareCard inherits VerticalLayout {
+    in property <length> room;
+    // Le righe del testo del brano in ascolto, o la scheda di ciò che si è scelto.
+    in property <bool> words;
+    callback done;
+    init => { if root.words { Poster.open-words(); } }
+    spacing: 12px;
+    page := Flickable {
+        height: min(root.room, all.preferred-height);
+        content-height: all.preferred-height;
+        all := VerticalLayout {
+            width: page.width;
+            spacing: 16px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    height: min(Look.compact ? 340px : 400px, root.room * 62%);
+                    width: self.height * (Poster.story ? 9 / 16 : 1);
+                    animate width { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    border-radius: 18px;
+                    background: Theme.container-highest;
+                    clip: true;
+                    if Poster.preview.width > 0: Image { width: 100%; height: 100%; source: Poster.preview; image-fit: contain; }
+                    if Poster.busy && Poster.preview.width == 0: ContainedLoading { }
+                }
+            }
+            if Poster.address != "" || root.words: Flickable {
+                height: 82px;
+                content-width: goals.preferred-width;
+                content-height: 82px;
+                goals := HorizontalLayout {
+                    width: self.preferred-width;
+                    spacing: 2px;
+                    Goal { name: "Storia"; tint: #d62976; icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.story = true; Poster.changed(); Poster.to-phone(); } }
+                    Goal { name: "Instagram"; letter: "Ig"; tint: #962fbf; clicked => { Poster.send(0); } }
+                    Goal { name: "WhatsApp"; letter: "W"; tint: #25d366; ink: #06351a; clicked => { Poster.send(1); } }
+                    Goal { name: "Telegram"; letter: "T"; tint: #229ed9; clicked => { Poster.send(2); } }
+                    Goal { name: "X"; letter: "X"; tint: #0f1114; clicked => { Poster.send(3); } }
+                    Goal { name: "Facebook"; letter: "f"; tint: #1877f2; clicked => { Poster.send(4); } }
+                    Goal { name: "Threads"; letter: "@"; tint: #1c1c1c; clicked => { Poster.send(5); } }
+                    Goal { name: "Reddit"; letter: "R"; tint: #ff4500; clicked => { Poster.send(6); } }
+                    Goal { name: "Posta"; letter: "✉"; tint: Theme.primary; ink: Theme.on-primary; clicked => { Poster.send(7); } }
+                }
+            }
+            if Poster.phone != "": Rectangle {
+                border-radius: Theme.medium;
+                background: Theme.container-highest;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 16px;
+                    Rectangle { width: 132px; height: 132px; border-radius: 12px; background: white; Image { width: 116px; height: 116px; source: Poster.code; image-rendering: pixelated; } }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        Label { text: "Inquadralo col telefono"; font-size: 16px; font-weight: 700; wrap: word-wrap; }
+                        Muted { text: "Si apre l'immagine: tienila premuta per salvarla e mettila nella tua storia. Computer e telefono devono stare sulla stessa rete."; wrap: word-wrap; }
+                        Muted { text: Poster.phone; font-size: 11px; }
+                    }
+                }
+            }
+            FlexboxLayout {
+                spacing: 8px;
+                Button { text: "Salva"; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { Poster.save(); } }
+                Button { text: "Copia immagine"; tonal: true; icon: @image-url("../assets/icons/album.svg"); clicked => { Poster.copy-image(); } }
+                if root.words: Button { text: "Copia parole"; tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Poster.copy-text(); } }
+                if Poster.address != "": Button { text: "Copia link"; tonal: true; icon: @image-url("../assets/icons/link.svg"); clicked => { Poster.copy-link(); } }
+            }
+            if root.words: HorizontalLayout {
+                spacing: 4px;
+                IconButton { label: "Riga prima"; enabled: Lyrics.from > 0; icon: @image-url("../assets/icons/up.svg"); clicked => { Lyrics.from -= 1; Poster.changed(); } }
+                IconButton { label: "Riga dopo"; enabled: Lyrics.from + Lyrics.count < Lyrics.verses.length; icon: @image-url("../assets/icons/down.svg"); clicked => { Lyrics.from += 1; Poster.changed(); } }
+                Label { text: Lyrics.count == 1 ? "1 riga" : Lyrics.count + " righe"; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
+                IconButton { label: "Meno righe"; enabled: Lyrics.count > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.count -= 1; Poster.changed(); } }
+                IconButton { label: "Più righe"; enabled: Lyrics.count < 10; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.count += 1; Poster.changed(); } }
+            }
+            HorizontalLayout { alignment: center; ButtonGroup { options: ["Quadrata", "Storia"]; selected: Poster.story ? 1 : 0; picked(i) => { Poster.story = i == 1; Poster.changed(); } } }
+            Label { text: "Stile"; font-weight: 600; }
+            ChipRow { options: ["Scheda", "Pagina", "Copertina", "Vinile", "Nota"]; selected: Poster.layout; picked(i) => { Poster.layout = i; Poster.changed(); } }
+            Label { text: "Sfondo"; font-weight: 600; }
+            ChipRow { options: ["Copertina sfocata", "Tinta unita", "Sfumatura", "Aurora", "Righe"]; selected: Poster.back; picked(i) => { Poster.back = i; Poster.changed(); } }
+            Swatches { title: "Colore dello sfondo"; chosen <=> Poster.back-color; picked => { Poster.changed(); } }
+            Swatches { title: "Colore del testo"; chosen <=> Poster.ink; picked => { Poster.changed(); } }
+            Swatches { title: "Colore secondario"; chosen <=> Poster.second; picked => { Poster.changed(); } }
+            Label { text: "Allineamento"; font-weight: 600; }
+            ChipRow { options: ["A sinistra", "Al centro", "A destra"]; selected: Poster.align; picked(i) => { Poster.align = i; Poster.changed(); } }
+            Amount { name: "Grandezza del testo"; from: 0.5; to: 1.6; value <=> Poster.text; moved => { Poster.changed(); } }
+            Amount { name: "Grandezza del riquadro"; from: 0.6; to: 1.1; value <=> Poster.size; moved => { Poster.changed(); } }
+            HorizontalLayout { Label { text: "Copertina accanto al titolo"; horizontal-stretch: 1; } Switch { label: "Copertina accanto al titolo"; on <=> Poster.cover; toggled => { Poster.changed(); } } }
+            HorizontalLayout { Label { text: "Scritta Kalulu"; horizontal-stretch: 1; } Switch { label: "Scritta Kalulu"; on <=> Poster.logo; toggled => { Poster.changed(); } } }
+        }
+    }
+}

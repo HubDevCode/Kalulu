@@ -54,6 +54,8 @@ export global Sound {
 
     // Timer di spegnimento: quanto manca, vuoto se è spento.
     in property <string> sleep-left;
+    // L'ultima durata scelta.
+    in-out property <int> sleep-minutes: 30;
     in-out property <bool> sleep-fade: true;
     in-out property <bool> sleep-finish;
     // Minuti; -1 a fine brano, -2 a fine coda, 0 lo spegne.
@@ -235,25 +237,212 @@ export component TempoControls inherits VerticalLayout {
     }
 }
 
+// Una rotella coi numeri: si trascina, si gira o si tocca il numero vicino.
+component Wheel inherits Rectangle {
+    in property <int> count;
+    in property <string> label;
+    in-out property <int> value;
+    callback turned;
+    // Quanti scatti si sono fatti, senza limiti: da 59 a 0 è uno scatto solo.
+    property <int> clicks: root.count * 1000 + root.value;
+    property <float> at: root.clicks - root.held;
+    property <float> held;
+    animate at { duration: touch.pressed ? 0ms : 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    property <int> middle: round(root.at);
+    function step(n: int) { root.set(root.clicks + n); }
+    public function set(n: int) { root.clicks = n; root.value = mod(n, root.count); root.turned(); }
+    changed value => { if mod(root.clicks, root.count) != root.value { root.clicks = root.clicks - mod(root.clicks, root.count) + root.value; } }
+    height: 168px;
+    horizontal-stretch: 1;
+    border-radius: Theme.extra-large;
+    background: Theme.container-highest;
+    clip: true;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.count - 1;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    for i in 5: Text {
+        property <int> number: root.middle + i - 2;
+        property <float> away: abs(self.number - root.at);
+        text: (mod(self.number, root.count) < 10 ? "0" : "") + mod(self.number, root.count);
+        x: 0; width: 100%;
+        y: root.height / 2 - self.height / 2 + (self.number - root.at) * 58px;
+        height: 60px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: max(24px, 48px - self.away * 20px);
+        font-weight: 600;
+        color: self.away < 0.5 ? Theme.on-surface : Theme.on-surface-variant;
+        opacity: clamp(1.15 - self.away * 0.55, 0, 1);
+    }
+    touch := TouchArea {
+        mouse-cursor: grab;
+        moved => { root.held = (self.mouse-y - self.pressed-y) / 58px; }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up {
+                if abs(root.held) < 0.15 {
+                    root.held = 0;
+                    if self.mouse-y < root.height * 32% { root.step(-1); } else if self.mouse-y > root.height * 68% { root.step(1); }
+                } else {
+                    root.set(round(root.clicks - root.held));
+                    root.held = 0;
+                }
+            } else if e.kind == PointerEventKind.cancel { root.held = 0; }
+        }
+        scroll-event(e) => { if e.delta-y != 0px { root.step(e.delta-y > 0px ? -1 : 1); } return accept; }
+    }
+}
+
+component StopButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> first;
+    callback clicked;
+    horizontal-stretch: 1;
+    min-width: 0px; preferred-width: 0px;
+    height: 44px;
+    border-top-left-radius: root.first || root.on ? 22px : 8px;
+    border-bottom-left-radius: self.border-top-left-radius;
+    border-top-right-radius: !root.first || root.on ? 22px : 8px;
+    border-bottom-right-radius: self.border-top-right-radius;
+    animate border-top-left-radius, border-top-right-radius, background { duration: 200ms; easing: ease-out; }
+    background: root.on ? Theme.primary : Theme.secondary-container;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { width: 18px; height: 18px; source: root.on ? @image-url("../assets/icons/check.svg") : root.icon; tint: root.on ? Theme.on-primary : Theme.on-secondary-container; } }
+        Label { text: root.text; font-weight: 600; color: root.on ? Theme.on-primary : Theme.on-secondary-container; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component SleepOption inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> first;
+    in property <bool> enabled: true;
+    in-out property <bool> on;
+    background: Theme.container-highest;
+    border-top-left-radius: root.first ? 16px : 4px;
+    border-top-right-radius: root.first ? 16px : 4px;
+    border-bottom-left-radius: root.first ? 4px : 16px;
+    border-bottom-right-radius: root.first ? 4px : 16px;
+    opacity: root.enabled ? 1 : 0.38;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.on;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.on = !root.on; }
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: root.text; font-size: 16px; }
+            Muted { text: root.note; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 20px; height: 20px;
+                border-radius: 4px;
+                border-width: root.on ? 0px : 2px;
+                border-color: Theme.on-surface-variant;
+                background: root.on ? Theme.primary : transparent;
+                if root.on: Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/check.svg"); tint: Theme.on-primary; }
+            }
+        }
+    }
+    TouchArea { enabled: root.enabled; clicked => { root.on = !root.on; } }
+}
+
+component OutlinedButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> filled;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 40px;
+    border-radius: tap.pressed ? 8px : 20px;
+    animate border-radius { duration: 150ms; }
+    border-width: root.filled ? 0px : 1px;
+    border-color: Theme.outline-variant;
+    background: root.filled ? Theme.primary : Theme.on-surface.with-alpha(tap.has-hover ? 8% : 0%);
+    opacity: root.enabled ? 1 : 0.38;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout { padding-left: 22px; padding-right: 22px; Label { text: root.text; font-weight: 600; color: root.filled ? Theme.on-primary : Theme.primary; } }
+    tap := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// Il timer di Meld: due rotelle, la fine del brano o della coda, e come ci si ferma.
 export component SleepControls inherits VerticalLayout {
     callback done;
+    in property <bool> titled: true;
+    // 1 fine del brano, 2 fine della playlist.
+    property <int> stop;
+    property <bool> active: Sound.sleep-left != "";
+    property <int> minutes: hours-now * 60 + minutes-now;
+    property <int> hours-now: Sound.sleep-minutes / 60;
+    property <int> minutes-now: mod(Sound.sleep-minutes, 60);
     spacing: 16px;
-    if Sound.sleep-left != "": Label { text: "La musica si ferma tra " + Sound.sleep-left; font-size: 16px; font-weight: 600; color: Theme.primary; }
-    FlexboxLayout {
+    if root.titled: VerticalLayout {
+        spacing: 12px;
+        HorizontalLayout { alignment: center; Icon { source: @image-url("../assets/icons/sleep.svg"); tint: Theme.primary; } }
+        Heading { text: "Timer di spegnimento"; horizontal-alignment: center; }
+    }
+    if root.active: VerticalLayout {
         spacing: 8px;
-        for minutes in [5, 10, 15, 30, 45, 60, 90]: Chip { text: minutes + " min"; clicked => { Sound.sleep(minutes); root.done(); } }
-        Chip { text: "Fine del brano"; clicked => { Sound.sleep(-1); root.done(); } }
-        Chip { text: "Fine della coda"; clicked => { Sound.sleep(-2); root.done(); } }
+        Label { text: Sound.sleep-left == "fine brano" ? "Fine del brano attuale" : Sound.sleep-left == "fine coda" ? "Fine della playlist" : "Rimanente: " + Sound.sleep-left; font-size: 18px; font-weight: 600; horizontal-alignment: center; }
+        if Sound.sleep-fade: Muted { text: "L'audio si attenuerà nell'ultimo minuto"; horizontal-alignment: center; }
+    }
+    if !root.active: HorizontalLayout {
+        opacity: root.stop == 0 ? 1 : 0.38;
+        animate opacity { duration: 150ms; }
+        spacing: 8px;
+        VerticalLayout { spacing: 6px; horizontal-stretch: 1; hours := Wheel { label: "Ore"; count: 24; value <=> root.hours-now; turned => { root.stop = 0; } } Muted { text: "Ore"; horizontal-alignment: center; } }
+        Label { text: ":"; font-size: 45px; height: 168px; }
+        VerticalLayout { spacing: 6px; horizontal-stretch: 1; minutes := Wheel { label: "Minuti"; count: 60; value <=> root.minutes-now; turned => { root.stop = 0; } } Muted { text: "Minuti"; horizontal-alignment: center; } }
+    }
+    if !root.active: HorizontalLayout {
+        spacing: 2px;
+        StopButton { text: "Fine del brano"; first: true; on: root.stop == 1; icon: @image-url("../assets/icons/note.svg"); clicked => { root.stop = root.stop == 1 ? 0 : 1; } }
+        StopButton { text: "Fine della playlist"; on: root.stop == 2; icon: @image-url("../assets/icons/queue.svg"); clicked => { root.stop = root.stop == 2 ? 0 : 2; } }
+    }
+    if !root.active: VerticalLayout {
+        spacing: 2px;
+        SleepOption { first: true; text: "Finisci il brano"; note: "Allo scadere del tempo lascia finire quello che suona"; enabled: root.stop == 0; on <=> Sound.sleep-finish; }
+        SleepOption { text: "Dissolvenza"; note: "Abbassa piano il volume nell'ultimo minuto"; on <=> Sound.sleep-fade; }
     }
     HorizontalLayout {
-        Label { text: "Abbassa piano il volume"; horizontal-stretch: 1; }
-        Switch { label: "Abbassa piano il volume"; on <=> Sound.sleep-fade; }
+        spacing: 8px;
+        if !root.active: OutlinedButton { text: "Reimposta"; enabled: root.stop != 0 || root.minutes != Sound.sleep-minutes; clicked => { root.stop = 0; root.hours-now = Sound.sleep-minutes / 60; root.minutes-now = mod(Sound.sleep-minutes, 60); } }
+        Rectangle { horizontal-stretch: 1; }
+        if root.titled: OutlinedButton { text: root.active ? "Chiudi" : "Annulla"; clicked => { root.done(); } }
+        OutlinedButton {
+            filled: true;
+            text: root.active ? "Annulla timer" : "Avvia";
+            enabled: root.active || root.stop != 0 || root.minutes > 0;
+            clicked => {
+                if root.active { Sound.sleep(0); }
+                else if root.stop != 0 { Sound.sleep(-root.stop); }
+                else { Sound.sleep-minutes = root.minutes; Sound.sleep(root.minutes); }
+                root.done();
+            }
+        }
     }
-    HorizontalLayout {
-        Label { text: "Lascia finire il brano"; horizontal-stretch: 1; }
-        Switch { label: "Lascia finire il brano"; on <=> Sound.sleep-finish; }
-    }
-    if Sound.sleep-left != "": HorizontalLayout { alignment: end; Button { text: "Spegni il timer"; tonal: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Sound.sleep(0); root.done(); } } }
 }
 
 export component EqualizerPage inherits ScrollView {
@@ -300,6 +489,6 @@ export component EqualizerPage inherits ScrollView {
             }
         }
         Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: "Velocità e tonalità"; } TempoControls { } } }
-        Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: "Timer di spegnimento"; } SleepControls { } } }
+        Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: "Timer di spegnimento"; } SleepControls { titled: false; } } }
     }
 }

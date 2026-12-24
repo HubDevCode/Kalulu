@@ -1,7 +1,7 @@
 // Il cambio di brano: trascinando si vede arrivare l'altra copertina, e lo stesso quando cambia da solo.
 import { Theme, Song, Look, CoverStyle, Wave } from "theme.slint";
 import { Player } from "state.slint";
-import { Cover, Label, Muted } from "widgets.slint";
+import { Cover, Icon, Label, Muted } from "widgets.slint";
 import { Marquee } from "touches.slint";
 import { LoadingShape } from "shapes.slint";
 
@@ -91,7 +91,39 @@ component Slide inherits Rectangle {
     @children
 }
 
+component ModeButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> first;
+    callback clicked;
+    width: 46px; height: 40px;
+    border-top-left-radius: root.first || root.on ? 20px : 8px;
+    border-bottom-left-radius: self.border-top-left-radius;
+    border-top-right-radius: !root.first || root.on ? 20px : 8px;
+    border-bottom-right-radius: self.border-top-right-radius;
+    animate border-top-left-radius, border-top-right-radius, background { duration: 200ms; easing: ease-out; }
+    background: root.on ? Theme.primary : Theme.container-highest;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    property <bool> busy: root.on && Player.video-busy && !root.first;
+    if root.busy: LoadingShape { width: 26px; tint: Theme.on-primary; }
+    if !root.busy: Icon { width: 20px; height: 20px; source: root.icon; tint: root.on ? Theme.on-primary : Theme.on-surface-variant; }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+// Copertina o videoclip, sotto a «In riproduzione».
+export component ModeSwitch inherits HorizontalLayout {
+    spacing: 2px;
+    ModeButton { label: "Brano"; first: true; on: !Player.video-on; icon: @image-url("../assets/icons/headphones.svg"); clicked => { if Player.video-on { Player.show-video(false); } } }
+    ModeButton { label: "Video"; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { if !Player.video-on { Player.show-video(true); } } }
+}
+
 export component CoverSlide inherits Slide {
+    property <bool> filming: Player.video-on && Player.video.width > 0;
     in property <bool> arm: true;
     in property <length> size: min(root.width, root.height);
     property <length> gap: (root.width - root.size) / 2;
@@ -111,7 +143,19 @@ export component CoverSlide inherits Slide {
         song: root.song;
         playing: Player.playing && !root.moving;
         progress: Player.progress;
-        opacity: clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
+        opacity: root.filming ? 0 : clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
+        animate opacity { duration: root.moving ? 0ms : 250ms; }
+    }
+    if root.filming: Rectangle {
+        property <float> shape: Player.video.width / max(1, Player.video.height);
+        width: min(root.width, root.height * self.shape);
+        height: self.width / self.shape;
+        x: (root.width - self.width) / 2 + root.shift;
+        y: (root.height - self.height) / 2;
+        border-radius: Theme.medium;
+        background: black;
+        clip: true;
+        Image { width: 100%; height: 100%; source: Player.video; image-fit: contain; }
     }
 }
 

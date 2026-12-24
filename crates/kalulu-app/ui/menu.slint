@@ -1,11 +1,11 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, Kind } from "theme.slint";
-import { Player, Nav, Page, Dialog, Action, Lists, Imports } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, Switch, ButtonGroup } from "widgets.slint";
+import { Player, Nav, Page, Dialog, Action, Lists, Imports, MenuEntry, MenuGroup } from "state.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Slider, Switch, ButtonGroup } from "widgets.slint";
 import { SleepControls, TempoControls } from "sound.slint";
 import { Accounts, LoginDialog } from "accounts.slint";
 import { DevicesDialog, HelpDialog, ReportDialog } from "extra.slint";
-import { VersesCard } from "lyrics.slint";
+import { ShareCard } from "poster.slint";
 
 export component MenuRow inherits Rectangle {
     in property <image> icon;
@@ -31,37 +31,207 @@ export component MenuRow inherits Rectangle {
     tap := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
-// Le voci del menu: le stesse sul computer e sul telefono.
+// Le icone delle voci, nell'ordine di `menu.rs`.
+global MenuIcons {
+    out property <[image]> all: [
+        @image-url("../assets/icons/radio.svg"),
+        @image-url("../assets/icons/playlist-add.svg"),
+        @image-url("../assets/icons/share.svg"),
+        @image-url("../assets/icons/shuffle.svg"),
+        @image-url("../assets/icons/play-next.svg"),
+        @image-url("../assets/icons/queue.svg"),
+        @image-url("../assets/icons/remove.svg"),
+        @image-url("../assets/icons/pin.svg"),
+        @image-url("../assets/icons/library.svg"),
+        @image-url("../assets/icons/dislike.svg"),
+        @image-url("../assets/icons/block.svg"),
+        @image-url("../assets/icons/download.svg"),
+        @image-url("../assets/icons/check.svg"),
+        @image-url("../assets/icons/artist.svg"),
+        @image-url("../assets/icons/album.svg"),
+        @image-url("../assets/icons/info.svg"),
+        @image-url("../assets/icons/hide.svg"),
+        @image-url("../assets/icons/import.svg"),
+        @image-url("../assets/icons/edit.svg"),
+        @image-url("../assets/icons/delete.svg"),
+        @image-url("../assets/icons/group.svg"),
+        @image-url("../assets/icons/equalizer.svg"),
+        @image-url("../assets/icons/speed.svg"),
+        @image-url("../assets/icons/sleep.svg"),
+    ];
+    public function choose(action: Action) {
+        Nav.menu = false;
+        if action == Action.add { Nav.dialog = Dialog.playlist; }
+        else if action == Action.rename { Nav.dialog = Dialog.rename; }
+        else if action == Action.tempo { Nav.dialog = Dialog.tempo; }
+        else if action == Action.sleep { Nav.dialog = Dialog.sleep; }
+        else if action == Action.equalizer { Nav.go(Page.equalizer); Nav.visited(); }
+        else if action == Action.together { Nav.go(Page.together); Nav.visited(); }
+        else { Nav.act(action); }
+    }
+}
+
+component Pressable inherits Rectangle {
+    in property <string> label;
+    in property <color> ink: Theme.on-surface;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    clip: true;
+    @children
+    Rectangle { background: root.ink.with-alpha(tap.pressed ? 12% : tap.has-hover ? 8% : 0%); }
+    tap := TouchArea { clicked => { root.clicked(); } }
+}
+
+component MenuTile inherits Pressable {
+    in property <MenuEntry> entry;
+    in property <bool> first;
+    in property <bool> last;
+    label: root.entry.text;
+    ink: Theme.on-secondary-container;
+    clicked => { MenuIcons.choose(root.entry.act); }
+    background: Theme.secondary-container;
+    border-top-left-radius: root.first ? 28px : 6px;
+    border-bottom-left-radius: root.first ? 28px : 6px;
+    border-top-right-radius: root.last ? 28px : 6px;
+    border-bottom-right-radius: root.last ? 28px : 6px;
+    horizontal-stretch: 1;
+    min-width: 0px; preferred-width: 0px;
+    height: 88px;
+    VerticalLayout {
+        padding-left: 6px; padding-right: 6px;
+        alignment: center;
+        spacing: 6px;
+        HorizontalLayout { alignment: center; Icon { width: 26px; height: 26px; source: MenuIcons.all[root.entry.icon]; tint: Theme.on-secondary-container; } }
+        Label { text: root.entry.text; font-weight: 600; font-size: 13px; wrap: word-wrap; horizontal-alignment: center; color: Theme.on-secondary-container; }
+    }
+}
+
+component MenuHalf inherits Pressable {
+    in property <MenuEntry> entry;
+    in property <bool> first;
+    label: root.entry.text;
+    clicked => { MenuIcons.choose(root.entry.act); }
+    background: Theme.container-high;
+    border-top-left-radius: root.first ? 28px : 6px;
+    border-bottom-left-radius: root.first ? 28px : 6px;
+    border-top-right-radius: root.first ? 6px : 28px;
+    border-bottom-right-radius: root.first ? 6px : 28px;
+    horizontal-stretch: 1;
+    min-width: 0px; preferred-width: 0px;
+    height: 58px;
+    HorizontalLayout {
+        padding-left: 16px; padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { width: 22px; height: 22px; source: MenuIcons.all[root.entry.icon]; tint: Theme.on-surface; } }
+        VerticalLayout { alignment: center; Label { text: root.entry.text; font-weight: 600; wrap: word-wrap; } }
+    }
+}
+
+export component MenuLine inherits Pressable {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> note;
+    in property <bool> first;
+    in property <bool> last;
+    label: root.text;
+    background: Theme.container-high;
+    border-top-left-radius: root.first ? 28px : 6px;
+    border-top-right-radius: root.first ? 28px : 6px;
+    border-bottom-left-radius: root.last ? 28px : 6px;
+    border-bottom-right-radius: root.last ? 28px : 6px;
+    height: root.note == "" ? 56px : 68px;
+    HorizontalLayout {
+        padding-left: 20px; padding-right: 20px;
+        spacing: 16px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: Theme.on-surface; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Label { text: root.text; font-size: 16px; font-weight: 500; }
+            if root.note != "": Muted { text: root.note; }
+        }
+    }
+}
+
+// Il menu di Meld: chi è, i due tasti, le azioni grandi e poi i gruppi.
 export component MenuEntries inherits VerticalLayout {
     property <bool> song: Nav.subject.kind == Kind.song;
-    property <bool> artist: Nav.subject.kind == Kind.artist;
-    function act(action: Action) { Nav.menu = false; Nav.act(action); }
     alignment: start;
-    if !root.song: MenuRow { text: "Riproduci"; icon: @image-url("../assets/icons/play.svg"); clicked => { root.act(Action.play); } }
-    if !root.song: MenuRow { text: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { root.act(Action.shuffle); } }
-    if root.song: MenuRow { text: Nav.about.liked ? "Togli dai preferiti" : "Mi piace"; icon: Nav.about.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { root.act(Action.like); } }
-    if root.song: MenuRow { text: "Avvia radio"; icon: @image-url("../assets/icons/radio.svg"); clicked => { root.act(Action.radio); } }
-    if !root.artist: MenuRow { text: "Riproduci dopo"; icon: @image-url("../assets/icons/play-next.svg"); clicked => { root.act(Action.play-next); } }
-    if !root.artist: MenuRow { text: "Aggiungi alla coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { root.act(Action.enqueue); } }
-    if !root.artist: MenuRow { text: "Aggiungi a una playlist"; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Nav.menu = false; Nav.dialog = Dialog.playlist; } }
-    if !root.artist: MenuRow { text: Nav.about.downloaded ? "Togli lo scarico" : "Scarica"; icon: Nav.about.downloaded ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); clicked => { root.act(Action.download); } }
-    if Nav.about.can-save: MenuRow { text: Nav.about.saved ? "Togli dalla libreria" : "Salva nella libreria"; icon: @image-url("../assets/icons/library.svg"); clicked => { root.act(Action.save); } }
-    if Nav.about.has-artist: MenuRow { text: "Vai all'artista"; icon: @image-url("../assets/icons/artist.svg"); clicked => { root.act(Action.artist); } }
-    if Nav.about.has-album: MenuRow { text: "Vai all'album"; icon: @image-url("../assets/icons/album.svg"); clicked => { root.act(Action.album); } }
-    MenuRow { text: Nav.about.pinned ? "Togli dall'accesso rapido" : "Fissa nell'accesso rapido"; icon: @image-url("../assets/icons/home.svg"); clicked => { root.act(Action.pin); } }
-    if !Nav.about.own: MenuRow { text: "Copia il collegamento"; icon: @image-url("../assets/icons/link.svg"); clicked => { root.act(Action.share); } }
-    if Nav.about.inside: MenuRow { text: "Togli da questa playlist"; icon: @image-url("../assets/icons/remove.svg"); clicked => { root.act(Action.remove); } }
-    if Nav.about.own: MenuRow { text: "Rinomina"; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.menu = false; Nav.dialog = Dialog.rename; } }
-    if root.artist: MenuRow { text: "Cambia nome"; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.menu = false; Nav.dialog = Dialog.rename; } }
-    if Nav.about.convertible: MenuRow { text: "Copia tra le tue playlist"; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { root.act(Action.convert); } }
-    if Nav.subject.kind == Kind.playlist: MenuRow { text: "Esporta in un file"; icon: @image-url("../assets/icons/share.svg"); clicked => { root.act(Action.export); } }
-    if Nav.about.own: MenuRow { text: "Elimina la playlist"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.act(Action.delete); } }
-    if root.song && Nav.subject.song.id == Player.song.id: MenuRow { text: "Velocità e tonalità"; icon: @image-url("../assets/icons/speed.svg"); clicked => { Nav.menu = false; Nav.dialog = Dialog.tempo; } }
-    if root.song && Nav.subject.song.id == Player.song.id: MenuRow { text: "Timer di spegnimento"; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.menu = false; Nav.dialog = Dialog.sleep; } }
-    if root.song: MenuRow { text: "Dettagli"; icon: @image-url("../assets/icons/info.svg"); clicked => { root.act(Action.details); } }
-    if root.song: MenuRow { text: "Non consigliare più il brano"; icon: @image-url("../assets/icons/remove.svg"); clicked => { root.act(Action.block-song); } }
-    if Nav.about.has-artist || root.artist: MenuRow { text: "Non consigliare più l'artista"; icon: @image-url("../assets/icons/remove.svg"); clicked => { root.act(Action.block-artist); } }
-    if !root.song: MenuRow { text: Nav.page == Page.library ? "Nascondi dalla libreria" : "Nascondi dalla home"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.act(Action.hide); } }
+    spacing: 12px;
+    HorizontalLayout {
+        padding: 4px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            if Nav.subject.kind != Kind.artist: Art { width: 64px; height: 64px; song: Nav.subject.song; border-radius: 12px; }
+            if Nav.subject.kind == Kind.artist: ArtistArt { width: 80px; height: 80px; song: Nav.subject.song; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Label { text: Nav.subject.song.title; font-size: 16px; font-weight: 700; }
+            Muted { text: Nav.subject.song.artist; }
+        }
+        if !Nav.menu-player: HorizontalLayout {
+            spacing: 8px;
+            if root.song || Nav.about.can-save: VerticalLayout {
+                alignment: center;
+                Pressable {
+                    property <bool> on: root.song ? Nav.about.liked : Nav.about.saved;
+                    width: 52px; height: 52px;
+                    border-radius: self.on ? 26px : 16px;
+                    label: root.song ? "Mi piace" : "Salva nella libreria";
+                    background: self.on ? Theme.primary-container : Theme.secondary-container;
+                    clicked => { Nav.menu = false; Nav.act(root.song ? Action.like : Action.save); }
+                    Icon { source: parent.on ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); tint: parent.on ? Theme.on-primary-container : Theme.on-secondary-container; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Pressable {
+                    width: 52px; height: 52px;
+                    border-radius: 16px;
+                    label: "Riproduci";
+                    ink: Theme.on-primary;
+                    background: Theme.primary;
+                    clicked => { Nav.menu = false; Nav.act(Action.play); }
+                    Icon { width: 28px; height: 28px; source: @image-url("../assets/icons/play.svg"); tint: Theme.on-primary; }
+                }
+            }
+        }
+    }
+    if Nav.menu-player: Rectangle {
+        border-radius: 28px;
+        background: Theme.container-high;
+        HorizontalLayout {
+            padding-left: 20px; padding-right: 20px; padding-top: 10px; padding-bottom: 10px;
+            spacing: 14px;
+            VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/volume.svg"); tint: Theme.on-surface; } }
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Slider { track: 12px; value <=> Player.volume; changed-to(v) => { Player.set-volume(v); } } }
+            Label { width: 44px; text: round(Player.volume * 100) + "%"; font-weight: 600; horizontal-alignment: right; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 2px;
+        for entry[i] in Nav.menu-tiles: MenuTile { entry: entry; first: i == 0; last: i == Nav.menu-tiles.length - 1; }
+    }
+    for group in Nav.menu-groups: VerticalLayout {
+        if group.pair: HorizontalLayout {
+            spacing: 2px;
+            for entry[i] in group.rows: MenuHalf { entry: entry; first: i == 0; }
+        }
+        if !group.pair: VerticalLayout {
+            spacing: 2px;
+            for entry[i] in group.rows: MenuLine {
+                icon: MenuIcons.all[entry.icon]; text: entry.text; note: entry.note;
+                first: i == 0; last: i == group.rows.length - 1;
+                clicked => { MenuIcons.choose(entry.act); }
+            }
+        }
+    }
 }
 
 // Menu del tasto destro sul computer: si apre dove si è cliccato.
@@ -72,38 +242,23 @@ export component PopupMenu inherits Rectangle {
         pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.down { Nav.menu = false; } }
     }
     box := Rectangle {
-        property <length> tall: min(list.preferred-height + 76px, root.height - 24px);
+        property <length> tall: min(list.preferred-height, root.height - 24px);
         property <float> shown: Nav.menu ? 1 : 0;
         animate shown { duration: 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
         x: clamp(Nav.menu-x, 12px, max(12px, root.width - self.width - 12px));
         y: clamp(Nav.menu-y, 12px, max(12px, root.height - self.tall - 12px));
-        width: 280px;
+        width: 380px;
         height: self.tall * (0.7 + 0.3 * self.shown);
         opacity: self.shown;
-        border-radius: Theme.small;
-        background: Theme.container-high;
+        border-radius: Theme.extra-large;
+        background: Theme.container;
         drop-shadow-blur: 24px;
         drop-shadow-color: #00000090;
         clip: true;
         TouchArea { }
-        VerticalLayout {
-            HorizontalLayout {
-                height: 64px;
-                padding: 10px;
-                spacing: 12px;
-                Art { width: 44px; song: Nav.subject.song; border-radius: Nav.subject.kind == Kind.artist ? 22px : Theme.thumb; }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 2px;
-                    Label { text: Nav.subject.song.title; font-weight: 700; }
-                    Muted { text: Nav.subject.song.artist; }
-                }
-            }
-            Rectangle { height: 1px; background: Theme.outline-variant.with-alpha(50%); }
-            Flickable {
-                content-height: list.preferred-height;
-                list := MenuEntries { width: 280px; padding: 6px; }
-            }
+        Flickable {
+            content-height: list.preferred-height;
+            list := MenuEntries { width: 380px; padding: 12px; }
         }
     }
 }
@@ -175,7 +330,7 @@ export component Dialogs inherits Rectangle {
     function close() { Nav.dialog = Dialog.none; }
     TouchArea { enabled: root.open; clicked => { root.close(); } }
     Rectangle {
-        width: min(root.width - 32px, 480px);
+        width: min(root.width - 32px, Nav.dialog == Dialog.sleep || Nav.dialog == Dialog.share || Nav.dialog == Dialog.verses ? 560px : 480px);
         height: min(root.height - 48px, inside.preferred-height);
         y: (root.height - self.height) / 2 + (1 - root.shown) * 24px;
         opacity: root.shown;
@@ -187,19 +342,20 @@ export component Dialogs inherits Rectangle {
             padding: 24px;
             spacing: 18px;
             alignment: start;
-            HorizontalLayout {
+            // Il timer ha la sua intestazione, con la luna in mezzo.
+            if Nav.dialog != Dialog.sleep: HorizontalLayout {
                 Heading {
                     horizontal-stretch: 1;
-                    text: Nav.dialog == Dialog.sleep ? "Timer di spegnimento" : Nav.dialog == Dialog.tempo ? "Velocità e tonalità"
+                    text: Nav.dialog == Dialog.tempo ? "Velocità e tonalità"
                         : Nav.dialog == Dialog.playlist ? "Aggiungi a una playlist" : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? "Rinomina l'artista" : "Rinomina la playlist")
                         : Nav.dialog == Dialog.spotify ? "Collega Spotify" : Nav.dialog == Dialog.google ? "Collega YouTube Music"
                         : Nav.dialog == Dialog.lastfm ? "Collega Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Collega ListenBrainz" : Nav.dialog == Dialog.teal ? "Collega teal.fm"
-                        : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : Nav.dialog == Dialog.import ? "Importa"
+                        : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : Nav.dialog == Dialog.share ? "Condividi" : Nav.dialog == Dialog.import ? "Importa"
                         : Nav.dialog == Dialog.devices ? "Dove si sente la musica" : Nav.dialog == Dialog.help ? "Scorciatoie" : Nav.dialog == Dialog.report ? "Resoconto degli errori" : "";
                 }
                 IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
-            if Nav.dialog == Dialog.verses: VersesCard { done => { root.close(); } }
+            if Nav.dialog == Dialog.verses || Nav.dialog == Dialog.share: ShareCard { room: root.height - 170px; words: Nav.dialog == Dialog.verses; done => { root.close(); } }
             if Nav.dialog == Dialog.import: ImportDialog { done => { root.close(); } }
             if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }
             if Nav.dialog == Dialog.help: HelpDialog { room: root.height - 160px; }

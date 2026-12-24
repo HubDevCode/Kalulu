@@ -2,11 +2,16 @@
 
 use super::*;
 use kalulu_player::film::{Film, Picture};
+use kalulu_youtube::Segment;
 use kalulu_visuals::{Clip, Settings, Source};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 
 /// Il lato corto dei filmati: di più non si nota e scalda il computer.
 const SIDE: u32 = 480;
+/// I videoclip che si è scelto di guardare si vedono più grandi.
+const SHARP: u32 = 720;
+/// Millisecondi di distanza dalla musica oltre i quali si salta al punto giusto.
+const JUMP: u64 = 1500;
 /// Al massimo venticinque immagini al secondo.
 const FRAME: Duration = Duration::from_millis(38);
 /// Immagini pronte in anticipo: circa mezzo secondo, una ventina di MB.
@@ -152,6 +157,7 @@ pub(super) fn connect(app: &App) {
             e.show_motion();
         })
     });
+    app.global::<Player>().on_show_video(|on| with(|e| e.set_video(on)));
     motion.on_clear(|| {
         with(|e| {
             let visuals = e.visuals.clone();
@@ -163,7 +169,149 @@ pub(super) fn connect(app: &App) {
     });
 }
 
+/// L'orologio della musica, per i videoclip: dove si era, quando, e se suona.
+pub(super) type Beat = Arc<Mutex<(u64, Instant, bool)>>;
+
+fn now(beat: &Beat) -> (u64, bool) {
+    let (ms, at, playing) = *beat.lock().unwrap();
+    (if playing { ms + at.elapsed().as_millis() as u64 } else { ms }, playing)
+}
+
+/// Dove si trova nel videoclip un punto del brano.
+fn there(map: &[Segment], ms: u64) -> u64 {
+    match map.iter().rev().find(|s| s.from <= ms) {
+        Some(s) => s.to + (ms - s.from).min(s.length),
+        None => map.first().map_or(ms, |s| s.to.saturating_sub(s.from - ms)),
+    }
+}
+
+/// Mostra il videoclip seguendo la musica: se si è indietro salta delle immagini, se si va altrove lo segue.
+fn follow(clip: &Clip, map: &[Segment], beat: &Beat, stop: &Arc<AtomicBool>) -> Result<(), sound::decoder::Error> {
+    let mut film = Film::open(&clip.url, &clip.headers, SHARP)?;
+    let mut patience = JUMP;
+    let mut last = None;
+    while !stop.load(Relaxed) {
+        let place = there(map, now(beat).0);
+        if place > JUMP && last.is_none() {
+            film.seek(place)?;
+        }
+        let Some(picture) = film.next()? else {
+            // Il video è finito prima del brano: può servire di nuovo se si torna indietro.
+            let end = last.unwrap_or(0);
+            while !stop.load(Relaxed) && there(map, now(beat).0) + JUMP > end {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            last = None;
+            film.seek(there(map, now(beat).0))?;
+            continue;
+        };
+        last = Some(picture.at_ms);
+        // Si aspetta il momento dell'immagine, tenendo d'occhio la musica.
+        loop {
+            let place = there(map, now(beat).0);
+            if stop.load(Relaxed) {
+                return Ok(());
+            }
+            if picture.at_ms.abs_diff(place) > patience {
+                film.seek(place)?;
+                // La rete può metterci un po': non si salta di nuovo subito.
+                patience = JUMP * 5;
+                break;
+            }
+            if picture.at_ms > place + 12 {
+                std::thread::sleep(Duration::from_millis((picture.at_ms - place).min(80)));
+                continue;
+            }
+            if picture.at_ms + 120 > place {
+                patience = JUMP;
+                let pixels = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&picture.pixels, picture.width, picture.height);
+                let stop = stop.clone();
+                on_screen(move |e| {
+                    if !stop.load(Relaxed) {
+                        e.ui(|app| {
+                            let player = app.global::<Player>();
+                            player.set_video(Image::from_rgb8(pixels));
+                            player.set_video_busy(false);
+                        });
+                    }
+                });
+            }
+            break;
+        }
+    }
+    Ok(())
+}
+
 impl Engine {
+    /// Dalla copertina al videoclip e ritorno. Vale anche per i brani dopo, finché non si torna indietro.
+    fn set_video(&self, on: bool) {
+        self.watching.set(on);
+        self.show_video(true);
+        self.show_motion();
+    }
+
+    /// Fa partire il videoclip del brano in ascolto, se si sta guardando.
+    fn show_video(&self, asked: bool) {
+        let state = self.state.borrow().clone();
+        let Some(app) = self.app.upgrade() else { return };
+        let player = app.global::<Player>();
+        let song = state.song.clone().filter(|s| !s.id.starts_with("local_") && !s.is_podcast());
+        player.set_has_video(song.is_some());
+        let wanted = song.filter(|_| self.watching.get());
+        let id = wanted.as_ref().map(|s| s.id.clone()).unwrap_or_default();
+        if *self.watched.borrow() == id {
+            return;
+        }
+        self.watched.replace(id.clone());
+        if let Some(old) = self.video.take() {
+            old.store(true, Relaxed);
+        }
+        player.set_video(Default::default());
+        player.set_video_on(wanted.is_some());
+        player.set_video_busy(wanted.is_some());
+        let Some(song) = wanted else { return };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.video.replace(Some(stop.clone()));
+        let (visuals, beat) = (self.visuals.clone(), self.beat.clone());
+        std::thread::spawn(move || {
+            let found = visuals.film(&song);
+            if stop.load(Relaxed) {
+                return;
+            }
+            let problem = match found {
+                Ok(Some((clip, map))) => follow(&clip, &map, &beat, &stop).err().map(|e| {
+                    eprintln!("videoclip: {e}");
+                    "Non riesco ad aprire il videoclip"
+                }),
+                Ok(None) => Some("Questo brano non ha un videoclip"),
+                Err(e) => {
+                    eprintln!("videoclip: {e}");
+                    Some("Non riesco a trovare il videoclip")
+                }
+            };
+            let Some(text) = problem.filter(|_| !stop.load(Relaxed)) else { return };
+            on_screen(move |e| {
+                if *e.watched.borrow() != id {
+                    return;
+                }
+                e.ui(|app| {
+                    let player = app.global::<Player>();
+                    player.set_video_on(false);
+                    player.set_video_busy(false);
+                });
+                if asked {
+                    e.watching.set(false);
+                    e.toast(text);
+                }
+            });
+        });
+    }
+
+    /// Dice ai videoclip a che punto è la musica.
+    pub(super) fn keep_beat(&self, ms: u64, playing: bool) {
+        *self.beat.lock().unwrap() = (ms, Instant::now(), playing);
+    }
+
     pub(super) fn fill_motion(&self, app: &App) {
         let (motion, saved) = (app.global::<Motion>(), self.saved.borrow().motion.clone());
         motion.set_covers(saved.covers);
@@ -181,9 +329,10 @@ impl Engine {
 
     /// Cerca il filmato del brano in ascolto, ma solo se la copertina si vede.
     pub(super) fn show_motion(&self) {
+        self.show_video(false);
         let Some(app) = self.app.upgrade() else { return };
         let state = self.state.borrow().clone();
-        let seen = app.global::<Nav>().get_cover_seen() && !self.saved.borrow().motion.sources().is_empty();
+        let seen = app.global::<Nav>().get_cover_seen() && !self.watching.get() && !self.saved.borrow().motion.sources().is_empty();
         self.visuals.show(state.song.as_ref().filter(|_| seen));
         if let Some(reel) = &*self.reel.borrow() {
             reel.pause(!state.playing);
@@ -274,5 +423,20 @@ impl Engine {
                 reel.pause(!seen);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_film_follows_the_song() {
+        // Il video ha dieci secondi di scena iniziale e una pausa a metà.
+        let map = [Segment { from: 0, to: 10_000, length: 60_000 }, Segment { from: 60_000, to: 85_000, length: 50_000 }];
+        assert_eq!((there(&map, 0), there(&map, 5_000), there(&map, 61_000)), (10_000, 15_000, 86_000));
+        assert_eq!((there(&map, 500_000), there(&[], 7)), (135_000, 7));
+        let late = [Segment { from: 4_000, to: 9_000, length: 1_000 }];
+        assert_eq!(there(&late, 1_000), 6_000);
     }
 }

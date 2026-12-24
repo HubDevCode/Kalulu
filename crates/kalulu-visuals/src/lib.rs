@@ -356,6 +356,13 @@ impl Visuals {
         }))
     }
 
+    /// Il videoclip da guardare a tempo col brano, e dove si trova ogni pezzo della musica.
+    pub fn film(&self, song: &Song) -> Result<Option<(Clip, Vec<Segment>)>, Error> {
+        let map = if song.is_video() { Vec::new() } else { self.music_video(song)?.map(|c| c.map).unwrap_or_default() };
+        let clip = self.video_clip(song, &HashSet::new())?;
+        Ok(clip.map(|clip| (Clip { parts: Vec::new(), ..clip }, map)))
+    }
+
     /// Il videoclip di un brano, con la corrispondenza dei tempi se YouTube la dà. Si ricorda per un mese.
     pub fn music_video(&self, song: &Song) -> Result<Option<Counterpart>, Error> {
         if let Ok(Some((saved, age))) = self.0.data.get_with_age::<Option<Saved>>(VIDEOS, &song.id)

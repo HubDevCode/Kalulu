@@ -115,6 +115,10 @@ impl Engine {
         }
     }
 
+    pub(super) fn song_address(&self, id: &str) -> String {
+        if self.saved.borrow().choices.song_link { kalulu_desktop::song_link(id) } else { format!("https://music.youtube.com/watch?v={id}") }
+    }
+
     // Avvisi
 
     pub(super) fn toast(&self, text: &str) {
@@ -187,7 +191,13 @@ impl Engine {
             note: quantity(p.song_count as usize).into(),
         });
         self.ui(|app| {
-            app.global::<Nav>().set_about(about);
+            let nav = app.global::<Nav>();
+            let library = nav.get_page() == Page::Library;
+            let asked = crate::menu::Asked { kind: item.kind, about: &about, player: nav.get_menu_player(), library };
+            let (tiles, groups) = crate::menu::models(crate::menu::build(&asked));
+            nav.set_menu_tiles(tiles);
+            nav.set_menu_groups(groups);
+            nav.set_about(about);
             app.global::<Lists>().set_playlists(list(choices.collect()));
         });
     }
@@ -222,7 +232,7 @@ impl Engine {
             Action::Like => self.gather(&item, |e, songs| songs.first().into_iter().for_each(|s| e.like(s))),
             Action::Download => self.download(&item, &place),
             Action::Share => match address(&place).map(|a| self.shared(&place, a)) {
-                Some(address) => self.copy(&address, "Collegamento copiato"),
+                Some(address) => self.share(&item, address),
                 None => self.toast("Questo non ha un collegamento"),
             },
             Action::Artist => {
@@ -302,6 +312,8 @@ impl Engine {
                 self.gather(&item, move |e, songs| e.create_playlist(name, songs));
             }
             Action::Details => self.show_details(song),
+            // Questi li apre la finestra.
+            Action::Add | Action::Rename | Action::Tempo | Action::Sleep | Action::Equalizer | Action::Together => {}
         }
     }
 

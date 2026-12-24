@@ -17,6 +17,7 @@ mod places;
 mod prefs;
 mod recap;
 mod rooms;
+mod share;
 mod stats;
 mod tone;
 mod track;
@@ -91,6 +92,7 @@ struct Saved {
     motion: kalulu_visuals::Settings,
     remote: kalulu_remote::Settings,
     library: library::View,
+    poster: crate::poster::Style,
 }
 
 impl Default for Saved {
@@ -111,6 +113,7 @@ impl Default for Saved {
             motion: Default::default(),
             remote: Default::default(),
             library: Default::default(),
+            poster: Default::default(),
         }
     }
 }
@@ -155,6 +158,12 @@ pub struct Engine {
     seen_devices: RefCell<Option<(Arc<kalulu_connect::State>, Arc<kalulu_cast::State>)>>,
     visuals: kalulu_visuals::Visuals,
     reel: RefCell<Option<motion::Reel>>,
+    sharing: RefCell<share::Sharing>,
+    /// Si guardano i videoclip al posto delle copertine; di quale brano, e come fermarlo.
+    watching: Cell<bool>,
+    watched: RefCell<String>,
+    video: RefCell<Option<Arc<AtomicBool>>>,
+    beat: motion::Beat,
     /// L'immagine e il filmato in cima alla pagina di un artista.
     portrait: RefCell<Option<String>>,
     artist_reel: RefCell<Option<motion::Reel>>,
@@ -449,6 +458,11 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         seen_devices: Default::default(),
         visuals,
         reel: Default::default(),
+        sharing: Default::default(),
+        watching: Default::default(),
+        watched: Default::default(),
+        video: Default::default(),
+        beat: Arc::new(Mutex::new((0, Instant::now(), false))),
         portrait: Default::default(),
         artist_reel: Default::default(),
         remote,
@@ -621,6 +635,7 @@ fn connect(app: &App) {
     outside::connect(app);
     recap::connect(app);
     rooms::connect(app);
+    share::connect(app);
     stats::connect(app);
     tone::connect(app);
     trail::connect(app);
@@ -1069,6 +1084,7 @@ impl Engine {
 
     fn show_position(&self) {
         let at = self.position();
+        self.keep_beat(at.ms, self.state.borrow().playing);
         self.ui(|app| {
             let ui = app.global::<Player>();
             if !ui.get_dragging() {

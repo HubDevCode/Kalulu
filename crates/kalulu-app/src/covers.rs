@@ -156,6 +156,16 @@ impl Covers {
     }
 }
 
+/// Una copertina grande, subito: da chiamare fuori dal thread della grafica.
+pub fn picture(dir: &Path, url: &str) -> Option<(image::RgbImage, [u8; 3])> {
+    let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build().into();
+    let found = load(&agent, dir, (url.into(), LARGE));
+    let pixels = found.pixels?;
+    let raw = pixels.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+    let image = image::RgbImage::from_raw(pixels.width(), pixels.height(), raw)?;
+    Some((image, [found.tint.red, found.tint.green, found.tint.blue]))
+}
+
 fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
     let mut hasher = DefaultHasher::new();
     key.hash(&mut hasher);

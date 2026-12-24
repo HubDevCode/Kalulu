@@ -8,6 +8,8 @@ mod engine;
 mod fonts;
 mod mixing;
 mod bunny;
+mod menu;
+mod poster;
 mod shapes;
 mod theme;
 
