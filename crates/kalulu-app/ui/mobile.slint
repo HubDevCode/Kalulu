@@ -253,12 +253,13 @@ export component MobilePlayer inherits Rectangle {
             Player.canvas-bare = false;
         }
         root.by-itself = false;
-        idle.running = false;
         idle.running = root.quiet && !Player.canvas-bare;
+        // Spegnerlo e riaccenderlo qui dentro non lo farebbe ripartire da capo.
+        idle.restart();
     }
     changed quiet => { idle.running = root.quiet && !Player.canvas-bare; }
     property <bool> bared: Player.canvas-bare;
-    changed bared => { if !root.bared { idle.running = false; idle.running = root.quiet; } }
+    changed bared => { if !root.bared { idle.running = root.quiet; idle.restart(); } }
     idle := Timer { interval: 3s; running: false; triggered => { self.running = false; if root.quiet && !Player.canvas-bare { root.by-itself = true; Player.canvas-bare = true; } } }
     Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
 

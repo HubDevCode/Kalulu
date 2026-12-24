@@ -7,7 +7,7 @@ import { ContainedLoading } from "shapes.slint";
 import { SectionTitle, Carousel, SongPages, MoodGrid, SpeedDial } from "carousel.slint";
 import { Spots } from "spots.slint";
 import { Problem } from "pages.slint";
-import { IconButton, ChipRow, SongRow } from "widgets.slint";
+import { Muted, IconButton, ChipRow, SongRow } from "widgets.slint";
 
 // Le righe di Meld, nel suo ordine (HomeShelfBuilder). Le stesse sul computer e sul telefono.
 export component HomePage inherits Rectangle {
@@ -65,11 +65,16 @@ export component HomePage inherits Rectangle {
             y: Look.over; height: 64px;
             padding-left: 8px; padding-right: 8px;
             VerticalLayout { alignment: center; IconButton { label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } } }
-            Rectangle {
-                horizontal-stretch: 1;
-                Image { x: 8px; height: 22px; width: min(parent.width - 16px, 128px); image-fit: contain; horizontal-alignment: left; source: @image-url("../assets/logo.png"); }
-            }
+            Rectangle { horizontal-stretch: 1; }
             for spot in Spots.icons: VerticalLayout { alignment: center; IconButton { label: spot.text; icon: Spots.icon(spot.id); clicked => { Spots.visit(spot.id); } } }
+        }
+        // Al centro dello schermo, con il saluto sotto.
+        VerticalLayout {
+            y: Look.over; height: 64px;
+            x: (root.width - self.width) / 2; width: 118px;
+            alignment: center; spacing: 3px;
+            Image { height: 20px; image-fit: contain; source: @image-url("../assets/logo.png"); }
+            Muted { text: Nav.greeting; horizontal-alignment: center; }
         }
     }
 }

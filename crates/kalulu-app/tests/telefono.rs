@@ -1,0 +1,257 @@
+//! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
+
+use kalulu_app::{App, Look, Lyrics, Nav, Page, Player};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use std::{fs, io::BufWriter, path::Path};
+
+struct Here(Rc<MinimalSoftwareWindow>, Instant);
+
+impl Platform for Here {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        Ok(self.0.clone())
+    }
+
+    fn duration_since_start(&self) -> Duration {
+        self.1.elapsed()
+    }
+}
+
+struct Phone {
+    window: Rc<MinimalSoftwareWindow>,
+    at: RefCell<(f32, f32)>,
+}
+
+const LEFT: PointerEventButton = PointerEventButton::Left;
+
+impl Phone {
+    fn frame(&self) {
+        slint::platform::update_timers_and_animations();
+        self.window.draw_if_needed(|_| {});
+    }
+
+    fn rest(&self, ms: u64) {
+        let until = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < until {
+            self.frame();
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    }
+
+    fn position(&self) -> LogicalPosition {
+        let (x, y) = *self.at.borrow();
+        LogicalPosition::new(x, y)
+    }
+
+    fn down(&self, x: f32, y: f32) {
+        self.at.replace((x, y));
+        self.frame();
+        self.window.dispatch_event(WindowEvent::PointerMoved { position: self.position() });
+        self.window.dispatch_event(WindowEvent::PointerPressed { position: self.position(), button: LEFT });
+    }
+
+    /// Porta il dito in un punto, a passi, in `ms` millesimi.
+    fn slide(&self, x: f32, y: f32, ms: u64) {
+        let from = *self.at.borrow();
+        for i in 1..=12 {
+            let part = i as f32 / 12.0;
+            self.at.replace((from.0 + (x - from.0) * part, from.1 + (y - from.1) * part));
+            self.window.dispatch_event(WindowEvent::PointerMoved { position: self.position() });
+            self.frame();
+            std::thread::sleep(Duration::from_millis(ms / 12));
+        }
+    }
+
+    fn up(&self) {
+        self.window.dispatch_event(WindowEvent::PointerReleased { position: self.position(), button: LEFT });
+        self.window.dispatch_event(WindowEvent::PointerExited);
+        self.frame();
+    }
+
+    fn tap(&self, x: f32, y: f32) {
+        self.down(x, y);
+        self.rest(30);
+        self.up();
+        self.rest(150);
+    }
+
+    fn pixels(&self) -> Vec<Rgb8Pixel> {
+        let size = self.window.size();
+        let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
+        slint::platform::update_timers_and_animations();
+        self.window.request_redraw();
+        self.window.draw_if_needed(|r| {
+            r.render(&mut pixels, size.width as usize);
+        });
+        pixels
+    }
+
+    fn shot(&self, name: &str) {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schermate");
+        fs::create_dir_all(&dir).unwrap();
+        let (size, pixels) = (self.window.size(), self.pixels());
+        let file = BufWriter::new(fs::File::create(dir.join(format!("dito-{name}.png"))).unwrap());
+        let mut png = png::Encoder::new(file, size.width, size.height);
+        png.set_color(png::ColorType::Rgb);
+        let bytes: Vec<u8> = pixels.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+        png.write_header().unwrap().write_image_data(&bytes).unwrap();
+    }
+}
+
+/// Le righe da `from` a `to` di due immagini sono uguali?
+fn same(a: &[Rgb8Pixel], b: &[Rgb8Pixel], from: usize, to: usize) -> bool {
+    a[from * 412..to * 412] == b[from * 412..to * 412]
+}
+
+#[test]
+fn il_dito() {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Here(window.clone(), Instant::now()))).unwrap();
+    window.set_size(PhysicalSize::new(412, 915));
+    let app: App = kalulu_app::example().unwrap();
+    app.show().unwrap();
+    let phone = Phone { window, at: RefCell::default() };
+    let (nav, player, look, lyrics) = (app.global::<Nav>(), app.global::<Player>(), app.global::<Look>(), app.global::<Lyrics>());
+    // Le barre di sistema di un telefono vero.
+    look.set_top(32.0);
+    look.set_over(32.0);
+    look.set_bottom(24.0);
+    phone.rest(300);
+    assert!(look.get_compact() && look.get_under() > 150.0, "sotto: {}", look.get_under());
+    phone.shot("home");
+
+    // Di lato si muove solo la riga, anche se il dito poi va un po' in giù.
+    nav.invoke_go(Page::Home);
+    phone.rest(200);
+    let before = phone.pixels();
+    phone.down(330.0, 300.0);
+    phone.slide(230.0, 306.0, 120);
+    phone.slide(225.0, 420.0, 120);
+    let during = phone.pixels();
+    phone.up();
+    assert!(before != during, "la riga non si è mossa");
+    assert!(same(&before, &during, 100, 180), "la pagina si è mossa insieme alla riga");
+    phone.rest(900);
+
+    // Tenuto premuto un brano si apre il menu, e quello non parte.
+    nav.invoke_go(Page::History);
+    phone.rest(400);
+    phone.shot("cronologia");
+    let playing = player.get_song().id;
+    phone.down(180.0, 510.0);
+    phone.rest(700);
+    assert!(nav.get_menu(), "la pressione lunga non apre il menu");
+    phone.up();
+    phone.rest(500);
+    assert_eq!(player.get_song().id, playing, "tenendo premuto è partito il brano");
+    phone.shot("menu");
+    // Il menu si trascina giù e si chiude.
+    phone.down(200.0, 300.0);
+    phone.slide(200.0, 620.0, 150);
+    phone.shot("menu-tirato");
+    phone.up();
+    phone.rest(500);
+    assert!(!nav.get_menu(), "il menu non si chiude trascinandolo");
+
+    // Il mini player sale col dito e finisce da solo.
+    nav.invoke_go(Page::Home);
+    phone.rest(200);
+    phone.down(150.0, 780.0);
+    phone.slide(150.0, 560.0, 300);
+    assert!(!nav.get_expanded());
+    phone.shot("sale");
+    phone.slide(150.0, 300.0, 300);
+    phone.up();
+    phone.rest(700);
+    assert!(nav.get_expanded() && nav.get_risen(), "il player non è salito");
+    phone.shot("player");
+    // E scende, ma un piccolo tratto non basta.
+    phone.down(200.0, 300.0);
+    phone.slide(200.0, 380.0, 300);
+    phone.rest(150);
+    phone.up();
+    phone.rest(600);
+    assert!(nav.get_expanded(), "è sceso con un tratto piccolo");
+    phone.down(200.0, 300.0);
+    phone.slide(200.0, 560.0, 100);
+    phone.shot("scende");
+    phone.up();
+    phone.rest(700);
+    assert!(!nav.get_expanded(), "il player non è sceso");
+
+    // Il testo segue il dito e si richiude allo stesso modo.
+    nav.set_expanded(true);
+    phone.rest(600);
+    phone.down(200.0, 880.0);
+    phone.slide(200.0, 400.0, 200);
+    phone.up();
+    phone.rest(600);
+    assert!(nav.get_lyrics(), "il testo non è salito");
+    phone.down(200.0, 80.0);
+    phone.slide(200.0, 500.0, 200);
+    phone.up();
+    phone.rest(600);
+    assert!(!nav.get_lyrics() && nav.get_expanded(), "il testo non è sceso");
+
+    // Fermi davanti al Canvas resta solo lui; un tocco e torna il player.
+    let mut colors = slint::SharedPixelBuffer::<Rgb8Pixel>::new(90, 160);
+    colors.make_mut_slice().fill(Rgb8Pixel { r: 90, g: 40, b: 120 });
+    player.set_canvas(slint::Image::from_rgb8(colors));
+    player.set_playing(true);
+    let touch = || nav.set_touches(nav.get_touches() + 1);
+    phone.rest(1500);
+    touch();
+    phone.rest(2000);
+    assert!(!player.get_canvas_bare(), "il tocco non ha fatto ripartire i tre secondi");
+    phone.rest(1600);
+    assert!(player.get_canvas_bare(), "il Canvas non si è ingrandito da solo");
+    if let Some(mut verse) = lyrics.get_verses().row_data(lyrics.get_line().max(0) as usize) {
+        verse.text = "Una frase molto lunga che su un telefono non può stare tutta su una riga sola".into();
+        lyrics.get_verses().set_row_data(lyrics.get_line().max(0) as usize, verse);
+    }
+    phone.rest(900);
+    phone.shot("canvas-da-solo");
+    touch();
+    phone.tap(200.0, 400.0);
+    phone.rest(500);
+    assert!(!player.get_canvas_bare(), "toccando non è tornato il player");
+    // Quello ingrandito apposta non se ne va al primo tocco qualunque.
+    phone.tap(200.0, 400.0);
+    phone.rest(500);
+    assert!(player.get_canvas_bare(), "il tocco non ingrandisce più il Canvas");
+    touch();
+    phone.rest(300);
+    assert!(player.get_canvas_bare(), "si è chiuso il Canvas scelto da chi ascolta");
+    player.set_canvas_bare(false);
+    player.set_canvas(Default::default());
+    nav.set_expanded(false);
+
+    // I generi stanno sopra al mini player e si aprono col dito.
+    nav.invoke_go(Page::Search);
+    phone.rest(700);
+    phone.shot("cerca");
+    phone.down(200.0, 600.0);
+    phone.slide(200.0, 250.0, 200);
+    phone.shot("generi-tirati");
+    phone.up();
+    phone.rest(600);
+    phone.shot("generi-aperti");
+
+    // Un avviso lungo si legge tutto.
+    nav.set_toast("Non riesco a far partire il video di questo brano: YouTube chiede di accedere con il tuo account".into());
+    phone.rest(500);
+    phone.shot("avviso");
+    nav.set_toast(Default::default());
+    nav.set_drawer(true);
+    phone.rest(600);
+    phone.shot("cassetto");
+    phone.down(200.0, 500.0);
+    phone.slide(40.0, 505.0, 150);
+    phone.up();
+    phone.rest(500);
+    assert!(!nav.get_drawer(), "il cassetto non si chiude trascinandolo");
+}

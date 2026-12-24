@@ -43,7 +43,15 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         _ => {}
     })?;
     let app = crate::open()?;
-    app.global::<crate::Nav>().set_starting(true);
+    let nav = app.global::<crate::Nav>();
+    nav.set_starting(true);
+    nav.set_drawn(false);
+    let (weak, first) = (app.as_weak(), std::cell::Cell::new(true));
+    app.window().set_rendering_notifier(move |state, _| {
+        if matches!(state, slint::RenderingState::AfterRendering) && first.replace(false) {
+            weak.upgrade_in_event_loop(|app| app.global::<crate::Nav>().set_drawn(true)).ok();
+        }
+    })?;
     let result = app.run();
     crate::close();
     if let Err(e) = result {

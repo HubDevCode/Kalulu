@@ -42,8 +42,12 @@ pub(super) fn connect(app: &App) {
     });
 }
 
+// Si guarda anche mentre le impostazioni si stanno scrivendo: se ne tiene una copia.
+thread_local!(static AWAKE: Cell<i32> = const { Cell::new(0) });
+
 /// Le scelte che toccano ad Android.
 pub(super) fn explain(phone: &accounts::Phone) {
+    AWAKE.set(phone.awake);
     let say = json!({ "stop": phone.stop_on_close, "like": phone.like_first, "bluetooth": phone.bluetooth, "mute": phone.pause_on_mute });
     ask("choices", &say.to_string());
 }
@@ -141,7 +145,7 @@ impl Engine {
     /// Lo schermo resta acceso col player aperto, se si è scelto così.
     pub(super) fn keep_awake(&self) {
         thread_local!(static LAST: Cell<bool> = const { Cell::new(false) });
-        let mode = self.saved.borrow().choices.phone.awake;
+        let mode = AWAKE.get();
         let playing = self.state.borrow().playing;
         self.ui(|app| {
             let nav = app.global::<Nav>();

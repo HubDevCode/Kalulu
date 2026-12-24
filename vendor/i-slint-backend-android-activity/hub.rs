@@ -26,10 +26,12 @@ struct State {
     served: bool,
     woken: bool,
     refreshed: bool,
+    /// The loop runs.
+    listening: bool,
 }
 
 static STATE: Mutex<State> =
-    Mutex::new(State { order: None, served: false, woken: false, refreshed: false });
+    Mutex::new(State { order: None, served: false, woken: false, refreshed: false, listening: false });
 static FOR_LOOP: Condvar = Condvar::new();
 static FOR_ACTIVITY: Condvar = Condvar::new();
 /// One activity at a time: a new one can start before the old one has finished.
@@ -59,6 +61,13 @@ pub fn host(app: AndroidApp, start: impl FnOnce(AndroidApp) + Send + 'static) {
             })
             .expect("no thread for the interface");
     }
+    // Until the loop runs Android's UI thread stays where it is, as it does when the interface opens in
+    // `android_main`.
+    let mut state = STATE.lock().unwrap();
+    while !state.listening {
+        state = FOR_ACTIVITY.wait(state).unwrap();
+    }
+    drop(state);
     let mut gone = false;
     while !gone {
         app.poll_events(None, |event| {
@@ -83,6 +92,10 @@ fn hand(order: Order) {
 pub(crate) fn next(timeout: Option<Duration>) -> (Option<Order>, bool) {
     let until = timeout.and_then(|t| Instant::now().checked_add(t));
     let mut state = STATE.lock().unwrap();
+    if !state.listening {
+        state.listening = true;
+        FOR_ACTIVITY.notify_all();
+    }
     while state.order.is_none() && !state.woken && !state.refreshed {
         match until {
             None => state = FOR_LOOP.wait(state).unwrap(),

@@ -82,6 +82,7 @@ export component Greeting inherits Rectangle {
     Timer {
         interval: 16ms; running: true;
         triggered => {
+            if !Nav.drawn { root.last = animation-tick(); return; }
             // Se il computer è impegnato si rallenta, senza saltare pezzi.
             root.time += min(50, (animation-tick() - root.last) / 1ms) / 1000;
             if root.leaving { root.leave = min(1, root.leave + min(50, (animation-tick() - root.last) / 1ms) / 800); }
