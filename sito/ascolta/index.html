@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Ascolta su Kalulu</title>
+<link rel="icon" href="coniglio.png">
+<style>
+  :root { color-scheme: dark; --bg: #131217; --card: #201f26; --ink: #e8e2f0; --soft: #b9aecb; --main: #a78bfa; --on: #1f0f4d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--bg); color: var(--ink); font: 16px/1.5 Inter, system-ui, sans-serif; }
+  main { width: min(420px, 100%); padding: 32px 24px; border-radius: 28px; background: var(--card); text-align: center; }
+  img { width: 96px; height: 96px; object-fit: contain; border-radius: 24px; }
+  h1 { margin: 12px 0 4px; font-size: 26px; line-height: 1.2; }
+  p { margin: 0 0 20px; color: var(--soft); }
+  a, button { display: block; width: 100%; min-height: 48px; margin-top: 10px; padding: 12px 20px; border: 0; border-radius: 24px; background: #35323f; color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .main { background: var(--main); color: var(--on); }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <img src="coniglio.png" alt="">
+  <h1 id="title">Apro Kalulu…</h1>
+  <p id="note" role="status">Se il browser lo chiede, consenti di aprire Kalulu.</p>
+  <a class="main" id="open" hidden>Apri in Kalulu</a>
+  <button id="stop" hidden>Annulla lo scaricamento</button>
+  <a id="get" href="https://github.com/HubDevCode/Kalulu/releases/latest">Scarica Kalulu</a>
+  <a id="youtube" href="https://music.youtube.com/" rel="noreferrer">Ascolta su YouTube Music</a>
+</main>
+<noscript>Per aprire Kalulu serve JavaScript.</noscript>
+<script>
+const REPO = "HubDevCode/Kalulu";
+const byId = (id) => document.getElementById(id);
+const say = (title, note) => { byId("title").textContent = title; byId("note").textContent = note; };
+// Dall'indirizzo si prende solo un codice di brano: niente altro finisce nella pagina.
+const asked = new URLSearchParams(location.search).get("v") || "";
+const song = /^[\w-]{11}$/.test(asked) ? asked : "";
+const agent = navigator.userAgent;
+const phone = /Android|iPhone|iPad|iPod/i.test(agent);
+const system = phone ? "" : /Windows/i.test(agent) ? ".exe" : /Linux|X11/i.test(agent) ? ".AppImage" : "";
+let timer = 0, left = false;
+
+if (song) byId("youtube").href = "https://music.youtube.com/watch?v=" + song;
+
+// Il browser non dice se Kalulu c'è: se la finestra passa in secondo piano, si è aperto.
+function gone() {
+  left = true;
+  clearInterval(timer);
+  byId("stop").hidden = true;
+  say("Kalulu è aperto", "Puoi chiudere questa pagina.");
+}
+addEventListener("blur", gone);
+document.addEventListener("visibilitychange", () => { if (document.hidden) gone(); });
+
+async function latest() {
+  const answer = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
+  if (!answer.ok) throw new Error(answer.status);
+  const release = await answer.json();
+  const file = release.assets.find((a) => a.name.endsWith(system));
+  if (!file) throw new Error("manca il file");
+  return { version: release.tag_name, address: file.browser_download_url };
+}
+
+async function install() {
+  let file;
+  try { file = await latest(); } catch { say("Kalulu non si è aperto", "Se non è installato, scarica l'ultima versione da GitHub."); return; }
+  if (left) return;
+  byId("get").href = file.address;
+  byId("get").textContent = `Scarica Kalulu ${file.version}`;
+  let seconds = 5;
+  const count = () => say("Kalulu non si è aperto", `Se non è installato, tra ${seconds} secondi parte lo scaricamento dell'ultima versione.`);
+  count();
+  byId("stop").hidden = false;
+  timer = setInterval(() => {
+    if (--seconds > 0) return count();
+    clearInterval(timer);
+    byId("stop").hidden = true;
+    removeEventListener("blur", gone);
+    say("Scaricamento avviato", system === ".exe" ? "Apri il file scaricato per installare Kalulu." : "Rendi eseguibile il file scaricato e aprilo.");
+    location.href = file.address;
+  }, 1000);
+}
+byId("stop").onclick = () => { clearInterval(timer); byId("stop").hidden = true; say("Kalulu non si è aperto", "Scegli come continuare."); };
+
+if (!song) {
+  say("Kalulu", "Un lettore musicale per il computer.");
+} else if (!system) {
+  byId("get").hidden = phone;
+  say("Kalulu è per computer", "Da qui puoi ascoltare il brano su YouTube Music.");
+} else {
+  byId("open").href = "kalulu://watch?v=" + song;
+  byId("open").hidden = false;
+  setTimeout(() => { location.href = byId("open").href; }, 150);
+  setTimeout(() => { if (!left) install(); }, 3000);
+}
+</script>
+</body>
+</html>
