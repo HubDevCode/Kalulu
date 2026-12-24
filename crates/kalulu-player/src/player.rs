@@ -9,6 +9,7 @@ use crate::output::Output;
 use crate::queue::{Entry, Queue, Removal};
 use crate::recovery::Recovery;
 use crate::sleep::{SleepTimer, Until};
+use crate::speaker::{Cue, Speaker, SpeakerEvent};
 use crate::split::{self, Splitter};
 use crate::track::Track;
 use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode, Parts, Style, Transition};
@@ -231,6 +232,8 @@ pub struct Player {
 
 struct Shared {
     engine: Engine,
+    /// Chi suona al posto del motore.
+    speaker: Mutex<Option<Arc<dyn Speaker>>>,
     library: Arc<dyn Library>,
     analyses: Mutex<HashMap<String, Arc<Analysis>>>,
     transition: Mutex<Option<Transition>>,
@@ -245,7 +248,40 @@ struct Shared {
 }
 
 impl Shared {
+    fn speaker(&self) -> Option<Arc<dyn Speaker>> {
+        self.speaker.lock().unwrap().clone()
+    }
+
+    fn stop_sound(&self) {
+        self.engine.stop();
+        if let Some(speaker) = self.speaker() {
+            speaker.stop();
+        }
+    }
+
+    /// Silenzio finché il prossimo brano non è pronto.
+    fn hold_sound(&self) {
+        self.engine.stop();
+        if let Some(speaker) = self.speaker() {
+            speaker.hold();
+        }
+    }
+
+    fn play_sound(&self, playing: bool) {
+        match self.speaker() {
+            Some(speaker) => speaker.set_playing(playing),
+            None => self.engine.set_playing(playing),
+        }
+    }
+
     fn position_ms(&self) -> u64 {
+        if let Some(speaker) = self.speaker() {
+            let deck = self.deck.load(Relaxed);
+            return match speaker.heard() {
+                Some((key, ms)) if key == deck => ms,
+                _ => self.resume_ms.load(Relaxed),
+            };
+        }
         let heard = self.engine.heard();
         if heard.key == Some(self.deck.load(Relaxed)) {
             heard.position_ms
@@ -294,6 +330,7 @@ impl Player {
         let (engine, events) = Engine::start(output);
         let shared = Arc::new(Shared {
             engine,
+            speaker: Mutex::default(),
             library: library.clone(),
             analyses: Mutex::default(),
             transition: Mutex::default(),
@@ -339,6 +376,7 @@ impl Player {
             recommended: VecDeque::new(),
             sleep: None,
             listening: None,
+            speaker_volume: None,
         };
         core.apply(settings);
         let forward = jobs.clone();
@@ -607,7 +645,7 @@ impl Player {
     pub fn stop(&self) {
         self.command(|c| {
             c.finish_listening();
-            c.shared.engine.stop();
+            c.shared.stop_sound();
             c.queue.clear();
             c.queue_changed = true;
             (c.current, c.next, c.more, c.playing, c.status) =
@@ -618,7 +656,11 @@ impl Player {
 
     pub fn set_volume(&self, volume: f32) {
         self.act(move |c| {
-            c.volume = volume.clamp(0.0, 1.0);
+            let volume = volume.clamp(0.0, 1.0);
+            match &mut c.speaker_volume {
+                Some(speaker) => speaker.0 = volume,
+                None => c.volume = volume,
+            }
             c.sleep_check();
         });
     }
@@ -700,10 +742,47 @@ impl Player {
     /// sceglie arrivano in `guest`, e la coda va avanti solo con i comandi `room_*`.
     pub fn enter_room(&self, guest: Option<Sender<Asked>>) {
         self.ask(move |c| {
+            // In una stanza si resta allineati agli altri: un altro apparecchio non ci riesce.
+            if let Some(speaker) = c.shared.speaker() {
+                let position = c.shared.position_ms();
+                speaker.released();
+                c.speaker_volume = None;
+                c.move_sound(None, position);
+            }
             c.room = Some(Room { speed: 1.0, guest });
             c.apply_chosen();
             true
         });
+    }
+
+    /// Da qui la musica esce da un altro apparecchio, al volume che ha adesso.
+    /// Falso se non c'è niente in coda o si ascolta insieme ad altri.
+    pub fn attach_speaker(&self, speaker: Arc<dyn Speaker>, volume: f32) -> bool {
+        self.ask(move |c| {
+            let ready = c.room.is_none() && c.queue.current().is_some();
+            if ready {
+                let position = c.shared.position_ms();
+                c.speaker_volume = Some((volume, volume));
+                c.move_sound(Some(speaker), position);
+            }
+            ready
+        })
+    }
+
+    /// La musica torna sul computer, da questo punto.
+    pub fn detach_speaker(&self, position_ms: u64, playing: bool) {
+        self.ask(move |c| {
+            if c.shared.speaker().is_some() {
+                c.speaker_volume = None;
+                c.playing = playing && !c.queue.is_empty();
+                c.move_sound(None, position_ms);
+            }
+            true
+        });
+    }
+
+    pub fn speaker_event(&self, event: SpeakerEvent) {
+        self.act(move |c| c.on_speaker(event));
     }
 
     pub fn leave_room(&self) {
@@ -810,7 +889,7 @@ impl Player {
             c.playing = wanted.playing && !c.queue.is_empty();
             if c.queue.is_empty() {
                 c.finish_listening();
-                c.shared.engine.stop();
+                c.shared.stop_sound();
                 (c.current, c.next, c.status) = (None, None, Status::Stopped);
                 c.show_opened();
             } else if !keep || c.queue.current().map(|e| e.key) != before {
@@ -993,6 +1072,8 @@ struct Core {
     recommended: VecDeque<String>,
     sleep: Option<SleepTimer>,
     listening: Option<Listening>,
+    /// Volume scelto per l'altro apparecchio e ultimo che gli si è chiesto.
+    speaker_volume: Option<(f32, f32)>,
 }
 
 impl Core {
@@ -1056,7 +1137,7 @@ impl Core {
             quality: meta.map(|m| (m.mime_type.clone(), m.bitrate)),
             queue,
             repeat: self.repeat,
-            volume: self.volume,
+            volume: self.speaker_volume.map_or(self.volume, |v| v.0),
             sleep: self.sleep.as_ref().map(|s| s.until),
             source: match self.more {
                 Some(Continuation::Source(source)) => Some(source),
@@ -1119,7 +1200,7 @@ impl Core {
         self.retry_at = None;
         self.recovery.new_song();
         let Some(entry) = self.queue.current().cloned() else {
-            self.shared.engine.stop();
+            self.shared.stop_sound();
             (self.current, self.next, self.playing, self.status) =
                 (None, None, false, Status::Stopped);
             self.show_opened();
@@ -1137,7 +1218,7 @@ impl Core {
 
     /// Chiede di aprire il brano; nel frattempo c'è silenzio.
     fn open_current(&mut self, entry: Entry, start_ms: u64) {
-        self.shared.engine.stop();
+        self.shared.hold_sound();
         self.current = Some(self.open(entry, start_ms));
         self.shared.resume_ms.store(start_ms, Relaxed);
         self.status = Status::Loading;
@@ -1152,8 +1233,13 @@ impl Core {
             entry.song.clone(),
             self.recovery.excluded.clone(),
         );
+        let speaker = self.shared.speaker();
+        let common = speaker.is_some_and(|s| s.needs_common_format());
         self.background(
-            move || library.open(&song, &excluded),
+            move || match common {
+                true => library.open_common(&song, &excluded),
+                false => library.open(&song, &excluded),
+            },
             move |c, result| c.on_opened(deck, result),
         );
         Slot {
@@ -1185,6 +1271,7 @@ impl Core {
         if !is_current && self.next.as_ref().is_none_or(|s| s.deck != deck) {
             return;
         }
+        let elsewhere = self.shared.speaker().is_some();
         let result = result.and_then(|opened| match opened.media() {
             Ok(media) => Ok((opened, media)),
             Err(e) => Err(OpenError::Refused(e.to_string())),
@@ -1210,7 +1297,11 @@ impl Core {
                         audio.download.seek_hint(ms);
                     }
                 };
-                let track = Arc::new(Track::new(media, slot.start_ms, gain, Box::new(hint)));
+                let track = Arc::new(if elsewhere {
+                    Track::empty()
+                } else {
+                    Track::new(media, slot.start_ms, gain, Box::new(hint))
+                });
                 if self.shared.analysis(&slot.entry.song.id).is_some() {
                     self.shared.emit(&Event::Dj);
                 }
@@ -1241,7 +1332,21 @@ impl Core {
     fn start_current(&mut self) {
         let Some(slot) = &self.current else { return };
         let engine = &self.shared.engine;
-        if let Some(loaded) = &slot.loaded {
+        if let (Some(loaded), Some(speaker)) = (&slot.loaded, self.shared.speaker()) {
+            speaker.load(Cue {
+                key: slot.deck,
+                song: slot.entry.song.clone(),
+                opened: loaded.opened.clone(),
+                position_ms: slot.start_ms,
+                duration_ms: slot.duration_ms(),
+                playing: self.playing,
+            });
+            self.status = if self.playing {
+                Status::Buffering
+            } else {
+                Status::Paused
+            };
+        } else if let Some(loaded) = &slot.loaded {
             if loaded.track.position() != slot.start_ms * u64::from(RATE) / 1000 {
                 loaded.track.seek(slot.start_ms);
             }
@@ -1256,7 +1361,7 @@ impl Core {
                 Status::Paused
             };
         } else {
-            engine.stop();
+            self.shared.hold_sound();
             self.status = Status::Loading;
         }
         self.shared.resume_ms.store(slot.start_ms, Relaxed);
@@ -1268,7 +1373,7 @@ impl Core {
         self.playing = playing && !self.queue.is_empty();
         if !self.playing {
             self.retry_at = None;
-            self.shared.engine.set_playing(false);
+            self.shared.play_sound(false);
             if self.status != Status::Stopped {
                 self.status = Status::Paused;
             }
@@ -1276,7 +1381,7 @@ impl Core {
         }
         let loaded = self.current.as_ref().is_some_and(|s| s.loaded.is_some());
         if loaded && !matches!(self.status, Status::Failed(_)) {
-            self.shared.engine.set_playing(true);
+            self.shared.play_sound(true);
             self.status = Status::Playing;
         } else if self
             .current
@@ -1301,7 +1406,9 @@ impl Core {
         self.shared.resume_ms.store(ms, Relaxed);
         if let Some(slot) = &mut self.current {
             slot.start_ms = ms;
-            if slot.loaded.is_some() {
+            if let Some(speaker) = self.shared.speaker().filter(|_| slot.loaded.is_some()) {
+                speaker.seek(ms);
+            } else if slot.loaded.is_some() {
                 self.shared.engine.seek(ms);
             }
         }
@@ -1319,7 +1426,7 @@ impl Core {
             {
                 // Si passa al primo consiglio appena arriva.
                 self.playing = true;
-                self.shared.engine.stop();
+                self.shared.hold_sound();
                 self.finish_listening();
                 self.status = Status::Loading;
                 self.fetch_radio();
@@ -1375,7 +1482,7 @@ impl Core {
     }
 
     fn stop_with(&mut self, message: String) {
-        self.shared.engine.stop();
+        self.shared.stop_sound();
         self.playing = false;
         self.status = Status::Failed(message);
     }
@@ -1383,6 +1490,62 @@ impl Core {
     // ---- Motore ----
 
     fn on_engine(&mut self, event: engine::Event) {
+        // Quello che era rimasto da dire prima di passare a un altro apparecchio.
+        if self.shared.speaker().is_none() {
+            self.on_sound(event);
+        }
+    }
+
+    fn on_speaker(&mut self, event: SpeakerEvent) {
+        if self.shared.speaker().is_none() {
+            return;
+        }
+        match event {
+            SpeakerEvent::Started(key) => self.on_sound(engine::Event::Started(key)),
+            SpeakerEvent::Ended(key) => self.on_sound(engine::Event::Ended(key)),
+            SpeakerEvent::Buffering(buffering) => {
+                self.on_sound(engine::Event::Buffering(buffering));
+            }
+            SpeakerEvent::Playing(playing) if self.current.is_some() => {
+                self.playing = playing;
+                if !matches!(self.status, Status::Loading | Status::Failed(_)) {
+                    self.status = if playing {
+                        Status::Playing
+                    } else {
+                        Status::Paused
+                    };
+                }
+            }
+            SpeakerEvent::Playing(_) => {}
+            SpeakerEvent::Volume(volume) => {
+                // Mentre il timer sfuma il volume, quello che torna è già abbassato.
+                let faded = self.sleep.is_some()
+                    && self
+                        .speaker_volume
+                        .is_some_and(|(chosen, sent)| sent < chosen);
+                if !faded {
+                    self.speaker_volume = Some((volume, volume));
+                }
+            }
+        }
+    }
+
+    /// Passa la musica a un altro apparecchio, o la riporta qui con `None`.
+    fn move_sound(&mut self, to: Option<Arc<dyn Speaker>>, position_ms: u64) {
+        self.drop_next();
+        self.shared.engine.stop();
+        *self.shared.speaker.lock().unwrap() = to;
+        self.recovery.new_song();
+        self.next_failed = None;
+        self.shared.resume_ms.store(position_ms, Relaxed);
+        // L'ascolto è sempre lo stesso: non si conta due volte.
+        match self.queue.current().cloned() {
+            Some(entry) => self.open_current(entry, position_ms),
+            None => (self.current, self.status) = (None, Status::Stopped),
+        }
+    }
+
+    fn on_sound(&mut self, event: engine::Event) {
         let current = self.current.as_ref().map(|s| s.deck);
         match event {
             engine::Event::Started(deck) => {
@@ -1439,7 +1602,7 @@ impl Core {
             self.cancel_sleep();
             self.finish_listening();
             self.playing = false;
-            self.shared.engine.set_playing(false);
+            self.shared.play_sound(false);
         }
         match following {
             Some(index) => self.go_to(index),
@@ -1452,7 +1615,7 @@ impl Core {
             None => {
                 self.finish_listening();
                 self.playing = false;
-                self.shared.engine.set_playing(false);
+                self.shared.play_sound(false);
                 self.shared.resume_ms.store(0, Relaxed);
                 self.current = None;
                 self.show_opened();
@@ -1533,6 +1696,9 @@ impl Core {
 
     /// Decide come passare al prossimo e lo dice al motore. Si può rifare quando arrivano le analisi.
     fn plan(&mut self) {
+        if self.shared.speaker().is_some() {
+            return;
+        }
         let (Some(current), Some(next)) = (&self.current, &self.next) else {
             return;
         };
@@ -1947,6 +2113,13 @@ impl Core {
         }
         *self.shared.sleep_left.lock().unwrap() = left;
         self.shared.engine.set_volume(self.volume * gain);
+        if let (Some((chosen, sent)), Some(speaker)) =
+            (&mut self.speaker_volume, self.shared.speaker())
+            && *sent != *chosen * gain
+        {
+            *sent = *chosen * gain;
+            speaker.set_volume(*sent);
+        }
     }
 
     fn cancel_sleep(&mut self) {

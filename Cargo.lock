@@ -2723,6 +2723,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-cast"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "if-addrs",
+ "kalulu-player",
+ "kalulu-youtube",
+ "mdns-sd",
+ "ring",
+ "roxmltree",
+ "rustls",
+ "serde_json",
+ "tempfile",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "kalulu-connect"
 version = "0.1.0"
 dependencies = [
@@ -4818,6 +4836,7 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
