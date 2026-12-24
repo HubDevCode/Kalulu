@@ -206,9 +206,9 @@ impl Engine {
 
     /// Se l'ultima volta è andata male si può vedere perché.
     pub(super) fn tell_crash(&self) {
+        self.show_report();
         if self.crashes.pending().is_some() {
             self.crashes.dismiss();
-            self.show_report();
             self.toast_with("L'ultima volta Kalulu si è chiuso male", "Perché", |e| {
                 e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Report));
             });
