@@ -84,6 +84,105 @@ mod sampler {
     }
 }
 
+/// Con `CONSUMI_MEMORIA=1` tiene un campione ogni quarto di MB chiesto, per dire di chi è la memoria ancora occupata.
+mod keeper {
+    use super::*;
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+    use std::collections::HashMap;
+    use std::ffi::{c_int, c_void};
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, AtomicU32};
+    const EVERY: usize = 256 << 10;
+    const SLOTS: usize = 1 << 16;
+    const DEPTH: usize = 40;
+    pub static ON: AtomicBool = AtomicBool::new(false);
+    /// Quanti campioni vivi cadono in ogni casella: quasi tutte le liberazioni si fermano qui.
+    static SEEN: [AtomicU32; SLOTS] = [const { AtomicU32::new(0) }; SLOTS];
+    static ALIVE: Mutex<Option<HashMap<usize, (usize, [usize; DEPTH])>>> = Mutex::new(None);
+    thread_local! {
+        static LEFT: Cell<usize> = const { Cell::new(EVERY) };
+        static INSIDE: Cell<bool> = const { Cell::new(false) };
+    }
+    unsafe extern "C" {
+        fn backtrace(out: *mut *mut c_void, size: c_int) -> c_int;
+    }
+    pub struct Keeper;
+
+    fn slot(at: *mut u8) -> &'static AtomicU32 {
+        &SEEN[(at as usize >> 4).wrapping_mul(0x9E37_79B9) >> 8 & (SLOTS - 1)]
+    }
+
+    fn born(at: *mut u8, size: usize) {
+        if !ON.load(Relaxed) || at.is_null() || INSIDE.get() {
+            return;
+        }
+        let left = LEFT.get();
+        if size < left {
+            return LEFT.set(left - size);
+        }
+        LEFT.set(EVERY);
+        INSIDE.set(true);
+        let mut pile = [0; DEPTH];
+        // SAFETY: il posto è grande quanto dichiarato.
+        unsafe { backtrace(pile.as_mut_ptr().cast(), DEPTH as c_int) };
+        ALIVE.lock().unwrap().get_or_insert_default().insert(at as usize, (size.max(EVERY), pile));
+        slot(at).fetch_add(1, Relaxed);
+        INSIDE.set(false);
+    }
+
+    fn dead(at: *mut u8) {
+        if slot(at).load(Relaxed) == 0 || INSIDE.get() {
+            return;
+        }
+        INSIDE.set(true);
+        if ALIVE.lock().unwrap().as_mut().is_some_and(|a| a.remove(&(at as usize)).is_some()) {
+            slot(at).fetch_sub(1, Relaxed);
+        }
+        INSIDE.set(false);
+    }
+
+    // SAFETY: fa tutto `System`; qui si prende solo nota.
+    unsafe impl GlobalAlloc for Keeper {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            let at = unsafe { System.alloc(l) };
+            born(at, l.size());
+            at
+        }
+        unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+            let at = unsafe { System.alloc_zeroed(l) };
+            born(at, l.size());
+            at
+        }
+        unsafe fn dealloc(&self, at: *mut u8, l: Layout) {
+            dead(at);
+            unsafe { System.dealloc(at, l) }
+        }
+        unsafe fn realloc(&self, at: *mut u8, l: Layout, size: usize) -> *mut u8 {
+            dead(at);
+            let new = unsafe { System.realloc(at, l, size) };
+            born(new, size);
+            new
+        }
+    }
+
+    /// Come i campioni del processore, ma il primo numero sono i KB ancora occupati.
+    pub fn write(file: &str) {
+        INSIDE.set(true);
+        let mut text = std::fs::read_to_string("/proc/self/maps").unwrap() + "---\n";
+        for (size, pile) in ALIVE.lock().unwrap().iter().flatten().map(|a| a.1) {
+            text += &format!("{:x}", size >> 10);
+            pile.iter().take_while(|a| **a != 0).for_each(|a| text += &format!(" {a:x}"));
+            text += "\n";
+        }
+        std::fs::write(file, text).unwrap();
+        INSIDE.set(false);
+    }
+}
+
+#[global_allocator]
+static KEEPER: keeper::Keeper = keeper::Keeper;
+
 fn obey(app: &App, line: &str) {
     let words: Vec<&str> = line.split_whitespace().collect();
     let Some((&order, rest)) = words.split_first() else { return };
@@ -168,6 +267,7 @@ fn obey(app: &App, line: &str) {
         }
         "campiona" => sampler::start(),
         "campionato" => sampler::stop(rest[0]),
+        "memoria" => keeper::write(rest[0]),
         "libera" => drop(unsafe { sampler::malloc_trim(0) }),
         "esci" => slint::quit_event_loop().unwrap(),
         "stato" => {}
@@ -205,6 +305,7 @@ fn obey(app: &App, line: &str) {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     kalulu_token::serve_if_asked();
+    keeper::ON.store(std::env::var_os("CONSUMI_MEMORIA").is_some(), Relaxed);
     for variable in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"] {
         assert!(std::env::var_os(variable).is_some(), "{variable} deve puntare a una cartella di prova");
     }

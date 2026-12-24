@@ -74,17 +74,41 @@ def scheda(pid):
     return sum(visti.values())
 
 
+def tessere(pid):
+    """MB di immagini tenuti dalla scheda integrata nella memoria del computer: non si vedono in RSS."""
+    visti = {}
+    try:
+        for fd in os.listdir(f"/proc/{pid}/fdinfo"):
+            testo = leggi(f"/proc/{pid}/fdinfo/{fd}")
+            chi = re.search(r"drm-client-id:\s+(\d+)", testo)
+            uso = re.search(r"drm-resident-system0?:\s+(\d+)[ \t]*(\w*)", testo)
+            if chi and uso:
+                visti[chi[1]] = int(uso[1]) / {"": 1 << 20, "KiB": 1024, "MiB": 1}[uso[2]]
+    except OSError:
+        pass
+    return sum(visti.values())
+
+
 class Lucchetto:
+    """Chi misura non vuole altri lavori pesanti intorno. Si tiene per più misure di fila, ma al massimo un paio di minuti."""
+    file, da, dentro = None, 0, 0
+
     def __enter__(self):
+        L = Lucchetto
         nome = os.environ.get("SERRATURA")
-        self.file = open(nome, "a") if nome else None
-        if self.file:
-            fcntl.flock(self.file, fcntl.LOCK_EX)
-        self.da = time.time()
+        if nome and not L.file:
+            L.file = open(nome, "a")
+            fcntl.flock(L.file, fcntl.LOCK_EX)
+            L.da = time.time()
+        L.dentro += 1
 
     def __exit__(self, *_):
-        if self.file:
-            self.file.close()
+        L = Lucchetto
+        L.dentro -= 1
+        if L.file and not L.dentro and time.time() - L.da > 75:
+            L.file.close()
+            L.file = None
+            time.sleep(0.5)
 
 
 class App:
@@ -173,12 +197,12 @@ class App:
         per_figli = sum(memoria(p).get("Pss", 0) for p in figli(self.pid))
         riga = {
             "prova": nome, "grafica": self.grafica or "scelta da Slint", "rss": round(m["Rss"]), "pss": round(m["Pss"]), "swap": round(m["SwapPss"]),
-            "anon": round(m["Pss_Anon"]), "picco": round(m["picco"]), "figli_mb": round(per_figli),
+            "anon": round(m["Pss_Anon"]), "picco": round(m["picco"]), "figli_mb": round(per_figli), "scheda_mb": round(tessere(self.pid)),
             "cpu": [round(g["cpu"], 1) for g in giri], "cpu_figli": [round(g["figli"], 1) for g in giri],
             "gpu": [round(g["gpu"], 1) for g in giri], "fps": [round(g["fps"]) for g in giri], "fili": giri[1]["fili"],
             "heap": b["heap"], "finestra": b["finestra"], "carico": round(os.getloadavg()[0], 1), "stato": {k: b[k] for k in ("titolo", "a", "canvas", "film", "testo", "scena", "nota")},
         }
-        print(f"{nome:<44} RSS {riga['rss']:>5} PSS {riga['pss']:>5} (picco {riga['picco']:>5}, figli {riga['figli_mb']:>4})  CPU {riga['cpu']} figli {riga['cpu_figli']} GPU {riga['gpu']} img/s {riga['fps']} heap {riga['heap']}  {riga['fili']}", flush=True)
+        print(f"{nome:<44} RSS {riga['rss']:>5} PSS {riga['pss']:>5} (picco {riga['picco']:>5}, figli {riga['figli_mb']:>4}, scheda {riga['scheda_mb']:>4})  CPU {riga['cpu']} figli {riga['cpu_figli']} GPU {riga['gpu']} img/s {riga['fps']} heap {riga['heap']}  {riga['fili']}", flush=True)
         with open(f"{LAVORO}/righe.jsonl", "a") as f:
             f.write(json.dumps(riga, ensure_ascii=False) + "\n")
         return riga
@@ -238,11 +262,13 @@ def hyprland(hertz):
     """Hyprland dentro allo schermo finto, con un'uscita alla frequenza vera del portatile."""
     casa = f"{os.environ['XDG_RUNTIME_DIR']}/hypr"
     prima = set(os.listdir(casa)) if os.path.isdir(casa) else set()
-    conf = f"{LAVORO}/hypr.conf"
+    conf = f"{LAVORO}/hypr.lua"
     with open(conf, "w") as f:
-        f.write(f"monitor = WAYLAND-1, disable\nmonitor = HEADLESS-2, 2560x1600@{hertz}, 0x0, {os.environ.get('SCALA', '1.25')}\nmonitor = , preferred, auto, 1\n"
-                "general {\n gaps_in = 0\n gaps_out = 0\n border_size = 0\n}\nanimations {\n enabled = false\n}\n"
-                "misc {\n disable_hyprland_logo = true\n disable_splash_rendering = true\n}\necosystem {\n no_update_news = true\n no_donation_nag = true\n}\nxwayland {\n enabled = false\n}\n")
+        f.write(f'''hl.monitor({{ output = "WAYLAND-1", disabled = true }})
+hl.monitor({{ output = "HEADLESS-2", mode = "2560x1600@{hertz}", position = "0x0", scale = "{os.environ.get('SCALA', '1.25')}" }})
+hl.config({{ general = {{ gaps_in = 0, gaps_out = 0, border_size = 0 }}, animations = {{ enabled = false }}, xwayland = {{ enabled = false }},
+  misc = {{ disable_hyprland_logo = true, disable_splash_rendering = true }}, ecosystem = {{ no_update_news = true, no_donation_nag = true }} }})
+''')
     # Niente variabili né segnali al systemd di chi usa il computer.
     ambiente = {**os.environ, "HYPRLAND_CONFIG": conf, "HYPRLAND_NO_SD_VARS": "1", "HYPRLAND_NO_SD_NOTIFY": "1", "HYPRLAND_NO_SD_TARGET": "1", "HYPRLAND_NO_CRASHREPORTER": "1"}
     p = subprocess.Popen(["Hyprland", "--config", conf], env=ambiente, stdout=open(f"{LAVORO}/hypr.txt", "w"), stderr=subprocess.STDOUT)
@@ -251,6 +277,7 @@ def hyprland(hertz):
         if nuove:
             break
         time.sleep(0.1)
+    SPORCHE.append(f"{casa}/{nuove[0]}")
     time.sleep(1)
     chiedi = lambda *a: subprocess.run(["hyprctl", "-i", nuove[0], *a], capture_output=True, text=True).stdout
     blocco = open(f"{casa}/{nuove[0]}/hyprland.lock").read().split()
@@ -261,7 +288,7 @@ def hyprland(hertz):
     return p
 
 
-PROVE = {}
+PROVE, SPORCHE = {}, []
 
 
 def prova(f):
@@ -462,7 +489,13 @@ def suono():
     a.suona(1, "daft punk get lucky")
     time.sleep(12)
     a.di("nascondi")
-    a.misura("solo audio", 14, riposo=5)
+    a.misura("nascosta, visualizer lasciato acceso", 14, riposo=5)
+    a.profilo("nascosta-scena")
+    a.di("mostra")
+    a.di("scenaccesa 0")
+    time.sleep(1)
+    a.di("nascondi")
+    a.misura("solo audio", 14, riposo=3)
     a.di("equalizzatore 1")
     a.misura("audio con equalizzatore", 14)
     a.di("equalizzatore 0")
@@ -490,6 +523,59 @@ def mescola(a, nome, giri=2):
         print(f"  da «{prima}» a «{dopo['titolo']}»", flush=True)
 
 
+@prova
+def schermi():
+    """Solo per controllare lo schermo finto."""
+    a = pronta()
+    a.di("passaggio 0")
+    a.suona(1, "daft punk get lucky")
+    time.sleep(4)
+    x = a.di("stato")
+    time.sleep(4)
+    y = a.di("stato")
+    print("  img/s", (int(y["immagini"]) - int(x["immagini"])) / 4, y["finestra"], flush=True)
+    a.chiudi()
+
+
+@prova
+def partenza():
+    """Chi lavora nei primi quindici secondi."""
+    a = App()
+    a.di("campiona")
+    a.di("massima 1")
+    a.di("riepilogo 0")
+    a.segui("partenza", 15)
+    a.di(f"campionato {LAVORO}/partenza.campioni")
+    a.chiudi()
+
+
+@prova
+def memorie():
+    """Di chi è la memoria: all'avvio, dopo aver suonato, dopo aver sfogliato."""
+    a = pronta(altro={"CONSUMI_MEMORIA": "1"})
+    time.sleep(15)
+    a.di(f"memoria {LAVORO}/avvio.memoria")
+    print("  avvio", a.di("stato")["heap"], flush=True)
+    a.di("passaggio 2")
+    a.suona(1, "calvin harris summer")
+    a.di("pagina 0")
+    time.sleep(60)
+    a.di(f"memoria {LAVORO}/dj.memoria")
+    print("  dj", a.di("stato")["heap"], flush=True)
+    a.di("pausa")
+    for n in ("queen", "coldplay", "madonna", "radiohead"):
+        a.di("pagina 1")
+        a.di(f"cerca 4 {n}")
+        time.sleep(3)
+        a.di("apri 0")
+        time.sleep(3)
+    a.di("pagina 0")
+    time.sleep(5)
+    a.di(f"memoria {LAVORO}/pagine.memoria")
+    print("  pagine", a.di("stato")["heap"], flush=True)
+    a.chiudi()
+
+
 def durata(s):
     return float(s["secondi"]) or 200
 
@@ -498,15 +584,19 @@ def durata(s):
 def dj():
     a = pronta()
     a.di("passaggio 2")
-    a.suona(1, "calvin harris summer")
-    a.di("pagina 0")
+    # Col lucchetto già in mano: aspettandolo dopo, le analisi sarebbero già finite.
     with Lucchetto():
+        a.suona(1, "calvin harris summer")
+        a.di("pagina 0")
         a.di("campiona")
         a.segui("DJ: primo minuto, analisi dei prossimi brani", 60)
         a.di(f"campionato {LAVORO}/analisi.campioni")
     a.misura("DJ, dopo le analisi, home")
     a.di("pagina 3")
     a.misura("DJ, pagina del mixer")
+    a.di("pagina 0")
+    a.di("scenaccesa 0")
+    time.sleep(1)
     a.di("nascondi")
     with Lucchetto():
         mescola(a, "DJ finestra nascosta")
@@ -519,9 +609,10 @@ def parti():
     a = pronta()
     a.di("passaggio 2")
     a.di("parti 1")
-    a.suona(1, "calvin harris summer")
-    a.di("nascondi")
     with Lucchetto():
+        a.suona(1, "calvin harris summer")
+        a.di("scenaccesa 0")
+        a.di("nascondi")
         a.di("campiona")
         a.segui("voce e base separate: primi 100 s", 100, 1)
         a.di(f"campionato {LAVORO}/parti.campioni")
@@ -612,3 +703,5 @@ if __name__ == "__main__":
         for c in reversed(compositor):
             c.send_signal(signal.SIGTERM)
             c.wait(10)
+        for d in SPORCHE:
+            shutil.rmtree(d, ignore_errors=True)

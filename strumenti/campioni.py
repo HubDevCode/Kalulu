@@ -55,6 +55,17 @@ def pulito(n):
     return n if len(n) < 150 else n[:150] + "…"
 
 
+def di_chi(campioni, noto, righe):
+    """La memoria ancora occupata, per funzione di Kalulu o di Slint più vicina."""
+    totale, vicini = sum(c[0] for c in campioni), collections.Counter()
+    for c in campioni:
+        pila = [n for n in (noto(x - 1) for x in c[4:]) if not re.search(r"keeper|alloc::|__rust|raw_vec|hashbrown|^core::|^std::|clone_from|Vec<", n)]
+        vicini[" < ".join(n[:70] for n in pila[:4])] += c[0]
+    print(f"   {totale / 1024:.0f} MB campionati")
+    for n, v in vicini.most_common(righe):
+        print(f"   {v / 1024:6.1f} MB  {n}")
+
+
 def main():
     righe = 14
     files = sys.argv[1:]
@@ -67,6 +78,9 @@ def main():
         print(f"=== {file.rsplit('/', 1)[-1]}: {len(campioni)} campioni (2 ms di processore l'uno)")
         memo = {}
         noto = lambda x: memo.setdefault(x, pulito(nome(pezzi, x)))
+        if file.endswith(".memoria"):
+            di_chi(campioni, noto, righe)
+            continue
         fili = collections.defaultdict(list)
         for c in campioni:
             fili[c[0]].append([noto(x - 1) for x in c[3:]])
