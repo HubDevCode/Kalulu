@@ -272,6 +272,9 @@ export component SettingsPage inherits ScrollView {
             Label { text: "Stile copertina"; font-size: 16px; font-weight: 600; }
             CoverChoice { song: root.song; }
             SwitchRow { title: "Barra ondulata"; text: "La barra del brano si muove mentre ascolti"; on <=> Look.wavy; }
+            Label { text: "Colori"; font-size: 16px; font-weight: 600; }
+            Strip { options: ["Dalla copertina", "Viola Kalulu"]; selected <=> Look.colors; }
+            SwitchRow { title: "Nero puro"; text: "Sfondi spenti sugli schermi OLED"; on <=> Look.black; }
             Label { text: "Sfondo del player"; font-size: 16px; font-weight: 600; }
             Strip { options: ["Sfumatura", "Sfocato", "Liquido", "Tinta unita"]; selected <=> Look.backdrop; }
             Label { text: "Barre che seguono la musica"; font-size: 16px; font-weight: 600; }

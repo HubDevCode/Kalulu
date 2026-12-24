@@ -1,3 +1,4 @@
+import { Marquee } from "touches.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Brand, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
 import { Player, Nav, Page, Dialog, Lists } from "state.slint";
@@ -59,7 +60,7 @@ export component MobileBars inherits Rectangle {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 2px;
-                Label { text: Player.song.title; font-weight: 700; }
+                Marquee { text: Player.song.title; }
                 Muted { text: Player.note != "" ? Player.note : Player.song.artist; }
             }
             VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
@@ -170,7 +171,7 @@ export component MobilePlayer inherits Rectangle {
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 4px;
-                        Label { text: Player.song.title; font-size: 24px; font-weight: 700; }
+                        Marquee { text: Player.song.title; size: 24px; }
                         Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 16px; color: Theme.primary; }
                     }
                     VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }

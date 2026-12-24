@@ -10,6 +10,9 @@ mod theme;
 
 use slint::{Color, ComponentHandle, Model};
 
+/// Il colore di Kalulu.
+const VIOLET: Color = Color::from_rgb_u8(0x7a, 0x5a, 0xf0);
+
 fn blank() -> Result<App, slint::PlatformError> {
     let app = App::new()?;
     app.global::<Wave>().on_path(|width, wavelength, amplitude, phase| {
@@ -21,7 +24,7 @@ fn blank() -> Result<App, slint::PlatformError> {
 /// Prepara la finestra col motore acceso. Alla fine va chiamata [`close`].
 pub fn open() -> Result<App, Box<dyn std::error::Error>> {
     let app = blank()?;
-    recolor(&app, Color::from_rgb_u8(0x7a, 0x5a, 0xf0));
+    recolor(&app, VIOLET);
     engine::start(&app)?;
     Ok(app)
 }
@@ -51,7 +54,9 @@ pub fn example() -> Result<App, slint::PlatformError> {
 /// Prende i colori dell'app dalla copertina del brano.
 fn recolor(app: &App, tint: Color) {
     let theme = app.global::<Theme>();
-    let palette = theme::palette(tint);
+    let look = app.global::<Look>();
+    let tint = if look.get_colors() == 1 { VIOLET } else { tint };
+    let palette = theme::palette(tint, look.get_black());
     if theme.get_side() == 0.0 {
         theme.set_odd(palette);
         theme.set_side(1.0);

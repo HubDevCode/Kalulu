@@ -100,11 +100,9 @@ export component Backdrop inherits Rectangle {
             opacity: spot.size == 1.0 ? 1 : 0.7;
             Rectangle {
                 width: 100%; height: 100%;
-                border-radius: spot.size == 1.0 ? 0px : self.width / 2;
-                clip: true;
                 transform-rotation: root.turn * spot.way;
-                Image { width: 100%; height: 100%; source: Player.haze-odd; image-fit: cover; opacity: 1 - root.blend; }
-                Image { width: 100%; height: 100%; source: Player.haze-even; image-fit: cover; opacity: root.blend; }
+                Image { width: 100%; height: 100%; source: spot.size == 1.0 ? Player.haze-odd : Player.mist-odd; image-fit: cover; opacity: 1 - root.blend; }
+                Image { width: 100%; height: 100%; source: spot.size == 1.0 ? Player.haze-even : Player.mist-even; image-fit: cover; opacity: root.blend; }
             }
         }
     }

@@ -92,7 +92,26 @@ fn schermate() {
         nav.set_dialog(dialog);
         shot(&format!("riquadro-{name}"));
     }
+    app.global::<kalulu_app::Lyrics>().set_from(2);
+    nav.set_dialog(Dialog::Verses);
+    shot("riquadro-parole");
     nav.set_dialog(Dialog::None);
+    let catalog = app.global::<Catalog>();
+    let chosen = [1, 2].map(|i| catalog.get_songs().row_data(i).unwrap().id);
+    catalog.on_is_picked(move |id, _| chosen.contains(&id));
+    catalog.set_picked(2);
+    catalog.set_picking(true);
+    shot("scelta-multipla");
+    catalog.set_picking(false);
+    let songs = catalog.get_songs();
+    catalog.set_songs(Default::default());
+    catalog.set_loading(true);
+    shot("attesa");
+    catalog.set_loading(false);
+    catalog.set_songs(songs);
+    window.set_size(PhysicalSize::new(440, 140));
+    shot("finestra-piccola");
+    window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
     nav.set_toast("Aggiunto a Corsa: 1 brano".into());
     nav.set_toast_action("Annulla".into());
     shot("avviso");

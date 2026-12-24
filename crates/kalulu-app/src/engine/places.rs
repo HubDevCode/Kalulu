@@ -119,7 +119,7 @@ impl Reader {
     }
 
     /// Tutti i brani, trovando su YouTube Music quelli di Spotify.
-    fn all_songs(&self, place: &Place) -> Result<Vec<yt::Song>, String> {
+    pub(super) fn all_songs(&self, place: &Place) -> Result<Vec<yt::Song>, String> {
         match place {
             Place::Here(Found::Playlist(p)) => {
                 let c = self.contents(place)?;
@@ -197,6 +197,9 @@ impl Engine {
 
     /// Tutti i brani di una scheda, anche quelli da cercare in rete.
     pub(super) fn gather(self: &Rc<Self>, item: &Item, done: impl FnOnce(&Rc<Engine>, Vec<yt::Song>) + Send + 'static) {
+        if item.song.id == chosen::KEY {
+            return self.gather_chosen(done);
+        }
         self.gather_place(self.place(item), done);
     }
 

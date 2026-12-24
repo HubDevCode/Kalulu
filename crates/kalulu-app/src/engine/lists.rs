@@ -69,7 +69,7 @@ pub(super) fn connect(app: &App) {
     lists.on_save_opened(|| with(|e| e.keep_opened()));
 }
 
-fn quantity(songs: usize) -> String {
+pub(super) fn quantity(songs: usize) -> String {
     if songs == 1 { "1 brano".into() } else { format!("{songs} brani") }
 }
 
@@ -139,7 +139,7 @@ impl Engine {
     }
 
     /// Che cosa si può fare con ciò su cui si è aperto il menu.
-    fn menu_opened(&self) {
+    pub(super) fn menu_opened(&self) {
         let Some(item) = self.subject() else { return };
         let place = self.place(&item);
         let found = if let Place::Here(found) = &place { Some(found) } else { None };
@@ -180,12 +180,12 @@ impl Engine {
     }
 
     /// Il codice, se è una playlist fatta qui.
-    fn own_playlist(&self, place: &Place) -> Option<String> {
+    pub(super) fn own_playlist(&self, place: &Place) -> Option<String> {
         let Place::Here(Found::Playlist(p)) = place else { return None };
         self.data.playlist(&p.id).ok().flatten().map(|p| p.id)
     }
 
-    fn act(self: &Rc<Self>, action: Action) {
+    pub(super) fn act(self: &Rc<Self>, action: Action) {
         let Some(item) = self.subject() else { return };
         let place = self.place(&item);
         let found = if let Place::Here(found) = &place { Some(found.clone()) } else { None };
@@ -401,7 +401,7 @@ impl Engine {
         self.playlists_changed();
     }
 
-    fn playlists_changed(&self) {
+    pub(super) fn playlists_changed(&self) {
         self.load_library();
         // Una playlist tenuta scaricata prende anche i brani nuovi.
         for (id, kept) in self.downloads.kept_lists() {

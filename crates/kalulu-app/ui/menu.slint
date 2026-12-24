@@ -4,6 +4,7 @@ import { Player, Nav, Page, Dialog, Action, Lists } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, Switch } from "widgets.slint";
 import { SleepControls, TempoControls } from "sound.slint";
 import { LoginDialog } from "accounts.slint";
+import { VersesCard } from "lyrics.slint";
 
 export component MenuRow inherits Rectangle {
     in property <image> icon;
@@ -132,10 +133,11 @@ export component Dialogs inherits Rectangle {
                         : Nav.dialog == Dialog.playlist ? "Aggiungi a una playlist" : Nav.dialog == Dialog.rename ? "Rinomina la playlist"
                         : Nav.dialog == Dialog.spotify ? "Collega Spotify" : Nav.dialog == Dialog.google ? "Collega YouTube Music"
                         : Nav.dialog == Dialog.lastfm ? "Collega Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Collega ListenBrainz"
-                        : Nav.dialog == Dialog.details ? "Dettagli del brano" : "";
+                        : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : "";
                 }
                 IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
+            if Nav.dialog == Dialog.verses: VersesCard { done => { root.close(); } }
             if Nav.dialog == Dialog.sleep: SleepControls { done => { root.close(); } }
             if Nav.dialog == Dialog.tempo: TempoControls { }
             if Nav.dialog == Dialog.playlist: VerticalLayout {

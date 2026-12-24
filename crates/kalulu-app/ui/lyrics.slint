@@ -1,5 +1,6 @@
 import { Theme, Look } from "theme.slint";
-import { Icon, Label, Muted, IconButton, Button, ButtonGroup } from "widgets.slint";
+import { Player, Nav, Dialog } from "state.slint";
+import { Icon, Label, Muted, IconButton, Button, ButtonGroup, Art } from "widgets.slint";
 
 export struct Word {
     text: string,
@@ -26,6 +27,13 @@ export struct Verse {
 }
 
 export global Lyrics {
+    // Le righe da mettere nell'immagine da condividere.
+    in-out property <int> from;
+    in-out property <int> count: 4;
+    in-out property <int> card;
+    // Salva il pezzo di finestra dov'è disegnata.
+    callback save-card(length, length, length, length);
+    callback copy-verses();
     in property <[Verse]> verses;
     // Le righe hanno i tempi: quella cantata si accende.
     in property <bool> synced;
@@ -254,6 +262,7 @@ export component LyricsTools inherits FlexboxLayout {
     IconButton { label: "Più piccolo"; enabled: Lyrics.size > 0.65; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 0.1; Lyrics.style-changed(); } }
     IconButton { label: "Più grande"; enabled: Lyrics.size < 1.75; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 0.1; Lyrics.style-changed(); } }
     IconButton { label: "Cerca di nuovo"; icon: @image-url("../assets/icons/history.svg"); clicked => { Lyrics.refresh(); } }
+    IconButton { label: "Condividi le parole"; enabled: Lyrics.verses.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Lyrics.from = max(0, Lyrics.line); Nav.dialog = Dialog.verses; } }
     if Lyrics.synced: IconButton { label: "Prima"; icon: @image-url("../assets/icons/back.svg"); clicked => { Lyrics.shift(-250); } }
     if Lyrics.synced: Muted { text: (Lyrics.offset > 0 ? "+" : "") + Lyrics.offset / 1000 + " s"; height: 40px; }
     if Lyrics.synced: IconButton { label: "Dopo"; icon: @image-url("../assets/icons/forward.svg"); clicked => { Lyrics.shift(250); } }
@@ -272,5 +281,60 @@ export component LyricsLook inherits VerticalLayout {
             selected <=> Lyrics.effect;
             chosen => { Lyrics.style-changed(); }
         }
+    }
+}
+
+// L'immagine con le parole scelte.
+export component VersesCard inherits VerticalLayout {
+    callback done;
+    spacing: 14px;
+    card := Rectangle {
+        height: inside.preferred-height;
+        border-radius: Theme.large;
+        clip: true;
+        background: Lyrics.card == 0 ? Theme.primary-container : Lyrics.card == 1 ? Theme.surface : @linear-gradient(150deg, Player.song.tint 0%, Player.song.shade 100%);
+        if Lyrics.card == 1: Rectangle {
+            Image { width: 100%; height: 100%; source: Player.haze-side == 0 ? Player.haze-odd : Player.haze-even; image-fit: cover; }
+            Rectangle { background: #00000070; }
+        }
+        inside := VerticalLayout {
+            property <color> ink: Lyrics.card == 0 ? Theme.on-primary-container : white;
+            padding: 24px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 12px;
+                Art { width: 52px; height: 52px; song: Player.song; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Label { text: Player.song.title; font-size: 16px; font-weight: 700; color: inside.ink; }
+                    Label { text: Player.song.artist; color: inside.ink; opacity: 0.8; }
+                }
+            }
+            for i in Lyrics.count: Text {
+                property <int> at: Lyrics.from + i;
+                text: self.at < Lyrics.verses.length ? (Lyrics.verses[self.at].gap ? "♪" : Lyrics.verses[self.at].text) : "";
+                font-size: 22px;
+                font-weight: 700;
+                wrap: word-wrap;
+                color: inside.ink;
+            }
+            HorizontalLayout { alignment: start; Image { width: 84px; height: 14px; image-fit: contain; horizontal-alignment: left; source: @image-url("../assets/logo.png"); opacity: 0.8; colorize: inside.ink; } }
+        }
+    }
+    HorizontalLayout {
+        spacing: 4px;
+        IconButton { label: "Riga prima"; enabled: Lyrics.from > 0; icon: @image-url("../assets/icons/back.svg"); clicked => { Lyrics.from -= 1; } }
+        IconButton { label: "Riga dopo"; enabled: Lyrics.from + Lyrics.count < Lyrics.verses.length; icon: @image-url("../assets/icons/forward.svg"); clicked => { Lyrics.from += 1; } }
+        Label { text: Lyrics.count == 1 ? "1 riga" : Lyrics.count + " righe"; horizontal-alignment: center; horizontal-stretch: 1; }
+        IconButton { label: "Meno righe"; enabled: Lyrics.count > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.count -= 1; } }
+        IconButton { label: "Più righe"; enabled: Lyrics.count < 6; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.count += 1; } }
+    }
+    HorizontalLayout { alignment: center; ButtonGroup { options: ["Tinta", "Copertina", "Sfumatura"]; selected <=> Lyrics.card; } }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: "Copia le parole"; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Lyrics.copy-verses(); root.done(); } }
+        Button { text: "Salva l'immagine"; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { Lyrics.save-card(card.absolute-position.x, card.absolute-position.y, card.width, card.height); } }
     }
 }

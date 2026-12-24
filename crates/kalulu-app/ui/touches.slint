@@ -1,0 +1,113 @@
+// Piccoli movimenti: titoli che scorrono, attese, coriandoli.
+import { Theme } from "theme.slint";
+import { Label } from "widgets.slint";
+
+// Un titolo che, se non ci sta, scorre tre volte e poi si ferma. Passandoci sopra riparte.
+export component Marquee inherits Rectangle {
+    in property <string> text;
+    in property <length> size: 14px;
+    in property <int> weight: 700;
+    in property <color> ink: Theme.on-surface;
+    property <length> gap: 48px;
+    property <length> trip: words.preferred-width + root.gap;
+    property <bool> long: words.preferred-width > root.width + 1px;
+    property <length> moved;
+    property <int> rest: 40;
+    property <int> trips;
+    height: words.preferred-height;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    clip: true;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    changed text => { root.moved = 0px; root.rest = 40; root.trips = 0; }
+    Timer {
+        interval: 33ms;
+        running: root.long && root.trips < 3;
+        triggered => {
+            if root.rest > 0 {
+                root.rest -= 1;
+            } else {
+                root.moved += 1px;
+                if root.moved >= root.trip { root.moved = 0px; root.rest = 40; root.trips += 1; }
+            }
+        }
+    }
+    words := Text { x: -root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
+    if root.long && root.moved > 0px: Text { x: root.trip - root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
+    touch := TouchArea { enabled: root.long && root.trips >= 3; }
+    property <bool> over: touch.has-hover;
+    changed over => { if root.over && root.trips >= 3 { root.trips = 2; root.rest = 0; } }
+}
+
+component Glint inherits Rectangle {
+    in property <float> at;
+    background: Theme.container-high;
+    clip: true;
+    Rectangle {
+        x: -self.width + root.at * (root.width + self.width);
+        width: max(80px, root.width * 60%);
+        background: @linear-gradient(90deg, transparent 0%, Theme.on-surface.with-alpha(10%) 50%, transparent 100%);
+    }
+}
+
+// Il posto dei brani mentre arrivano.
+export component SkeletonRows inherits VerticalLayout {
+    in property <int> count: 6;
+    property <float> at;
+    Timer { interval: 40ms; running: true; triggered => { root.at = root.at >= 1 ? 0 : root.at + 0.03; } }
+    for i in root.count: HorizontalLayout {
+        height: 64px;
+        padding: 6px;
+        spacing: 14px;
+        Glint { width: 52px; border-radius: Theme.thumb; at: root.at; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            HorizontalLayout { alignment: start; Glint { width: 150px + mod(i * 53, 90) * 1px; height: 14px; border-radius: 7px; at: root.at; } }
+            HorizontalLayout { alignment: start; Glint { width: 90px + mod(i * 37, 60) * 1px; height: 11px; border-radius: 5px; at: root.at; } }
+        }
+    }
+}
+
+// Il posto di una fila di schede.
+export component SkeletonShelf inherits VerticalLayout {
+    in property <length> side: 160px;
+    property <float> at;
+    spacing: 16px;
+    Timer { interval: 40ms; running: true; triggered => { root.at = root.at >= 1 ? 0 : root.at + 0.03; } }
+    HorizontalLayout { alignment: start; Glint { width: 210px; height: 22px; border-radius: 11px; at: root.at; } }
+    Rectangle {
+        height: root.side + 40px;
+        clip: true;
+        for i in max(1, ceil(self.width / (root.side + 16px))): Rectangle {
+            x: i * (root.side + 16px);
+            width: root.side;
+            height: 100%;
+            Glint { y: 0; height: root.side; border-radius: Theme.large; at: root.at; }
+            Glint { x: 0; y: root.side + 12px; width: 70%; height: 14px; border-radius: 7px; at: root.at; }
+        }
+    }
+}
+
+// Coriandoli quando si segue un artista: `count` cresce a ogni festa.
+export component Confetti inherits Rectangle {
+    in property <int> count;
+    property <float> run: root.count;
+    animate run { duration: 1s; }
+    property <float> time: root.run - floor(root.run);
+    if root.time > 0: Rectangle {
+        for i in 32: Rectangle {
+            property <float> way: mod(i * 0.618, 1) * 2 - 1;
+            property <float> lift: -0.5 - mod(i * 0.387, 1);
+            x: root.width / 2 + self.way * 100px * root.time;
+            y: root.height / 2 + (self.lift * root.time + root.time * root.time) * 120px;
+            width: 4px;
+            height: 7px;
+            opacity: 1 - root.time;
+            background: mod(i, 3) == 0 ? Theme.primary : mod(i, 3) == 1 ? Theme.tertiary : Theme.on-secondary-container;
+            transform-rotation: (i * 23 + root.time * 360) * 1deg;
+        }
+    }
+}

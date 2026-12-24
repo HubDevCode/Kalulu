@@ -84,6 +84,44 @@ fn every_page_talks_to_the_engine() {
     stage.wait("tolto", 5, || !catalog.get_loading() && catalog.get_songs().row_count() == 0);
     nav.invoke_undo();
     stage.wait("rimesso", 5, || catalog.get_songs().row_count() == 1);
+    // Ordine, ricerca e scelta di più brani in un album vero.
+    catalog.set_kind(3);
+    catalog.invoke_search("random access memories daft punk".into());
+    stage.wait("album trovato", 15, || catalog.get_results().row_data(0).is_some_and(|i| i.kind == Kind::Album));
+    nav.invoke_show(catalog.get_results().row_data(0).unwrap());
+    stage.wait("album", 15, || catalog.get_songs().row_count() > 8);
+    let titles = || catalog.get_songs().iter().map(|s| s.title.to_lowercase()).collect::<Vec<_>>();
+    let (original, total) = (titles(), catalog.get_songs().row_count());
+    catalog.set_sort(1);
+    catalog.invoke_arrange();
+    let mut sorted = original.clone();
+    sorted.sort();
+    assert_eq!(titles(), sorted);
+    catalog.set_query("lucky".into());
+    catalog.invoke_arrange();
+    assert_eq!(catalog.get_songs().row_count(), 1);
+    catalog.invoke_play(0);
+    stage.wait("in coda tutto l'album ordinato", 20, || {
+        player.get_song().title.to_lowercase().contains("lucky") && player.get_songs().row_count() >= total
+    });
+    catalog.set_query("".into());
+    catalog.invoke_arrange();
+    let first = catalog.get_songs().row_data(0).unwrap().id;
+    catalog.invoke_pick(first.clone());
+    assert!(catalog.invoke_is_picked(first, 0) && catalog.get_picked() == 1);
+    catalog.invoke_pick_all();
+    assert_eq!(catalog.get_picked() as usize, total);
+    catalog.invoke_picked_to_playlist();
+    assert!(nav.get_dialog() == Dialog::Playlist);
+    lists.invoke_create("Scelti".into());
+    stage.wait("playlist dai brani scelti", 5, || catalog.get_library().iter().any(|i| i.song.title == "Scelti"));
+    nav.set_dialog(Dialog::None);
+    catalog.invoke_act_picked(Action::Enqueue);
+    stage.wait("scelti in coda", 5, || player.get_songs().row_count() >= total * 2 || catalog.get_picked() == 0);
+    player.invoke_start(song.clone());
+    stage.wait("di nuovo il brano", 20, || {
+        player.get_current() == 0 && player.get_songs().row_data(0).is_some_and(|s| s.id == song.song.id) && player.get_playing()
+    });
     nav.invoke_open_menu_at(song.clone(), 0.0, 0.0);
     nav.invoke_act(Action::Details);
     assert!(nav.get_dialog() == Dialog::Details && lists.get_facts().row_count() > 4);
@@ -114,7 +152,7 @@ fn every_page_talks_to_the_engine() {
     catalog.invoke_search_podcasts("storia".into());
     stage.wait("podcast", 20, || catalog.get_podcasts().row_count() > 0);
     // Un ascolto conta dopo trenta secondi.
-    stage.rest(25_000);
+    stage.rest(29_000);
     player.invoke_skip(1);
     stage.rest(1000);
     nav.invoke_go(Page::Stats);

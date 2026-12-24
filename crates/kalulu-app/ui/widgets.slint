@@ -271,20 +271,34 @@ export component SongRow inherits Rectangle {
     in property <bool> current;
     // Mostra i tre puntini.
     in property <bool> more;
+    // Si stanno scegliendo dei brani, e questo lo è.
+    in property <bool> picking;
+    in property <bool> picked;
     callback clicked;
     // Dove aprire il menu, nella finestra.
     callback menu(length, length);
     height: 64px;
     border-radius: Theme.extra-small;
-    background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
+    background: root.picked ? Theme.secondary-container : Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
     animate background { duration: 150ms; }
+    // Sul telefono: verso destra suona dopo, verso sinistra va in coda, come in Meld.
+    property <length> dragged: swipe.swiping ? clamp(swipe.current-position.x - swipe.pressed-position.x, -120px, 120px) : 0px;
+    if root.dragged != 0px: Icon {
+        x: root.dragged > 0px ? 20px : root.width - 42px;
+        source: root.dragged > 0px ? @image-url("../assets/icons/play-next.svg") : @image-url("../assets/icons/queue.svg");
+        tint: Theme.primary;
+        opacity: min(1, abs(root.dragged / 80px));
+    }
     HorizontalLayout {
+        x: root.dragged;
+        width: root.width;
         padding: 6px;
         spacing: 14px;
         Rectangle {
             width: 52px;
             Art { width: 100%; height: 100%; song: root.song; }
-            if root.current: Rectangle { border-radius: Theme.thumb; background: #00000090; PlayingBars { width: 22px; height: 22px; } }
+            if root.picked: Rectangle { border-radius: Theme.thumb; background: Theme.primary; Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.on-primary; } }
+            if root.current && !root.picked: Rectangle { border-radius: Theme.thumb; background: #00000090; PlayingBars { width: 22px; height: 22px; } }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -296,11 +310,20 @@ export component SongRow inherits Rectangle {
         if song.length != "" && !Look.compact: Muted { text: song.length; min-width: self.preferred-width; horizontal-stretch: 0; }
         if root.more: Rectangle { width: 40px; }
     }
+    swipe := SwipeGestureHandler {
+        enabled: Look.compact && root.more && !root.picking;
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        swiped => {
+            if self.current-position.x - self.pressed-position.x > 80px { Player.play-next(root.song); }
+            if self.current-position.x - self.pressed-position.x < -80px { Player.enqueue(root.song); }
+        }
     touch := TouchArea {
         clicked => { root.clicked(); }
         pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
     }
-    if root.more: dots := IconButton {
+    }
+    if root.more && !root.picking: dots := IconButton {
         x: root.width - self.width - 4px;
         label: "Altro";
         icon: @image-url("../assets/icons/more.svg");

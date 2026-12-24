@@ -3,7 +3,7 @@ import { Song, Item, Kind, Row, DeckInfo } from "theme.slint";
 export enum Page { home, search, library, dj, settings, collection, queue, equalizer, podcasts, stats, together, downloads }
 
 // I riquadri che si aprono sopra a tutto.
-export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, details }
+export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, details, verses }
 
 // Che cosa si può fare con ciò a cui si riferisce il menu.
 export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details }
@@ -51,6 +51,9 @@ export global Player {
     in property <image> haze-odd;
     in property <image> haze-even;
     in-out property <float> haze-side;
+    // Le stesse, tonde e che svaniscono ai bordi.
+    in property <image> mist-odd;
+    in property <image> mist-even;
 
     property <Song> queued: root.songs[root.current];
     out property <Song> song: root.songs.length == 0
@@ -160,6 +163,26 @@ export global Catalog {
     callback play(int);
     callback more();
     callback save();
+    // Cresce quando si comincia a seguire un artista.
+    in property <int> cheers;
+    // Come si guarda la lista aperta: cosa cercarci e in che ordine.
+    in-out property <string> query;
+    // 0 com'è, 1 titolo, 2 artista, 3 durata.
+    in-out property <int> sort;
+    in-out property <bool> reverse;
+    callback arrange();
+    // Si scelgono più brani insieme. `picks-made` cresce a ogni scelta.
+    in-out property <bool> picking;
+    in property <int> picked;
+    in property <int> picks-made;
+    pure callback is-picked(string, int) -> bool;
+    callback pick(string);
+    callback pick-all();
+    // La lista aperta è una playlist fatta qui.
+    in property <bool> own;
+    callback pick-none();
+    callback act-picked(Action);
+    callback picked-to-playlist();
 }
 
 export global Nav {
@@ -191,6 +214,8 @@ export global Nav {
     in-out property <int> setup-step;
     // È cambiato ciò che si sta guardando: testo o frequenze.
     callback watching();
+    // La finestra piccola coi soli comandi.
+    callback mini(bool);
     // Una scelta delle impostazioni è cambiata.
     callback settings-changed();
     callback setup-done();

@@ -2,6 +2,7 @@
 //! Le richieste lente girano in altri thread e tornano qui, nel thread della grafica.
 
 mod accounts;
+mod chosen;
 mod hearing;
 mod lists;
 mod places;
@@ -17,6 +18,7 @@ use kalulu_data::Data;
 use kalulu_data::{SavedItem, SettingsFile, Sort, StoredSong};
 use crate::mixing::{self, View};
 use accounts::{Access, Choices};
+use chosen::Order;
 use kalulu_core::{Listening, SpotifyDownloads, Votes};
 use kalulu_files::Downloads;
 use kalulu_spotify::library::{Card, CardKind};
@@ -30,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use slint::{Color, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 use kalulu_stems as stems;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -94,6 +96,9 @@ impl Default for Saved {
 /// La pagina aperta.
 #[derive(Default)]
 struct Opened {
+    /// Che cosa si cerca nella lista e in che ordine la si guarda.
+    query: String,
+    sort: Order,
     place: Option<Place>,
     songs: Vec<yt::Song>,
     /// I brani di una lista di Spotify; `songs` sono quelli da suonare dopo.
@@ -148,6 +153,10 @@ pub struct Engine {
     recognizer: Arc<kalulu_services::Recognizer>,
     hearing: RefCell<Option<Arc<AtomicBool>>>,
     access: Access,
+    /// I brani scelti nella lista aperta.
+    chosen: RefCell<HashSet<String>>,
+    /// La grandezza della finestra prima di rimpicciolirla.
+    big: Cell<slint::PhysicalSize>,
     /// Come annullare l'ultima cosa fatta.
     undo: RefCell<Option<lists::Undo>>,
     /// Liste e brani di Spotify mostrati.
@@ -333,6 +342,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         hearing: Default::default(),
         access,
         undo: Default::default(),
+        chosen: Default::default(),
+        big: Default::default(),
         cards: Default::default(),
         tracks: Default::default(),
         podcast_timer: Default::default(),
@@ -414,6 +425,7 @@ pub fn stop() {
 fn connect(app: &App) {
     accounts::connect(app);
     hearing::connect(app);
+    chosen::connect(app);
     lists::connect(app);
     rooms::connect(app);
     stats::connect(app);
@@ -489,21 +501,7 @@ fn connect(app: &App) {
     catalog.on_search_podcasts(|text| with(|e| e.search_podcasts(text.trim())));
     catalog.on_choose_chip(|i| with(|e| e.choose_chip(i)));
     catalog.on_open(|item| with(|e| e.open(&item)));
-    catalog.on_play(|at| {
-        with(|e| {
-            let o = e.opened.borrow();
-            let at = at.max(0) as usize;
-            if let Some(Place::Spotify(source, card)) = &o.place
-                && at < o.tracks.len()
-            {
-                let c = Contents { tracks: o.tracks.clone(), songs: o.songs.clone(), unfinished: o.unfinished, ..Default::default() };
-                return e.play_spotify(source, &card.name, c, at);
-            }
-            if !o.songs.is_empty() {
-                e.player.play(o.songs.clone(), at - o.tracks.len().min(at), o.more.clone());
-            }
-        })
-    });
+    catalog.on_play(|at| with(|e| e.play_opened(at.max(0) as usize)));
     catalog.on_more(|| {
         with(|e| {
             e.opened.borrow_mut().shown += STEP;
@@ -952,10 +950,13 @@ impl Engine {
         {
             self.hazed.replace(url.into());
             let player = app.global::<Player>();
+            let mist = large.and_then(|c| c.mist.clone()).unwrap_or_default();
             if player.get_haze_side() == 0.0 {
+                player.set_mist_even(mist);
                 player.set_haze_even(haze);
                 player.set_haze_side(1.0);
             } else {
+                player.set_mist_odd(mist);
                 player.set_haze_odd(haze);
                 player.set_haze_side(0.0);
             }
@@ -1369,6 +1370,7 @@ impl Engine {
             catalog.set_loading(true);
             catalog.set_error(Default::default());
         });
+        self.forget_order();
         self.show_saved();
         self.show_kept();
         let reader = self.reader.clone();
@@ -1431,21 +1433,6 @@ impl Engine {
         });
     }
 
-    fn show_songs(&self) {
-        let o = self.opened.borrow();
-        // Prima i brani di Spotify, poi quelli aggiunti da qui.
-        let total = o.tracks.len() + o.songs.len();
-        let shown = o.shown.min(total);
-        self.ui(|app| {
-            let catalog = app.global::<Catalog>();
-            let own = &o.songs[..shown.saturating_sub(o.tracks.len())];
-            own.iter().for_each(|s| self.ask(s));
-            let tracks = o.tracks.iter().take(shown).map(|t| self.track(t));
-            catalog.set_songs(list(tracks.chain(own.iter().map(|s| self.song(s))).collect()));
-            catalog.set_has_more(shown < total);
-        });
-    }
-
     fn opened_as_saved(&self) -> Option<SavedItem> {
         let o = self.opened.borrow();
         if let Some(Place::Here(found)) = &o.place { lists::saved_item(found) } else { None }
@@ -1478,6 +1465,12 @@ impl Engine {
                 && self.opened_as_saved().as_ref() == Some(item)
             {
                 log("libreria", self.data.set_album_songs(&a.id, &self.opened.borrow().songs));
+            }
+            if matches!(item, SavedItem::Artist(_)) {
+                self.ui(|app| {
+                    let catalog = app.global::<Catalog>();
+                    catalog.set_cheers(catalog.get_cheers() + 1);
+                });
             }
             self.toast("Salvato nella libreria");
         }

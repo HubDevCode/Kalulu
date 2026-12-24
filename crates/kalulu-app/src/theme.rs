@@ -9,7 +9,7 @@ use slint::Color;
 
 /// Ricava i ruoli scuri di Material 3 da un colore della copertina, con le regole di Meld:
 /// la variante dipende da quanto è acceso il colore e la specifica è quella del 2025.
-pub fn palette(seed: Color) -> Palette {
+pub fn palette(seed: Color, black: bool) -> Palette {
     let seed = Rgb::new(seed.red(), seed.green(), seed.blue());
     let scheme = |variant| {
         ThemeBuilder::with_source(seed).variant(variant).spec_version(SpecVersion::Spec2025).build().schemes.dark
@@ -18,6 +18,7 @@ pub fn palette(seed: Color) -> Palette {
     // Gli sfondi restano quasi neri come nei concept: con `Vibrant` diventerebbero rossi o viola.
     let calm = scheme(Variant::TonalSpot);
     let c = |c: Rgb| Color::from_rgb_u8(c.red, c.green, c.blue);
+    let dark = |c: Rgb| if black { Color::from_rgb_u8(c.red / 3, c.green / 3, c.blue / 3) } else { Color::from_rgb_u8(c.red, c.green, c.blue) };
     Palette {
         primary: c(s.primary),
         on_primary: c(s.on_primary),
@@ -28,9 +29,9 @@ pub fn palette(seed: Color) -> Palette {
         tertiary: c(s.tertiary),
         tertiary_container: c(s.tertiary_container),
         on_tertiary_container: c(s.on_tertiary_container),
-        surface: c(calm.surface),
-        container_low: c(calm.surface_container_low),
-        container: c(calm.surface_container),
+        surface: if black { Color::from_rgb_u8(0, 0, 0) } else { c(calm.surface) },
+        container_low: dark(calm.surface_container_low),
+        container: dark(calm.surface_container),
         container_high: c(calm.surface_container_high),
         container_highest: c(calm.surface_container_highest),
         on_surface: c(s.on_surface),

@@ -30,6 +30,8 @@ pub struct Cover {
     pub shade: Color,
     /// Piccola e sfocata, per gli sfondi. Solo per quella grande.
     pub haze: Option<Image>,
+    /// La stessa, tonda e che svanisce ai bordi.
+    pub mist: Option<Image>,
 }
 
 type Key = (String, u32);
@@ -118,6 +120,7 @@ impl Covers {
             if let Some(pixels) = l.pixels {
                 let cover = Cover {
                     image: Image::from_rgb8(pixels),
+                    mist: l.haze.as_ref().map(|h| Image::from_rgba8(misty(h))),
                     haze: l.haze.map(Image::from_rgb8),
                     tint: Color::from_rgb_u8(l.tint.red, l.tint.green, l.tint.blue),
                     shade: Color::from_rgb_u8(l.tint.red / 4, l.tint.green / 4, l.tint.blue / 4),
@@ -162,6 +165,19 @@ fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
         SharedPixelBuffer::clone_from_slice(soft.as_raw(), HAZE, HAZE)
     });
     Loaded { key, pixels: Some(pixels), haze, tint }
+}
+
+/// Un cerchio pieno al centro e trasparente ai bordi.
+fn misty(haze: &SharedPixelBuffer<Rgb8Pixel>) -> SharedPixelBuffer<slint::Rgba8Pixel> {
+    let (side, middle) = (haze.width() as usize, haze.width() as f32 / 2.0);
+    let mut soft = SharedPixelBuffer::new(haze.width(), haze.height());
+    for (i, (to, from)) in soft.make_mut_slice().iter_mut().zip(haze.as_slice()).enumerate() {
+        let far = ((i % side) as f32 + 0.5 - middle).hypot((i / side) as f32 + 0.5 - middle) / middle;
+        let near = ((1.0 - far) * 1.6).clamp(0.0, 1.0);
+        let alpha = near * near * (3.0 - 2.0 * near);
+        *to = slint::Rgba8Pixel { r: from.r, g: from.g, b: from.b, a: (alpha * 255.0) as u8 };
+    }
+    soft
 }
 
 /// Il file, se la copertina è già sul computer.

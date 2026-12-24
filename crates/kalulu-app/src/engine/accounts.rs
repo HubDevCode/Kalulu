@@ -108,6 +108,8 @@ pub(super) struct Choices {
     report: bool,
     backdrop: i32,
     visualizer: i32,
+    colors: i32,
+    black: bool,
 }
 
 impl Default for Choices {
@@ -122,6 +124,8 @@ impl Default for Choices {
             report: true,
             backdrop: 2,
             visualizer: 0,
+            colors: 0,
+            black: false,
         }
     }
 }
@@ -246,7 +250,11 @@ impl Engine {
         o.set_download_likes(saved.download_likes);
         o.set_prefer_words(saved.lyrics.prefer_words);
         o.set_language(saved.lyrics.language.as_str().into());
-        app.global::<Look>().set_backdrop(c.backdrop);
+        let look = app.global::<Look>();
+        look.set_backdrop(c.backdrop);
+        look.set_colors(c.colors);
+        look.set_black(c.black);
+        recolor(app, app.global::<Player>().get_song().tint);
         app.global::<Sound>().set_visualizer(c.visualizer);
         let accounts = app.global::<Accounts>();
         accounts.set_discord(c.discord);
@@ -261,7 +269,12 @@ impl Engine {
     /// Le scelte che si vedono, chiamata insieme a quelle dell'aspetto.
     pub(super) fn read_look(&self, app: &App) {
         let choices = &mut self.saved.borrow_mut().choices;
-        choices.backdrop = app.global::<Look>().get_backdrop();
+        let look = app.global::<Look>();
+        choices.backdrop = look.get_backdrop();
+        if (choices.colors, choices.black) != (look.get_colors(), look.get_black()) {
+            (choices.colors, choices.black) = (look.get_colors(), look.get_black());
+            recolor(app, app.global::<Player>().get_song().tint);
+        }
         choices.visualizer = app.global::<Sound>().get_visualizer();
     }
 
