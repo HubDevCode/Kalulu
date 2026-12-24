@@ -4,7 +4,7 @@ Client musicale scritto in Rust: la libreria di Spotify e l'audio di YouTube Mus
 
 È la riscrittura in Rust di [Meld](https://github.com/FrancescoGrazioso/Meld), con le stesse funzioni e la stessa logica, ma con una grafica propria.
 
-> **Stato:** agli inizi, ma suona. Funzionano home, ricerca, album, artisti, playlist, generi, radio, coda, like, cronologia e i passaggi tra i brani, su desktop e in forma telefono. Mancano l'interfaccia per l'account Spotify, lo scaricamento, l'equalizzatore e la versione Android.
+> **Stato:** si usa. Funzionano ascolto, home, ricerca, libreria, playlist, testi, equalizzatore, DJ Mixer, scarichi, importazione, statistiche e le schermate per Insieme, Spotify, YouTube Music, Last.fm e Discord. Gli accessi con un account vero non sono ancora stati provati. Mancano Device Connect, Cast, copertine animate e la versione Android: l'elenco è in [docs/PIANO.md](docs/PIANO.md).
 
 ## Obiettivi
 
@@ -45,11 +45,11 @@ cargo run --release -p kalulu-prova    # audio da YouTube, analisi e mix da term
 
 Il lavoro è diviso come descritto in [docs/PIANO.md](docs/PIANO.md).
 
-- [ ] **1. Motore audio:** da un link YouTube al suono (InnerTube, SABR, token, FFmpeg, PipeWire)
-- [ ] **2. Coda, riproduzione e [DJ Mixer](docs/DJ-MIXER.md):** precaricamento, gapless, crossfade, cache, ripresa dopo gli errori
+- [x] **1. Motore audio:** da un link YouTube al suono (InnerTube, SABR, token, FFmpeg, PipeWire)
+- [x] **2. Coda, riproduzione e [DJ Mixer](docs/DJ-MIXER.md):** precaricamento, gapless, crossfade, cache, ripresa dopo gli errori
 - [ ] **3. Spotify:** accesso, libreria, ricerca, abbinamento, like
-- [ ] **4. Sistema grafico:** Material 3 adattato ai concept, colori, componenti
-- [ ] **5. Schermate desktop**
+- [x] **4. Sistema grafico:** Material 3 adattato ai concept, colori, componenti
+- [x] **5. Schermate desktop**
 - [ ] **6. Schermate mobile e Android**
 - [ ] **7. Resto di Meld:** testi, download, radio, file locali, Listen Together, scrobbling e altro
 - [ ] **8. Confronto con Meld:** velocità, memoria, funzioni mancanti
