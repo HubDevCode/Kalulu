@@ -1109,6 +1109,14 @@ pub struct Transform {
     pub cached_rendering_data: CachedRenderingData,
 }
 
+/// Kalulu: the tilt around the x and y axes, in degrees, packed in a `transform-rotation` as
+/// 2^22 + (x + 32) * 16 * 1024 + (y + 32) * 16. Whole numbers of that size are exact in an f32.
+pub fn tilt_of(rotation: f32) -> Option<(f32, f32)> {
+    let packed = (rotation - 4_194_304.) as i32;
+    (rotation >= 4_194_304. && packed < 1 << 20)
+        .then(|| ((packed >> 10) as f32 / 16. - 32., (packed & 1023) as f32 / 16. - 32.))
+}
+
 impl Item for Transform {
     fn init(self: Pin<&Self>, _self_rc: &ItemRc) {}
 
@@ -1180,7 +1188,11 @@ impl Item for Transform {
         let origin = self.transform_origin().to_euclid().to_vector();
         (*backend).translate(origin);
         (*backend).scale(self.transform_scale_x(), self.transform_scale_y());
-        (*backend).rotate(self.transform_rotation());
+        // Kalulu: a rotation far beyond any turn carries a perspective tilt instead.
+        match tilt_of(self.transform_rotation()) {
+            Some((x, y)) => (*backend).tilt(x, y),
+            None => (*backend).rotate(self.transform_rotation()),
+        }
         (*backend).translate(-origin);
         RenderingResult::ContinueRenderingChildren
     }

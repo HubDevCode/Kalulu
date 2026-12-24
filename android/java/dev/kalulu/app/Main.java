@@ -70,6 +70,9 @@ public final class Main extends NativeActivity {
         getWindow().setAttributes(look);
     }
 
+    /** L'inclinazione, per la copertina 3D. */
+    private Lean lean;
+
     @Override
     protected void onStart() {
         super.onStart();
@@ -119,6 +122,9 @@ public final class Main extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        if (lean != null) {
+            lean.listen(false);
+        }
         Site.close();
         Page.close();
         // La finestra se ne va, la musica no: quando fermarsi lo decide `Playing`.
@@ -164,6 +170,12 @@ public final class Main extends NativeActivity {
                 return "ok";
             case "icon":
                 icon(text);
+                return "ok";
+            case "tilt":
+                runOnUiThread(() -> {
+                    lean = lean == null ? new Lean(this) : lean;
+                    lean.listen(!text.isEmpty());
+                });
                 return "ok";
             case "bars":
                 runOnUiThread(() -> bars(!text.isEmpty()));

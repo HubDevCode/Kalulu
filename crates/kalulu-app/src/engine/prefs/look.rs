@@ -145,6 +145,8 @@ impl Engine {
         let style = page("player-style", "Stile lettore", "appearance", vec![
             group("Layout", vec![
                 Row::widget("w:cover", "Copertina o vinile", "Come si vede il brano in ascolto"),
+                Row::toggle("cover-zoom", "Ingrandisci la copertina al tocco", "Toccandola si apre grande al centro, e si inclina con la luce che ci scorre sopra", c.cover_zoom, |s, on| s.choices.cover_zoom = on),
+                Row::toggle("cover-live", "Copertina 3D nel lettore", if cfg!(target_os = "android") { "Si inclina e riflette la luce muovendo il telefono, anche senza ingrandirla. Usa un po' più di batteria" } else { "Riflette la luce anche senza ingrandirla" }, c.cover_live, |s, on| s.choices.cover_live = on),
                 Row::toggle("cast-button", "Pulsante di trasmissione", "Mostra nel lettore il pulsante dei dispositivi", c.cast_button, |s, on| s.choices.cast_button = on),
                 Row::toggle("square-play", "Pulsante Riproduci rettangolare arrotondato", "", c.square_play, |s, on| s.choices.square_play = on),
                 Row::toggle("mono", "Controlli lettore monocromatico", "Utilizza i pulsanti bianchi in modalità scura e quelli neri in modalità chiara al posto dei colori del tema", c.mono_controls, |s, on| s.choices.mono_controls = on),

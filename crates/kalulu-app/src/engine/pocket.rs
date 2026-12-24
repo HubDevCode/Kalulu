@@ -20,6 +20,16 @@ pub(super) fn connect(app: &App) {
     app.global::<Nav>().on_buzz(|| {
         ask("buzz", "");
     });
+    app.global::<crate::Tilt>().on_watch(|on| {
+        ask("tilt", if on { "1" } else { "" });
+        if !on {
+            with(|e| e.lean(0.0, 0.0));
+        }
+    });
+    on("tilt", |now| {
+        let Some((x, y)) = now.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) else { return };
+        on_screen(move |e| e.lean(x, y));
+    });
     // Java ha deciso che è ora: tolta dalle app recenti e niente da suonare, o si vuole così.
     on("quit", |_| {
         slint::invoke_from_event_loop(|| slint::quit_event_loop().unwrap_or(())).ok();
@@ -178,6 +188,15 @@ impl Engine {
         }
     }
 
+    /// Di quanti gradi è inclinato il telefono.
+    fn lean(&self, x: f32, y: f32) {
+        self.ui(|app| {
+            let tilt = app.global::<crate::Tilt>();
+            tilt.set_x(x);
+            tilt.set_y(y);
+        });
+    }
+
     /// Il tasto Indietro chiude ciò che sta più in alto; dalla Home si esce, e la musica continua.
     fn step_back(self: &Rc<Self>) {
         let Some(app) = self.app.upgrade() else { return };
@@ -205,6 +224,8 @@ impl Engine {
             }
         } else if nav.get_menu() {
             nav.set_menu(false);
+        } else if app.global::<crate::Tilt>().get_open() {
+            app.global::<crate::Tilt>().set_open(false);
         } else if nav.get_expanded() {
             if nav.get_text_tools() {
                 nav.set_text_tools(false);

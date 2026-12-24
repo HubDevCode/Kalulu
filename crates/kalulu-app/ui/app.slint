@@ -18,6 +18,7 @@ import { Presence } from "discord.slint";
 import { Show, StageCard, StageFull } from "show.slint";
 import { SidePane } from "side.slint";
 import { Refresher, Fresh } from "refresh.slint";
+import { Tilt, CoverZoom } from "tilt.slint";
 import { Greeting } from "bunny.slint";
 import { HomePage } from "home.slint";
 import { NavSections, NavFoot } from "nav.slint";
@@ -40,7 +41,7 @@ export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing,
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
-export { Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Swatch, Library, Match, Past, Day, Played }
+export { Tilt, Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
@@ -297,7 +298,7 @@ component FullPlayer inherits Rectangle {
                 padding-left: 16px;
                 spacing: 16px;
                 Rectangle { vertical-stretch: 2; }
-                slide := CoverSlide { height: root.stage; tapped => { if Player.canvas-on { Player.canvas-bare = !Player.canvas-bare; } } }
+                slide := CoverSlide { height: root.stage; tapped => { if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } } }
                 Rectangle { vertical-stretch: 1; }
                 if root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: Label { text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
                 HorizontalLayout {
@@ -494,6 +495,13 @@ export component App inherits Window {
     // Resta solo il Canvas: spariscono anche l'ora e le icone di sistema, e tornano con i comandi.
     property <bool> clean: Look.phone && Nav.risen && Nav.expanded && !Rise.pulling && Player.canvas-on && Player.canvas-bare && !Prefs.open && !Nav.menu && Nav.dialog == Dialog.none;
     changed clean => { Nav.hide-bars(root.clean); }
+    // La copertina ingrandita, e i sensori che la muovono: accesi solo quando si vede qualcosa inclinarsi.
+    property <float> zoom: Tilt.open ? 1 : 0;
+    animate zoom { duration: Tilt.open ? 520ms : 380ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.05); }
+    property <bool> tilting: Look.phone && !Look.asleep && (Tilt.open || (Look.cover-live && Nav.risen && Nav.expanded && !Nav.lyrics && !Nav.queue && !Prefs.open && !(Player.canvas-on && Player.canvas-alone) && !Player.video-on));
+    changed tilting => { Tilt.watch(root.tilting); }
+    changed big-now => { if !root.big-now { Tilt.open = false; } }
+    property <bool> big-now: Nav.expanded;
     if !root.compact: Sidebar { visible: !root.covered; x: 0; y: 8px; height: root.height - 104px; }
     pane := Rectangle {
         visible: !root.covered;
@@ -550,6 +558,7 @@ export component App inherits Window {
     if root.compact: Drawer { visible: !root.covered; width: 100%; height: 100%; }
     if root.compact: MobilePlayer { visible: root.prefs < 1; width: 100%; height: 100%; shown: root.rise; way: root.way; }
     if root.compact: MobileMenu { width: 100%; height: 100%; }
+    if Tilt.open || root.zoom > 0.001: CoverZoom { width: 100%; height: 100%; shown: root.zoom; }
     if Nav.setup: Setup {
         width: 100%; height: 100%;
         song: Player.song;

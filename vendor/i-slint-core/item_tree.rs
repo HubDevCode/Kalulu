@@ -1145,7 +1145,13 @@ impl ItemRc {
             ItemTransform::translation(-origin.x, -origin.y)
                 .cast()
                 .then_scale(item.transform_scale_x(), item.transform_scale_y())
-                .then_rotate(euclid::Angle { radians: item.transform_rotation().to_radians() })
+                .then_rotate(euclid::Angle {
+                    // Kalulu: what's tilted stays where it is for the pointer.
+                    radians: match crate::items::tilt_of(item.transform_rotation()) {
+                        Some(_) => 0.,
+                        None => item.transform_rotation().to_radians(),
+                    },
+                })
                 .then_translate(origin)
         })
     }

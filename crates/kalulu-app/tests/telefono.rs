@@ -1,6 +1,6 @@
 //! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
 
-use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start};
+use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle};
 use i_slint_core::input::TouchPhase;
 use i_slint_core::lengths::LogicalPoint;
 use i_slint_core::platform::InternalEvent;
@@ -256,6 +256,44 @@ fn il_dito() {
     phone.up();
     phone.rest(600);
     assert!(!nav.get_lyrics() && nav.get_expanded(), "il testo non è sceso");
+
+    // La copertina toccata si ingrandisce, segue il dito e si richiude con un tocco.
+    let tilt = app.global::<Tilt>();
+    phone.tap(200.0, 380.0);
+    assert!(tilt.get_open(), "toccando la copertina non si ingrandisce");
+    phone.shot("copertina-arriva");
+    phone.rest(900);
+    tilt.set_x(-8.0);
+    tilt.set_y(11.0);
+    phone.shot("copertina-grande");
+    tilt.set_x(0.0);
+    tilt.set_y(0.0);
+    phone.down(200.0, 450.0);
+    phone.slide(320.0, 470.0, 200);
+    phone.shot("copertina-dito");
+    phone.up();
+    phone.rest(900);
+    assert!(tilt.get_open(), "trascinandola si chiude");
+    phone.tap(200.0, 450.0);
+    phone.rest(600);
+    assert!(!tilt.get_open() && nav.get_expanded(), "un tocco non la rimpicciolisce");
+    // Spenta dalle impostazioni non fa niente; accesa anche nel player, si inclina lì.
+    look.set_cover_zoom(false);
+    phone.tap(200.0, 380.0);
+    assert!(!tilt.get_open(), "si ingrandisce anche se è spenta");
+    look.set_cover_zoom(true);
+    look.set_cover_live(true);
+    look.set_cover(CoverStyle::Rounded);
+    tilt.set_x(-8.0);
+    tilt.set_y(11.0);
+    phone.rest(400);
+    phone.shot("copertina-viva");
+    look.set_cover(CoverStyle::Vinyl);
+    phone.rest(200);
+    phone.shot("vinile-vivo");
+    look.set_cover_live(false);
+    tilt.set_x(0.0);
+    tilt.set_y(0.0);
 
     // Fermi davanti al Canvas resta solo lui; un tocco e torna il player.
     let mut colors = slint::SharedPixelBuffer::<Rgb8Pixel>::new(90, 160);

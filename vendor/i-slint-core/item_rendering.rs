@@ -810,6 +810,11 @@ pub trait ItemRenderer {
         todo!("this renderer does not track transforms for partial rendering")
     }
     fn rotate(&mut self, angle_in_degrees: f32);
+    /// Kalulu: tilt what follows around the x and y axes, in degrees. Renderers without perspective only
+    /// foreshorten it.
+    fn tilt(&mut self, x: f32, y: f32) {
+        self.scale(y.to_radians().cos(), x.to_radians().cos());
+    }
     fn scale(&mut self, scale_x_factor: f32, scale_y_factor: f32);
     /// Apply the opacity (between 0 and 1) for all following items until the next call to restore_state.
     fn apply_opacity(&mut self, opacity: f32);

@@ -320,7 +320,7 @@ export component MobilePlayer inherits Rectangle {
                     pulled(by) => { root.pull(by); }
                     let-go(by, speed) => { root.drop(by, speed); }
                     // Il tocco che ha appena svegliato il player non lo richiude.
-                    tapped => { if root.woke { root.woke = false; } else if Player.canvas-on { root.by-itself = false; Player.canvas-bare = !Player.canvas-bare; } }
+                    tapped => { if root.woke { root.woke = false; } else if Player.canvas-on { root.by-itself = false; Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } }
                 }
             }
             if root.bare && Lyrics.synced: SungLine { }

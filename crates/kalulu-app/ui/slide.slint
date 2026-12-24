@@ -5,6 +5,7 @@ import { Cover, Icon, Label, Muted } from "widgets.slint";
 import { Marquee } from "touches.slint";
 import { LoadingShape } from "shapes.slint";
 import { Puller } from "pull.slint";
+import { Tilt, TiltCard } from "tilt.slint";
 
 // Tiene i conti: `shift` è di quanto è spostato il brano di adesso, `other` quello che gli sta accanto.
 component Slide inherits Rectangle {
@@ -184,6 +185,20 @@ export component CoverSlide inherits Slide {
     in property <bool> arm: true;
     in property <length> size: min(root.width, root.height);
     property <length> gap: (root.width - root.size) / 2;
+    // Dal vinile parte il tondo al centro, dalla copertina la copertina.
+    public function zoom() {
+        if Look.cover-zoom && !root.hollow && !root.filming && Player.songs.length > 0 {
+            Tilt.from-x = root.absolute-position.x + root.width / 2;
+            Tilt.from-y = root.absolute-position.y + root.height / 2;
+            Tilt.from-size = Look.cover == CoverStyle.vinyl ? root.size * 44% : root.size;
+            Tilt.from-round = Look.cover == CoverStyle.vinyl ? Tilt.from-size / 2 : Theme.extra-large;
+            Tilt.open = true;
+        }
+    }
+    // Inclinata anche qui, se si vuole; mentre si cambia brano torna dritta.
+    property <bool> lively: Look.cover-live && !root.hollow && !root.filming;
+    property <float> still: root.moving ? 0 : 1;
+    animate still { duration: 220ms; }
     if root.has-other: Cover {
         x: root.gap + root.shift + root.side * root.width;
         y: (root.height - self.height) / 2;
@@ -200,8 +215,27 @@ export component CoverSlide inherits Slide {
         song: root.song;
         playing: Player.playing && !root.moving;
         progress: Player.progress;
-        opacity: root.filming || root.hollow ? 0 : clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
+        opacity: root.filming || root.hollow || (root.lively && Look.cover == CoverStyle.rounded) ? 0 : clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
         animate opacity { duration: root.moving ? 0ms : 250ms; }
+    }
+    if root.lively && Look.cover == CoverStyle.rounded: TiltCard {
+        x: root.gap + root.shift;
+        y: (root.height - self.height) / 2;
+        width: root.size; height: root.size;
+        song: root.song;
+        tilt-x: Tilt.x * root.still;
+        tilt-y: Tilt.y * root.still;
+        opacity: clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
+    }
+    // Sul vinile, che resta piatto, scorre solo la luce.
+    if root.lively && Look.cover == CoverStyle.vinyl: Rectangle {
+        property <float> band: 50% + Tilt.y * 4% - Tilt.x * 2.5%;
+        x: root.gap + root.shift;
+        y: (root.height - self.height) / 2;
+        width: root.size; height: root.size;
+        border-radius: self.width / 2;
+        opacity: root.still;
+        background: @linear-gradient(115deg, transparent self.band - 22%, #ffffff12 self.band - 9%, #ffffff40 self.band, #ffffff12 self.band + 9%, transparent self.band + 22%);
     }
     if root.framed: Rectangle {
         property <float> shape: Player.canvas.width / max(1, Player.canvas.height);

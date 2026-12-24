@@ -870,6 +870,10 @@ impl<T: ItemRenderer + ItemRendererFeatures> ItemRenderer for PartialRenderer<'_
         self.actual_renderer.rotate(angle_in_degrees)
     }
 
+    fn tilt(&mut self, x: f32, y: f32) {
+        self.actual_renderer.tilt(x, y)
+    }
+
     fn scale(&mut self, x_factor: f32, y_factor: f32) {
         self.actual_renderer.scale(x_factor, y_factor)
     }

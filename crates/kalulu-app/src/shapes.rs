@@ -153,6 +153,52 @@ pub fn artist(cover: Image, id: &str) -> Image {
     ready
 }
 
+thread_local! {
+    static FRAMED: RefCell<Vec<(Image, u32, Image)>> = RefCell::default();
+}
+
+/// La copertina con gli angoli tondi già tagliati: inclinata si disegna come un'immagine sola, senza ritagli.
+/// Attorno resta un filo vuoto, così i bordi storti sono lisci.
+pub fn framed(cover: Image, round: f32) -> Image {
+    let step = (round.clamp(0.0, 0.5) * 100.0).round() as u32;
+    FRAMED.with_borrow_mut(|all| {
+        if let Some(one) = all.iter().find(|f| f.0 == cover && f.1 == step) {
+            return one.2.clone();
+        }
+        let Some(from) = cover.to_rgba8() else { return cover };
+        let (wide, tall) = (from.width(), from.height());
+        let side = wide.min(tall);
+        if side < 8 {
+            return cover;
+        }
+        let (left, top) = ((wide - side) / 2, (tall - side) / 2);
+        let mut cut = SharedPixelBuffer::<Rgba8Pixel>::new(side, side);
+        let half = side as f32 / 2.0;
+        let corner = (step as f32 / 100.0 * side as f32).min(half - 1.5);
+        let pixels = from.as_slice();
+        for (y, line) in cut.make_mut_slice().chunks_exact_mut(side as usize).enumerate() {
+            let start = ((top + y as u32) * wide + left) as usize;
+            line.copy_from_slice(&pixels[start..start + side as usize]);
+            let down = (y as f32 + 0.5 - half).abs() - (half - 1.5 - corner);
+            let near = |x: usize| {
+                let across = (x as f32 + 0.5 - half).abs() - (half - 1.5 - corner);
+                corner - across.max(0.0).hypot(down.max(0.0)) - across.max(down).min(0.0) + 0.5
+            };
+            let edge = if down > 0.0 { side as usize / 2 } else { 3 };
+            for x in (0..edge).chain(side as usize - edge..side as usize) {
+                line[x].a = (f32::from(line[x].a) * near(x).clamp(0.0, 1.0)) as u8;
+            }
+        }
+        let ready = Image::from_rgba8(cut);
+        // Il raggio cambia mentre si ingrandisce: si tengono solo le ultime.
+        if all.len() >= 6 {
+            all.remove(0);
+        }
+        all.push((cover, step, ready.clone()));
+        ready
+    })
+}
+
 /// Un biscotto a nove punte torna uguale ogni 40 gradi: bastano questi disegni, un grado l'uno.
 const TURN: usize = 40;
 
