@@ -72,7 +72,7 @@ Le pagine sono descritte in Rust (`src/engine/prefs`): ogni riga dice il suo tip
 Stessa finestra e stesso stato del desktop: sotto i 700 px di larghezza l'app prende la forma del telefono (`Look.compact`). Regge fino a 360x640.
 
 - **In basso:** mini player (trascina su per aprirlo, di lato per cambiare brano) e barra con Home, Cerca, Libreria.
-- **Menu laterale:** foto dell'account, DJ Mixer, Impostazioni, Servizi collegati e le altre voci.
+- **Menu laterale:** le stesse sezioni del desktop; in basso I tuoi ascolti, Impostazioni e Servizi collegati. La foto apre l'account.
 - **Cerca:** il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
 - **Libreria:** con lo stile vinile i dischi si alternano a destra e a sinistra.
 - **Player:** testi, coda e menu del brano sono pannelli che salgono dal basso.
@@ -81,12 +81,15 @@ Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Cata
 
 ## Tocchi presi da Meld
 
-- **Testi:** parole che si accendono a tempo, duetti, cori, pallini nelle pause, traduzione e pronuncia; quattro righe diventano un'immagine da salvare.
+- **Testi:** parole che si accendono a tempo, duetti, cori, pallini nelle pause, traduzione e pronuncia; quattro righe diventano un'immagine da salvare o condividere, con stili, colori e formati (anche quello delle storie).
 - **Sfondo del player:** sfumatura, copertina sfocata, liquido o tinta unita. Barre che seguono la musica.
 - **Titoli lunghi:** scorrono tre volte, poi si fermano (`Marquee`). Le attese hanno la sagoma di ciò che arriva (`SkeletonRows`).
 - **Liste:** ricerca, ordine e scelta di più brani. Sul telefono, un brano trascinato a destra suona dopo, a sinistra va in coda.
 - **Coriandoli** quando si segue un artista. **Nero puro** per gli schermi OLED.
 - **Copertine che si muovono:** copertine animate, videoclip e filmati degli artisti prendono il posto dell'immagine, anche al centro del vinile. Spente all'inizio, come in Meld.
+- **Home e libreria:** caroselli con la prima scheda grande e le altre che si stringono, accesso rapido col dado, filtri e ordini come in Meld.
+- **Visualizer:** sei stili (NCS, Corona, Barre, Onda, Stelle, Montagne) e sei palette, sotto la coda e a tutto schermo.
+- **DJ Mixer:** sotto le onde si vedono le parti dei brani; le etichette dicono affinità, punto del passaggio e lavoro del modello.
 - **Riepilogo dell'anno:** capitoli che vanno avanti da soli, con la loro musica; alla fine torna la coda di prima. Da dicembre c'è l'invito nella home.
 - **Libreria a mano:** le caselle si trascinano dal tasto con le tre righe.
 - **Finestra piccola:** sotto i 300 px di altezza restano solo i comandi.
