@@ -26,6 +26,8 @@
         android:extractNativeLibs="false"
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true">
+        <!-- Lascia misurare che cosa usa il processore, solo a chi collega il telefono al computer. -->
+        <profileable android:shell="true" />
         <!-- Girare il telefono o cambiare tema non deve riaprire Kalulu. -->
         <activity
             android:name=".Main"

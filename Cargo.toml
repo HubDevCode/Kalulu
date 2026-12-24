@@ -35,4 +35,6 @@ strip = true
 [profile.android]
 inherits = "release"
 lto = false
+# I nomi restano qui per capire che cosa pesa; li toglie `apk.sh` da ciò che va nell'APK.
+strip = false
 panic = "unwind"

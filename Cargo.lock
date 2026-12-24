@@ -2923,7 +2923,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-android"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "kalulu-app",
  "slint",
@@ -3125,7 +3125,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-phone"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "jni 0.22.5",
 ]

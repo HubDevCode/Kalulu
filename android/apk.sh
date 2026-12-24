@@ -24,7 +24,7 @@ for abi in "${abis[@]}"; do
   fi
   case $abi in arm64-v8a) triple=aarch64-linux-android ;; x86_64) triple=x86_64-linux-android ;; esac
   mkdir -p "$out/files/lib/$abi"
-  cp "$built/$triple/android/libkalulu.so" "$out/files/lib/$abi/"
+  "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip -o "$out/files/lib/$abi/libkalulu.so" "$built/$triple/android/libkalulu.so"
 done
 
 # Le icone sono le stesse dell'app: da SVG a disegni di Android.
