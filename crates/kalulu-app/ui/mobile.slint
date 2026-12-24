@@ -104,20 +104,7 @@ export component MobileBars inherits Rectangle {
     }
     // Se la musica non si può fermare, per esempio ospiti in una stanza, torna su.
     back := Timer { interval: 900ms; running: false; triggered => { self.running = false; root.gone = false; } }
-    Rectangle {
-        y: root.height - self.height + self.height * root.rise;
-        height: Bars.nav + Look.bottom;
-        background: Theme.container;
-        // Tra un tasto e l'altro non si tocca la pagina sotto.
-        TouchArea { }
-        HorizontalLayout {
-            y: 0; height: Bars.nav;
-            padding-left: 8px + Look.left; padding-right: 8px + Look.right;
-            NavBarItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
-            NavBarItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
-            NavBarItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
-        }
-    }
+    // Chiudendosi va sotto alla barra, che è disegnata dopo.
     if Bars.on: Rectangle {
         x: Bars.side + Look.left; y: root.down;
         width: root.width - Bars.side * 2 - Look.left - Look.right;
@@ -154,6 +141,20 @@ export component MobileBars inherits Rectangle {
                 }
             }
             MiniKeys { }
+        }
+    }
+    Rectangle {
+        y: root.height - self.height + self.height * root.rise;
+        height: Bars.nav + Look.bottom;
+        background: Theme.container;
+        // Tra un tasto e l'altro non si tocca la pagina sotto.
+        TouchArea { }
+        HorizontalLayout {
+            y: 0; height: Bars.nav;
+            padding-left: 8px + Look.left; padding-right: 8px + Look.right;
+            NavBarItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
+            NavBarItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
+            NavBarItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
         }
     }
 }
