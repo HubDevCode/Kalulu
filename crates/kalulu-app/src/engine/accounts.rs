@@ -846,7 +846,7 @@ impl Engine {
         let name = format!("kalulu-{}.zip", chrono::Local::now().format("%Y-%m-%d"));
         work(
             move || {
-                let path = rfd::FileDialog::new().set_title("Salva una copia").set_file_name(name).save_file()?;
+                let path = crate::FileDialog::new().set_title("Salva una copia").set_file_name(name).save_file()?;
                 Some(data.backup(&path, &settings).map_err(|e| e.to_string()))
             },
             |e, result| match result {
@@ -861,7 +861,7 @@ impl Engine {
         let data = self.data.clone();
         work(
             move || {
-                let files = rfd::FileDialog::new().set_title("Riprendi una copia");
+                let files = crate::FileDialog::new().set_title("Riprendi una copia");
                 let path = files.add_filter("Copie di Kalulu e di Meld", &["zip", "backup"]).add_filter("Tutti i file", &["*"]).pick_file()?;
                 Some(data.restore(&path).map_err(|e| e.to_string()))
             },

@@ -288,7 +288,7 @@ impl Engine {
     fn import_font(self: &Rc<Self>) {
         work(
             || {
-                let path = rfd::FileDialog::new().set_title("Importa font").add_filter("Font", &["ttf", "otf"]).pick_file()?;
+                let path = crate::FileDialog::new().set_title("Importa font").add_filter("Font", &["ttf", "otf"]).pick_file()?;
                 Some(crate::fonts::import(&path))
             },
             |e, file| {

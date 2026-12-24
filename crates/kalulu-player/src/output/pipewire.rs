@@ -14,13 +14,13 @@ enum Command {
     Quit,
 }
 
-pub struct Device {
+pub struct SystemOutput {
     ring: Arc<Ring>,
     commands: pw::channel::Sender<Command>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
-impl Device {
+impl SystemOutput {
     /// `target` è il nome del nodo su cui suonare; `None` per quello predefinito.
     pub fn open(target: Option<&str>) -> Result<Self, Error> {
         let ring = Arc::new(Ring::default());
@@ -47,7 +47,7 @@ impl Device {
     }
 }
 
-impl Output for Device {
+impl Output for SystemOutput {
     fn ring(&self) -> &Arc<Ring> {
         &self.ring
     }
@@ -57,7 +57,7 @@ impl Output for Device {
     }
 }
 
-impl Drop for Device {
+impl Drop for SystemOutput {
     fn drop(&mut self) {
         self.commands.send(Command::Quit).ok();
         if let Some(thread) = self.thread.take() {

@@ -380,7 +380,7 @@ impl Engine {
         self.real_poster(move |_, picture| {
             work(
                 move || {
-                    let path = rfd::FileDialog::new().set_title("Salva l'immagine").set_file_name(name).save_file()?;
+                    let path = crate::FileDialog::new().set_title("Salva l'immagine").set_file_name(name).save_file()?;
                     Some(std::fs::write(path, png(&picture)).map_err(|e| e.to_string()))
                 },
                 |e, saved| match saved {

@@ -14,7 +14,7 @@ pub(crate) mod system;
 #[path = "output/pipewire.rs"]
 pub(crate) mod system;
 
-pub use system::Device;
+pub use system::SystemOutput;
 
 /// Circa 170 ms: abbastanza da svegliarsi di rado, poco da sentire subito gli effetti.
 const RING: usize = 8192;

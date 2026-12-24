@@ -24,7 +24,7 @@ pub use equalizer::{Equalizer, Spectrum};
 pub use library::{Library, More, Online, OpenError, Opened, Preferences};
 #[cfg(not(target_os = "android"))]
 pub use mpris::Mpris;
-pub use output::{Device, Output, Silent};
+pub use output::{Output, Silent, SystemOutput};
 pub use player::{Continuation, DjStatus, Event, Player, Position, Repeat, Separation, Session, Settings, State, Status};
 pub use queue::{Entry, Queue};
 pub use speaker::{Cue, Speaker, SpeakerEvent};

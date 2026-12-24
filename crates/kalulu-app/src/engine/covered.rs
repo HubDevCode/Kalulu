@@ -81,7 +81,7 @@ impl Engine {
         let folder = data_folder().join("copertine-scelte");
         work(
             move || {
-                let path = rfd::FileDialog::new().set_title("Scegli la copertina").add_filter("Immagini", &["png", "jpg", "jpeg", "webp"]).pick_file()?;
+                let path = crate::FileDialog::new().set_title("Scegli la copertina").add_filter("Immagini", &["png", "jpg", "jpeg", "webp"]).pick_file()?;
                 Some(keep(&path, &folder).map(|file| (id, file)))
             },
             |e, chosen| match chosen {

@@ -15,7 +15,7 @@ pub(super) fn connect(app: &App) {
         with(|e| {
             let importer = e.importer.clone();
             e.read_import(move || {
-                let dialog = rfd::FileDialog::new().set_title("Apri una playlist");
+                let dialog = crate::FileDialog::new().set_title("Apri una playlist");
                 let dialog = dialog.add_filter("Playlist", &["csv", "tsv", "m3u", "m3u8", "json", "txt"]);
                 let path = dialog.add_filter("Tutti i file", &["*"]).pick_file()?;
                 Some(importer.read_file(&path))
@@ -96,7 +96,7 @@ impl Engine {
         let data = self.data.clone();
         work(
             move || {
-                let path = rfd::FileDialog::new().set_title("Apri la copia di un'altra app").pick_file()?;
+                let path = crate::FileDialog::new().set_title("Apri la copia di un'altra app").pick_file()?;
                 Some(data.import_library(&path).map_err(|e| e.to_string()))
             },
             |e, result| {
@@ -158,7 +158,7 @@ impl Engine {
             let data = e.data.clone();
             work(
                 move || {
-                    let dialog = rfd::FileDialog::new().set_title("Esporta la playlist").set_file_name(format!("{name}.csv"));
+                    let dialog = crate::FileDialog::new().set_title("Esporta la playlist").set_file_name(format!("{name}.csv"));
                     let path = dialog.add_filter("Tabella CSV", &["csv"]).add_filter("Playlist M3U", &["m3u"]).save_file()?;
                     let format = if path.extension().is_some_and(|e| e == "m3u") { Format::M3u } else { Format::Csv };
                     Some(kalulu_import::export(&data, &songs, format, &path).map_err(|e| e.to_string()))

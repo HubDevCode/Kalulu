@@ -212,7 +212,7 @@ impl Engine {
                 Row::action("folder", "Posizione download", &folder.to_string_lossy(), |e| {
                     let now = e.download_folder();
                     work(
-                        move || rfd::FileDialog::new().set_title("Posizione download").set_directory(now).pick_folder(),
+                        move || crate::FileDialog::new().set_title("Posizione download").set_directory(now).pick_folder(),
                         |e, folder| {
                             if let Some(folder) = folder {
                                 e.move_downloads(folder.to_string_lossy().into());

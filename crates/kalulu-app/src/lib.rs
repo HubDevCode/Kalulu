@@ -2,6 +2,11 @@
 
 slint::include_modules!();
 
+#[cfg(target_os = "android")]
+use phone::FileDialog;
+#[cfg(not(target_os = "android"))]
+use rfd::FileDialog;
+
 mod covers;
 mod demo;
 mod engine;
@@ -9,6 +14,8 @@ mod fonts;
 mod mixing;
 mod bunny;
 mod menu;
+#[cfg(target_os = "android")]
+pub mod phone;
 mod poster;
 mod shapes;
 mod theme;
@@ -53,6 +60,7 @@ pub fn close() {
 }
 
 /// Apre Kalulu e aspetta che si chiuda.
+#[cfg(not(target_os = "android"))]
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let link = std::env::args().nth(1);
     let folder = std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::PathBuf::from(d).join("kalulu"));

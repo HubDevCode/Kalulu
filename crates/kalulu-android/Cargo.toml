@@ -1,0 +1,14 @@
+[package]
+name = "kalulu-android"
+description = "L'app per Android: la libreria che il telefono carica all'avvio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "kalulu"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+kalulu-app = { path = "../kalulu-app" }
+slint = { version = "1.19", features = ["backend-android-activity-06"] }

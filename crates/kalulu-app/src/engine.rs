@@ -46,12 +46,16 @@ use places::{Place, Reader};
 use kalulu_home::Style as ShelfStyle;
 use kalulu_dj::{Analysis, Edit, Mode, Pick, Preset, Style};
 use kalulu_player::cache::AudioCache;
-use kalulu_player::{self as sound, Device, Continuation, Event, Mpris, Online, Output, Preferences, Repeat, Separation, Silent, Status};
+use kalulu_player::{self as sound, SystemOutput, Continuation, Event, Online, Output, Preferences, Repeat, Separation, Silent, Status};
 use kalulu_youtube::pages::{self as yt, Item as Found};
 use kalulu_youtube::{Error, YouTube};
 use serde::{Deserialize, Serialize};
 use slint::{Color, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
+#[cfg(not(target_os = "android"))]
+use kalulu_player::Mpris;
+#[cfg(not(target_os = "android"))]
 use kalulu_stems as stems;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -285,6 +289,7 @@ pub struct Engine {
     fonts: RefCell<Vec<String>>,
     tray: RefCell<Option<Tray>>,
     timers: RefCell<Vec<Timer>>,
+    #[cfg(not(target_os = "android"))]
     _mpris: Option<Mpris>,
 }
 
@@ -382,7 +387,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     );
     library.set_preferences(saved.choices.preferences());
     // Senza audio l'app si apre lo stesso, per sfogliare.
-    let output: Box<dyn Output> = match Device::open(None) {
+    let output: Box<dyn Output> = match SystemOutput::open(None) {
         Ok(output) => Box::new(output),
         Err(e) => {
             eprintln!("audio: {e}");
@@ -394,7 +399,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let player = sound::Player::new(library.clone(), output, saved.player.clone());
     player.set_volume(saved.volume);
     let events = player.subscribe();
+    #[cfg(not(target_os = "android"))]
     let raise = app.as_weak();
+    #[cfg(not(target_os = "android"))]
     let mpris = Mpris::start(
         player.clone(),
         move || {
@@ -583,6 +590,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         fonts: RefCell::new(crate::fonts::load()),
         tray: Default::default(),
         timers: Default::default(),
+        #[cfg(not(target_os = "android"))]
         _mpris: log("controlli del desktop", mpris),
     });
     ENGINE.set(Some(engine.clone()));
@@ -888,7 +896,8 @@ impl Engine {
 
     /// L'icona accanto all'orologio c'è solo se la si vuole. Finché c'è, chiudere la finestra non chiude Kalulu.
     fn show_tray(&self) {
-        if !self.saved.borrow().choices.tray {
+        // Sul telefono ci sono i comandi nelle notifiche.
+        if cfg!(target_os = "android") || !self.saved.borrow().choices.tray {
             self.tray.take();
             return;
         }
@@ -991,7 +1000,16 @@ impl Engine {
         });
     }
 
+    /// Il modello è troppo pesante per un telefono.
+    #[cfg(target_os = "android")]
+    fn switch_parts(&self) {
+        self.saved.borrow_mut().parts = false;
+        self.ui(|app| app.global::<Mix>().set_parts(false));
+        self.note_parts("Solo sul computer: il telefono non ce la fa");
+    }
+
     /// Accende o spegne la separazione di voce e base; se manca il modello lo scarica.
+    #[cfg(not(target_os = "android"))]
     fn switch_parts(&self) {
         let Some(app) = self.app.upgrade() else { return };
         let mix = app.global::<Mix>();

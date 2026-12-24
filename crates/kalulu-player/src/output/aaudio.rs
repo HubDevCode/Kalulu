@@ -120,7 +120,7 @@ impl Drop for Inner {
     }
 }
 
-pub struct Device {
+pub struct SystemOutput {
     ring: Arc<Ring>,
     inner: Arc<Mutex<Inner>>,
 }
@@ -178,7 +178,7 @@ fn start(shared: &Arc<Mutex<Inner>>) -> Result<(), Error> {
     Ok(())
 }
 
-impl Device {
+impl SystemOutput {
     /// Android sceglie da sé dove suonare: `target` serve solo sul computer.
     pub fn open(_target: Option<&str>) -> Result<Self, Error> {
         let ring = Arc::new(Ring::default());
@@ -191,7 +191,7 @@ impl Device {
     }
 }
 
-impl Output for Device {
+impl Output for SystemOutput {
     fn ring(&self) -> &Arc<Ring> {
         &self.ring
     }
@@ -208,7 +208,7 @@ impl Output for Device {
     }
 }
 
-impl Drop for Device {
+impl Drop for SystemOutput {
     fn drop(&mut self) {
         lock(&self.inner).close();
     }
