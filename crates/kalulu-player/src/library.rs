@@ -82,6 +82,42 @@ impl Opened {
     pub fn is_live(&self) -> bool {
         matches!(self.body, Body::Live(_))
     }
+
+    /// Il tipo del file, senza i codec; vuoto se non si sa.
+    pub fn mime(&self) -> String {
+        let kind = self.meta.mime_type.split(';').next().unwrap_or_default();
+        if !kind.trim().is_empty() {
+            return kind.trim().to_lowercase();
+        }
+        let extension = match &self.body {
+            Body::File(path) => path.extension().and_then(|e| e.to_str()),
+            _ => None,
+        };
+        match extension.unwrap_or_default().to_lowercase().as_str() {
+            "m4a" | "mp4" | "m4b" => "audio/mp4",
+            "mp3" => "audio/mpeg",
+            "flac" => "audio/flac",
+            "wav" => "audio/wav",
+            "ogg" | "oga" | "opus" => "audio/ogg",
+            "webm" | "weba" => "audio/webm",
+            _ => "",
+        }
+        .into()
+    }
+
+    /// TV e casse di rete lo sanno suonare. Opus in WebM no.
+    pub fn is_common_format(&self) -> bool {
+        const COMMON: [&str; 7] = [
+            "audio/mp4",
+            "audio/x-m4a",
+            "audio/mpeg",
+            "audio/flac",
+            "audio/x-flac",
+            "audio/wav",
+            "audio/x-wav",
+        ];
+        COMMON.contains(&self.mime().as_str())
+    }
 }
 
 /// Altri brani simili a quello dato.
@@ -94,6 +130,10 @@ pub struct More {
 /// Quello che il player chiede al resto del programma. Le chiamate possono durare e girano fuori dal suo thread.
 pub trait Library: Send + Sync {
     fn open(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError>;
+    /// Come `open`, in un formato che leggono anche TV e casse di rete.
+    fn open_common(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError> {
+        self.open(song, excluded)
+    }
     /// Consigli da mettere in coda dopo questo brano.
     fn radio(&self, song: &Song) -> Result<More, OpenError>;
     /// La pagina dopo di una radio.
@@ -162,24 +202,34 @@ fn refused(error: kalulu_youtube::Error) -> OpenError {
     }
 }
 
-impl Library for Online {
-    fn open(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError> {
-        if let Some((meta, path)) = (self.files)(song).or_else(|| self.cache.find(&song.id)) {
-            return Ok(Opened {
+impl Online {
+    fn open_as(
+        &self,
+        song: &Song,
+        excluded: &HashSet<String>,
+        common: bool,
+    ) -> Result<Opened, OpenError> {
+        let sources = [&|| (self.files)(song), &|| self.cache.find(&song.id)]
+            as [&dyn Fn() -> Option<(Meta, PathBuf)>; 2];
+        for (meta, path) in sources.iter().filter_map(|find| find()) {
+            let opened = Opened {
                 meta,
                 body: Body::File(path),
-            });
+            };
+            if !common || opened.is_common_format() {
+                return Ok(opened);
+            }
         }
         let options = Options {
-            quality: self.preferences().quality,
+            quality: if common {
+                AudioQuality::Mp4
+            } else {
+                self.preferences().quality
+            },
             excluded: excluded.clone(),
             ..Default::default()
         };
-        let audio = match self
-            .youtube
-            .open_any(&song.id, &options)
-            .map_err(refused)?
-        {
+        let audio = match self.youtube.open_any(&song.id, &options).map_err(refused)? {
             Opening::Audio(audio) => audio,
             Opening::Live(live) => {
                 let meta = Meta {
@@ -209,6 +259,16 @@ impl Library for Online {
             meta,
             body: Body::Stream(audio),
         })
+    }
+}
+
+impl Library for Online {
+    fn open(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError> {
+        self.open_as(song, excluded, false)
+    }
+
+    fn open_common(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError> {
+        self.open_as(song, excluded, true)
     }
 
     fn radio(&self, song: &Song) -> Result<More, OpenError> {

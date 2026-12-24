@@ -1,13 +1,12 @@
 //! Cronologia e statistiche, con le domande che fa Meld.
 
+use crate::stats::{SongStat, song_stats};
 use crate::{Area, Data, Result, SONG, now_ms, put_song, song_from};
 use kalulu_youtube::pages::Song;
 use rusqlite::{Connection, Row, params};
 use std::collections::HashMap;
 
 const DAY: i64 = 86_400_000;
-/// Una pausa più lunga di così divide due sessioni.
-const SESSION_GAP: i64 = 15 * 60_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryEntry {
@@ -17,71 +16,8 @@ pub struct HistoryEntry {
     pub song: Song,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct SongStat {
-    pub song: Song,
-    pub plays: u32,
-    pub heard_ms: i64,
-}
-
-/// Un artista o un album nelle statistiche.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Stat {
-    pub id: Option<String>,
-    pub name: String,
-    pub thumbnail: Option<String>,
-    pub plays: u32,
-    pub heard_ms: i64,
-}
-
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Stats {
-    pub plays: u32,
-    pub heard_ms: i64,
-    pub songs: Vec<SongStat>,
-    pub artists: Vec<Stat>,
-    pub albums: Vec<Stat>,
-    /// Ascolti per ora del giorno, ora locale.
-    pub hours: [u32; 24],
-    /// Ascolti per giorno (`2026-12-23`), ora locale.
-    pub days: Vec<(String, u32)>,
-    pub longest_session: Option<Session>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Session {
-    pub started: i64,
-    pub plays: u32,
-    pub heard_ms: i64,
-}
-
 fn songs(c: &Connection, sql: &str, args: impl rusqlite::Params) -> Result<Vec<Song>> {
     c.prepare_cached(sql)?.query_map(args, song_from)?.collect()
-}
-
-fn longest_session(plays: &[(i64, i64)]) -> Option<Session> {
-    let mut best: Option<Session> = None;
-    let mut current: Option<(Session, i64)> = None;
-    for &(at, heard) in plays.iter().filter(|p| p.1 > 0) {
-        // L'ascolto si scrive quando finisce: era cominciato `heard` prima.
-        let session = match current {
-            Some((s, last)) if at - heard - last <= SESSION_GAP => Session {
-                plays: s.plays + 1,
-                heard_ms: s.heard_ms + heard,
-                ..s
-            },
-            _ => Session {
-                started: at - heard,
-                plays: 1,
-                heard_ms: heard,
-            },
-        };
-        current = Some((session, at));
-        if best.is_none_or(|b| session.heard_ms > b.heard_ms) {
-            best = Some(session);
-        }
-    }
-    best
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -267,95 +203,6 @@ impl Data {
             t.execute(sql, [kind, value]).map(drop)
         })
     }
-
-    pub fn stats(&self, from: i64, to: i64) -> Result<Stats> {
-        self.read(|c| {
-            let mut stats = Stats { songs: song_stats(c, from, to, u32::MAX, false)?, ..Default::default() };
-            let (mut artists, mut albums) = (HashMap::new(), HashMap::new());
-            for s in &stats.songs {
-                stats.plays += s.plays;
-                stats.heard_ms += s.heard_ms;
-                let add = |map: &mut HashMap<String, Stat>, id: Option<&String>, name: &str, cover: Option<&String>| {
-                    let stat = map.entry(id.cloned().unwrap_or_else(|| name.to_lowercase())).or_default();
-                    if stat.name.is_empty() {
-                        *stat = Stat { id: id.cloned(), name: name.into(), thumbnail: cover.cloned(), ..Default::default() };
-                    }
-                    stat.plays += s.plays;
-                    stat.heard_ms += s.heard_ms;
-                };
-                for artist in &s.song.artists {
-                    add(&mut artists, artist.id.as_ref(), &artist.name, None);
-                }
-                if let Some(album) = &s.song.album {
-                    add(&mut albums, album.id.as_ref(), &album.name, s.song.thumbnail.as_ref());
-                }
-            }
-            let sorted = |map: HashMap<String, Stat>| {
-                let mut all: Vec<Stat> = map.into_values().collect();
-                all.sort_by(|a, b| (b.heard_ms, b.plays).cmp(&(a.heard_ms, a.plays)).then_with(|| a.name.cmp(&b.name)));
-                all
-            };
-            stats.artists = sorted(artists);
-            stats.albums = sorted(albums);
-            let bucket = |format: &str| {
-                format!(
-                    "SELECT strftime('{format}', e.at / 1000, 'unixepoch', 'localtime') AS b, COUNT(*) FROM event e
-                     JOIN song ON song.id = e.song_id WHERE e.at BETWEEN ? AND ? AND {ALLOWED} GROUP BY b ORDER BY b"
-                )
-            };
-            let pair = |r: &Row| Ok((r.get::<_, String>(0)?, r.get(1)?));
-            stats.days = c.prepare_cached(&bucket("%Y-%m-%d"))?.query_map([from, to], pair)?.collect::<Result<_>>()?;
-            for hour in c.prepare_cached(&bucket("%H"))?.query_map([from, to], pair)? {
-                let (hour, plays) = hour?;
-                if let Some(slot) = hour.parse::<usize>().ok().and_then(|h| stats.hours.get_mut(h)) {
-                    *slot = plays;
-                }
-            }
-            let sql = format!(
-                "SELECT e.at, e.heard_ms FROM event e JOIN song ON song.id = e.song_id
-                 WHERE e.at BETWEEN ? AND ? AND {ALLOWED} ORDER BY e.at"
-            );
-            let mut query = c.prepare_cached(&sql)?;
-            let plays = query.query_map([from, to], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            stats.longest_session = longest_session(&plays.collect::<Result<Vec<_>>>()?);
-            Ok(stats)
-        })
-    }
-}
-
-/// Lascia fuori quello che non deve contare.
-const ALLOWED: &str = "NOT EXISTS (SELECT 1 FROM stat_exclusion x WHERE
-    x.kind = 'song' AND x.value = song.id
-    OR x.kind = 'album' AND x.value = json_extract(song.data, '$.album.id')
-    OR x.kind = 'artist' AND x.value IN (SELECT artist_id FROM song_artist WHERE song_id = song.id))";
-
-fn song_stats(
-    c: &Connection,
-    from: i64,
-    to: i64,
-    limit: u32,
-    by_plays: bool,
-) -> Result<Vec<SongStat>> {
-    let order = if by_plays {
-        "plays DESC, heard DESC, last DESC"
-    } else {
-        "heard DESC, plays DESC, last DESC"
-    };
-    let sql = format!(
-        "SELECT {SONG}, COUNT(*) AS plays, SUM(e.heard_ms) AS heard, MAX(e.at) AS last
-         FROM event e JOIN song ON song.id = e.song_id
-         WHERE e.at BETWEEN ? AND ? AND {ALLOWED} GROUP BY song.id ORDER BY {order} LIMIT ?"
-    );
-    let stat = |r: &Row| {
-        Ok(SongStat {
-            song: song_from(r)?,
-            plays: r.get(5)?,
-            heard_ms: r.get(6)?,
-        })
-    };
-    c.prepare_cached(&sql)?
-        .query_map(params![from, to, limit], stat)?
-        .collect()
 }
 
 #[cfg(test)]
@@ -416,48 +263,5 @@ mod tests {
             .unwrap();
         assert_eq!(ids(&data.forgotten_favorites().unwrap()), "v");
         assert_eq!(ids(&data.top_of_days(7).unwrap()).len(), 3);
-    }
-
-    #[test]
-    fn statistiche() {
-        let data = Data::in_memory().unwrap();
-        for (id, artist, at, heard) in [
-            ("a", "Mina", 1_000_000, 100_000),
-            ("b", "Mina", 1_200_000, 150_000),
-            ("c", "Lucio", 9_000_000, 200_000),
-        ] {
-            data.record_play(&song(id, artist), at, heard, None)
-                .unwrap();
-        }
-        let stats = data.stats(0, 10_000_000).unwrap();
-        assert_eq!(
-            (stats.plays, stats.heard_ms, stats.albums.len()),
-            (3, 450_000, 1)
-        );
-        assert_eq!(
-            (stats.artists[0].name.as_str(), stats.artists[0].plays),
-            ("Mina", 2)
-        );
-        assert_eq!(stats.hours.iter().sum::<u32>(), 3);
-        assert_eq!(
-            stats.longest_session,
-            Some(Session {
-                started: 900_000,
-                plays: 2,
-                heard_ms: 250_000
-            })
-        );
-        data.exclude_from_stats("artist", "UCMina", true).unwrap();
-        assert_eq!(
-            ids(data
-                .stats(0, 10_000_000)
-                .unwrap()
-                .songs
-                .iter()
-                .map(|s| &s.song)),
-            "c"
-        );
-        data.exclude_from_stats("artist", "UCMina", false).unwrap();
-        assert_eq!(data.stats(0, 10_000_000).unwrap().plays, 3);
     }
 }

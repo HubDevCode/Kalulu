@@ -556,6 +556,11 @@ impl Playlists {
         Ok(all.unwrap_or_default())
     }
 
+    /// Senza accesso le playlist restano solo su questo computer.
+    pub fn is_signed_in(&self) -> bool {
+        self.0.remote.account().is_some()
+    }
+
     /// Torna indietro da una modifica.
     pub fn undo(&self, undo: &Undo) -> Result<()> {
         match undo {

@@ -641,7 +641,7 @@ fn split_on(line: &str, separator: &str) -> Option<(String, String)> {
 }
 
 /// Il codice in un link di YouTube, o il codice da solo.
-pub(crate) fn video_id(text: &str) -> Option<String> {
+pub fn video_id(text: &str) -> Option<String> {
     let text = text.trim();
     let id = |id: &str| VIDEO_ID.is_match(id).then(|| id.to_string());
     if let Some(id) = id(text) {

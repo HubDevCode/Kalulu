@@ -23,8 +23,28 @@ const TRIES: u32 = 3;
 pub trait Finder: Send + Sync {
     fn search(&self, query: &str) -> Result<Vec<Song>, String>;
     fn song(&self, id: &str) -> Result<Option<Song>, String>;
+    /// Quelli che esistono, in qualunque ordine.
+    fn songs(&self, ids: &[&str]) -> Result<Vec<Song>, String> {
+        let found: Result<Vec<_>, _> = ids.iter().map(|id| self.song(id)).collect();
+        Ok(found?.into_iter().flatten().collect())
+    }
     /// Titolo, copertina e brani di una playlist di YouTube.
     fn playlist(&self, id: &str) -> Result<(String, Option<String>, Vec<Song>), String>;
+}
+
+impl<T: Finder + ?Sized> Finder for Arc<T> {
+    fn search(&self, query: &str) -> Result<Vec<Song>, String> {
+        (**self).search(query)
+    }
+    fn song(&self, id: &str) -> Result<Option<Song>, String> {
+        (**self).song(id)
+    }
+    fn songs(&self, ids: &[&str]) -> Result<Vec<Song>, String> {
+        (**self).songs(ids)
+    }
+    fn playlist(&self, id: &str) -> Result<(String, Option<String>, Vec<Song>), String> {
+        (**self).playlist(id)
+    }
 }
 
 impl Finder for YouTube {
@@ -39,8 +59,11 @@ impl Finder for YouTube {
         Ok(songs.collect())
     }
     fn song(&self, id: &str) -> Result<Option<Song>, String> {
-        let songs = self.songs(&[id]).map_err(|e| e.to_string())?;
+        let songs = Finder::songs(self, &[id])?;
         Ok(songs.into_iter().find(|s| s.id == id))
+    }
+    fn songs(&self, ids: &[&str]) -> Result<Vec<Song>, String> {
+        YouTube::songs(self, ids).map_err(|e| e.to_string())
     }
     fn playlist(&self, id: &str) -> Result<(String, Option<String>, Vec<Song>), String> {
         let page = YouTube::playlist(self, id).map_err(|e| e.to_string())?;
@@ -193,6 +216,23 @@ impl Importer {
             stop: AtomicBool::new(false),
             changed,
         }))
+    }
+
+    /// Come [`Importer::new`], cercando i brani con `finder`.
+    pub fn with_finder(
+        finder: Box<dyn Finder>,
+        data: Data,
+        files: LocalFiles,
+        playlists: Playlists,
+        votes: Votes,
+    ) -> Self {
+        let web = Box::<Http>::default();
+        Self::with(web, finder, data, files, playlists, votes, Box::new(|| {}))
+    }
+
+    /// Trova i brani su YouTube Music senza salvarli. Aspetta la rete.
+    pub fn resolve(&self, tracks: &[Track]) -> Result<Vec<Option<Song>>, Error> {
+        self.find_all(tracks, None)
     }
 
     /// Un link, il codice di una playlist o un elenco incollato. Aspetta la rete.
@@ -439,7 +479,8 @@ impl Importer {
         }
     }
 
-    fn only_new(&self, id: &str, songs: Vec<Song>) -> Result<Vec<Song>, Error> {
+    /// I brani che nella playlist non ci sono ancora, contando le copie.
+    pub fn only_new(&self, id: &str, songs: Vec<Song>) -> Result<Vec<Song>, Error> {
         let save = |e: kalulu_data::Error| Error::Save(e.to_string());
         let playlist = self.0.data.playlist(id).map_err(save)?;
         let id = playlist.map(|p| p.id).unwrap_or_default();
@@ -610,7 +651,7 @@ mod tests {
         }
     }
 
-    impl Finder for Arc<Catalog> {
+    impl Finder for Catalog {
         fn search(&self, query: &str) -> Result<Vec<Song>, String> {
             self.searches.fetch_add(1, Ordering::Relaxed);
             if self.broken.load(Ordering::Relaxed) {

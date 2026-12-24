@@ -1,7 +1,7 @@
 //! Da un codice di brano all'audio che arriva: prova i client in ordine finché uno manda davvero byte.
 
 use crate::catalog::{Hints, Need, Profile, Request, Transport, find, select};
-use crate::format::{AudioQuality, Format, best_audio};
+use crate::format::{AudioQuality, Format, best_audio, best_video};
 use crate::health::{Failure as Fault, Scope};
 use crate::live::{Live, Source};
 use crate::media::{Download, Failure, Origin, Renew};
@@ -58,7 +58,7 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
     GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
-enum Attempt {
+pub(crate) enum Attempt {
     /// YouTube ha detto no: vale per il brano, non per il client.
     Refused(Reason, String),
     Failed(Fault, String),
@@ -67,7 +67,7 @@ enum Attempt {
 }
 
 impl Attempt {
-    fn text(&self) -> &str {
+    pub(crate) fn text(&self) -> &str {
         match self {
             Attempt::Refused(_, s) | Attempt::Failed(_, s) => s,
             Attempt::Live(_) => "è una diretta",
@@ -75,13 +75,13 @@ impl Attempt {
     }
 }
 
-struct Ready {
-    origin: Origin,
-    len: u64,
-    duration_ms: u64,
-    format: Format,
-    response: PlayerResponse,
-    with_token: bool,
+pub(crate) struct Ready {
+    pub(crate) origin: Origin,
+    pub(crate) len: u64,
+    pub(crate) duration_ms: u64,
+    pub(crate) format: Format,
+    pub(crate) response: PlayerResponse,
+    pub(crate) with_token: bool,
 }
 
 impl YouTube {
@@ -184,7 +184,7 @@ impl YouTube {
         options: &Options,
         request: &Request,
     ) -> Result<Audio, Attempt> {
-        let ready = self.prepare(profile, id, options, request)?;
+        let ready = self.prepare(profile, id, options, request, None)?;
         let profile_id = format!(
             "{}__{}",
             profile.id,
@@ -264,17 +264,21 @@ impl YouTube {
             if let Some(tokens) = youtube.tokens().filter(|_| with_token) {
                 tokens.invalidate();
             }
-            let new = youtube.prepare(profile, &id, &options, &request).ok()?;
+            let new = youtube
+                .prepare(profile, &id, &options, &request, None)
+                .ok()?;
             (new.format.itag == itag && new.len == len).then_some(new.origin)
         })
     }
 
-    fn prepare(
+    /// Con `video` cerca il filmato, alto al massimo così, al posto dell'audio.
+    pub(crate) fn prepare(
         &self,
         profile: &'static Profile,
         id: &str,
         options: &Options,
         request: &Request,
+        video: Option<u32>,
     ) -> Result<Ready, Attempt> {
         let client = &profile.client;
         let failed =
@@ -360,6 +364,8 @@ impl YouTube {
             let muxed =
                 |f: &&Format| f.width.is_some() && f.audio_sample_rate.is_some() && f.url.is_some();
             response.streaming_data.formats.iter().find(muxed).cloned()
+        } else if let Some(height) = video {
+            best_video(&response.streaming_data.adaptive_formats, height).cloned()
         } else {
             best_audio(
                 &response.streaming_data.adaptive_formats,
@@ -596,7 +602,7 @@ impl YouTube {
         )
     }
 
-    fn probe_len(&self, client: &crate::Client, url: &str) -> Option<u64> {
+    pub(crate) fn probe_len(&self, client: &crate::Client, url: &str) -> Option<u64> {
         let mut request = self.session.agent.get(url).header("Range", "bytes=0-0");
         for (name, value) in client.media_headers() {
             request = request.header(name, value);
@@ -616,7 +622,7 @@ impl YouTube {
 }
 
 /// Client che parte subito: niente token, niente player web da scaricare.
-fn is_fast(profile: &Profile, request: &Request) -> bool {
+pub(crate) fn is_fast(profile: &Profile, request: &Request) -> bool {
     let premium = profile.premium(request);
     !profile.client.timestamp
         && !profile.progressive_only()

@@ -1,0 +1,22 @@
+[package]
+name = "kalulu-connect"
+description = "Ascolto che passa da un dispositivo all'altro, compatibile con Metrolist e Meld"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+fastrand = "2"
+if-addrs = "0.15"
+kalulu-player = { path = "../kalulu-player" }
+kalulu-youtube.workspace = true
+libc = "0.2"
+mdns-sd = "0.21"
+ring = "0.17"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+tungstenite = "0.29"
+
+[dev-dependencies]
+tempfile = "3"

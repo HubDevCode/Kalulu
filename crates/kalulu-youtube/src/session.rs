@@ -277,6 +277,25 @@ impl Session {
         Ok(config)
     }
 
+    /// Il codice pubblico dell'account: è uguale su tutti i dispositivi dove si è entrati con lo stesso.
+    pub fn account_id(&self) -> Result<Option<String>, Error> {
+        let (Some(account), locale) = (self.account(), self.locale()) else {
+            return Ok(None);
+        };
+        let site = "https://music.youtube.com";
+        let request = self
+            .agent
+            .get(format!("{site}/"))
+            .header("Accept", "text/html,application/xhtml+xml");
+        let html = sign(request, &account, site, &locale)
+            .call()?
+            .body_mut()
+            .with_config()
+            .limit(4 << 20)
+            .read_to_string()?;
+        Ok(parse_account_id(&html))
+    }
+
     /// Butta la configurazione: serve quando YouTube rifiuta l'audio.
     pub fn forget_config(&self) {
         self.state.lock().unwrap().config = None;
@@ -465,6 +484,14 @@ fn plain_origin(client: &Client) -> &'static str {
     }
 }
 
+/// `<canale>||<utente>` per i canali del marchio, `<utente>||` per gli altri: conta il primo che c'è.
+fn parse_account_id(html: &str) -> Option<String> {
+    let raw = html.split_once("\"DATASYNC_ID\":\"")?.1.split('"').next()?;
+    let text: String = serde_json::from_str(&format!("\"{raw}\"")).ok()?;
+    let id = text.split("||").map(str::trim).find(|p| !p.is_empty());
+    id.map(String::from)
+}
+
 fn parse_config(html: &str) -> Option<WatchConfig> {
     let field = |keys: &[&str]| {
         keys.iter().find_map(|key| {
@@ -552,5 +579,14 @@ mod tests {
             (Some("1.2026"), Some("Cgt%3D"))
         );
         assert!(parse_config("<html>").is_none());
+    }
+
+    #[test]
+    fn trova_il_codice_dell_account() {
+        let page = |id: &str| format!(r#"ytcfg.set({{"DATASYNC_ID":"{id}","X":1}})"#);
+        assert_eq!(parse_account_id(&page("12||34")).as_deref(), Some("12"));
+        assert_eq!(parse_account_id(&page("||34")).as_deref(), Some("34"));
+        assert_eq!(parse_account_id(&page("34||")).as_deref(), Some("34"));
+        assert_eq!(parse_account_id(&page("")), None);
     }
 }

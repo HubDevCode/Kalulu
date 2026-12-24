@@ -39,7 +39,7 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [x] Player: FFmpeg, PipeWire, coda, gapless, dissolvenza, mix DJ, normalizzazione, cache, MPRIS, equalizzatore, velocità e tono, spettro, timer, silenzi (`kalulu-player`)
 - [x] Dati: libreria, playlist, cronologia, statistiche, impostazioni, backup, database di Meld (`kalulu-data`)
 - [x] Spotify: accesso, libreria, ricerca, modifiche, abbinamento, coda, "mi piace", home, mix (`kalulu-spotify`)
-- [x] Home e libreria mescolata (`kalulu-home`)
+- [x] Home e libreria mescolata, anche in un ordine scelto a mano (`kalulu-home`)
 - [x] Testi: 10 fonti, parola per parola, modifica, pronuncia, traduzione (anche DeepL senza chiave), elenco dei modelli AI (`kalulu-lyrics`)
 - [x] Servizi: Last.fm, ListenBrainz, teal, Discord, SponsorBlock, riconoscimento (`kalulu-services`)
 - [x] Download e file locali (`kalulu-files`), Insieme (`kalulu-together`)
@@ -49,13 +49,21 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 
 - [x] Importazione di playlist: CSV, M3U, testo, Spotify, Apple Music, Deezer, Tidal, Amazon; esportazione CSV e M3U (`kalulu-import`; Amazon solo con pagina finta)
 - [x] Librerie di altre app: InnerTune, ViMusic, Kreate, SimpMusic, Prism, BitChord; backup automatico (`kalulu-data`)
-- [ ] Device Connect
-- [ ] Cast: Google Cast, DLNA, FCast
-- [ ] Copertine animate e videoclip
-- [ ] Riepilogo dell'anno, statistiche mancanti, alias degli artisti
-- [ ] API remota, aggiornamenti, scorciatoie, link
+- [x] Device Connect (`kalulu-connect`): provato solo tra due copie di Kalulu su localhost, mai con un Meld vero. Le versioni di Meld senza codice di abbinamento non si collegano; il riporto della musica non passa lo scrobbling già iniziato
+- [x] Google Cast, DLNA, Sonos, FCast (`kalulu-cast`): provati solo con apparecchi finti su localhost. Si trasmette solo l'audio; velocità, tono, equalizzatore e dissolvenze là non valgono
+- [x] Copertine animate, immagini e filmati degli artisti, Canvas di Spotify, videoclip (`kalulu-visuals`, `YouTube::video`): Apple e YouTube provati dal vivo. Il videoclip usa solo i client con indirizzo diretto, non SABR; il Canvas con l'account è da provare
+- [x] Riepilogo dell'anno (`Recap` in `kalulu-core`), statistiche con periodi, mappa e ascolti di Last.fm, alias degli artisti (`kalulu-data`). Provati con dati finti. Il riepilogo dice quale brano far sentire in ogni capitolo, ma non lo suona da solo; gli ascolti si contano nel fuso di adesso, non in quello in cui sono stati fatti
+- [x] API remota (`kalulu-remote`): ricerca, playlist e riproduzione per script e assistenti, in JSON o come strumenti MCP; una chiave per programma, solo da questo computer se non si apre alla rete
+- [x] Cose da programma del computer (`kalulu-desktop`): link di YouTube, Meld e `kalulu://`, scorciatoie, controllo delle versioni su GitHub, una sola copia aperta, colori di Matugen, resoconti degli errori. I pacchetti si scaricano dalla pagina: su Linux non li installa neanche Meld. I tasti si riconoscono dal carattere che scrivono, non dalla posizione; un arresto fuori da Rust (per esempio in FFmpeg) non lascia resoconto
 - [ ] Testi: Lyprio (vuole una chiave privata di Metrolist), pronuncia del thai senza rete
 
 Non si portano per ora: Android, iOS e quello che esiste solo lì (widget, Android Auto, notifiche, Wear).
+
+Limiti da sapere:
+
+- Trasmissione e Device Connect non sono mai stati provati con dispositivi veri.
+- L'importazione da Amazon e quella dei backup di altre app sono provate solo con dati costruiti a mano.
+- `Conversion` e `send_likes` in `kalulu-core` non hanno una prova dedicata.
+- Le novità delle versioni arrivano in Markdown: a mostrarle pensa la grafica.
 
 Da provare con un account vero, che qui non c'era: tutto l'accesso a Spotify e a Google.

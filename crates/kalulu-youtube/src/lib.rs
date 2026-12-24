@@ -24,6 +24,7 @@ mod sabr;
 mod session;
 mod token;
 mod versions;
+mod video;
 
 pub use catalog::Hints;
 pub use client::Client;
@@ -35,6 +36,7 @@ pub use report::Reporter;
 pub use resolve::{Audio, Opening, Options, nonce, profile_of};
 pub use session::{Account, Locale};
 pub use token::{TokenProvider, Tokens};
+pub use video::Video;
 
 use serde_json::Value;
 use std::ops::Deref;
@@ -132,6 +134,11 @@ impl Inner {
 
     pub fn account(&self) -> Option<Account> {
         self.session.account()
+    }
+
+    /// Il codice pubblico dell'account, uguale su tutti i dispositivi. `None` senza account.
+    pub fn account_id(&self) -> Result<Option<String>, Error> {
+        self.session.account_id()
     }
 
     pub fn is_authenticated(&self) -> bool {

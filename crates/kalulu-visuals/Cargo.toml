@@ -1,0 +1,22 @@
+[package]
+name = "kalulu-visuals"
+description = "Copertine animate, filmati e immagini degli artisti: dove trovarli e quale mostrare"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+kalulu-data = { path = "../kalulu-data" }
+kalulu-spotify = { path = "../kalulu-spotify" }
+kalulu-youtube.workspace = true
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+unicode-normalization = "0.1"
+ureq = "3"
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"

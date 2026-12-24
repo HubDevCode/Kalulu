@@ -72,6 +72,22 @@ impl Track {
         }
     }
 
+    /// Senza audio: il brano lo suona un altro apparecchio.
+    pub fn empty() -> Self {
+        let state = State {
+            ended: true,
+            ..Default::default()
+        };
+        let shared = Shared {
+            state: Mutex::new(state),
+            changed: Condvar::new(),
+        };
+        Self {
+            shared: Arc::new(shared),
+            gain: AtomicU32::new(1f32.to_bits()),
+        }
+    }
+
     pub fn gain(&self) -> f32 {
         f32::from_bits(self.gain.load(Relaxed))
     }
