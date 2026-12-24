@@ -29,7 +29,7 @@
 }
 
 *, ::before, ::after { box-sizing: border-box; }
-html { background: var(--surface); -webkit-text-size-adjust: 100%; }
+html { overflow-x: clip; background: var(--surface); -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; color: var(--on-surface);
   font: 400 1.125rem/1.55 "Google Sans Flex", system-ui, sans-serif; font-stretch: 100%;
@@ -84,7 +84,7 @@ html:not(.js) .solo-js { display: none; }
   background: color-mix(in srgb, var(--container) 92%, transparent); color: var(--on-surface);
 }
 .marchio { display: flex; align-items: center; gap: 12px; color: inherit; min-height: 48px; border-radius: 24px; }
-.muso { width: 42px; height: 42px; padding: 4px; border-radius: 50%; background: #f5ede2; color: #17140f; }
+.muso { flex: none; width: 42px; height: 42px; padding: 4px; border-radius: 50%; background: #f5ede2; color: #17140f; }
 .scritta { height: 17px; width: auto; aspect-ratio: 395 / 55; }
 .testata nav { display: flex; margin: 0 auto; }
 .testata nav a { padding: 11px 16px; border-radius: 24px; color: var(--on-surface-variant); text-decoration: none; font-size: 1rem; font-weight: 550; transition: background-color .2s, color .2s; }
@@ -185,6 +185,109 @@ html:not(.js) .solo-js { display: none; }
 .moto .due-forme .nota { grid-column: 2; }
 .moto .due-forme h2 { grid-row: 1 / 3; }
 
+/* La home da provare */
+.js .solo-ferma { display: none; }
+.solo-ferma { border-radius: 28px; width: 100%; }
+.provala { padding-top: clamp(110px, 12vw, 150px); }
+.provala-testo { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 16px 64px; align-items: end; margin-bottom: 36px; }
+.provala > .nota { margin-top: 18px; max-width: 52em; }
+.app {
+  display: grid; grid-template: "menu pagina lato" minmax(0, 1fr) "player player player" auto / 212px minmax(0, 1fr) 272px;
+  height: min(760px, calc(100svh - 112px)); min-height: 540px; border-radius: 36px; overflow: clip; font-size: 1rem;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--outline-variant), 0 50px 100px -50px #000;
+}
+.app h3 { font-size: 1.35rem; color: var(--primary); margin: 26px 0 14px; }
+.app button { text-align: left; }
+.app-menu { grid-area: menu; display: flex; flex-direction: column; padding: 26px 12px 12px; }
+.app-menu .scritta { height: 19px; margin: 0 14px 26px; align-self: flex-start; }
+.app-voci { display: grid; gap: 4px; }
+.app-voci button { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 16px; border-radius: 24px; color: var(--on-surface-variant); font-weight: 600; transition: background-color .2s; }
+.app-voci button:hover { background: var(--container); }
+.app-voci [aria-selected="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+.app-voci svg, .app-tuo svg { width: 24px; height: 24px; flex: none; }
+.app-tuo { position: relative; display: flex; align-items: center; gap: 12px; margin-top: auto; padding: 14px; border-radius: 22px; background: var(--container); line-height: 1.25; cursor: pointer; }
+.app-tuo:hover { background: var(--high); }
+.app-tuo input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+.app-tuo:focus-within:has(:focus-visible) { outline: 3px solid var(--primary); }
+.app-tuo svg { color: var(--primary); }
+.app-tuo b { display: block; font-size: .98rem; }
+.app-tuo small { color: var(--on-surface-variant); font-size: .85rem; }
+.app-pagina { grid-area: pagina; overflow-y: auto; padding: 0 22px 26px; border-radius: 28px; margin-top: 8px; background: linear-gradient(var(--glow), var(--low) 340px); scrollbar-width: thin; }
+.app-pagina:focus-visible { outline-offset: -4px; }
+.app-griglia { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.app-foto { display: block; overflow: hidden; }
+.app-foto > * { width: 100%; height: 100%; object-fit: cover; }
+.app-tessera { position: relative; padding: 0; aspect-ratio: 1; border-radius: 18px; overflow: hidden; transition: border-radius .35s var(--molla); }
+.app-tessera .app-foto { height: 100%; }
+.app-tessera::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, #000000b8); }
+.app-nome { line-height: 1.25; min-width: 0; }
+.app-nome b, .app-nome small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.app-tessera .app-nome { position: absolute; z-index: 1; left: 12px; right: 10px; bottom: 10px; color: #fff; }
+.app-tessera small { font-size: .85rem; }
+.app-tessera:hover { border-radius: 30px; }
+.app-tessera.suona { border-radius: 42px; box-shadow: inset 0 0 0 4px var(--primary); }
+.app-tessera.suona .app-foto { clip-path: inset(4px round 38px); }
+.app-riga { display: flex; align-items: center; gap: 14px; width: 100%; padding: 8px 18px 8px 8px; margin-bottom: 4px; border-radius: 18px; background: var(--container); transition: border-radius .35s var(--molla); }
+.app-riga:hover { background: var(--high); }
+.app-riga .app-foto { width: 56px; height: 56px; border-radius: 12px; flex: none; }
+.app-riga small { color: var(--on-surface-variant); font-size: .92rem; }
+.app-riga.suona { border-radius: 36px; background: var(--primary); color: var(--on-primary); }
+.app-riga.suona small { color: inherit; }
+.app-riga.suona .app-foto { clip-path: var(--f-nove); border-radius: 0; }
+.app-artisti { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px; }
+.app-artisti button { padding: 0; text-align: center; font-weight: 600; font-size: .95rem; line-height: 1.25; }
+.app-artisti .app-foto { aspect-ratio: 1; margin-bottom: 10px; clip-path: var(--f); transition: clip-path .5s var(--molla), transform .5s var(--molla); }
+.app-artisti button:hover .app-foto { clip-path: var(--f-cerchio); transform: scale(1.04); }
+.app-cerca { width: 100%; min-height: 56px; margin: 22px 0 16px; padding: 0 24px; border: 0; border-radius: 28px; background: var(--highest); color: inherit; font: inherit; }
+.app-cerca::placeholder { color: var(--on-surface-variant); opacity: 1; }
+.app-vuoto { padding: 20px 4px; color: var(--on-surface-variant); }
+.app-lato { grid-area: lato; display: flex; flex-direction: column; min-height: 0; padding: 20px 20px 12px; }
+.app-arte { position: relative; width: 100%; aspect-ratio: 1; padding: 0; flex: none; border-radius: 50%; }
+.app-arte i { position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, #111 0 5.4%, #3a3a40 5.55% 5.8%, #0b0b0c 5.95% 6.5%); transition: opacity .3s, transform .5s var(--molla); }
+.app-arte span { position: absolute; inset: 0; rotate: var(--giro, 0deg); }
+.app-arte span > * { width: 100%; height: 100%; transform: scale(.48); border-radius: 50%; transition: transform .5s var(--molla), border-radius .5s var(--molla); }
+.quadrata .app-arte { border-radius: 28px; }
+.quadrata .app-arte i { opacity: 0; transform: scale(.6); }
+.quadrata .app-arte span { rotate: 0deg; }
+.quadrata .app-arte span > * { transform: none; border-radius: 24px; }
+.app-lato .titolo { margin-top: 16px; font-size: 1.3rem; }
+.app-testo { flex: 1; min-height: 0; overflow: hidden; margin-top: 12px; line-height: 1.3; font-weight: 600; color: var(--on-surface-variant); }
+.app-testo p { padding: 4px 0; }
+.app-testo .viva { font-size: 1.15rem; color: var(--primary); }
+.app-testo small { display: block; font-weight: 450; font-size: .9rem; color: var(--on-surface-variant); }
+.app-barre { display: flex; align-items: flex-end; gap: 3px; height: 54px; flex: none; }
+.app-barre i { flex: 1; height: 100%; border-radius: 3px; background: var(--primary); transform-origin: bottom; transform: scaleY(.04); }
+.app-player { grid-area: player; display: grid; grid-template: "arte nome cuore comandi volume" auto "tempo tempo tempo tempo tempo" auto / 56px minmax(0, 1fr) 48px auto minmax(0, 1.28fr); align-items: center; gap: 4px 14px; padding: 12px 20px 12px; background: linear-gradient(90deg, var(--glow), var(--low) 60%); }
+.app-mini { grid-area: arte; width: 56px; height: 56px; clip-path: var(--f-nove); }
+.app-mini > * { width: 100%; height: 100%; }
+.app-player p { grid-area: nome; line-height: 1.25; }
+.app-player p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-player p span { color: var(--on-surface-variant); }
+.app-cuore { grid-area: cuore; }
+.app-cuore[aria-pressed="true"] { color: var(--primary); }
+.app-comandi { grid-area: comandi; display: flex; align-items: center; gap: 8px; }
+.app-comandi .tondo { background: var(--high); }
+.app-comandi .play { width: 60px; height: 60px; border-radius: 30px; background: var(--primary); color: var(--on-primary); }
+.va .app-comandi .play { border-radius: 18px; }
+.app-volume { grid-area: volume; justify-self: end; display: flex; align-items: center; gap: 10px; width: min(170px, 100%); }
+.app-volume svg { width: 24px; height: 24px; flex: none; }
+.app-volume input { width: 100%; height: 32px; accent-color: var(--primary); }
+.app-tempo { grid-area: tempo; display: flex; align-items: center; gap: 14px; font-size: .92rem; font-feature-settings: "tnum"; color: var(--on-surface-variant); }
+.app-onda { position: relative; flex: 1; height: 28px; }
+.app-onda::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 2px; background: var(--secondary-container); }
+.app-onda { overflow: clip; overflow-clip-margin: 4px; }
+.app-onda svg { position: absolute; left: 0; top: 6px; width: 1200px; max-width: none; height: 16px; fill: none; stroke: var(--primary); stroke-width: 3.5; background: var(--low); }
+.app-onda svg { background: none; }
+.app-onda i { position: absolute; left: -2px; top: 3px; width: 4px; height: 22px; border-radius: 2px; background: var(--primary); }
+.app-onda input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.app-onda:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: 3px; border-radius: 6px; }
+.app:not(.va) .app-onda path { stroke-dasharray: none; }
+.mini { visibility: visible; }
+.mini.via { opacity: 0; visibility: hidden; transform: translateY(60px); transition: opacity .3s, transform .4s, visibility 0s .3s; }
+.zitto { color: inherit; }
+.zitto[hidden] { display: none; }
+.lingua { font-weight: 700; font-size: .95rem; }
+
 /* 3. Testi */
 .atto-testi .fermo { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 40px clamp(32px, 6vw, 110px); }
 .testi-lato { align-self: center; display: grid; gap: 20px; }
@@ -193,6 +296,12 @@ html:not(.js) .solo-js { display: none; }
 .versi { font-size: clamp(2rem, 4.6vw, 4.5rem); font-weight: 800; line-height: 1.08; letter-spacing: -.02em; color: var(--primary); }
 .versi p { padding: .3em 0; text-wrap: balance; }
 .versi small { display: block; font-size: .42em; font-weight: 550; letter-spacing: 0; margin-top: .35em; color: var(--on-surface-variant); }
+.cantante { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+.cantante img { width: 72px; height: 72px; clip-path: var(--f-nove); }
+.cantante figcaption { flex: 1; line-height: 1.3; }
+.cantante figcaption > * { display: block; }
+.cantante figcaption span { font-size: 1rem; color: var(--on-surface-variant); }
+.cantante svg { width: 20px; height: 20px; }
 .moto .atto-testi { height: 460vh; }
 .moto .versi { position: relative; height: 100%; overflow: clip; mask-image: linear-gradient(transparent 12%, #000 30%, #000 64%, transparent 86%); }
 .moto .scorre { position: absolute; top: 46%; left: 0; right: 0; will-change: transform; }
@@ -201,6 +310,8 @@ html:not(.js) .solo-js { display: none; }
 .moto .versi .parola { opacity: .3; will-change: opacity, transform; }
 
 /* 4. DJ */
+.dj-riga { display: flex; align-items: center; gap: 12px 24px; }
+.dj-riga .fasi { flex: 1; }
 .atto-dj .fermo { display: flex; flex-direction: column; justify-content: center; gap: clamp(14px, 2.6vh, 34px); }
 .moto .atto-dj { height: 420vh; }
 .moto .atto-dj .fermo { padding-top: 84px; padding-bottom: 96px; }
@@ -252,6 +363,7 @@ html:not(.js) .solo-js { display: none; }
 .sagoma-album i { position: absolute; inset: 3%; border-radius: 50%; transform: translateX(30%); transition: transform .6s var(--molla); background: radial-gradient(circle, var(--primary) 0 16%, transparent 16.5%), repeating-radial-gradient(circle, #131314 0 4%, #35353a 4.2% 4.5%); }
 .sagoma-album:hover i { transform: translateX(46%) rotate(60deg); }
 .sagoma-artista img { clip-path: var(--f-sole); transition: clip-path .6s var(--molla); }
+.sagoma-artista img { object-fit: cover; }
 .sagoma-artista:hover img { clip-path: var(--f-trifoglio); }
 .sagoma-lista img { border-radius: 24px; transition: border-radius .5s var(--molla); }
 .sagoma-lista:hover img { border-radius: 56px; }
@@ -265,7 +377,7 @@ html:not(.js) .solo-js { display: none; }
 .ventaglio button { position: absolute; inset: 0; z-index: 1; width: 100%; padding: 26px; display: flex; align-items: flex-start; border-radius: 36px; text-align: left; font-size: 1.35rem; font-weight: 700; }
 .ventaglio button:focus-visible { outline-offset: -6px; }
 .ventaglio button svg { width: 28px; height: 28px; flex: none; color: var(--primary); }
-.ventaglio button span { position: absolute; left: 50%; bottom: 28px; writing-mode: vertical-rl; rotate: 180deg; translate: -50% 0; white-space: nowrap; transition: opacity .2s; }
+.ventaglio button span { position: absolute; left: 50%; bottom: 28px; writing-mode: vertical-rl; text-orientation: sideways; rotate: 180deg; translate: -50% 0; white-space: nowrap; transition: opacity .2s; }
 .ventaglio .aperta button { cursor: default; }
 .ventaglio .aperta button span { position: static; writing-mode: horizontal-tb; rotate: none; translate: none; margin-left: 14px; line-height: 28px; }
 .ventaglio article > div { position: absolute; left: 26px; top: 66px; width: min(820px, 60vw); opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
@@ -286,9 +398,9 @@ html:not(.js) .solo-js { display: none; }
 .tuo-testo { display: grid; gap: 22px; }
 .scelte { display: grid; gap: 26px; margin-top: 10px; }
 .scelte legend { padding: 0 0 10px; font-weight: 650; }
-.semi { display: grid; grid-template-columns: repeat(6, 52px); gap: 10px; }
+.semi { display: grid; grid-template-columns: repeat(6, minmax(0, 52px)); gap: 10px; }
 .semi legend { grid-column: 1 / -1; }
-.semi label { position: relative; width: 52px; height: 52px; }
+.semi label { position: relative; aspect-ratio: 1; }
 .semi input, .gruppo input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
 .semi span { display: block; width: 100%; height: 100%; background: var(--c); clip-path: var(--f-cerchio); transition: clip-path .45s var(--molla), transform .45s var(--molla); }
 .semi label:hover span { clip-path: var(--f-quattro); }
@@ -303,7 +415,7 @@ html:not(.js) .solo-js { display: none; }
 .gruppo label:last-of-type span { border-radius: 10px 24px 24px 10px; }
 .gruppo input:checked + span { border-radius: 24px; background: var(--primary); color: var(--on-primary); }
 .gruppo input:focus-visible + span { outline: 3px solid var(--on-surface); outline-offset: 2px; }
-.prova { padding: clamp(24px, 3vw, 44px); border-radius: 48px; background: linear-gradient(var(--glow), var(--container)); text-align: center; }
+.prova { overflow: clip; padding: clamp(24px, 3vw, 44px); border-radius: 48px; background: linear-gradient(var(--glow), var(--container)); text-align: center; }
 .prova .arte { position: relative; display: block; width: min(100%, 360px); aspect-ratio: 1; margin: 0 auto 10px; padding: 0; border-radius: 40px; }
 .prova .arte i { position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, #111 0 5.4%, #3a3a40 5.55% 5.8%, #0b0b0c 5.95% 6.5%); transition: transform .5s var(--molla), opacity .3s; }
 .prova .arte span { position: absolute; inset: 0; transform: scale(.5); transition: transform .5s var(--molla); }
@@ -409,10 +521,41 @@ html:not(.js) .coniglio-grande { background: url("../img/icona.svg") center / co
   .moto .testi-lato .spunte { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; font-size: .95rem; line-height: 1.3; }
   .moto .testi-lato .spunte li { padding: 8px 0; }
   .testi-lato h2, .versi { font-size: 2.1rem; }
-  .corsia { height: clamp(48px, 8vh, 70px); }
+  .provala-testo { grid-template-columns: minmax(0, 1fr); }
+  .provala { padding-left: 12px; padding-right: 12px; }
+  .provala-testo, .provala > .nota { padding: 0 calc(var(--lato) - 12px); }
+  .app { grid-template: "pagina" minmax(0, 1fr) "player" auto "menu" auto / minmax(0, 1fr); height: min(740px, calc(100svh - 108px)); min-height: 520px; border-radius: 32px; }
+  .app-lato { display: none; }
+  .app-pagina { padding: 0 14px 18px; margin: 0; border-radius: 0; }
+  .app-griglia { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .app-tessera .app-nome { font-size: .9rem; left: 9px; right: 6px; bottom: 8px; }
+  .app-tessera small { display: none; }
+  .app-tessera.suona { border-radius: 30px; } .app-tessera.suona .app-foto { clip-path: inset(4px round 26px); }
+  .app-artisti { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .app-player { grid-template: "arte nome cuore comandi" auto "tempo tempo tempo tempo" auto / 48px minmax(0, 1fr) 40px auto; gap: 2px 8px; margin: 6px 8px 0; padding: 8px 10px; border-radius: 28px; background: var(--container); }
+  .app-mini { width: 48px; height: 48px; }
+  .app-player .tondo { width: 40px; height: 44px; }
+  .app-comandi { gap: 4px; }
+  .app-comandi .play { width: 48px; height: 48px; }
+  .app-comandi [data-fa="prima"], .app-volume { display: none; }
+  .app-menu { padding: 6px 8px 8px; gap: 6px; }
+  .app-menu .scritta { display: none; }
+  .app-voci { grid-template-columns: repeat(3, 1fr); }
+  .app-voci button { flex-direction: column; gap: 0; justify-content: center; min-height: 52px; padding: 0; font-size: .88rem; }
+  .app-tuo { padding: 9px 14px; margin: 0; }
+  .app-tuo small { display: inline; margin-left: 0; }
+  .moto .cantante { display: none; }
+  .dj-riga { flex-direction: column-reverse; align-items: flex-start; }
+  .dj-riga .fasi { flex: none; width: 100%; }
+  .moto .atto-dj .fermo { gap: 10px; padding-top: 86px; }
+  .moto .atto-dj h2 { font-size: 1.9rem; }
+  .moto .atto-dj .dj-testa p { font-size: 1rem; line-height: 1.4; }
+  .moto .dj-testa { gap: 8px; }
+  .moto .fasi { height: 2rem; }
+  .moto .corsie { margin: 10px 0; }
+  .corsia { height: clamp(40px, 6.4svh, 62px); }
   .corsia span { left: 12px; font-size: .85rem; padding: 2px 10px; }
   .piatto img { width: 48px; border-radius: 12px; }
-  .moto .fasi { height: 3.6rem; }
   .mixer .schermo { order: 2; }
   .tecniche div { grid-template-columns: 1fr; }
   .librerie-testo { margin-bottom: 44px; }

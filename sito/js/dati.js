@@ -2,7 +2,8 @@
    calcolate una volta dai colori delle copertine: prima quella scura, poi quella chiara. */
 (() => {
 const RUOLI = "primary on-primary primary-container on-primary-container secondary-container on-secondary-container tertiary tertiary-container on-tertiary-container on-surface on-surface-variant outline-variant surface low container high highest".split(" ");
-const SCHEMI = {"luci": ["ff8f75 5f0f00 ff7858 4a0900 84222b ffc1c0 e8aaff e097fd 520c71 ffdedd dd9a9a 6c393a 130d0b 1a110f 221715 291d1a 30231f", "ad2a0a ffefec ff7858 4a0900 ffc3c2 85232c 803f9d e097fd 520c71 4e2122 834c4d df9c9c fff8f6 fff0ed ffe9e5 fae3de f6ddd8"],
+const SCHEMI = {"caruso": ["e9c088 563b0f 6a4d20 ffdeb4 4a3820 d5bb9a ffccb6 feba9b 643620 f3e3d1 b7a998 514639 120d08 18120b 1f1810 261e15 2d2419", "7d581d fff8f2 fecc85 644206 fadebc 624f34 86523a feba9b 643620 3a3125 695d4f beb09f fff8f4 fff1e4 faecdd f5e6d6 f0e0ce"],
+  "luci": ["ff8f75 5f0f00 ff7858 4a0900 84222b ffc1c0 e8aaff e097fd 520c71 ffdedd dd9a9a 6c393a 130d0b 1a110f 221715 291d1a 30231f", "ad2a0a ffefec ff7858 4a0900 ffc3c2 85232c 803f9d e097fd 520c71 4e2122 834c4d df9c9c fff8f6 fff0ed ffe9e5 fae3de f6ddd8"],
   "onde": ["a3cce3 194557 2e576b c1e9ff 2a3e48 adc2cf ced9ff bdcbf8 354368 dee7ed a4acb2 41494e 0b0f11 0f1417 141a1e 1a2124 1f272b", "2a657f f3faff a4dcfa 074f68 d0e6f3 41545f 515e85 bdcbf8 354368 2b3438 586065 abb3b9 f7fafd f0f4f8 e9eff3 e2e9ee dbe4ea"],
   "neon": ["ce96ff 48007a c483ff 370060 6b2784 f2bfff ff959e fe7e8c 570016 fadcff c29fca 5a3e62 100d11 151218 1c181f 221e25 29242c", "812bc8 fbefff c483ff 370060 f3c0ff 6c2885 a03645 ff909a 65071e 3f2447 6f5177 c4a1cc fff7fd faf1f9 f4ebf5 efe5ef e9dfeb"],
   "stagione": ["e5c187 543c0e 684e1f ffdfad 483920 d3bc9a ffcdb3 fdbb97 63371c f2e3d1 b6a998 504739 110e08 18130b 1f1910 251f15 2c2519", "7a591b fff8f2 face84 614405 f8dfbb 604f34 855336 fdbb97 63371c 393125 685e4f bdb09f fff8f3 fef2e4 f9ecdd f4e6d6 efe0ce"],
@@ -27,6 +28,7 @@ const SCHEMI = {"luci": ["ff8f75 5f0f00 ff7858 4a0900 84222b ffc1c0 e8aaff e097f
   "s10": ["ff8aa7 620029 ff7198 4c001e 7f2059 ffbedb ad9fff 9f8ffd 1f006f ffdcea d49bb5 663a50 130c0e 1a1113 211719 281d1f 2f2225", "ae1d53 ffeff0 ff7198 4c001e ffc0dc 7f2159 5c4bb4 b2a5ff 301887 492136 7c4d64 d69db7 fff8f7 fff0f1 fde9ec f8e3e6 f4dde0"],
   "s11": ["d8c2bb 4c3d38 53433e e2ccc4 413a37 c9bdb9 ffe7d2 ffd5af 65492c eee3e0 b2a9a6 4d4644 130d0a 1a110e 221714 281d19 30231e", "6b5b55 fff6f3 f5ded6 5e4e49 ede0dc 58504d 77593b ffd5af 65492c 37312f 655d5b b9b0ad fff8f6 fff1ec feeae3 fae4dd f6ddd5"]};
 const BRANI = {
+  caruso: { titolo: "La donna è mobile", artista: "Enrico Caruso", tinta: "#c8923e", ombra: "#2e1c0c" },
   luci: { titolo: "Luci di mezzanotte", artista: "Vera Nova", tinta: "#d9583a", ombra: "#3a1420" },
   onde: { titolo: "Onde lente", artista: "Marea", tinta: "#2f8fb5", ombra: "#10263f" },
   neon: { titolo: "Neon", artista: "Quartiere 9", tinta: "#9b4de0", ombra: "#1d1040" },

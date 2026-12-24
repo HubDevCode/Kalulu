@@ -12,6 +12,26 @@ const dolce = (t) => t * t * (3 - 2 * t);
 const lerp = (a, b, k) => a + (b - a) * k;
 const pieno = (u, a, b, c, d) => dolce(tra(u, a, b)) * (1 - dolce(tra(u, c, d)));
 
+/* ---------- Lingue ---------- */
+// L'inglese è quello scritto nella pagina; l'italiano sta in lingue.js. Si parte in inglese, poi vale la scelta fatta o ?lang=it.
+const EN = {};
+$$("[data-t]").forEach((e) => { EN[e.dataset.t] = e.innerHTML; });
+$$("[data-ta]").forEach((e) => { const [nome, chiave] = e.dataset.ta.split(":"); EN[chiave] = e.getAttribute(nome); });
+Object.assign(EN, window.LINGUE.en);
+let lingua = "en";
+function T(chiave, pezzi = {}) { return (lingua === "it" ? window.LINGUE.it[chiave] : EN[chiave] ?? "").replace(/\{(\w)\}/g, (_, n) => pezzi[n] ?? ""); }
+function parla(nuova, ricorda = true) {
+  lingua = nuova; radice.lang = nuova; document.title = T("titolo");
+  $$("[data-t]").forEach((e) => { e.innerHTML = T(e.dataset.t); });
+  $$("[data-ta]").forEach((e) => { const [nome, chiave] = e.dataset.ta.split(":"); e.setAttribute(nome, T(chiave)); });
+  const b = $(".lingua"); b.textContent = nuova === "it" ? "EN" : "IT"; b.lang = nuova === "it" ? "en" : "it"; b.setAttribute("aria-label", T("j.lingua"));
+  if (ricorda) try { localStorage.setItem("lingua", nuova); } catch {}
+  document.dispatchEvent(new Event("lingua"));
+}
+$(".lingua").onclick = () => parla(lingua === "it" ? "en" : "it");
+{ let scelta = new URLSearchParams(location.search).get("lang"); try { scelta ||= localStorage.getItem("lingua"); } catch {} if (scelta === "it") parla("it", false); }
+K.T = T;
+
 /* ---------- Colori ---------- */
 const SISTEMA = matchMedia("(prefers-color-scheme: light)");
 const chiaro = () => (radice.dataset.tema || (SISTEMA.matches ? "chiaro" : "scuro")) === "chiaro";
@@ -264,7 +284,7 @@ function testi() {
   for (const p of righe) {
     const parole = [];
     for (const n of [...p.childNodes]) {
-      if (n.nodeType !== 3) { if (n.tagName) { n.classList.add("traduzione"); n.style.opacity = MOTO ? 0 : 1; } continue; }
+      if (n.nodeType !== 3) { if (n.tagName) { n.classList.add("traduzione");  } continue; }
       const pezzo = document.createDocumentFragment();
       for (const parola of n.textContent.trim().split(/\s+/)) {
         const s = document.createElement("span"); s.className = "parola"; s.textContent = parola;
@@ -275,7 +295,7 @@ function testi() {
     gruppi.push(parole);
   }
   if (!MOTO) return null;
-  const parole = gruppi.flat(), quante = parole.length, trad = $(".traduzione", el);
+  const parole = gruppi.flat(), quante = parole.length, trad = $$(".traduzione", el);
   return {
     el: guarda($(".fermo", el)),
     misura() { mete = righe.map((r) => r.offsetTop + r.offsetHeight / 2); },
@@ -292,7 +312,7 @@ function testi() {
         if (s.stato !== stato) { s.stato = stato; s.style.opacity = r < riga ? 0.42 : 0.3 + 0.7 * k; s.style.transform = viva ? `translateY(${(-6 * sin(k * PI)).toFixed(1)}px)` : ""; }
         i++;
       }));
-      if (trad) trad.style.opacity = riga === 3 ? 1 : riga > 3 ? 0.3 : 0;
+      trad.forEach((e, r) => { const o = r === riga ? 1 : r < riga ? 0.4 : 0.3; if (e.stato !== o) { e.stato = o; e.style.opacity = o; } });
       return false;
     },
   };
@@ -337,6 +357,7 @@ function dj() {
       if (MOTO) fasi.forEach((f, i) => { if (f.stato !== (i === fase)) { f.stato = i === fase; f.style.transition = "opacity .3s"; f.style.opacity = +(i === fase); } });
       const k = tra(p, 0.32, 0.71);
       a.style.opacity = lerp(1, 0.45, k); b.style.opacity = lerp(0.45, 1, k);
+      pagina.mix?.([CAMBI.map((v) => 1 - dolce(tra(p, v - 0.05, v + 0.05))), CAMBI.map((v) => dolce(tra(p, v - 0.05, v + 0.05)))], k);
       if (MOTO) t0.misto = ["onde", "neon", k];
       return false;
     },
@@ -374,7 +395,7 @@ function mini() {
   if (!MOTO) play.remove();
   play.onclick = () => {
     quieto = !quieto; radice.classList.toggle("quiete", quieto);
-    play.setAttribute("aria-pressed", quieto); play.setAttribute("aria-label", quieto ? "Riprendi le animazioni" : "Ferma le animazioni");
+    play.setAttribute("aria-pressed", quieto); play.setAttribute("aria-label", T(quieto ? "j.riprendi" : "j.ferma"));
     $("use", play).setAttribute("href", quieto ? "#i-play" : "#i-pausa"); sporco = true; sveglia();
   };
   function vai(verso) {
@@ -385,10 +406,10 @@ function mini() {
   }
   return {
     aggiorna(tappa, chiave, t) {
-      const s = brani[chiave] || { titolo: "Colori scelti da te", artista: "", ...coloreMio() };
-      const apertura = tappa === tappe[0] && liscio < H * 2.2, segnale = tappa.nome + chiave + apertura;
+      const s = brani[chiave] || { titolo: T("j.miei"), artista: "", ...coloreMio() };
+      const apertura = tappa === tappe[0] && liscio < H * 2.2, segnale = tappa.nome + chiave + apertura + lingua + s.titolo;
       if (detto !== segnale) {
-        detto = segnale; nome.textContent = tappa.nome; brano.textContent = s.artista ? `${s.titolo}, ${s.artista}` : s.titolo;
+        detto = segnale; nome.textContent = T("n." + tappa.nome); brano.textContent = s.artista ? `${s.titolo}, ${s.artista}` : s.titolo;
         voci.forEach((v) => { const qui = $(v.hash)?.closest("[data-nome]")?.dataset.nome === tappa.nome; qui && !apertura ? v.setAttribute("aria-current", "true") : v.removeAttribute("aria-current"); });
       }
       const p = stretta(liscio / alto);
@@ -407,13 +428,12 @@ function mini() {
 const coloreMio = () => { const t = K.rgb(K.SEMI[+mio.slice(1)]); return { tinta: t, ombra: t.map((v) => v * 0.22) }; };
 function tuo() {
   const el = guarda($(".prova")), semi = $(".semi"), tela = $("canvas", el).getContext("2d"), play = $(".play", el);
-  const NOMI = ["Viola Kalulu", "Indaco", "Azzurro", "Ciano", "Verde acqua", "Verde", "Oliva", "Ambra", "Arancione", "Rosso", "Rosa", "Terra"];
-  const FORME = [["sole", "Sole"], ["quattro", "Biscotto a quattro lati"], ["sei", "Biscotto a sei lati"], ["sette", "Biscotto a sette lati"], ["nove", "Biscotto a nove lati"], ["dodici", "Biscotto a dodici lati"], ["trifoglio", "Quadrifoglio"], ["nuvola", "Nuvola"], ["panino", "Panino"]];
+  const FORME = ["sole", "quattro", "sei", "sette", "nove", "dodici", "trifoglio", "nuvola", "panino"];
   let forma = -1;
   const dipingi = () => K.scena(tela, K.inquadra(0, 0, 360, 360, coloreMio(), 1));
   K.SEMI.forEach((s, i) => {
     const l = document.createElement("label"), n = document.createElement("input"), p = document.createElement("span");
-    n.type = "radio"; n.name = "seme"; n.checked = !i; n.setAttribute("aria-label", NOMI[i]); p.style.setProperty("--c", s);
+    n.type = "radio"; n.name = "seme"; n.checked = !i;  p.style.setProperty("--c", s);
     n.onchange = () => { mio = "s" + i; dipingi(); sporco = true; sveglia(); };
     l.append(n, p); semi.append(l);
   });
@@ -422,8 +442,13 @@ function tuo() {
   $$("[name=stile]").forEach((n) => n.onchange = () => { el.dataset.stile = n.value; forma = -1; $("canvas", el).style.setProperty("--f", forma0()); });
   $$("[name=barra]").forEach((n) => n.onchange = () => { el.dataset.barra = n.value; });
   $$("[name=modo]").forEach((n) => n.onchange = () => { nero = n.value === "nero"; metti(n.value === "chiaro" ? "chiaro" : "scuro"); });
-  $(".arte", el).onclick = () => { forma = (forma + 1) % FORME.length; $("canvas", el).style.setProperty("--f", `var(--f-${FORME[forma][0]})`); $(".forma-nome", el).textContent = `${FORME[forma][1]}, ${forma + 1} di ${FORME.length}`; };
-  play.onclick = () => { const va = el.hasAttribute("data-fermo"); el.toggleAttribute("data-fermo", !va); play.setAttribute("aria-pressed", va); play.setAttribute("aria-label", va ? "Ferma il disco" : "Fai girare il disco"); $("use", play).setAttribute("href", va ? "#i-pausa" : "#i-play"); };
+  $(".arte", el).onclick = () => { forma = (forma + 1) % FORME.length; $("canvas", el).style.setProperty("--f", `var(--f-${FORME[forma]})`); nomina(); };
+  const nomina = () => {
+    $(".forma-nome", el).textContent = forma < 0 ? T("tocca") : T("j.dove", { f: T("forme").split("|")[forma], i: forma + 1, n: FORME.length });
+    $$("input", semi).forEach((n, i) => n.setAttribute("aria-label", T("semi").split("|")[i]));
+  };
+  document.addEventListener("lingua", nomina); nomina();
+  play.onclick = () => { const va = el.hasAttribute("data-fermo"); el.toggleAttribute("data-fermo", !va); play.setAttribute("aria-pressed", va); play.setAttribute("aria-label", T(va ? "j.disco0" : "j.disco1")); $("use", play).setAttribute("href", va ? "#i-pausa" : "#i-play"); };
   dipingi();
 }
 function metti(tema) {
@@ -433,13 +458,13 @@ function metti(tema) {
 }
 function segnaTema() {
   const c = chiaro();
-  $(".tema").setAttribute("aria-label", c ? "Passa al tema scuro" : "Passa al tema chiaro");
+  $(".tema").setAttribute("aria-label", T(c ? "j.scuro" : "j.chiaro"));
   const modo = $(`[name=modo][value=${c ? "chiaro" : nero ? "nero" : "scuro"}]`); if (modo) modo.checked = true;
   $$("meta[name=theme-color]").forEach((m) => { m.content = c ? "#fff8f6" : "#130d0b"; });
   sporco = true; sveglia();
 }
 $(".tema").onclick = () => { nero = false; metti(chiaro() ? "scuro" : "chiaro"); };
-SISTEMA.addEventListener("change", segnaTema);
+SISTEMA.addEventListener("change", segnaTema); document.addEventListener("lingua", segnaTema);
 
 /* ---------- 6. Ventaglio ---------- */
 $$(".ventaglio article").forEach((a, _, tutti) => $("button", a).onclick = () => {
@@ -470,6 +495,7 @@ function coniglioGrande() {
 /* ---------- Scaricamento ---------- */
 function scaricamento() {
   const tasto = $("#prendi"), scritta = $("span", tasto), detto = $(".versione");
+  let dire = null; document.addEventListener("lingua", () => dire?.());
   const sistema = /Android/i.test(navigator.userAgent) ? "android" : /Linux|X11/i.test(navigator.userAgent) ? "linux" : "";
   tasto.href = `https://github.com/${KALULU.repo}/releases`;
   const una = new IntersectionObserver(async (v) => {
@@ -480,14 +506,17 @@ function scaricamento() {
       if (!r.ok) return;
       const { tag_name: tag, assets = [] } = await r.json(), numero = String(tag).replace(/^v/, "");
       if (tag !== KALULU.nuova && KALULU.precedenti.test(tag)) {
-        detto.textContent = `La nuova versione, quella che vedi qui, non è ancora pubblicata. Su GitHub trovi la ${numero}, il Kalulu di prima: ha un aspetto e funzioni diverse.`;
-        scritta.textContent = "Vai alle versioni";
-        return;
+        dire = () => { detto.textContent = T("j.vecchia", { n: numero }); scritta.textContent = T("j.versioni"); };
+        return dire();
       }
       const file = sistema && assets.find((a) => a.name.endsWith(KALULU.file[sistema]));
-      detto.textContent = file ? `Versione ${numero}, ${round(file.size / 1048576)} MB.` : `L’ultima versione è la ${numero}. Scegli il file per il tuo sistema.`;
-      if (file && file.browser_download_url.startsWith(`https://github.com/${KALULU.repo}/`)) { tasto.href = file.browser_download_url; scritta.textContent = `Scarica Kalulu ${numero}`; }
-      else scritta.textContent = "Scegli il file";
+      const mio = file && file.browser_download_url.startsWith(`https://github.com/${KALULU.repo}/`);
+      if (mio) tasto.href = file.browser_download_url;
+      dire = () => {
+        detto.textContent = mio ? T("j.versione", { n: numero, m: round(file.size / 1048576) }) : T("j.scegli", { n: numero });
+        scritta.textContent = mio ? T("j.prendi", { n: numero }) : T("j.file");
+      };
+      dire();
     } catch { /* Resta il collegamento alle versioni. */ }
   }, { rootMargin: "600px" });
   una.observe($("#scarica"));
@@ -523,6 +552,9 @@ function passo(ms) {
   if (liscio !== y || (MOTO && !quieto) || (atti[0].attesa && !atti[0].attesa.finita && MOTO)) sveglia();
 }
 
+// Ciò che serve a prova.js.
+const pagina = K.pagina = { brani, tavole, tappe, mix: null, sveglia(tutto) { if (tutto) sporco = true; sveglia(); }, aggiungi(a) { guarda(a.el); atti.push(a); }, rifai() { sporco = true; sveglia(); } };
+document.addEventListener("lingua", () => { sporco = true; requestAnimationFrame(misura); });
 function avvia() {
   barra = mini();
   const con = (a, sel) => { if (a) { a.tappa = sel && tappe.find((t) => t.el === $(sel)); atti.push(a); } return a; };
