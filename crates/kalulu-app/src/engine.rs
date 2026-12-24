@@ -46,7 +46,7 @@ use places::{Place, Reader};
 use kalulu_home::Style as ShelfStyle;
 use kalulu_dj::{Analysis, Edit, Mode, Pick, Preset, Style};
 use kalulu_player::cache::AudioCache;
-use kalulu_player::{self as sound, Continuation, Event, Mpris, Online, Output, PipeWire, Preferences, Repeat, Separation, Silent, Status};
+use kalulu_player::{self as sound, Device, Continuation, Event, Mpris, Online, Output, Preferences, Repeat, Separation, Silent, Status};
 use kalulu_youtube::pages::{self as yt, Item as Found};
 use kalulu_youtube::{Error, YouTube};
 use serde::{Deserialize, Serialize};
@@ -382,7 +382,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     );
     library.set_preferences(saved.choices.preferences());
     // Senza audio l'app si apre lo stesso, per sfogliare.
-    let output: Box<dyn Output> = match PipeWire::open(None) {
+    let output: Box<dyn Output> = match Device::open(None) {
         Ok(output) => Box::new(output),
         Err(e) => {
             eprintln!("audio: {e}");

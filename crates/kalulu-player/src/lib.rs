@@ -6,6 +6,7 @@ pub mod equalizer;
 pub mod film;
 pub mod gain;
 pub mod library;
+#[cfg(not(target_os = "android"))]
 pub mod mpris;
 pub mod output;
 pub mod player;
@@ -21,8 +22,9 @@ pub mod track;
 
 pub use equalizer::{Equalizer, Spectrum};
 pub use library::{Library, More, Online, OpenError, Opened, Preferences};
+#[cfg(not(target_os = "android"))]
 pub use mpris::Mpris;
-pub use output::{Output, PipeWire, Silent};
+pub use output::{Device, Output, Silent};
 pub use player::{Continuation, DjStatus, Event, Player, Position, Repeat, Separation, Session, Settings, State, Status};
 pub use queue::{Entry, Queue};
 pub use speaker::{Cue, Speaker, SpeakerEvent};

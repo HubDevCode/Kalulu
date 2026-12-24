@@ -4,8 +4,28 @@ use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-changed=src/ffmpeg.h");
+    let android = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "android");
     let mut include = Vec::new();
+    if android {
+        // Quella ridotta di `android/ffmpeg.sh`, messa dentro all'app.
+        let abi = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+            Ok("aarch64") => "arm64-v8a",
+            _ => "x86_64",
+        };
+        let folder = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../target/android/ffmpeg").join(abi);
+        assert!(folder.join("lib/libavcodec.a").exists(), "prima serve: android/ffmpeg.sh {abi}");
+        println!("cargo:rustc-link-search=native={}", folder.join("lib").display());
+        for lib in ["avformat", "avcodec", "swresample", "swscale", "avutil"] {
+            println!("cargo:rustc-link-lib=static={lib}");
+        }
+        println!("cargo:rustc-link-lib=z");
+        println!("cargo:rustc-link-lib=aaudio");
+        include.push(folder.join("include"));
+    }
     for lib in ["libavformat", "libavcodec", "libswresample", "libswscale", "libavutil"] {
+        if android {
+            break;
+        }
         let found =
             pkg_config::probe_library(lib).expect("servono le librerie di sviluppo di FFmpeg");
         include.extend(found.include_paths);

@@ -2,7 +2,7 @@
 
 use kalulu_dj::Mode;
 use kalulu_player::{
-    Event, Mpris, Online, Output, PipeWire, Player, Settings, Silent, cache::AudioCache,
+    Device, Event, Mpris, Online, Output, Player, Settings, Silent, cache::AudioCache,
 };
 use kalulu_youtube::pages::Song;
 use kalulu_youtube::{Locale, YouTube, video_id};
@@ -19,8 +19,8 @@ pub fn run(mode: &str, output: &str, songs: &[&str]) -> crate::Res<()> {
     let library = Online::new(youtube, audio, Box::new(|_| None), Box::new(|songs| songs));
     let output: Box<dyn Output> = match output {
         "muto" => Box::new(Silent::new(1.0, false)),
-        "-" => Box::new(PipeWire::open(None)?),
-        node => Box::new(PipeWire::open(Some(node))?),
+        "-" => Box::new(Device::open(None)?),
+        node => Box::new(Device::open(Some(node))?),
     };
     let mut settings = Settings::default();
     settings.transition.mode = match mode {
