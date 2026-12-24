@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kalulu, il player che prende i colori dalla tua musica</title>
+<meta name="description" content="Kalulu mette la libreria di Spotify e l'audio di YouTube Music in un solo player: testi parola per parola, DJ Mixer, vinile che gira e colori presi dalla copertina. Gratis e con licenza GPL-3.0.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#130d0b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fff8f6" media="(prefers-color-scheme: light)">
+<meta name="referrer" content="no-referrer">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="it_IT">
+<meta property="og:site_name" content="Kalulu">
+<meta property="og:title" content="Kalulu, il player che prende i colori dalla tua musica">
+<meta property="og:description" content="La libreria di Spotify e l'audio di YouTube Music in un solo player, con testi parola per parola e un DJ Mixer.">
+<meta property="og:url" content="https://hubdevcode.github.io/Kalulu/">
+<meta property="og:image" content="https://hubdevcode.github.io/Kalulu/img/anteprima.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Il coniglio di Kalulu con le cuffie davanti a un sole arancione che tramonta sulle onde">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icona.svg" type="image/svg+xml">
+<link rel="icon" href="img/icona.png" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="img/icona-180.png">
+<link rel="preload" href="font/google-sans-flex.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/forme.css">
+<link rel="stylesheet" href="css/pagina.css">
+<script>
+  // Prima di disegnare: tema scelto, e movimento solo a chi lo vuole.
+  (() => {
+    const c = document.documentElement.classList;
+    let tema = null; try { tema = localStorage.getItem("tema"); } catch {}
+    if (tema === "chiaro" || tema === "scuro") document.documentElement.dataset.tema = tema;
+    c.add("js");
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) c.add("moto", "attesa");
+  })();
+</script>
+<script defer src="js/config.js"></script>
+<script defer src="js/dati.js"></script>
+<script defer src="js/forme.js"></script>
+<script defer src="js/pagina.js"></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" width="0" height="0"><symbol id="i-scarica" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></symbol><symbol id="i-eq" viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></symbol><symbol id="i-insieme" viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></symbol><symbol id="i-ascolti" viewBox="0 0 24 24"><path d="M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z"/></symbol><symbol id="i-podcast" viewBox="0 0 24 24"><path d="M12 1a9 9 0 0 0-9 9c0 3.69 2.22 6.86 5.4 8.25l.6-1.86A7 7 0 1 1 19 10a7 7 0 0 1-4 6.33l.6 1.89A9 9 0 0 0 12 1zm0 4a5 5 0 0 0-3 9l.62-1.92A3 3 0 1 1 15 10c0 .9-.4 1.7-1.03 2.25l.62 1.9A5 5 0 0 0 12 5zm0 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-1.5 5L9 23h6l-1.5-9h-3z"/></symbol><symbol id="i-microfono" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></symbol><symbol id="i-radio" viewBox="0 0 24 24"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.11 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></symbol><symbol id="i-computer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></symbol><symbol id="i-discord" viewBox="0 0 24 24"><path d="M20.317 4.3698a19.7913 19.7913 0 0 0-4.8851-1.5152.0741.0741 0 0 0-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 0 0-.0785-.037 19.7363 19.7363 0 0 0-4.8852 1.515.0699.0699 0 0 0-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 0 0 .0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 0 0 .0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 0 0-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 0 1-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 0 1 .0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 0 1 .0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 0 1-.0066.1276 12.2986 12.2986 0 0 1-1.873.8914.0766.0766 0 0 0-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 0 0 .0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 0 0 .0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 0 0-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></symbol><symbol id="i-storia" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.95 8.95 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></symbol><symbol id="i-cast" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><path d="M3 19h.01M3 15.5A3.5 3.5 0 0 1 6.500 19M3 12a7 7 0 0 1 7 7"/></symbol><symbol id="i-luna" viewBox="0 0 24 24"><path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/></symbol><symbol id="i-plugin" viewBox="0 0 24 24"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/></symbol><symbol id="i-casuale" viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></symbol><symbol id="i-prima" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></symbol><symbol id="i-dopo" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></symbol><symbol id="i-pausa" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol><symbol id="i-ripeti" viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></symbol><symbol id="i-tema" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2a7 7 0 0 1 0 14z"/></symbol><g id="coniglio"><path d="M 287.0 275.0 L 279.0 200.0 Q 252.0 110.0 208.0 89.0 C 186.0 79.0 178.0 92.0 179.0 122.0 C 181.0 180.0 206.0 240.0 246.0 300.0 M 373.0 275.0 L 381.0 200.0 Q 408.0 110.0 452.0 89.0 C 474.0 79.0 482.0 92.0 481.0 122.0 C 479.0 180.0 454.0 240.0 414.0 300.0 M 287.0 275.0 Q 330.0 260.0 373.0 275.0 M 190.0 312.0 C 205.0 225.0 270.0 203.0 330.0 203.0 C 390.0 203.0 455.0 225.0 470.0 312.0 M 206.0 309.0 L 192.0 309.0 Q 163.0 311.0 161.0 342.0 L 161.0 376.0 Q 163.0 407.0 192.0 410.0 L 208.0 410.0 M 454.0 309.0 L 468.0 309.0 Q 497.0 311.0 499.0 342.0 L 499.0 376.0 Q 497.0 407.0 468.0 410.0 L 452.0 410.0 M 246.0 300.0 Q 212.0 345.0 207.0 405.0 C 200.0 452.0 226.0 484.0 262.0 497.0 M 414.0 300.0 Q 448.0 345.0 453.0 405.0 C 460.0 452.0 434.0 484.0 398.0 497.0 M 287.0 442.0 Q 298.0 458.0 313.0 458.0 Q 330.0 456.0 330.0 430.0 M 373.0 442.0 Q 362.0 458.0 347.0 458.0 Q 330.0 456.0 330.0 430.0 M 258.0 374.0 Q 279.0 394.0 300.0 374.0 M 402.0 374.0 Q 381.0 394.0 360.0 374.0 M 238.0 492.0 Q 206.0 522.0 195.0 575.0 M 422.0 492.0 Q 454.0 522.0 465.0 575.0 M 550.0 362.0 L 550.0 283.0 Q 556.0 302.0 574.0 309.0 Q 590.0 324.0 573.0 342.0" fill="none" stroke="currentColor" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><path d="M 198.0 320.0 Q 202.0 304.0 216.0 304.0 Q 232.0 306.0 234.0 318.0 Q 217.0 345.0 213.0 385.0 L 214.0 412.0 L 198.0 412.0 Z M 462.0 320.0 Q 458.0 304.0 444.0 304.0 Q 428.0 306.0 426.0 318.0 Q 443.0 345.0 447.0 385.0 L 446.0 412.0 L 462.0 412.0 Z M 309.0 407.0 Q 330.0 401.0 351.0 407.0 Q 354.0 414.0 346.0 421.0 L 330.0 435.0 L 314.0 421.0 Q 306.0 414.0 309.0 407.0 Z M 519.0 365.0 C 519.0 353.0 531.0 346.0 541.0 349.0 C 552.0 352.0 555.0 361.0 551.0 370.0 C 547.0 378.0 536.0 382.0 527.0 378.0 C 521.0 375.0 519.0 370.0 519.0 365.0 Z" fill="currentColor"/></g><path id="scritta" d="M57 -50.7H60.3Q66.7 -50.7 69.8 -52.2Q65.4 -45.7 61.3 -40.9H59.7Q54.6 -40.9 49.8 -42.5Q43 -36.9 38.9 -27.6Q49.5 -24.9 62.5 -24.4Q65.5 -16.8 66.6 0H40.7Q39 -7.4 35.5 -13.7Q32.1 -19.9 28.4 -22.2Q27.7 -14 27.7 -9Q27.7 -4 28 0H6Q4.1 -14.7 4.1 -24.9Q4.1 -35 5.6 -50H33.4Q30.4 -37.6 29.3 -29.2Q33.8 -36.6 38.8 -41.7Q43.7 -46.7 50.5 -50.2Q53.1 -50.7 57 -50.7Z M139.7 -0.8V0H116.5Q116.1 -5.5 114.8 -11.8Q107.8 -4.8 100.8 0H77.5Q76.8 -4.1 76.8 -10.9Q76.8 -17.6 78.8 -24.4Q86 -26.5 92.7 -31.5Q99.3 -36.5 102.3 -42.3Q99.5 -46.7 96.6 -50H129.8Q139.7 -28.3 139.7 -0.8ZM113 -19.1Q110.5 -27.7 106.2 -35.9Q101.5 -22.1 100.8 -9.8Q108.2 -13.8 113 -19.1Z M188.5 -15.3 200.5 -14.9Q199 -5.9 196.5 0H147.4Q145.5 -12.8 145.5 -26.5Q145.5 -40.2 146.9 -50H175.7Q169.1 -24.7 168.9 -7.7Q173.6 -6.6 177.9 -6.6Q182.2 -6.6 184.8 -8.6Q187.3 -10.5 188.5 -15.3Z M267.5 -50Q267.9 -43.5 267.9 -31.1Q267.9 -18.6 266.3 -4.5Q255.9 2.2 241.4 2.2Q222.1 2.2 210.2 -4.5Q208.9 -15.3 208.9 -25.5Q208.9 -35.6 210.4 -50H237.3Q233.3 -28.3 233.1 -8.3Q237.3 -4.5 245.2 -4.5Q253.1 -4.5 257.3 -7.3Q257.5 -10.6 257.5 -16.8Q257.5 -32.6 254.7 -50Z M318.8 -15.3 330.8 -14.9Q329.3 -5.9 326.8 0H277.7Q275.8 -12.8 275.8 -26.5Q275.8 -40.2 277.2 -50H306Q299.4 -24.7 299.2 -7.7Q303.9 -6.6 308.2 -6.6Q312.5 -6.6 315.1 -8.6Q317.6 -10.5 318.8 -15.3Z M397.8 -50Q398.2 -43.5 398.2 -31.1Q398.2 -18.6 396.6 -4.5Q386.2 2.2 371.7 2.2Q352.4 2.2 340.5 -4.5Q339.2 -15.3 339.2 -25.5Q339.2 -35.6 340.7 -50H367.6Q363.6 -28.3 363.4 -8.3Q367.6 -4.5 375.5 -4.5Q383.4 -4.5 387.6 -7.3Q387.8 -10.6 387.8 -16.8Q387.8 -32.6 385 -50Z"/></svg>
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+
+<header class="testata">
+  <a class="marchio" href="#inizio" aria-label="Kalulu, torna all'inizio">
+    <svg class="muso" viewBox="50 50 560 560" aria-hidden="true"><use href="#coniglio"/></svg>
+    <svg class="scritta" viewBox="4 -52.5 395 55" aria-hidden="true"><use href="#scritta"/></svg>
+  </a>
+  <nav aria-label="Sezioni">
+    <a href="#aspetti">Player</a>
+    <a href="#testi">Testi</a>
+    <a href="#dj">DJ Mixer</a>
+    <a href="#librerie">Librerie</a>
+    <a href="#tuo">Colori</a>
+    <a href="#domande">Domande</a>
+  </nav>
+  <button class="tondo tema solo-js" type="button" aria-label="Passa al tema chiaro"><svg><use href="#i-tema"/></svg></button>
+  <a class="tasto pieno piccolo" href="#scarica">Scarica</a>
+</header>
+
+<main id="contenuto">
+
+<!-- 1. La copertina: riempie la pagina, poi diventa le forme e gli aspetti del player -->
+<div class="atto atto-copertina" id="inizio" data-brano="luci" data-nome="Kalulu">
+  <div class="fermo">
+    <img class="scena-ferma" src="img/scena.webp" width="1600" height="900" alt="" loading="lazy">
+    <canvas class="scena" aria-hidden="true"></canvas>
+
+    <section class="apertura" aria-labelledby="t-inizio">
+      <h1 id="t-inizio">Spotify e YouTube Music, un player solo.</h1>
+      <p>Kalulu mette insieme la tua libreria di Spotify e l’audio di YouTube Music. E prende i colori da quello che stai ascoltando.</p>
+      <div class="tasti">
+        <a class="tasto pieno" href="#scarica"><svg><use href="#i-scarica"/></svg>Scarica Kalulu</a>
+        <a class="tasto velato" href="#aspetti">Guarda il player</a>
+      </div>
+      <p class="nota">Gratis, licenza GPL-3.0. Per Linux; su Android è in arrivo.</p>
+    </section>
+
+    <section class="didascalia colori" aria-labelledby="t-colori">
+      <h2 id="t-colori">I colori li decide la copertina</h2>
+      <p>Cambia brano e in 300 millisecondi cambiano pulsanti, pannelli e sfondi. Vale nell’app, e anche in questa pagina: continua a scorrere.</p>
+    </section>
+
+    <section class="aspetti" id="aspetti" aria-labelledby="t-aspetti">
+      <h2 id="t-aspetti" class="nascosto">Quattro modi di vedere un brano</h2>
+      <ol>
+        <li class="didascalia"><img src="img/aspetto-copertina.webp" width="480" height="480" alt="" loading="lazy">
+          <h3>Copertina</h3><p>L’immagine del disco, grande e con gli angoli morbidi. Se ne esiste una animata, si muove.</p></li>
+        <li class="didascalia"><img src="img/aspetto-vinile.webp" width="480" height="480" alt="" loading="lazy">
+          <h3>Vinile</h3><p>Il disco gira finché c’è musica. Il braccio parte dal bordo e arriva alla copertina quando il brano finisce; in pausa si alza.</p></li>
+        <li class="didascalia"><img src="img/aspetto-canvas.webp" width="480" height="480" alt="" loading="lazy">
+          <h3>Canvas</h3><p>Il filmato di Spotify, o qualche pezzo del videoclip, riempie lo sfondo del player.</p></li>
+        <li class="didascalia"><img src="img/aspetto-video.webp" width="480" height="480" alt="" loading="lazy">
+          <h3>Video</h3><p>Il videoclip a tempo con la musica. Un tocco e torni al brano, nello stesso punto.</p></li>
+      </ol>
+    </section>
+
+    <div class="cartellino" aria-hidden="true"><b></b><span></span></div>
+  </div>
+</div>
+
+<!-- 2. Il player smontato in 3D, poi telefono e computer -->
+<div class="atto atto-player" id="dentro" data-brano="onde" data-nome="Dentro il player">
+  <div class="fermo">
+    <section class="testo-player" aria-labelledby="t-dentro">
+      <h2 id="t-dentro">Smontiamo il player</h2>
+      <ol class="strati">
+        <li><h3>Sfondo</h3><p>Sfumatura, copertina sfocata, liquido o tinta unita: scegli tu.</p></li>
+        <li><h3>Vinile</h3><p>Il disco con la copertina al centro, col braccio che segue il minuto.</p></li>
+        <li><h3>Barra</h3><p>Ondulata mentre ascolti, dritta in pausa.</p></li>
+        <li><h3>Comandi</h3><p>Play è tondo da fermo e si squadra quando la musica parte.</p></li>
+        <li><h3>Testo</h3><p>La riga cantata sta sempre in vista. Tirala su e hai tutte le parole.</p></li>
+      </ol>
+    </section>
+
+    <div class="palco" aria-hidden="true">
+      <div class="finestra"><img src="img/app-home.webp" width="1440" height="900" alt="" loading="lazy"></div>
+      <div class="telefono">
+        <div class="strato s0"><img src="img/app-telefono.webp" width="412" height="915" alt="" loading="lazy"></div>
+        <div class="strato s1"><i></i></div>
+        <div class="strato"><div class="s2">
+          <div class="disco"><img src="img/onde.webp" width="256" height="256" alt="" loading="lazy"><img class="altra" src="img/luci.webp" width="256" height="256" alt="" loading="lazy"></div>
+          <svg class="braccio" viewBox="0 0 100 200"><path d="M70 20 L28 158" stroke="#cfcfd4" stroke-width="5"/><circle cx="70" cy="20" r="18" fill="#cfcfd4"/><circle cx="70" cy="20" r="9" fill="#77777d"/><path class="puntina" d="M31 144 L18 164 L6 156 L20 137Z"/></svg>
+        </div></div>
+        <div class="strato"><div class="s3">
+          <p class="titolo"><b>Onde lente</b><b class="altra">Luci di mezzanotte</b></p><p class="artista"><span>Marea</span><span class="altra">Vera Nova</span></p>
+          <svg class="onda" viewBox="0 0 260 16" preserveAspectRatio="none"><path class="resto" d="M112 8H258"/><path d="M2 8q6.500-9 13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0"/><path class="cursore" d="M108 1V15"/></svg>
+        </div></div>
+        <div class="strato"><div class="s4">
+          <span><svg><use href="#i-casuale"/></svg></span><span><svg><use href="#i-prima"/></svg></span><span class="play"><svg><use href="#i-pausa"/></svg></span><span><svg><use href="#i-dopo"/></svg></span><span><svg><use href="#i-ripeti"/></svg></span>
+        </div></div>
+        <div class="strato"><div class="s5"><small>Testo</small><b>e la notte mi risponde</b></div></div>
+      </div>
+    </div>
+
+    <section class="due-forme" aria-labelledby="t-due">
+      <h2 id="t-due">Una app, due forme</h2>
+      <p>Sul computer hai menu, coda, testo e visualizer affiancati. Stringi la finestra e diventa quella di un telefono, coi pannelli che salgono dal basso.</p>
+      <p class="nota">La versione per Android è in arrivo.</p>
+    </section>
+  </div>
+</div>
+
+<!-- 3. I testi, che si accendono scorrendo -->
+<div class="atto atto-testi" id="testi" data-brano="luci" data-nome="Testi">
+  <div class="fermo">
+    <section class="testi-lato" aria-labelledby="t-testi">
+      <h2 id="t-testi">Canta la parola giusta</h2>
+      <p>Kalulu cerca il testo in dieci fonti e, quando ci sono i tempi, accende una parola alla volta.</p>
+      <ul class="spunte">
+        <li>Traduzione sotto a ogni riga</li>
+        <li>Pronuncia per gli alfabeti che non leggi</li>
+        <li>Duetti e cori divisi per voce</li>
+        <li>Quattro righe diventano un’immagine da condividere</li>
+      </ul>
+    </section>
+    <div class="versi" lang="it">
+      <div class="scorre">
+        <p>La città si accende piano</p>
+        <p>sopra i tetti e le antenne</p>
+        <p>Conto i passi sulla strada</p>
+        <p>e la notte mi risponde <small lang="en">and the night answers me</small></p>
+        <p>Resta ancora un altro giro</p>
+        <p>finché il disco non si ferma</p>
+        <p>Luci di mezzanotte</p>
+        <p>dentro agli occhi, dentro al mare</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4. Il DJ: due brani che si scambiano una parte alla volta -->
+<div class="atto atto-dj" id="dj" data-brano="onde" data-nome="DJ Mixer">
+  <div class="fermo">
+    <section aria-labelledby="t-dj" class="dj-testa">
+      <h2 id="t-dj">Un DJ tra un brano e l’altro</h2>
+      <p>Kalulu misura tempo, battute, tonalità ed energia, poi sceglie dove e come passare. Con le parti separate le scambia una alla volta.</p>
+    </section>
+    <ol class="fasi">
+      <li>Suona solo Onde lente</li>
+      <li>Entra la batteria di Neon, a tempo</li>
+      <li>Si scambiano i bassi, mai due insieme</li>
+      <li>Cambiano gli strumenti, resta la voce</li>
+      <li>Ora canta Neon</li>
+    </ol>
+    <div class="consolle">
+      <div class="piatto piatto-a"><img src="img/onde.webp" width="256" height="256" alt="" loading="lazy"><p><b>Onde lente</b><span>Marea</span></p><p class="dati"><b>124 BPM</b><span>8A, La minore</span></p></div>
+      <div class="corsie" role="img" aria-label="Quattro corsie, una per batteria, basso, strumenti e voce. In ognuna l’onda di Onde lente finisce e comincia quella di Neon, in momenti diversi.">
+        <div class="corsia"><span>Batteria</span><canvas></canvas></div>
+        <div class="corsia"><span>Basso</span><canvas></canvas></div>
+        <div class="corsia"><span>Strumenti</span><canvas></canvas></div>
+        <div class="corsia"><span>Voce</span><canvas></canvas></div>
+        <i class="testina"></i>
+      </div>
+      <div class="piatto piatto-b"><img src="img/neon.webp" width="256" height="256" alt="" loading="lazy"><p><b>Neon</b><span>Quartiere 9</span></p><p class="dati"><b>126 BPM</b><span>9A, Mi minore</span></p></div>
+    </div>
+  </div>
+</div>
+
+<section class="mixer blocco" data-brano="neon" data-nome="DJ Mixer" aria-labelledby="t-mixer">
+  <figure class="schermo inclina"><img src="img/app-dj.webp" width="824" height="1000" loading="lazy" alt="La pagina DJ Mixer di Kalulu: le onde di Onde lente e Neon una sopra l’altra, con le linee di volume, equalizzatore ed effetto e la durata di 8 battute."></figure>
+  <div class="mixer-testo">
+    <h2 id="t-mixer">Il passaggio lo puoi rifare a mano</h2>
+    <p>Trascini un’onda e si sposta di un battito alla volta. Scegli da 1 a 32 battute, lo provi, e Kalulu se lo ricorda per quei due brani.</p>
+    <dl class="tecniche">
+      <div><dt>Mix a tempo</dt><dd>Il primo brano si svuota e il secondo cresce lì sotto, alla stessa velocità e senza cambiare intonazione.</dd></div>
+      <div><dt>Scambio di drop</dt><dd>Il primo sale verso il ritornello, e al suo posto esplode quello del secondo.</dd></div>
+      <div><dt>Mashup</dt><dd>La voce di un brano sulla base dell’altro, quando tempi e tonalità sono vicini.</dd></div>
+      <div><dt>Drop</dt><dd>Se i tempi sono lontani, uno stacco netto a fine frase. Niente ritmi accavallati.</dd></div>
+    </dl>
+    <p class="nota">Voce e base separate sono facoltative: scaricano una volta un modello da 166 MB. Non vuoi il DJ? C’è la dissolvenza, oppure un brano dopo l’altro senza pause.</p>
+  </div>
+</section>
+
+<!-- 5. Le due librerie che si incastrano -->
+<section class="librerie blocco" id="librerie" data-brano="stagione" data-nome="Librerie" aria-labelledby="t-librerie">
+  <div class="librerie-testo">
+    <h2 id="t-librerie">Due librerie, una lista</h2>
+    <p>Colleghi Spotify e ritrovi playlist, album e brani che ti piacciono. Colleghi YouTube Music e si aggiungono i suoi. Quando premi play, Kalulu abbina il brano al suo audio su YouTube Music.</p>
+    <p>Puoi anche non collegare niente: si cerca e si ascolta senza account.</p>
+    <p class="nota">Arrivi da un’altra app? Le playlist entrano da Apple Music, Deezer, Tidal e Amazon Music, o da un file CSV o M3U.</p>
+  </div>
+  <ul class="lista">
+    <li><img src="img/stagione.webp" width="256" height="256" alt="" loading="lazy"><span><b>Fuori stagione</b>Alba Conti</span><em>Spotify</em></li>
+    <li><img src="img/pioggia.webp" width="256" height="256" alt="" loading="lazy"><span><b>Pioggia d’agosto</b>Marea</span><em>YouTube Music</em></li>
+    <li><img src="img/metro.webp" width="256" height="256" alt="" loading="lazy"><span><b>Ultimo metrò</b>Quartiere 9</span><em>Spotify</em></li>
+    <li><img src="img/cobalto.webp" width="256" height="256" alt="" loading="lazy"><span><b>Blu cobalto</b>Nadir</span><em>YouTube Music</em></li>
+    <li><img src="img/mappa.webp" width="256" height="256" alt="" loading="lazy"><span><b>Senza mappa</b>Vera Nova</span><em>Spotify</em></li>
+    <li><img src="img/domenica.webp" width="256" height="256" alt="" loading="lazy"><span><b>Domenica</b>I Satelliti</span><em>YouTube Music</em></li>
+    <li><img src="img/respira.webp" width="256" height="256" alt="" loading="lazy"><span><b>Respira</b>Alba Conti</span><em>Spotify</em></li>
+  </ul>
+
+  <div class="sagome">
+    <h3>La forma ti dice che cos’è, prima di leggere</h3>
+    <ul>
+      <li class="sagoma-album"><span><i></i><img src="img/cobalto.webp" width="256" height="256" alt="" loading="lazy"></span>Un album ha il vinile che spunta</li>
+      <li class="sagoma-artista"><span><img src="img/mappa.webp" width="256" height="256" alt="" loading="lazy"></span>Un artista ha una forma tutta sua</li>
+      <li class="sagoma-lista"><span><img src="img/vetro.webp" width="256" height="256" alt="" loading="lazy"></span>Una playlist è un quadrato intero</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 6. Il resto -->
+<section class="resto blocco" id="resto" data-brano="mappa" data-nome="Tutto il resto" aria-labelledby="t-resto">
+  <h2 id="t-resto">E poi c’è tutto il resto</h2>
+  <div class="ventaglio">
+    <article class="aperta"><h3><button type="button" aria-expanded="true"><svg><use href="#i-eq"/></svg><span>Equalizzatore</span></button></h3>
+      <div><p>Undici preset, oppure trascini i punti della curva. Velocità e tonalità si cambiano una per volta.</p><img src="img/app-equalizzatore.webp" width="824" height="800" alt="L’equalizzatore di Kalulu con la curva a forma di V." loading="lazy"></div></article>
+    <article><h3><button type="button" aria-expanded="false"><svg><use href="#i-insieme"/></svg><span>Ascolta insieme</span></button></h3>
+      <div><p>Crei una stanza, mandi il codice e sentite lo stesso brano. Chi entra può proporre la prossima.</p><img src="img/app-insieme.webp" width="824" height="800" alt="Una stanza di ascolto con il codice, i partecipanti e le proposte in attesa." loading="lazy"></div></article>
+    <article><h3><button type="button" aria-expanded="false"><svg><use href="#i-ascolti"/></svg><span>I tuoi ascolti</span></button></h3>
+      <div><p>Ore, brani e abitudini giorno per giorno. A dicembre arriva il riepilogo dell’anno, con la sua musica.</p><img src="img/app-ascolti.webp" width="824" height="800" alt="La pagina I tuoi ascolti con dati di esempio e il grafico giorno per giorno." loading="lazy"></div></article>
+    <article><h3><button type="button" aria-expanded="false"><svg><use href="#i-podcast"/></svg><span>Podcast</span></button></h3>
+      <div><p>Gli episodi ripartono da dove li hai lasciati e si scaricano. SponsorBlock salta le pubblicità lette.</p><img src="img/app-podcast.webp" width="824" height="800" alt="La pagina Podcast con un episodio da continuare e i canali seguiti." loading="lazy"></div></article>
+    <article><h3><button type="button" aria-expanded="false"><svg><use href="#i-microfono"/></svg><span>Che brano è?</span></button></h3>
+      <div><p>Tocchi il coniglio e lui ascolta, dal microfono o dall’audio del computer. Poi ti dice il titolo.</p><img src="img/app-riconosci.webp" width="824" height="800" alt="La pagina Cerca mentre il coniglio ascolta per riconoscere un brano." loading="lazy"></div></article>
+  </div>
+
+  <dl class="elenco">
+    <div><dt><svg><use href="#i-radio"/></svg>Radio</dt><dd>Parte da un brano, un artista o una playlist e va avanti da sola.</dd></div>
+    <div><dt><svg><use href="#i-scarica"/></svg>Scaricati</dt><dd>Brani ed episodi da sentire senza rete.</dd></div>
+    <div><dt><svg><use href="#i-computer"/></svg>File del computer</dt><dd>MP3, FLAC, Opus e altri formati, accanto a tutto il resto.</dd></div>
+    <div><dt><svg><use href="#i-discord"/></svg>Discord</dt><dd>Mostra cosa ascolti sul profilo. Scegli tu righe e pulsanti.</dd></div>
+    <div><dt><svg><use href="#i-storia"/></svg>Last.fm e ListenBrainz</dt><dd>Tengono il conto degli ascolti anche lì.</dd></div>
+    <div><dt><svg><use href="#i-cast"/></svg>TV e casse</dt><dd>Google Cast, DLNA e Sonos, sulla rete di casa.</dd></div>
+    <div><dt><svg><use href="#i-luna"/></svg>Timer</dt><dd>La musica si ferma quando ti addormenti.</dd></div>
+    <div><dt><svg><use href="#i-plugin"/></svg>Comandi da fuori</dt><dd>Script e assistenti possono cercare e far partire un brano, con una chiave che dai tu.</dd></div>
+  </dl>
+
+  <figure class="visualizer"><img src="img/app-scena.webp" width="1100" height="688" loading="lazy" alt="Il visualizer Corona: barre bianche, verdi e blu attorno alla copertina."><figcaption>Il visualizer ha sei stili e sei palette. Questo è Corona.</figcaption></figure>
+</section>
+
+<!-- 7. Prova i colori -->
+<section class="tuo blocco" id="tuo" data-brano="s0" data-nome="I tuoi colori" aria-labelledby="t-tuo">
+  <div class="tuo-testo">
+    <h2 id="t-tuo">Oppure decidi tu</h2>
+    <p>Sono le scelte che trovi in Impostazioni, Aspetto. Qui cambiano tutta la pagina.</p>
+    <form class="scelte solo-js" onsubmit="return false">
+      <fieldset class="semi"><legend>Colore</legend></fieldset>
+      <fieldset class="gruppo"><legend>Tema</legend>
+        <label><input type="radio" name="modo" value="chiaro"><span>Chiaro</span></label><label><input type="radio" name="modo" value="scuro" checked><span>Scuro</span></label><label><input type="radio" name="modo" value="nero"><span>Nero puro</span></label></fieldset>
+      <fieldset class="gruppo"><legend>Stile copertina</legend>
+        <label><input type="radio" name="stile" value="copertina"><span>Copertina</span></label><label><input type="radio" name="stile" value="vinile" checked><span>Vinile</span></label></fieldset>
+      <fieldset class="gruppo"><legend>Barra del brano</legend>
+        <label><input type="radio" name="barra" value="onda" checked><span>Ondulata</span></label><label><input type="radio" name="barra" value="dritta"><span>Dritta</span></label></fieldset>
+    </form>
+  </div>
+  <div class="prova" data-stile="vinile" data-barra="onda">
+    <button class="arte" type="button" aria-label="Cambia la forma della copertina"><i></i><span><canvas width="360" height="360"></canvas></span></button>
+    <p class="forma-nome" aria-live="polite">Tocca il disco: queste sono le forme degli artisti.</p>
+    <p class="titolo">Blu cobalto</p><p class="artista">Nadir</p>
+    <svg class="onda" viewBox="0 0 260 16" preserveAspectRatio="none" aria-hidden="true"><path class="resto" d="M138 8H258"/><path class="mossa" d="M2 8q6.500-9 13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0"/><path class="retta" d="M2 8H132"/><path class="cursore" d="M135 1V15"/></svg>
+    <div class="comandi"><span><svg><use href="#i-prima"/></svg></span><button class="play" type="button" aria-pressed="true" aria-label="Ferma il disco"><svg><use href="#i-pausa"/></svg></button><span><svg><use href="#i-dopo"/></svg></span></div>
+  </div>
+</section>
+
+<!-- 8. Privacy e licenza -->
+<section class="tuoi-dati blocco" id="dati" data-brano="respira" data-nome="I tuoi dati" aria-labelledby="t-dati">
+  <h2 id="t-dati">Non c’è un server di Kalulu</h2>
+  <div class="colonne">
+    <p class="grande">Niente registrazione e niente statistiche mandate a noi. Libreria, cronologia e impostazioni stanno in un file sul tuo computer.</p>
+    <div>
+      <p>I servizi li colleghi tu, uno per uno, e li scolleghi quando vuoi. Per suonare, trovare i testi o riconoscere un brano Kalulu parla direttamente con loro. Le stanze di Ascolta insieme passano da un server che puoi cambiare.</p>
+      <p>Anche questa pagina non ha cookie, tracciatori o font presi da fuori. Solo il pulsante di scaricamento chiede a GitHub qual è l’ultima versione.</p>
+    </div>
+    <div>
+      <h3>Software libero</h3>
+      <p>Kalulu ha licenza <a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noreferrer">GPL-3.0</a>. È scritto in Rust e deriva dal lavoro di <a href="https://github.com/FrancescoGrazioso/Meld" rel="noreferrer">Meld</a>, <a href="https://github.com/MetrolistGroup/Metrolist" rel="noreferrer">Metrolist</a> e <a href="https://github.com/MetrolistGroup/innertubex" rel="noreferrer">InnerTubeX</a>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 9. Domande -->
+<section class="domande blocco" id="domande" data-brano="respira" data-nome="Domande" aria-labelledby="t-domande">
+  <h2 id="t-domande">Domande</h2>
+  <div class="risposte">
+    <details open><summary>Quanto costa?</summary><p>Niente. È gratis, senza pubblicità aggiunta da noi e senza un abbonamento a Kalulu.</p></details>
+    <details><summary>Serve un account?</summary><p>No. Senza account cerchi, ascolti e tieni una libreria sul computer. Collegando Spotify o YouTube Music ritrovi anche la tua.</p></details>
+    <details><summary>L’audio arriva da Spotify?</summary><p>No. Da Spotify arrivano libreria, ricerca e consigli; l’audio è quello di YouTube Music, abbinato brano per brano. Se l’abbinamento è sbagliato lo correggi.</p></details>
+    <details><summary>Su quali sistemi funziona?</summary><p>La nuova versione è per Linux. Quella per Android è in arrivo. Per gli altri sistemi si vedrà dopo.</p></details>
+    <details><summary>Può smettere di funzionare?</summary><p>Sì, può capitare. Kalulu usa API non ufficiali: se un servizio le cambia, qualcosa si ferma finché non esce un aggiornamento.</p></details>
+    <details><summary>È un’app di Spotify, YouTube o Discord?</summary><p>No. È un progetto indipendente, senza legami con Spotify, YouTube, Google o Discord. I nomi servono solo a dire con che cosa si collega.</p></details>
+  </div>
+</section>
+
+<!-- 10. Scarica -->
+<section class="scarica" id="scarica" data-brano="s0" data-nome="Scarica" aria-labelledby="t-scarica">
+  <button class="coniglio-grande" type="button" aria-label="Fai fare una smorfia al coniglio"><svg viewBox="-10 -10 680 680" aria-hidden="true"><path class="fondo"/><g><path class="linee"/><path class="pieni"/></g></svg></button>
+  <div>
+    <h2 id="t-scarica">Metti le cuffie</h2>
+    <p class="versione" role="status">Le versioni pubblicate sono su GitHub.</p>
+    <div class="tasti">
+      <a class="tasto pieno grande" id="prendi" href="https://github.com/HubDevCode/Kalulu/releases" rel="noreferrer"><svg><use href="#i-scarica"/></svg><span>Vai alle versioni</span></a>
+      <a class="tasto tenue" href="https://github.com/HubDevCode/Kalulu" rel="noreferrer">Progetto su GitHub</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="piede">
+  <svg class="scrittona" viewBox="4 -52.5 395 55" role="img" aria-label="Kalulu"><use href="#scritta"/></svg>
+  <div class="piede-testo">
+    <p>Progetto indipendente, non affiliato a Spotify, YouTube, Google o Discord, né approvato da loro. I marchi sono dei rispettivi proprietari.</p>
+    <p>Brani, artisti, copertine e numeri nelle immagini sono inventati.</p>
+    <p>Carattere <a href="font/OFL.txt">Google Sans Flex</a>, licenza OFL. Icone Material, licenza Apache 2.0.</p>
+  </div>
+</footer>
+
+<!-- Il mini player dell'app: dice dove sei nella pagina e ferma i movimenti -->
+<div class="mini solo-js" role="group" aria-label="Navigazione della pagina">
+  <span class="mini-arte" aria-hidden="true"><canvas width="96" height="96"></canvas></span>
+  <p><b>Kalulu</b><span>Luci di mezzanotte, Vera Nova</span></p>
+  <button class="tondo prima" type="button" aria-label="Sezione precedente"><svg><use href="#i-prima"/></svg></button>
+  <button class="tondo play" type="button" aria-label="Ferma le animazioni"><svg><use href="#i-pausa"/></svg></button>
+  <button class="tondo dopo" type="button" aria-label="Sezione successiva"><svg><use href="#i-dopo"/></svg></button>
+  <div class="corsa" aria-hidden="true"><div><svg viewBox="0 0 1200 12" preserveAspectRatio="none"><path/></svg></div></div>
+</div>
+</body>
+</html>
