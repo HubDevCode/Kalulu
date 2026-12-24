@@ -1,7 +1,6 @@
 //! Una pagina di YouTube senza finestra. Legge uno script per riga e risponde con una riga.
 //! È un processo a parte: se WebKit cade o manca, la musica va avanti lo stesso.
 
-use crate::login;
 use libloading::{Library, Symbol};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};

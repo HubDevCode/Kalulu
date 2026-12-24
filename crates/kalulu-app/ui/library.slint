@@ -2,7 +2,7 @@ import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Catalog, Nav, Page, Dialog, Imports } from "state.slint";
 import { SkeletonRows, SkeletonShelf } from "touches.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, ArtistArt, Field, Card, SongRow, ChipRow, PlayingBars } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, ArtistArt, Field, Card, SongRow, ChipRow, PlayingBars, SpotifyMark } from "widgets.slint";
 import { MenuRow } from "menu.slint";
 import { TopBar } from "pages.slint";
 
@@ -18,6 +18,8 @@ export global Library {
     in-out property <bool> grid;
     in-out property <string> query;
     in property <bool> loading: true;
+    // C'è l'account di Spotify: si può vedere solo la sua parte.
+    in property <bool> spotify;
     in property <[Item]> items;
     // Le prime sono le raccolte che si fanno da sole: non si spostano.
     in property <int> fixed;
@@ -115,6 +117,7 @@ component Line inherits Rectangle {
     accessible-action-default => { Nav.show(root.item); }
     if item.kind == Kind.artist: ArtistArt { x: 10px; width: 56px; height: 56px; song: item.song; }
     if item.kind != Kind.artist: Art { x: 10px; width: 56px; height: 56px; border-radius: Theme.thumb; song: item.song; }
+    if item.song.spotify: SpotifyMark { x: 48px; y: 44px; }
     VerticalLayout {
         x: 82px; width: root.width - 82px - 56px;
         alignment: center;
@@ -135,7 +138,7 @@ export component LibraryPage inherits Rectangle {
     property <length> edge: Look.compact ? 12px : 24px;
     property <int> columns: !Library.grid ? 1 : Look.columns > 0 ? Look.columns : max(2, floor((root.width - root.edge * 2) / (Look.compact ? 170px : 190px)));
     property <length> cell: (root.width - root.edge * 2) / root.columns;
-    property <bool> songs: Library.filter >= 4;
+    property <bool> songs: Library.filter >= 4 && Library.filter <= 6;
     property <int> count: root.songs ? Library.songs.length : Library.items.length;
     property <bool> looking;
     property <bool> choosing;
@@ -153,7 +156,7 @@ export component LibraryPage inherits Rectangle {
             padding-left: root.edge; padding-right: root.edge;
             height: 36px;
             if Library.filter != 2 && Library.filter != 3: ChipRow {
-                options: ["Playlist", "Artisti", "Album", "Podcast", "Scaricati", "Mi piace", "Brani"];
+                options: Library.spotify ? ["Playlist", "Artisti", "Album", "Podcast", "Scaricati", "Mi piace", "Brani", "Spotify"] : ["Playlist", "Artisti", "Album", "Podcast", "Scaricati", "Mi piace", "Brani"];
                 selected: Library.filter;
                 picked(i) => { Library.filter = Library.filter == i ? -1 : i; Library.changed(); }
             }

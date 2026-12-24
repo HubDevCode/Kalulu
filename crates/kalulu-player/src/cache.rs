@@ -125,6 +125,18 @@ impl AudioCache {
             .collect()
     }
 
+    /// I codici dei brani tenuti, dall'ultimo ascoltato.
+    pub fn ids(&self) -> Vec<String> {
+        let mut songs = self.songs();
+        songs.sort_by(|a, b| b.0.cmp(&a.0));
+        songs.into_iter().map(|s| s.2).collect()
+    }
+
+    /// Che cosa si sa di un brano tenuto, senza segnarlo come ascoltato.
+    pub fn meta(&self, id: &str) -> Option<Meta> {
+        serde_json::from_slice(&fs::read(self.path(id, "json")?).ok()?).ok()
+    }
+
     pub fn size(&self) -> u64 {
         self.songs().iter().map(|s| s.1).sum()
     }

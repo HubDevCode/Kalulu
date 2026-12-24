@@ -117,8 +117,8 @@ impl Engine {
             }
             Shortcut::Refresh => self.load_home(true),
             Shortcut::PlayPause => self.deck.toggle(),
-            Shortcut::Next => self.deck.next(),
-            Shortcut::Previous => self.deck.previous(),
+            Shortcut::Next => self.skip(1),
+            Shortcut::Previous => self.skip(-1),
             Shortcut::Forward => player.invoke_jump(self.saved.borrow().choices.seek_seconds),
             Shortcut::Rewind => player.invoke_jump(-self.saved.borrow().choices.seek_seconds),
             Shortcut::SeekTenth(n) => player.invoke_seek(f32::from(n) / 10.0),
@@ -136,12 +136,7 @@ impl Engine {
             Shortcut::Shuffle => self.deck.toggle_shuffle(),
             Shortcut::Repeat => self.deck.cycle_repeat(),
             Shortcut::Video => {
-                let motion = app.global::<Motion>();
-                let on = !(motion.get_covers() || motion.get_videos());
-                motion.set_covers(on);
-                motion.set_videos(on);
-                motion.invoke_changed_options();
-                self.toast(if on { "Copertine animate e videoclip accesi" } else { "Copertine ferme" });
+                self.set_video(!app.global::<Player>().get_video_on());
             }
             Shortcut::Expand | Shortcut::Fullscreen => {
                 nav.set_expanded(!nav.get_expanded());

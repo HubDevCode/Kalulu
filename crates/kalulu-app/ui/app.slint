@@ -11,7 +11,7 @@ import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
 import { Sound, Visualizer, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
 import { Accounts, Channel } from "accounts.slint";
-import { Show, Trace, StageCard, StageFull } from "show.slint";
+import { Show, StageCard, StageFull } from "show.slint";
 import { SidePane } from "side.slint";
 import { HomePage } from "home.slint";
 import { NavSections } from "nav.slint";
@@ -22,7 +22,8 @@ import { CoverSlide, ModeSwitch } from "slide.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
 import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapStory } from "extra.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
-import { QueuePage, QueueList, DownloadsPage, StatsPage, Stats, Ranked, PodcastsPage } from "more.slint";
+import { QueuePage, QueueList, DownloadsPage, StatsPage, Stats, Ranked } from "more.slint";
+import { Podcasts, Episode, PodcastsPage, PodcastPage } from "podcasts.slint";
 import { TogetherPage, Together, Person, Wish } from "together.slint";
 import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton, Art, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, Tab, ChipRow } from "widgets.slint";
 
@@ -32,11 +33,11 @@ export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing,
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
-export { Poster, Swatch, Library, Match, Past, Day, Played }
+export { Podcasts, Episode, Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
-export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Show, Trace, Stats, Ranked, Together, Person, Wish }
+export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Show, Stats, Ranked, Together, Person, Wish }
 
 component Sidebar inherits SidePane {
     width: 256px;
@@ -396,7 +397,8 @@ export component App inherits Window {
         if Nav.page == Page.home: HomePage { width: 100%; height: 100%; }
         if Nav.page == Page.search: SearchPage { width: 100%; height: 100%; }
         if Nav.page == Page.library: LibraryPage { width: 100%; height: 100%; }
-        if Nav.page == Page.collection: CollectionPage { width: 100%; height: 100%; }
+        if Nav.page == Page.collection && !Podcasts.inside: CollectionPage { width: 100%; height: 100%; }
+        if Nav.page == Page.collection && Podcasts.inside: PodcastPage { width: 100%; height: 100%; }
         if Nav.page == Page.dj: DjPage { width: 100%; height: 100%; }
         if Nav.page == Page.queue: QueuePage { width: 100%; height: 100%; }
         if Nav.page == Page.equalizer: EqualizerPage { width: 100%; height: 100%; }

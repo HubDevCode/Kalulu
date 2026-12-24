@@ -1292,6 +1292,8 @@ impl Core {
             self.show_opened();
             return;
         };
+        // Un episodio lasciato a metà riprende da lì.
+        let start_ms = if start_ms == 0 { self.library.resume(&entry.song) } else { start_ms };
         match self.next.take().filter(|s| s.entry.key == entry.key) {
             Some(mut slot) => {
                 slot.start_ms = start_ms;

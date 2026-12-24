@@ -1,39 +1,67 @@
 //! Il visualizer in tempo reale: ascolta ciò che esce dalle casse e aggiorna i tratti.
 
 use super::*;
-use crate::visualizer::{self, FRAME, PALETTES, STYLES, Scene, Stroke};
-use crate::{Show, Trace};
+use crate::Show;
+use crate::visualizer::{self, FRAME, Look, PALETTES, STYLES, Scene};
+use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+use std::sync::mpsc::{Sender, channel};
 
 /// Nel riquadro bastano trenta scene al secondo, a tutto schermo ne servono sessanta.
 const SMALL_FRAME: Duration = Duration::from_millis(33);
 const FULL_FRAME: Duration = Duration::from_millis(16);
+/// Il lato più lungo dell'immagine: di più scalda il computer e su forme così morbide non si vede.
+const WIDEST: f32 = 1280.0;
 
+/// Una scena da disegnare. Senza suono si ridisegna quella di prima.
+struct Job {
+    sound: Option<(Vec<f32>, f32)>,
+    look: Look,
+    room: (f32, f32),
+    scale: f32,
+}
+
+#[derive(Default)]
 pub(super) struct Theatre {
-    scene: RefCell<Scene>,
-    traces: Rc<VecModel<Trace>>,
+    /// Chi disegna, in un thread suo: la finestra riceve solo l'immagine pronta.
+    painter: RefCell<Option<Sender<Job>>>,
+    /// Sta ancora disegnando: la scena dopo aspetta.
+    busy: Arc<AtomicBool>,
     room: Cell<(f32, f32)>,
     timer: Timer,
     last: Cell<Option<Instant>>,
+    bass: Cell<f32>,
     /// Com'era la finestra prima del visualizer.
     was_full: Cell<bool>,
 }
 
-impl Default for Theatre {
-    fn default() -> Self {
-        Self {
-            scene: Default::default(),
-            traces: Rc::new(VecModel::default()),
-            room: Default::default(),
-            timer: Default::default(),
-            last: Default::default(),
-            was_full: Default::default(),
-        }
-    }
+/// Una scena pronta: immagine, bassi e raggio della copertina.
+struct Drawn(SharedPixelBuffer<Rgba8Pixel>, f32, f32);
+
+fn paint(scene: &Scene, look: &Look, (w, h): (f32, f32), scale: f32) -> Option<Drawn> {
+    let picture = visualizer::render(scene, look, w, h, scale)?;
+    Some(Drawn(SharedPixelBuffer::clone_from_slice(picture.data(), picture.width(), picture.height()), scene.bass, scene.core(w, h)))
 }
 
-pub(super) fn trace(stroke: Stroke) -> Trace {
-    let [r, g, b] = stroke.color;
-    Trace { path: stroke.path.into(), color: Color::from_argb_f32(stroke.alpha, f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0), width: stroke.width }
+fn painter(busy: Arc<AtomicBool>) -> Sender<Job> {
+    let (sender, jobs) = channel::<Job>();
+    std::thread::spawn(move || {
+        let mut scene = Scene::default();
+        for job in jobs {
+            if let Some((sound, seconds)) = &job.sound {
+                scene.step(sound, *seconds);
+            }
+            let drawn = paint(&scene, &job.look, job.room, job.scale);
+            let busy = busy.clone();
+            on_screen(move |e| {
+                busy.store(false, Relaxed);
+                if let Some(drawn) = drawn {
+                    e.theatre.bass.set(drawn.1);
+                    e.ui(|app| show_drawn(app, drawn));
+                }
+            });
+        }
+    });
+    sender
 }
 
 pub(super) fn connect(app: &App) {
@@ -80,7 +108,6 @@ impl Engine {
     pub(super) fn fill_show(&self, app: &App) {
         let saved = self.saved.borrow();
         let (c, show) = (&saved.choices, app.global::<Show>());
-        show.set_traces(self.theatre.traces.clone().into());
         show.set_style(c.show_style.clamp(0, STYLES.len() as i32 - 1));
         show.set_palette(c.show_palette.clamp(0, PALETTES.len() as i32 - 1));
         show.set_cover(c.show_cover);
@@ -106,25 +133,41 @@ impl Engine {
     }
 
     fn show_scene(&self) {
+        // Se il computer non ci sta dietro si salta una scena, senza rallentare la finestra.
+        if self.theatre.busy.load(Relaxed) {
+            return;
+        }
         let now = Instant::now();
         let gone = self.theatre.last.replace(Some(now)).map_or(0.016, |last| (now - last).as_secs_f32().min(0.1));
         let playing = self.state.borrow().playing;
         let sound = if playing { self.player.spectrum().recent(FRAME) } else { Vec::new() };
-        self.theatre.scene.borrow_mut().step(&sound, gone);
-        self.draw_show();
-        if !playing && self.theatre.scene.borrow().bass < 0.002 {
+        self.order_scene(Some((sound, gone)));
+        if !playing && self.theatre.bass.get() < 0.002 {
             self.theatre.timer.stop();
         }
     }
 
     pub(super) fn draw_show(&self) {
-        let (w, h) = self.theatre.room.get();
-        self.ui(|app| draw(app, &self.theatre.scene.borrow(), &self.theatre.traces, w, h));
+        self.order_scene(None);
+    }
+
+    fn order_scene(&self, sound: Option<(Vec<f32>, f32)>) {
+        let room = self.theatre.room.get();
+        self.ui(|app| {
+            let scale = app.window().scale_factor().min(WIDEST / room.0.max(room.1).max(1.0));
+            let mut painter = self.theatre.painter.borrow_mut();
+            let painter = painter.get_or_insert_with(|| painter_of(&self.theatre));
+            self.theatre.busy.store(painter.send(Job { sound, look: look(app), room, scale }).is_ok(), Relaxed);
+        });
     }
 }
 
-/// Mette la scena nella finestra, riusando i tratti che ci sono già.
-pub(crate) fn draw(app: &App, scene: &Scene, traces: &VecModel<Trace>, w: f32, h: f32) {
+fn painter_of(theatre: &Theatre) -> Sender<Job> {
+    painter(theatre.busy.clone())
+}
+
+/// Stile e colori scelti adesso.
+fn look(app: &App) -> Look {
     let (show, theme) = (app.global::<Show>(), app.global::<Theme>());
     let rgb = |c: Color| {
         // Sul fondo nero i colori scuri del tema chiaro non si vedrebbero.
@@ -133,19 +176,20 @@ pub(crate) fn draw(app: &App, scene: &Scene, traces: &VecModel<Trace>, w: f32, h
     };
     let cover = [rgb(theme.get_primary()), rgb(theme.get_tertiary()), [255, 255, 255]];
     let colors = visualizer::palette(show.get_palette().max(0) as usize, cover);
-    let look = visualizer::Look { style: show.get_style().max(0) as usize, colors, dust: show.get_dust(), power: show.get_power() };
-    let strokes = scene.draw(&look, w, h);
-    while traces.row_count() > strokes.len() {
-        traces.remove(traces.row_count() - 1);
-    }
-    for (i, stroke) in strokes.into_iter().enumerate() {
-        if i < traces.row_count() { traces.set_row_data(i, trace(stroke)) } else { traces.push(trace(stroke)) }
-    }
-    show.set_bass(scene.bass);
-    // Le montagne coprono col nero ciò che sta dietro: un alone le farebbe sembrare ritagliate.
-    let [r, g, b] = if look.style == 5 { visualizer::GROUND } else { colors[0] };
-    show.set_glow(Color::from_rgb_u8(r, g, b));
+    Look { style: show.get_style().max(0) as usize, colors, dust: show.get_dust(), power: show.get_power() }
+}
+
+fn show_drawn(app: &App, Drawn(pixels, _, core): Drawn) {
+    let show = app.global::<Show>();
+    show.set_scene(Image::from_rgba8_premultiplied(pixels));
     // Barre, onda e montagne riempiono tutto: lì la copertina coprirebbe la scena.
-    let holds = show.get_cover() && matches!(look.style, 0 | 1 | 4);
-    show.set_core(if holds { scene.core(w, h) * 1.94 } else { 0.0 });
+    let holds = show.get_cover() && matches!(show.get_style(), 0 | 1 | 4);
+    show.set_core(if holds { core * 1.94 } else { 0.0 });
+}
+
+/// Una scena subito, per le schermate.
+pub(crate) fn draw(app: &App, scene: &Scene, w: f32, h: f32) {
+    if let Some(drawn) = paint(scene, &look(app), (w, h), 1.0) {
+        show_drawn(app, drawn);
+    }
 }

@@ -78,7 +78,7 @@ component Slide inherits Rectangle {
             if abs((self.current-position.x - self.pressed-position.x) / 1px) > abs((self.current-position.y - self.pressed-position.y) / 1px) {
                 root.held = clamp(self.current-position.x - self.pressed-position.x, -root.width, root.width);
                 if abs(root.held / 1px) > min(80, root.width / 1px * 0.22) && (root.held < 0px ? Player.after.title : Player.before.title) != "" {
-                    Player.skip(root.held < 0px ? 1 : -1);
+                    Player.change(root.held < 0px ? 1 : -1);
                     give-up.running = true;
                 } else {
                     root.go-back();

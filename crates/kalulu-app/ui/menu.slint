@@ -61,6 +61,9 @@ global MenuIcons {
         @image-url("../assets/icons/speed.svg"),
         @image-url("../assets/icons/sleep.svg"),
         @image-url("../assets/icons/visualizer.svg"),
+        @image-url("../assets/icons/image.svg"),
+        @image-url("../assets/icons/history.svg"),
+        @image-url("../assets/icons/podcast.svg"),
     ];
     public function choose(action: Action) {
         Nav.menu = false;
@@ -354,7 +357,7 @@ export component Dialogs inherits Rectangle {
                     horizontal-stretch: 1;
                     text: Nav.dialog == Dialog.tempo ? "Velocità e tonalità"
                         : Nav.dialog == Dialog.playlist ? "Aggiungi a una playlist" : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? "Rinomina l'artista" : "Rinomina la playlist")
-                        : Nav.dialog == Dialog.spotify ? "Accedi a Spotify" : Nav.dialog == Dialog.google ? "Accedi a YouTube Music"
+                        : Nav.dialog == Dialog.spotify ? "Collega Spotify" : Nav.dialog == Dialog.google ? "Collega YouTube Music"
                         : Nav.dialog == Dialog.lastfm ? "Connetti Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Connetti ListenBrainz" : Nav.dialog == Dialog.sonosphere ? "Connetti Sonosphere" : Nav.dialog == Dialog.account ? "Account" : Nav.dialog == Dialog.nickname ? "Nome utente" : Nav.dialog == Dialog.guest ? "Listen Together" : Nav.dialog == Dialog.token ? "Token di accesso" : Nav.dialog == Dialog.channels ? "Cambia canale YouTube" : Nav.dialog == Dialog.teal ? "Connetti teal.fm"
                         : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : Nav.dialog == Dialog.share ? "Condividi" : Nav.dialog == Dialog.import ? "Importa"
                         : Nav.dialog == Dialog.devices ? "Dove si sente la musica" : Nav.dialog == Dialog.help ? "Scorciatoie" : Nav.dialog == Dialog.report ? "Resoconto degli errori" : "";

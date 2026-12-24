@@ -1,5 +1,6 @@
 //! La libreria: filtri, ordini e viste di Meld. Playlist, album, artisti e podcast di qui, più quelli di Spotify.
 
+use super::covered::special;
 use super::*;
 use kalulu_data::{PlayValues, Playlist};
 use kalulu_home::library::{Cell as Spot, cells, in_manual_order, move_cell};
@@ -36,6 +37,13 @@ const PODCASTS: i32 = 3;
 const KEPT: i32 = 4;
 const LOVED: i32 = 5;
 const TRACKS: i32 = 6;
+/// Solo ciò che viene da Spotify.
+const SPOTIFY: i32 = 7;
+
+/// Con questi filtri si vedono i brani invece delle raccolte.
+fn of_songs(filter: i32) -> bool {
+    (KEPT..=TRACKS).contains(&filter)
+}
 
 impl By {
     fn title(self) -> &'static str {
@@ -57,6 +65,7 @@ impl By {
     }
 
     fn fits(self, filter: i32) -> bool {
+        let filter = if filter == SPOTIFY { PLAYLISTS } else { filter };
         match self {
             By::Downloaded => filter >= KEPT,
             By::Length => filter == ALBUMS || filter == KEPT,
@@ -99,6 +108,8 @@ pub(super) struct View {
     sorts: HashMap<i32, Sorting>,
     /// Ciò che non si vuole vedere qui.
     pub hidden: HashSet<String>,
+    /// Le copertine scelte da chi usa l'app: codice della raccolta e file.
+    pub covers: HashMap<String, String>,
 }
 
 /// Un elemento della libreria e ciò che serve per metterlo in ordine.
@@ -179,44 +190,47 @@ fn weigh(own: &mut Own, songs: &[yt::Song], plays: &HashMap<String, PlayValues>)
     own.length = Some(songs.iter().filter_map(|s| s.duration).map(i64::from).sum());
 }
 
-fn special(id: &str, title: &str, songs: &[&yt::Song]) -> Found {
-    Found::Playlist(yt::Playlist {
-        id: id.into(),
-        title: title.into(),
-        thumbnail: songs.iter().find_map(|s| s.thumbnail.clone()),
-        subtitle: Some(count(songs.len())),
-        ..Default::default()
-    })
+/// Le raccolte da mostrare, nell'ordine di Meld.
+#[derive(Clone, Default)]
+struct Wanted {
+    liked: bool,
+    downloaded: bool,
+    top: bool,
+    /// Quanti brani ci sono nella cache, se la si vuole.
+    cached: Option<usize>,
+    uploaded: bool,
 }
 
-fn read(data: &Data, (liked, kept, top): (bool, bool, bool)) -> Shelves {
+fn read(data: &Data, wanted: &Wanted) -> Shelves {
     let plays = data.play_values().unwrap_or_default();
     let mut shelves = Shelves { ready: true, ..Default::default() };
     // Lo stesso brano può piacere ed essere scaricato: si tiene una volta.
     let mut seen = HashSet::new();
     let lists = [data.library_songs(Sort::Added), data.liked_songs(Sort::Added), data.downloaded_songs(Sort::Added)];
     for song in lists.into_iter().flat_map(|l| log("libreria", l).unwrap_or_default()) {
-        if seen.insert(song.song.id.clone()) {
+        // Gli episodi per dopo stanno tra i podcast.
+        let set_aside = song.song.is_podcast() && song.liked_at.is_none() && song.downloaded_at.is_none();
+        if !set_aside && seen.insert(song.song.id.clone()) {
             let values = plays.get(&song.song.id).copied().unwrap_or_default();
             shelves.songs.push((song, values));
         }
     }
-    let pick = |wanted: &dyn Fn(&StoredSong) -> Option<i64>| {
-        let mut found: Vec<_> = shelves.songs.iter().filter_map(|s| Some((wanted(&s.0)?, &s.0.song))).collect();
-        found.sort_by_key(|s| std::cmp::Reverse(s.0));
-        found.into_iter().map(|s| s.1).collect::<Vec<_>>()
-    };
+    let many = |has: &dyn Fn(&StoredSong) -> bool| Some(shelves.songs.iter().filter(|s| has(&s.0)).count());
     let mut fixed = Vec::new();
-    if liked {
-        fixed.push(special(LIKED, "Brani che ti piacciono", &pick(&|s| s.liked_at)));
+    if wanted.liked {
+        fixed.push(special(LIKED, many(&|s| s.liked_at.is_some())));
     }
-    let downloaded = pick(&|s| s.downloaded_at);
-    if kept && !downloaded.is_empty() {
-        fixed.push(special(DOWNLOADED, "Scaricati", &downloaded));
+    if wanted.downloaded {
+        fixed.push(special(DOWNLOADED, many(&|s| s.downloaded_at.is_some())));
     }
-    if top {
-        let songs = data.top_of_days(TOP_DAYS).unwrap_or_default();
-        fixed.push(special(TOP, "I più ascoltati", &songs.iter().collect::<Vec<_>>()));
+    if wanted.top {
+        fixed.push(special(TOP, Some(data.top_of_days(TOP_DAYS).unwrap_or_default().len())));
+    }
+    if wanted.cached.is_some() {
+        fixed.push(special(covered::CACHED, wanted.cached));
+    }
+    if wanted.uploaded {
+        fixed.push(special(covered::UPLOADED, None));
     }
 
     for p in data.playlists(false).unwrap_or_default() {
@@ -227,7 +241,7 @@ fn read(data: &Data, (liked, kept, top): (bool, bool, bool)) -> Shelves {
         own.item = Some(Found::Playlist(yt::Playlist {
             id,
             title: name,
-            thumbnail: cover.or_else(|| previews.into_iter().next()),
+            thumbnail: cover.or_else(|| crate::covers::mosaic(previews)),
             subtitle: Some(count(song_count as usize)),
             ..Default::default()
         }));
@@ -343,14 +357,15 @@ impl Engine {
         let (data, spotify) = (self.data.clone(), self.spotify.is_logged_in().then(|| self.reader.library.clone()));
         let shown = {
             let c = &self.saved.borrow().choices;
-            (c.show_liked, c.show_downloaded, c.show_top)
+            let cached = c.show_cached.then(|| self.online.cache.ids().len());
+            Wanted { liked: c.show_liked, downloaded: c.show_downloaded, top: c.show_top, cached, uploaded: c.show_uploaded }
         };
         work(
             move || {
-                let shelves = read(&data, shown);
+                let shelves = read(&data, &shown);
                 // Spotify ci può mettere un po': intanto si vede il resto.
                 if let Some(library) = spotify {
-                    let own = read(&data, shown);
+                    let own = read(&data, &shown);
                     on_screen(move |e| {
                         let cards = std::mem::take(&mut e.shelves.borrow_mut().cards);
                         e.shelves.replace(Shelves { cards, ..own });
@@ -370,6 +385,7 @@ impl Engine {
             |e, shelves| {
                 e.shelves.replace(shelves);
                 e.show_cells();
+                e.show_podcasts();
             },
         );
     }
@@ -416,8 +432,10 @@ impl Engine {
         let fixed: Vec<Spot> = shelves
             .fixed
             .iter()
-            .filter(|f| filter <= PLAYLISTS && has(f.title()))
+            .filter(|_| filter <= PLAYLISTS)
             .cloned()
+            .chain([covered::NEW_EPISODES, covered::LATER].into_iter().filter(|_| filter == PODCASTS).map(|id| special(id, None)))
+            .filter(|f| has(f.title()))
             .map(Spot::Own)
             .filter(seen)
             .collect();
@@ -430,6 +448,7 @@ impl Engine {
                 (ARTISTS, i) => matches!(i, Some(Found::Artist(_))),
                 (ALBUMS, i) => matches!(i, Some(Found::Album(_))),
                 (PODCASTS, i) => matches!(i, Some(Found::Podcast(_))),
+                (SPOTIFY, _) => false,
                 _ => true,
             })
             .cloned()
@@ -456,7 +475,7 @@ impl Engine {
         let filter = self.library_filter();
         let sorting = self.library_sorting(filter);
         let sorts: Vec<By> = ALL.into_iter().filter(|b| b.fits(filter)).collect();
-        let (songs, (fixed, shown)) = if filter >= KEPT { (self.shown_songs(), (0, Vec::new())) } else { (Vec::new(), self.shown_cells()) };
+        let (songs, (fixed, shown)) = if of_songs(filter) { (self.shown_songs(), (0, Vec::new())) } else { (Vec::new(), self.shown_cells()) };
         let shown = shown.iter().map(|c| match c {
             Spot::Own(item) => self.item(item),
             Spot::Spotify(card) => self.card(card),
@@ -473,6 +492,7 @@ impl Engine {
             page.set_sort(sorts.iter().position(|b| *b == sorting.by).unwrap_or(0) as i32);
             page.set_ascending(sorting.up);
             page.set_manual(sorting.by == By::Manual);
+            page.set_spotify(self.spotify.is_logged_in());
             page.set_loading(!self.shelves.borrow().ready);
             page.set_fixed(fixed as i32);
             page.set_songs(songs);
@@ -565,10 +585,10 @@ mod tests {
         data.set_in_library(&b, true).unwrap();
         data.set_liked(&c, true).unwrap();
         data.create_playlist("Prova", &[a, c]).unwrap();
-        let shelves = read(&data, (true, true, true));
+        let shelves = read(&data, &Wanted { liked: true, downloaded: true, top: true, cached: Some(0), uploaded: true });
         assert_eq!(shelves.songs.len(), 3);
-        // Mi piace e I più ascoltati: senza scarichi la loro raccolta non c'è.
-        assert_eq!(shelves.fixed.len(), 2);
+        let names: Vec<_> = shelves.fixed.iter().map(Found::id).collect();
+        assert_eq!(names, [LIKED, DOWNLOADED, TOP, covered::CACHED, covered::UPLOADED]);
         assert_eq!((shelves.own.len(), shelves.own[0].count, shelves.own[0].length), (1, Some(2), Some(200)));
         assert_eq!(shelves.from_songs.iter().map(|a| a.count.unwrap()).max(), Some(2));
         assert!(By::Year.fits(ALBUMS) && !By::Year.fits(TRACKS) && !By::Manual.fits(LOVED));

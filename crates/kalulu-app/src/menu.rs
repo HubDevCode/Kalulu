@@ -37,18 +37,22 @@ pub fn build(asked: &Asked) -> (Vec<MenuEntry>, Vec<Vec<MenuEntry>>) {
     let hide = if *library { "Nascondi dalla libreria" } else { "Nascondi dalla home" };
     let shelf = [
         when(true, entry(7, if about.pinned { "Togli dall'accesso rapido" } else { "Fissa nell'accesso rapido" }, Action::Pin)),
+        when(about.episode, entry(8, if about.later { "Rimuovi dagli episodi salvati" } else { "Salva episodio" }, Action::Later)),
+        when(about.episode, entry(12, if about.played { "Segna come non riprodotto" } else { "Segna come riprodotto" }, Action::Played)),
         when(song && about.can_save, entry(8, if about.saved { "Togli dalla libreria" } else { "Aggiungi alla libreria" }, Action::Save)),
         when(!artist, download),
         when(!song, entry(16, hide, Action::Hide)),
-        when(song, noted(9, "Non mi piace", "Non te lo consiglio più", Action::BlockSong)),
+        when(song && !about.episode, noted(9, "Non mi piace", "Non te lo consiglio più", Action::BlockSong)),
         when(about.has_artist || artist, noted(10, "Blocca l'artista", "Non compare più tra i consigli", Action::BlockArtist)),
     ];
-    let places = [when(about.has_artist, entry(13, "Mostra artista", Action::Artist)), when(about.has_album, entry(14, "Mostra album", Action::Album))];
+    let places = [when(about.has_artist, entry(13, "Mostra artista", Action::Artist)), when(about.has_album, entry(14, "Mostra album", Action::Album)), when(about.has_podcast, entry(27, "Vedi podcast", Action::Podcast))];
     let details = [when(song, noted(15, "Dettagli", "Qualità, file e codice del brano", Action::Details))];
     let list = [
         when(about.own || artist, entry(18, if artist { "Cambia nome" } else { "Rinomina la playlist" }, Action::Rename)),
         when(about.convertible, entry(1, "Copia tra le tue playlist", Action::Convert)),
         when(*kind == Kind::Playlist, entry(17, "Esporta in un file", Action::Export)),
+        when(about.can_cover, entry(25, "Cambia copertina", Action::Cover)),
+        when(about.covered, entry(26, "Rimetti la copertina originale", Action::Uncover)),
         when(about.own, entry(19, "Elimina la playlist", Action::Delete)),
     ];
     let mut groups: Vec<Vec<Option<MenuEntry>>> = if *player {

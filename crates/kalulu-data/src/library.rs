@@ -138,6 +138,12 @@ impl Data {
         )
     }
 
+    /// Gli episodi lasciati a metà, dagli ultimi arrivati.
+    pub fn episodes_in_progress(&self) -> Result<Vec<Song>> {
+        let found = self.songs_where("song.resume_ms > 0 AND song.played = 0", "song.rowid DESC")?;
+        Ok(found.into_iter().map(|s| s.song).collect())
+    }
+
     pub fn local_songs(&self, sort: Sort) -> Result<Vec<StoredSong>> {
         self.songs_where("song.is_local = 1", &sort.sql("song.library_at"))
     }

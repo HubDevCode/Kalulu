@@ -3,6 +3,7 @@
 
 mod accounts;
 mod chosen;
+mod covered;
 mod desktop;
 mod devices;
 mod genres;
@@ -14,6 +15,7 @@ mod motion;
 mod outside;
 mod past;
 mod places;
+mod podcasts;
 mod prefs;
 mod recap;
 mod rooms;
@@ -167,6 +169,10 @@ pub struct Engine {
     channels: RefCell<Vec<kalulu_youtube::Profile>>,
     /// Si guardano i videoclip al posto delle copertine; di quale brano, e come fermarlo.
     watching: Cell<bool>,
+    /// Il videoclip non c'è: si prova col filmato di Spotify.
+    canvas: Cell<bool>,
+    /// Il video lo ha chiesto chi ascolta, non il cambio di brano.
+    asked_video: Cell<bool>,
     watched: RefCell<String>,
     video: RefCell<Option<Arc<AtomicBool>>>,
     beat: motion::Beat,
@@ -254,6 +260,7 @@ pub struct Engine {
     search_timer: Timer,
     settings_timer: Timer,
     podcast_timer: Timer,
+    shows: podcasts::Shows,
     /// Di chi è lo sfondo sfocato.
     hazed: RefCell<String>,
     prefs: prefs::Prefs,
@@ -313,6 +320,11 @@ pub(crate) fn data_folder() -> PathBuf {
     dir("XDG_DATA_HOME", ".local/share")
 }
 
+/// Una raccolta d'esempio, per le schermate.
+pub fn sample_collection(cover: &str) -> crate::Item {
+    covered::sample(cover)
+}
+
 /// Impostazioni d'esempio, per le schermate.
 pub fn sample_prefs(app: &App) {
     prefs::sample(app);
@@ -364,6 +376,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             Box::new(Silent::new(1.0, false))
         }
     };
+    let progress = data.clone();
+    library.set_resume(Box::new(move |song| podcasts::resume(&progress, song)));
     let player = sound::Player::new(library.clone(), output, saved.player.clone());
     player.set_volume(saved.volume);
     let events = player.subscribe();
@@ -469,6 +483,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         rooms: Default::default(),
         channels: Default::default(),
         watching: Default::default(),
+        canvas: Default::default(),
+        asked_video: Default::default(),
         watched: Default::default(),
         video: Default::default(),
         beat: Arc::new(Mutex::new((0, Instant::now(), false))),
@@ -488,7 +504,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         importer,
         incoming: Default::default(),
         auto_backup,
-        online: library,
+        online: library.clone(),
         filter,
         home,
         finder: kalulu_lyrics::Finder::new(youtube.clone(), data.clone(), saved.lyrics.clone()),
@@ -500,7 +516,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         spotify,
         playback: kalulu_spotify::Playback::new(resolver.clone(), player.clone(), data.clone()),
         likes,
-        reader: Reader { youtube: youtube.clone(), data: data.clone(), library: shelves, resolver, covers },
+        reader: Reader { youtube: youtube.clone(), data: data.clone(), library: shelves, resolver, covers, cache: library.cache.clone() },
         votes,
         scrobbler,
         listening,
@@ -515,6 +531,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         cards: Default::default(),
         tracks: Default::default(),
         podcast_timer: Default::default(),
+        shows: Default::default(),
         hazed: Default::default(),
         app: app.as_weak(),
         player,
@@ -586,7 +603,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.follow(engine.likes.subscribe(), |e, _| e.show_accounts());
     engine.follow(engine.home.subscribe(), |e, ()| e.show_home());
     engine.search("");
-    engine.search_podcasts("");
+    engine.show_podcasts();
+    std::thread::spawn(crate::poster::warm);
     engine.show_downloads();
     engine.sync_votes();
     engine.find_photo();
@@ -640,6 +658,7 @@ fn connect(app: &App) {
     lists::connect(app);
     motion::connect(app);
     past::connect(app);
+    podcasts::connect(app);
     prefs::connect(app);
     outside::connect(app);
     recap::connect(app);
@@ -659,7 +678,8 @@ fn connect(app: &App) {
         })
     });
     player.on_play(|at| with(|e| e.deck.play_index(at.max(0) as usize)));
-    player.on_skip(|by| with(|e| if by > 0 { e.deck.next() } else { e.deck.previous() }));
+    player.on_skip(|by| with(|e| e.skip(by)));
+    player.on_change(|by| with(|e| e.change_song(by)));
     player.on_like(|| {
         with(|e| {
             let song = e.state.borrow().song.clone();
@@ -856,8 +876,8 @@ impl Engine {
         }
         let Some(tray) = log("icona di sistema", Tray::new()) else { return };
         tray.on_toggle(|| with(|e| e.deck.toggle()));
-        tray.on_next(|| with(|e| e.deck.next()));
-        tray.on_previous(|| with(|e| e.deck.previous()));
+        tray.on_next(|| with(|e| e.skip(1)));
+        tray.on_previous(|| with(|e| e.skip(-1)));
         tray.on_quit(|| drop(slint::quit_event_loop()));
         tray.on_open(|| {
             with(|e| {
@@ -1102,6 +1122,7 @@ impl Engine {
 
     fn show_position(&self) {
         let at = self.position();
+        self.mark_episode(&at);
         self.keep_beat(at.ms, self.state.borrow().playing);
         self.ui(|app| {
             let ui = app.global::<Player>();
@@ -1346,6 +1367,7 @@ impl Engine {
             }
             repaint(&catalog.get_shelves(), |row| row.pictured && self.paint(&mut row.thumb));
             self.paint_past(app);
+            self.paint_podcasts(app);
             self.paint_matches(app);
             self.show_channel_photos();
             let mut item = nav.get_item();
@@ -1405,7 +1427,8 @@ impl Engine {
 
     fn item(&self, found: &Found) -> Item {
         let key = key(found);
-        if let Some(url) = found.thumbnail() {
+        let art = self.art_of(found);
+        if let Some(url) = &art {
             self.covers.borrow_mut().ask(url, SMALL, false);
         }
         if let Found::Song(s) = found {
@@ -1430,7 +1453,7 @@ impl Engine {
             Found::Artist(a) => self.aliases.borrow().resolve(Some(&a.id), &a.title),
             _ => found.title().to_owned(),
         };
-        let song = self.look(&key, &title, note, found.thumbnail());
+        let song = self.look(&key, &title, note, art.as_deref());
         self.known.borrow_mut().insert(key, found.clone());
         Item { kind, song }
     }
@@ -1605,25 +1628,32 @@ impl Engine {
 
     fn search_podcasts(&self, text: &str) {
         self.ui(|app| app.global::<Catalog>().set_searching_podcasts(!text.is_empty()));
+        if text.is_empty() {
+            self.podcast_timer.stop();
+            self.ui(|app| app.global::<Catalog>().set_podcasts(Default::default()));
+            return self.show_found_episodes(Vec::new());
+        }
         let text = text.to_owned();
         self.podcast_timer.start(TimerMode::SingleShot, Duration::from_millis(350), move || {
             let text = text.clone();
             with(move |e| {
-                let (youtube, data) = (e.youtube.clone(), e.data.clone());
+                let youtube = e.youtube.clone();
                 work(
                     move || {
-                        if text.is_empty() {
-                            let saved = data.saved_podcasts(false).unwrap_or_default().into_iter();
-                            return saved.filter_map(|s| if let SavedItem::Podcast(p) = s.item { Some(Found::Podcast(p)) } else { None }).collect();
-                        }
-                        log("podcast", youtube.search_only(&text, yt::Filter::Podcasts)).unwrap_or_default().items
+                        let (podcasts, episodes) = std::thread::scope(|threads| {
+                            let other = threads.spawn(|| youtube.search_only(&text, yt::Filter::Episodes));
+                            (youtube.search_only(&text, yt::Filter::Podcasts), other.join().ok())
+                        });
+                        let episodes = episodes.and_then(|found| log("episodi", found)).unwrap_or_default().items;
+                        (log("podcast", podcasts).unwrap_or_default().items, songs_of(&episodes))
                     },
-                    |e, all: Vec<Found>| {
+                    |e, (all, episodes): (Vec<Found>, Vec<yt::Song>)| {
                         e.ui(|app| {
                             let catalog = app.global::<Catalog>();
                             catalog.set_podcasts(e.items(&all));
                             catalog.set_searching_podcasts(false);
-                        })
+                        });
+                        e.show_found_episodes(episodes);
                     },
                 );
             });
@@ -1726,6 +1756,8 @@ impl Engine {
     fn open(self: &Rc<Self>, item: &Item) {
         let turn = self.opening.get() + 1;
         self.opening.set(turn);
+        let item = &self.dressed(item);
+        self.ui(|app| app.global::<Nav>().set_item(item.clone()));
         let place = self.place(item);
         self.opened.replace(Opened { place: Some(place.clone()), shown: STEP, ..Default::default() });
         self.ui(|app| {
@@ -1742,6 +1774,11 @@ impl Engine {
         self.forget_order();
         self.show_saved();
         self.show_kept();
+        let podcast = if let Place::Here(Found::Podcast(p)) = &place { Some(p.clone()) } else { None };
+        self.ui(|app| app.global::<crate::Podcasts>().set_inside(podcast.is_some()));
+        if let Some(podcast) = podcast {
+            return self.open_podcast(&podcast, turn);
+        }
         let reader = self.reader.clone();
         work(
             move || reader.contents(&place),
@@ -1944,6 +1981,14 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
         Found::Playlist(p) if p.id == HISTORY => {
             own(data.history("", 500, 0).unwrap_or_default().into_iter().map(|h| h.song).collect())
         }
+        Found::Playlist(p) if p.id == covered::UPLOADED => {
+            if !youtube.is_authenticated() {
+                return Err(Error::SignedOut);
+            }
+            own(songs_of(&youtube.library(kalulu_youtube::Shelf::Uploads, |_| true)?))
+        }
+        Found::Playlist(p) if p.id == covered::NEW_EPISODES => own(podcasts::latest(youtube, data)?),
+        Found::Playlist(p) if p.id == covered::LATER => own(podcasts::for_later(youtube, data)?),
         Found::Playlist(p) if data.playlist(&p.id).ok().flatten().is_some() => {
             own(data.playlist_songs(&p.id).unwrap_or_default().into_iter().map(|e| e.song).collect())
         }
@@ -1984,7 +2029,8 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
             };
             Ok(Contents { item: Some(Found::Artist(artist)), songs, related: page.sections, banner: page.banner, ..Default::default() })
         }
-        Found::Playlist(yt::Playlist { id, .. }) | Found::Podcast(yt::Podcast { id, .. }) => {
+        Found::Podcast(p) => own(youtube.podcast(&p.id)?.episodes),
+        Found::Playlist(yt::Playlist { id, .. }) => {
             let page = youtube.playlist(id)?;
             Ok(Contents { songs: page.songs, more: page.next.map(Continuation::List), ..Default::default() })
         }
@@ -2071,6 +2117,9 @@ fn note(status: &Status) -> String {
 }
 
 fn problem(error: &Error) -> String {
+    if matches!(error, Error::SignedOut) {
+        return "Per vedere questa raccolta collega l'account Google dalle impostazioni".into();
+    }
     if error.is_network() { "Non riesco a collegarmi a YouTube Music".into() } else { format!("YouTube Music non risponde come previsto: {error}") }
 }
 

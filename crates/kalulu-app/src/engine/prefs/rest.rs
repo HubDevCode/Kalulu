@@ -128,7 +128,9 @@ impl Engine {
             noted("Playlist automatiche", "Le playlist che Kalulu mostra da solo nella libreria.", vec![
                 Row::switch("show-liked", "Brani che ti piacciono", "", c.show_liked, move |e, on| playlists(e, |c, on| c.show_liked = on, on)),
                 Row::switch("show-downloaded", "Brani scaricati", "", c.show_downloaded, move |e, on| playlists(e, |c, on| c.show_downloaded = on, on)),
-                Row::switch("show-top", "Brani più ascoltati", "", c.show_top, move |e, on| playlists(e, |c, on| c.show_top = on, on)),
+                Row::switch("show-top", "La mia top 100", "", c.show_top, move |e, on| playlists(e, |c, on| c.show_top = on, on)),
+                Row::switch("show-cached", "Cache", "I brani già sentiti, pronti da riascoltare", c.show_cached, move |e, on| playlists(e, |c, on| c.show_cached = on, on)),
+                Row::switch("show-uploaded", "Caricati", "I brani che hai caricato su YouTube Music", c.show_uploaded, move |e, on| playlists(e, |c, on| c.show_uploaded = on, on)),
             ]),
             noted("Sezioni Home", "Scegli quali sezioni far apparire nella pagina iniziale.", sections.collect::<Vec<_>>()),
         ])

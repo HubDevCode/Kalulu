@@ -86,6 +86,16 @@ fn schermate() {
         nav.set_page(page);
         shot(name);
     }
+    let podcasts = app.global::<kalulu_app::Podcasts>();
+    podcasts.set_inside(true);
+    nav.set_item(podcasts.get_shows().row_data(0).unwrap());
+    nav.set_page(Page::Collection);
+    shot("podcast-aperto");
+    podcasts.set_inside(false);
+    app.global::<kalulu_app::Library>().set_grid(true);
+    nav.set_page(Page::Library);
+    shot("libreria-griglia");
+    app.global::<kalulu_app::Library>().set_grid(false);
     app.global::<kalulu_app::Together>().set_joining(true);
     nav.set_page(Page::Together);
     shot("insieme-codice");

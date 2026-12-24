@@ -28,7 +28,7 @@ Strumento: [Slint](https://slint.dev).
 ## Prove
 
 ```sh
-cargo run --release -p kalulu-app      # apre Kalulu
+cargo run --release -p kalulu-app      # apre Kalulu (la prima volta compila a lungo; senza --release è solo un po' più lento)
 cargo test -p kalulu-app               # disegna le schermate in target/schermate
 cargo run --release -p kalulu-prova    # audio da YouTube, analisi e mix da terminale
 ```

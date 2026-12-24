@@ -8,8 +8,6 @@ use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 
 /// Il lato corto dei filmati: di più non si nota e scalda il computer.
 const SIDE: u32 = 480;
-/// I videoclip che si è scelto di guardare si vedono più grandi.
-const SHARP: u32 = 720;
 /// Millisecondi di distanza dalla musica oltre i quali si salta al punto giusto.
 const JUMP: u64 = 1500;
 /// Al massimo venticinque immagini al secondo.
@@ -152,7 +150,7 @@ pub(super) fn connect(app: &App) {
                 settings.artist_images = motion.get_artists();
                 settings.artist_videos = motion.get_artist_videos();
             });
-            e.visuals.set_settings(e.saved.borrow().motion.clone());
+            e.use_canvas(e.canvas.get());
             e.save_settings();
             e.show_motion();
         })
@@ -186,8 +184,8 @@ fn there(map: &[Segment], ms: u64) -> u64 {
 }
 
 /// Mostra il videoclip seguendo la musica: se si è indietro salta delle immagini, se si va altrove lo segue.
-fn follow(clip: &Clip, map: &[Segment], beat: &Beat, stop: &Arc<AtomicBool>) -> Result<(), sound::decoder::Error> {
-    let mut film = Film::open(&clip.url, &clip.headers, SHARP)?;
+fn follow(clip: &Clip, map: &[Segment], height: u32, beat: &Beat, stop: &Arc<AtomicBool>) -> Result<(), sound::decoder::Error> {
+    let mut film = Film::open(&clip.url, &clip.headers, height)?;
     let mut patience = JUMP;
     let mut last = None;
     while !stop.load(Relaxed) {
@@ -244,7 +242,7 @@ fn follow(clip: &Clip, map: &[Segment], beat: &Beat, stop: &Arc<AtomicBool>) -> 
 
 impl Engine {
     /// Dalla copertina al videoclip e ritorno. Vale anche per i brani dopo, finché non si torna indietro.
-    fn set_video(&self, on: bool) {
+    pub(super) fn set_video(&self, on: bool) {
         self.watching.set(on);
         self.show_video(true);
         self.show_motion();
@@ -263,6 +261,8 @@ impl Engine {
             return;
         }
         self.watched.replace(id.clone());
+        self.use_canvas(false);
+        self.asked_video.set(asked);
         if let Some(old) = self.video.take() {
             old.store(true, Relaxed);
         }
@@ -272,14 +272,14 @@ impl Engine {
         let Some(song) = wanted else { return };
         let stop = Arc::new(AtomicBool::new(false));
         self.video.replace(Some(stop.clone()));
-        let (visuals, beat) = (self.visuals.clone(), self.beat.clone());
+        let (visuals, beat, height) = (self.visuals.clone(), self.beat.clone(), self.saved.borrow().motion.video_height);
         std::thread::spawn(move || {
             let found = visuals.film(&song);
             if stop.load(Relaxed) {
                 return;
             }
             let problem = match found {
-                Ok(Some((clip, map))) => follow(&clip, &map, &beat, &stop).err().map(|e| {
+                Ok(Some((clip, map))) => follow(&clip, &map, height, &beat, &stop).err().map(|e| {
                     eprintln!("videoclip: {e}");
                     "Non riesco ad aprire il videoclip"
                 }),
@@ -294,17 +294,38 @@ impl Engine {
                 if *e.watched.borrow() != id {
                     return;
                 }
-                e.ui(|app| {
-                    let player = app.global::<Player>();
-                    player.set_video_on(false);
-                    player.set_video_busy(false);
-                });
-                if asked {
-                    e.watching.set(false);
-                    e.toast(text);
+                // Senza videoclip c'è forse il filmato breve di Spotify.
+                if e.saved.borrow().motion.canvas {
+                    e.use_canvas(true);
+                    return e.show_motion();
                 }
+                e.no_video(text);
             });
         });
+    }
+
+    fn no_video(&self, why: &str) {
+        self.ui(|app| {
+            let player = app.global::<Player>();
+            player.set_video_on(false);
+            player.set_video_busy(false);
+        });
+        self.use_canvas(false);
+        if self.asked_video.replace(false) {
+            self.watching.set(false);
+            self.toast(why);
+        }
+        self.show_motion();
+    }
+
+    /// Con «Brano» si vede la copertina, al massimo quella animata; il filmato di Spotify solo con «Video».
+    fn use_canvas(&self, on: bool) {
+        self.canvas.set(on);
+        let mut films = self.saved.borrow().motion.clone();
+        films.off = vec![Source::MusicVideo];
+        films.canvas = on;
+        films.covers &= !on;
+        self.visuals.set_settings(films);
     }
 
     /// Dice ai videoclip a che punto è la musica.
@@ -318,7 +339,7 @@ impl Engine {
         motion.set_videos(saved.canvas);
         motion.set_artists(saved.artist_images);
         motion.set_artist_videos(saved.artist_videos);
-        self.visuals.set_settings(saved);
+        self.use_canvas(self.canvas.get());
         self.show_motion_space();
     }
 
@@ -332,7 +353,7 @@ impl Engine {
         self.show_video(false);
         let Some(app) = self.app.upgrade() else { return };
         let state = self.state.borrow().clone();
-        let seen = app.global::<Nav>().get_cover_seen() && !self.watching.get() && !self.saved.borrow().motion.sources().is_empty();
+        let seen = app.global::<Nav>().get_cover_seen() && if self.watching.get() { self.canvas.get() } else { self.saved.borrow().motion.covers };
         self.visuals.show(state.song.as_ref().filter(|_| seen));
         if let Some(reel) = &*self.reel.borrow() {
             reel.pause(!state.playing);
@@ -343,6 +364,14 @@ impl Engine {
     pub(super) fn show_clip(&self) {
         let state = self.visuals.state();
         let clip = state.clip().cloned();
+        let current = self.state.borrow().song.as_ref().map(|s| s.id.clone());
+        if self.canvas.get() && state.song.is_some() && state.song == current {
+            if clip.is_some() {
+                self.ui(|app| app.global::<Player>().set_video_busy(false));
+            } else if state.pending.is_empty() {
+                return self.no_video("Questo brano non ha un video");
+            }
+        }
         if clip.as_ref().map(|c| &c.url) == self.reel.borrow().as_ref().map(|r| &r.url) {
             return;
         }

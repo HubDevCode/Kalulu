@@ -182,6 +182,12 @@ impl Engine {
             has_artist: song.is_some_and(|s| s.artists.iter().any(|a| a.id.is_some()))
                 || matches!(found, Some(Found::Album(a)) if a.artists.iter().any(|a| a.id.is_some())),
             has_album: song.and_then(|s| s.album.as_ref()).is_some_and(|a| a.id.is_some()),
+            can_cover: Self::can_cover(&place),
+            covered: self.own_cover(&item.song.id).is_some(),
+            episode: song.is_some_and(yt::Song::is_podcast),
+            later: song.is_some_and(|s| self.is_for_later(s)),
+            played: song.is_some_and(|s| self.progress_of(s).1),
+            has_podcast: song.is_some_and(|s| s.podcast_id.is_some()),
         };
         let has = self.data.playlists_with(id).unwrap_or_default();
         let choices = self.data.playlists(false).unwrap_or_default().into_iter().map(|p| Choice {
@@ -312,6 +318,13 @@ impl Engine {
                 self.gather(&item, move |e, songs| e.create_playlist(name, songs));
             }
             Action::Details => self.show_details(song),
+            Action::Cover => self.choose_cover(item.song.id.to_string()),
+            Action::Uncover => self.use_cover(&item.song.id, None),
+            Action::Later | Action::Played | Action::Podcast => {
+                if let Some(song) = song {
+                    self.act_episode(action, song);
+                }
+            }
             // Questi li apre la finestra.
             Action::Add | Action::Rename | Action::Tempo | Action::Sleep | Action::Equalizer | Action::Together | Action::Visualizer => {}
         }

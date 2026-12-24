@@ -300,26 +300,3 @@ export component StatsPage inherits ScrollView {
         if Look.compact: Ranking { title: "Album"; list: Stats.albums; kind: Kind.album; }
     }
 }
-
-export component PodcastsPage inherits ScrollView {
-    property <int> columns: max(2, floor((root.visible-width - 40px) / 190px));
-    content-width: self.visible-width;
-    VerticalLayout {
-        padding: Look.compact ? 16px : 28px;
-        spacing: 16px;
-        alignment: start;
-        PageTitle { title: "Podcast"; }
-        Field { hint: "Cerca un podcast"; edited(text) => { Catalog.search-podcasts(text); } }
-        if Catalog.podcasts.length == 0 && Catalog.searching-podcasts: SkeletonShelf { side: root.visible-width / root.columns - 24px; }
-        if Catalog.podcasts.length == 0 && !Catalog.searching-podcasts: Muted { height: 120px; horizontal-alignment: center; text: "Cerca un podcast e salvalo: lo ritrovi qui"; }
-        FlexboxLayout {
-            for item in Catalog.podcasts: Card {
-                width: (root.visible-width - (Look.compact ? 32px : 56px)) / root.columns - 0.5px;
-                item: item;
-                clicked => { Nav.show(item); }
-                start => { Player.start(item); }
-                menu(x, y) => { Nav.open-menu-at(item, x, y); }
-            }
-        }
-    }
-}

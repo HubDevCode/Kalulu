@@ -1,10 +1,10 @@
 //! Le scene del visualizer: dal suono di adesso ai tratti da disegnare.
-//! Non sa niente della finestra: riceve campioni e misure, restituisce percorsi SVG.
+//! Non sa niente della finestra: riceve campioni e misure, restituisce tratti o l'immagine già disegnata.
 
+use resvg::tiny_skia::{self as skia, Path, PathBuilder, Pixmap};
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use std::collections::VecDeque;
 use std::f32::consts::{PI, TAU};
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 pub const STYLES: [&str; 6] = ["NCS", "Corona", "Barre", "Onda", "Stelle", "Montagne"];
@@ -26,7 +26,7 @@ type Color = [u8; 3];
 /// Un percorso da riempire o da tracciare.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stroke {
-    pub path: String,
+    pub path: Path,
     pub color: Color,
     pub alpha: f32,
     /// Zero vuol dire pieno.
@@ -208,7 +208,7 @@ impl Scene {
                     polar(w, h, reach((i + POINTS / 2) % POINTS), angle)
                 })
                 .collect();
-            out.push(Stroke { path: smooth(&points, true), color, alpha, width: 0.0 });
+            push(out, smooth(&points, true), color, alpha, 0.0);
         }
     }
 
@@ -218,24 +218,23 @@ impl Scene {
         let room = (w.min(h) / 2.0 - core) * 0.85 * look.power.min(1.15);
         let count = BANDS * 2;
         let thick = TAU * core / count as f32 * 0.6;
-        let mut paths = [String::new(), String::new(), String::new()];
-        let mut caps = String::new();
+        let mut paths = [PathBuilder::new(), PathBuilder::new(), PathBuilder::new()];
+        let mut caps = PathBuilder::new();
         for i in 0..count {
             let band = if i < BANDS { i } else { count - 1 - i };
             let angle = self.turn + TAU * i as f32 / count as f32;
             let level = self.bands[band];
             let (x, y) = polar(w, h, core, angle);
             let (x2, y2) = polar(w, h, core + thick + room * level, angle);
-            let _ = write!(paths[band * 3 / BANDS], "M {x:.1} {y:.1} L {x2:.1} {y2:.1} ");
+            line(&mut paths[band * 3 / BANDS], (x, y), (x2, y2));
             let far = core + thick + room * self.caps[band] + thick * 1.6;
-            let ((x, y), (x2, y2)) = (polar(w, h, far, angle), polar(w, h, far + thick * 0.8, angle));
-            let _ = write!(caps, "M {x:.1} {y:.1} L {x2:.1} {y2:.1} ");
+            line(&mut caps, polar(w, h, far, angle), polar(w, h, far + thick * 0.8, angle));
         }
         for (path, color) in paths.into_iter().zip(look.colors) {
-            out.push(Stroke { path: path.clone(), color, alpha: 0.18, width: thick * 2.6 });
-            out.push(Stroke { path, color, alpha: 1.0, width: thick });
+            push(out, path.clone(), color, 0.18, thick * 2.6);
+            push(out, path, color, 1.0, thick);
         }
-        out.push(Stroke { path: caps, color: look.colors[2], alpha: 0.7, width: thick });
+        push(out, caps, look.colors[2], 0.7, thick);
     }
 
     /// Colonne col riflesso sotto.
@@ -243,8 +242,8 @@ impl Scene {
         let count = ((w / 9.0) as usize).clamp(16, BANDS);
         let step = w * 0.94 / count as f32;
         let (wide, floor) = (step * 0.62, h * 0.7);
-        let mut parts = [String::new(), String::new(), String::new()];
-        let (mut mirror, mut caps) = (String::new(), String::new());
+        let mut parts = [PathBuilder::new(), PathBuilder::new(), PathBuilder::new()];
+        let (mut mirror, mut caps) = (PathBuilder::new(), PathBuilder::new());
         for i in 0..count {
             let at = i as f32 * (BANDS - 1) as f32 / (count - 1) as f32;
             let level = (sample(&self.bands, at) * look.power).min(1.05);
@@ -256,10 +255,10 @@ impl Scene {
             round(&mut caps, x, floor - cap - wide * 0.3, wide, wide * 0.3);
         }
         for (path, color) in parts.into_iter().zip(look.colors) {
-            out.push(Stroke { path, color, alpha: 1.0, width: 0.0 });
+            push(out, path, color, 1.0, 0.0);
         }
-        out.push(Stroke { path: mirror, color: look.colors[1], alpha: 0.2, width: 0.0 });
-        out.push(Stroke { path: caps, color: look.colors[2], alpha: 0.85, width: 0.0 });
+        push(out, mirror, look.colors[1], 0.2, 0.0);
+        push(out, caps, look.colors[2], 0.85, 0.0);
     }
 
     /// La forma vera del suono, in tre fili che vibrano insieme.
@@ -279,9 +278,9 @@ impl Scene {
                 .collect();
             let path = smooth(&points, false);
             let thin = (h / 160.0).clamp(1.6, 5.0);
-            out.push(Stroke { path: path.clone(), color, alpha: 0.12, width: thin * 7.0 });
-            out.push(Stroke { path: path.clone(), color, alpha: 0.25, width: thin * 3.0 });
-            out.push(Stroke { path, color, alpha: 1.0, width: thin });
+            push(out, path.clone(), color, 0.12, thin * 7.0);
+            push(out, path.clone(), color, 0.25, thin * 3.0);
+            push(out, path, color, 1.0, thin);
         }
     }
 
@@ -290,26 +289,25 @@ impl Scene {
         let reach = w.hypot(h) / 2.0;
         let streak = 0.015 + 0.14 * self.bass * look.power;
         for (n, color) in look.colors.into_iter().enumerate() {
-            let mut path = String::new();
+            let mut path = PathBuilder::new();
             for grain in self.dust.iter().skip(n).step_by(3) {
                 // Due stelle per granello, così il cielo è pieno.
                 for turn in [0.0, 2.4] {
                     let far = grain.far * grain.far;
-                    let ((x, y), (x2, y2)) =
-                        (polar(w, h, reach * far, grain.angle + turn), polar(w, h, reach * (far + streak * (0.1 + far)), grain.angle + turn));
-                    let _ = write!(path, "M {x:.1} {y:.1} L {x2:.1} {y2:.1} ");
+                    let (from, to) = (reach * far, reach * (far + streak * (0.1 + far)));
+                    line(&mut path, polar(w, h, from, grain.angle + turn), polar(w, h, to, grain.angle + turn));
                 }
             }
             let thin = (w.min(h) / 240.0).max(1.4);
-            out.push(Stroke { path: path.clone(), color, alpha: 0.2, width: thin * 3.0 });
-            out.push(Stroke { path, color, alpha: 0.95, width: thin });
+            push(out, path.clone(), color, 0.2, thin * 3.0);
+            push(out, path, color, 0.95, thin);
         }
         let core = self.core(w, h);
         for (age, size, color) in [(5, 0.5, look.colors[0]), (2, 0.34, look.colors[1]), (0, 0.2, look.colors[2])] {
             let bass = self.past[age][..12].iter().sum::<f32>() / 12.0;
-            let mut path = String::new();
-            circle(&mut path, w / 2.0, h / 2.0, core * (1.05 + size * bass * look.power));
-            out.push(Stroke { path, color, alpha: 0.8, width: 0.0 });
+            let mut path = PathBuilder::new();
+            path.push_circle(w / 2.0, h / 2.0, core * (1.05 + size * bass * look.power));
+            push(out, path, color, 0.8, 0.0);
         }
     }
 
@@ -330,24 +328,26 @@ impl Scene {
                 .collect();
             let line = smooth(&points, false);
             let mut body = line.clone();
-            let _ = write!(body, "L {:.1} {:.1} L {:.1} {:.1} Z", w / 2.0 + half, base + 2.0, w / 2.0 - half, base + 2.0);
+            body.line_to(w / 2.0 + half, base + 2.0);
+            body.line_to(w / 2.0 - half, base + 2.0);
+            body.close();
             // Davanti copre ciò che sta dietro.
-            out.push(Stroke { path: body, color: GROUND, alpha: 1.0, width: 0.0 });
+            push(out, body, GROUND, 1.0, 0.0);
             let color = blend(look.colors, part);
-            out.push(Stroke { path: line, color, alpha: 0.35 + 0.65 * part, width: (h / 260.0).clamp(1.4, 3.6) });
+            push(out, line, color, 0.35 + 0.65 * part, (h / 260.0).clamp(1.4, 3.6));
         }
     }
 
     fn dust(&self, look: &Look, w: f32, h: f32, out: &mut Vec<Stroke>) {
-        let (mut near, mut far) = (String::new(), String::new());
+        let (mut near, mut far) = (PathBuilder::new(), PathBuilder::new());
         let reach = w.hypot(h) / 2.0;
         let unit = (w.min(h) / 420.0).max(0.7);
         for grain in &self.dust {
             let (x, y) = polar(w, h, reach * (0.12 + 0.88 * grain.far), grain.angle);
-            circle(if grain.far > 0.5 { &mut near } else { &mut far }, x, y, unit * grain.size * (0.6 + grain.far));
+            (if grain.far > 0.5 { &mut near } else { &mut far }).push_circle(x, y, unit * grain.size * (0.6 + grain.far));
         }
-        out.push(Stroke { path: far, color: look.colors[1], alpha: 0.35, width: 0.0 });
-        out.push(Stroke { path: near, color: look.colors[2], alpha: 0.7, width: 0.0 });
+        push(out, far, look.colors[1], 0.35, 0.0);
+        push(out, near, look.colors[2], 0.7, 0.0);
     }
 }
 
@@ -369,39 +369,76 @@ fn polar(w: f32, h: f32, radius: f32, angle: f32) -> (f32, f32) {
     (w / 2.0 + radius * angle.cos(), h / 2.0 + radius * angle.sin())
 }
 
-fn circle(out: &mut String, x: f32, y: f32, r: f32) {
-    let _ = write!(out, "M {:.1} {y:.1} A {r:.1} {r:.1} 0 1 0 {:.1} {y:.1} A {r:.1} {r:.1} 0 1 0 {:.1} {y:.1} Z ", x - r, x + r, x - r);
+/// Un percorso vuoto o con misure impossibili non si disegna.
+fn push(out: &mut Vec<Stroke>, path: PathBuilder, color: Color, alpha: f32, width: f32) {
+    out.extend(path.finish().map(|path| Stroke { path, color, alpha, width }));
 }
 
-fn round(out: &mut String, x: f32, y: f32, w: f32, h: f32) {
+fn line(out: &mut PathBuilder, from: (f32, f32), to: (f32, f32)) {
+    out.move_to(from.0, from.1);
+    out.line_to(to.0, to.1);
+}
+
+fn round(out: &mut PathBuilder, x: f32, y: f32, w: f32, h: f32) {
     let r = (w / 2.0).min(h / 2.0);
-    let _ = write!(
-        out,
-        "M {x:.1} {:.1} Q {x:.1} {y:.1} {:.1} {y:.1} L {:.1} {y:.1} Q {:.1} {y:.1} {:.1} {:.1} L {:.1} {:.1} Q {:.1} {:.1} {:.1} {:.1} L {:.1} {:.1} Q {x:.1} {:.1} {x:.1} {:.1} Z ",
-        y + r, x + r, x + w - r, x + w, x + w, y + r, x + w, y + h - r, x + w, y + h, x + w - r, y + h, x + r, y + h, y + h, y + h - r,
-    );
+    out.move_to(x, y + r);
+    out.quad_to(x, y, x + r, y);
+    out.line_to(x + w - r, y);
+    out.quad_to(x + w, y, x + w, y + r);
+    out.line_to(x + w, y + h - r);
+    out.quad_to(x + w, y + h, x + w - r, y + h);
+    out.line_to(x + r, y + h);
+    out.quad_to(x, y + h, x, y + h - r);
+    out.close();
 }
 
 /// Una curva morbida che passa a metà tra un punto e l'altro.
-fn smooth(points: &[(f32, f32)], closed: bool) -> String {
+fn smooth(points: &[(f32, f32)], closed: bool) -> PathBuilder {
     let n = points.len();
     let middle = |i: usize| {
         let (a, b) = (points[i % n], points[(i + 1) % n]);
         ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)
     };
-    let mut out = String::with_capacity(n * 26);
+    let mut out = PathBuilder::with_capacity(n + 2, n * 2 + 2);
     let start = if closed { middle(n - 1) } else { points[0] };
-    let _ = write!(out, "M {:.1} {:.1} ", start.0, start.1);
+    out.move_to(start.0, start.1);
     for i in 0..if closed { n } else { n - 1 } {
         let ((x, y), (mx, my)) = (points[i], middle(i));
-        let _ = write!(out, "Q {x:.1} {y:.1} {mx:.1} {my:.1} ");
+        out.quad_to(x, y, mx, my);
     }
     if closed {
-        out.push('Z');
+        out.close();
     } else {
-        let _ = write!(out, "L {:.1} {:.1} ", points[n - 1].0, points[n - 1].1);
+        out.line_to(points[n - 1].0, points[n - 1].1);
     }
     out
+}
+
+/// La scena già disegnata sul suo fondo, con l'alone dei bassi. `scale` è quanti punti veri per ogni punto.
+pub fn render(scene: &Scene, look: &Look, w: f32, h: f32, scale: f32) -> Option<Pixmap> {
+    let mut picture = Pixmap::new((w * scale).round() as u32, (h * scale).round() as u32)?;
+    let paint = |[r, g, b]: Color, alpha: f32| skia::Color::from_rgba8(r, g, b, (alpha.clamp(0.0, 1.0) * 255.0) as u8);
+    picture.fill(paint(GROUND, 1.0));
+    // Le montagne coprono col fondo ciò che sta dietro: un alone le farebbe sembrare ritagliate.
+    if look.style != 5 {
+        let (middle, reach) = (skia::Point::from_xy(w * scale / 2.0, h * scale / 2.0), w.max(h) * scale * (0.45 + 0.175 * scene.bass) * 0.7);
+        let stops = vec![skia::GradientStop::new(0.0, paint(look.colors[0], 0.16 + 0.4 * scene.bass)), skia::GradientStop::new(1.0, paint(look.colors[0], 0.0))];
+        let shader = skia::RadialGradient::new(middle, 0.0, middle, reach, stops, skia::SpreadMode::Pad, skia::Transform::identity());
+        let whole = skia::Rect::from_xywh(0.0, 0.0, picture.width() as f32, picture.height() as f32);
+        if let (Some(shader), Some(whole)) = (shader, whole) {
+            picture.fill_rect(whole, &skia::Paint { shader, ..Default::default() }, skia::Transform::identity(), None);
+        }
+    }
+    let turn = skia::Transform::from_scale(scale, scale);
+    for stroke in scene.draw(look, w, h) {
+        let ink = skia::Paint { shader: skia::Shader::SolidColor(paint(stroke.color, stroke.alpha)), anti_alias: true, ..Default::default() };
+        if stroke.width == 0.0 {
+            picture.fill_path(&stroke.path, &ink, skia::FillRule::Winding, turn, None);
+        } else {
+            picture.stroke_path(&stroke.path, &ink, &skia::Stroke { width: stroke.width, ..Default::default() }, turn, None);
+        }
+    }
+    Some(picture)
 }
 
 #[cfg(test)]
@@ -457,12 +494,26 @@ mod tests {
                 for (w, h) in [(296.0, 160.0), (1920.0, 1080.0), (400.0, 860.0)] {
                     let strokes = scene.draw(&look(style), w, h);
                     assert!(!strokes.is_empty());
-                    for s in strokes {
-                        assert!(s.path.starts_with('M') && !s.path.contains("NaN") && !s.path.contains("inf"), "stile {style}");
-                    }
+                    assert!(strokes.iter().all(|s| s.path.bounds().width().is_finite()), "stile {style}");
                 }
             }
         }
         assert!(scene.draw(&look(0), 0.0, 0.0).is_empty());
+    }
+
+    /// Quanto costa ogni scena: `cargo test -p kalulu-app --lib how_long_a_scene -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "misura i tempi"]
+    fn how_long_a_scene_takes() {
+        let mut scene = Scene::default();
+        (0..60).for_each(|_| scene.step(&tone(90.0, 0.9), 1.0 / 60.0));
+        for style in 0..STYLES.len() {
+            let look = Look { style, colors: palette(2, [[0; 3]; 3]), dust: true, power: 1.0 };
+            for (w, h, scale) in [(328.0, 180.0, 1.5), (1920.0, 1080.0, 0.6)] {
+                let start = std::time::Instant::now();
+                (0..40).for_each(|_| assert!(render(&scene, &look, w, h, scale).is_some()));
+                println!("{} {w}x{h}: {:.1} ms", STYLES[style], start.elapsed().as_secs_f32() * 25.0);
+            }
+        }
     }
 }

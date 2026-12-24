@@ -6,7 +6,7 @@ export enum Page { home, search, library, dj, collection, queue, equalizer, podc
 export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, sonosphere, teal, account, token, channels, nickname, guest, details, verses, share, import, devices, help, report }
 
 // Che cosa si può fare con ciò a cui si riferisce il menu.
-export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert, add, rename, tempo, sleep, equalizer, together, visualizer }
+export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert, add, rename, tempo, sleep, equalizer, together, visualizer, cover, uncover, later, played, podcast }
 
 // Una voce del menu, con l'icona per numero. Due sole voci senza spiegazione stanno affiancate.
 export struct MenuEntry { icon: int, text: string, note: string, act: Action }
@@ -26,6 +26,14 @@ export struct About {
     inside: bool,
     has-artist: bool,
     has-album: bool,
+    // Una raccolta a cui si può cambiare copertina, e se la si è già cambiata.
+    can-cover: bool,
+    covered: bool,
+    // Un episodio di un podcast.
+    episode: bool,
+    later: bool,
+    played: bool,
+    has-podcast: bool,
 }
 
 export struct Fact { name: string, value: string }
@@ -90,6 +98,8 @@ export global Player {
     callback jump(int);
     callback play(int);
     callback skip(int);
+    // Cambia brano sempre, anche negli episodi dove `skip` può spostare e basta.
+    callback change(int);
     callback like();
     callback toggle-shuffle();
     callback cycle-repeat();

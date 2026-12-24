@@ -65,7 +65,7 @@ impl Engine {
         let account = if on {
             Row::action("spotify-out", name, "Esci da Spotify", |e| e.logout(Dialog::Spotify)).asks("La libreria di Spotify sparirà da Kalulu. Su Spotify non cambia niente.")
         } else {
-            Row::action("spotify-in", "Accedi a Spotify", "Per ritrovare playlist, album e brani che ti piacciono", |e| e.open_login(Dialog::Spotify))
+            Row::action("spotify-in", "Collega account", "Entra in Spotify per ritrovare playlist, album e brani che ti piacciono", |e| e.open_login(Dialog::Spotify))
         };
         page("s:spotify", "Spotify", SERVICES, vec![
             group("Account", vec![account]),

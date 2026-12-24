@@ -91,6 +91,9 @@ Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Cata
 - **Visualizer:** sei stili (NCS, Corona, Barre, Onda, Stelle, Montagne) e sei palette, sotto la coda e a tutto schermo.
 - **DJ Mixer:** sotto le onde si vedono le parti dei brani; le etichette dicono affinità, punto del passaggio e lavoro del modello.
 - **Riepilogo dell'anno:** capitoli che vanno avanti da soli, con la loro musica; alla fine torna la coda di prima. Da dicembre c'è l'invito nella home.
+- **Raccolte:** Brani che ti piacciono, Scaricati, La mia top 100, Cache, Caricati, Nuovi episodi ed Episodi per dopo hanno le copertine di Meld; Radio, Cronologia e Musica sul computer ne hanno di disegnate qui nello stesso stile (`assets/covers`). Si cambiano dal menu o da Aspetto → Copertine delle raccolte. Le playlist con almeno quattro copertine le mostrano insieme.
+- **Brano e Video:** con «Brano» si vede sempre la copertina (al massimo quella animata di Apple Music), con «Video» il videoclip e, se manca, il Canvas di Spotify.
+- **Podcast:** pagina con raccolte, canali, episodi a metà e scaricati; la pagina di un podcast ha descrizione, ricerca, avanzamento e dettagli degli episodi. Gli episodi riprendono da dove erano.
 - **Libreria a mano:** le caselle si trascinano dal tasto con le tre righe.
 - **Finestra piccola:** sotto i 300 px di altezza restano solo i comandi.
 - **Tasti:** gli stessi di Meld; l'elenco si apre con Ctrl+/.

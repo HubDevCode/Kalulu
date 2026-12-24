@@ -178,8 +178,36 @@ fn light(c: [u8; 3]) -> f32 {
 
 fn png(image: &image::RgbImage) -> Option<Arc<Vec<u8>>> {
     let mut data = std::io::Cursor::new(Vec::new());
-    image.write_to(&mut data, image::ImageFormat::Png).ok()?;
+    // Resta in memoria e si rilegge subito: conta la velocità, non il peso.
+    let quick = image::codecs::png::PngEncoder::new_with_quality(&mut data, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::NoFilter);
+    image.write_with_encoder(quick).ok()?;
     Some(Arc::new(data.into_inner()))
+}
+
+type Picture = Option<Arc<Vec<u8>>>;
+
+/// La copertina e quella sfocata, pronte da mettere nella pagina. Cambiando stile restano le stesse: si preparano una volta.
+fn prepared(cover: &Arc<image::RgbImage>) -> (Picture, Picture) {
+    type Last = Option<(Arc<image::RgbImage>, (Picture, Picture))>;
+    static LAST: std::sync::Mutex<Last> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    if let Some((of, ready)) = &*last
+        && Arc::ptr_eq(of, cover)
+    {
+        return ready.clone();
+    }
+    use image::imageops::{FilterType::Triangle, blur, resize};
+    let face = square(cover);
+    // Così sfocata bastano pochi punti: li ingrandisce chi disegna.
+    let soft = resize(&blur(&resize(&face, 48, 48, Triangle), 3.6), 270, 270, Triangle);
+    let ready = (png(&face), png(&soft));
+    *last = Some((cover.clone(), ready.clone()));
+    ready
+}
+
+/// Legge i font in anticipo: la prima volta ci vuole un po'.
+pub fn warm() {
+    fonts();
 }
 
 fn square(image: &image::RgbImage) -> image::RgbImage {
@@ -411,12 +439,7 @@ impl Poster {
         let ruler = Ruler { faces: face.iter().filter_map(|(data, index)| ttf_parser::Face::parse(data, *index).ok()).collect() };
         let svg = self.svg(style, &ruler);
 
-        let cover = self.cover.as_ref().map(|c| square(c));
-        let blurred = cover.as_ref().map(|c| {
-            use image::imageops::{FilterType::Triangle, blur, resize};
-            blur(&resize(&blur(&resize(c, 48, 48, Triangle), 3.0), 540, 540, Triangle), 12.0)
-        });
-        let (cover, blurred) = (cover.as_ref().and_then(png), blurred.as_ref().and_then(png));
+        let (cover, blurred) = self.cover.as_ref().map(prepared).unwrap_or_default();
         let options = Options {
             fontdb: fonts,
             font_family: "Noto Sans".into(),
@@ -505,5 +528,20 @@ mod tests {
             words.draw(&Style { layout: n, back: [0, 3, 2, 0, 4][n], story, align: [0, 0, 1, 1, 0][n], cover: n != 1, ..Default::default() }, 400).unwrap().save(dir.join(format!("p{i}.png"))).unwrap();
         }
         poster(&[]).draw(&Style { layout: 3, ..Default::default() }, 400).unwrap().save(dir.join("p10.png")).unwrap();
+    }
+
+    /// Quanto si aspetta cambiando stile: `cargo test -p kalulu-app --lib how_long_a_poster -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "misura i tempi"]
+    fn how_long_a_poster_takes() {
+        let mut p = poster(&["Una riga da cantare insieme", "e un'altra che va a capo perché è lunga"]);
+        p.cover = Some(Arc::new(image::RgbImage::from_fn(640, 640, |x, y| image::Rgb([(x * y % 251) as u8, (x / 3) as u8, (y / 3) as u8]))));
+        for turn in 0..3 {
+            for back in 0..5 {
+                let start = std::time::Instant::now();
+                assert!(p.draw(&Style { back, ..Default::default() }, 420).is_some());
+                println!("giro {turn} sfondo {back}: {:.0} ms", start.elapsed().as_secs_f32() * 1000.0);
+            }
+        }
     }
 }

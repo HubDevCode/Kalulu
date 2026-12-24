@@ -99,6 +99,13 @@ pub fn fill(app: &App) {
         (Kind::Artist, 2, "Quartiere 9", "Artista"),
         (Kind::Album, 3, "Fuori stagione", "Album · Alba Conti"),
     ]));
+    // Le raccolte con le loro copertine.
+    let own = ["liked", "downloaded", "top100", "cached", "uploaded"].map(|name| {
+        let item = engine::sample_collection(name);
+        Item { song: Song { cover: drawn(name), ..item.song }, ..item }
+    });
+    library.set_items(list(own.into_iter().chain(library.get_items().iter())));
+    library.set_fixed(5);
     let pictured = |all: ModelRc<Item>| {
         list(all.iter().map(|mut item| {
             let at = SONGS.iter().position(|s| color(s.2) == item.song.tint).unwrap_or_default();
@@ -331,7 +338,7 @@ fn more(app: &App, songs: &[Song]) {
     app.global::<Motion>().set_space("12 MB di filmati salvati".into());
     let catalog = app.global::<Catalog>();
     catalog.set_chips(list(["Energia", "Relax", "Allenamento", "Concentrazione"].map(Into::into)));
-    catalog.set_podcasts(app.global::<Library>().get_items());
+    sample_podcasts(app);
     let about = About { liked: true, has_artist: true, has_album: true, ..Default::default() };
     let nav = app.global::<Nav>();
     let weak = app.as_weak();
@@ -371,10 +378,8 @@ fn more(app: &App, songs: &[Song]) {
                     .collect();
                 scene.step(&sound, 0.016);
             }
-            let traces = std::rc::Rc::new(slint::VecModel::default());
             if let Some(app) = app.upgrade() {
-                app.global::<Show>().set_traces(traces.clone().into());
-                crate::engine::stage::draw(&app, &scene, &traces, w, h);
+                crate::engine::stage::draw(&app, &scene, w, h);
             }
         }
     });
@@ -400,4 +405,46 @@ fn wave(seed: f32) -> ModelRc<f32> {
         (0.18 + 0.75 * edge * (0.6 + 0.4 * ((x * 0.7 + seed).sin() * (x * 0.13 * seed).cos()))).clamp(0.08, 1.0)
     };
     ModelRc::new(VecModel::from((0..120).map(level).collect::<Vec<_>>()))
+}
+
+/// Una copertina interna.
+fn drawn(name: &str) -> slint::Image {
+    let picture = crate::covers::built_in(&format!("{}{name}", crate::covers::BUILT_IN)).and_then(|b| image::load_from_memory(b).ok());
+    let picture = picture.map(|p| p.thumbnail(320, 320).into_rgb8()).unwrap_or_default();
+    slint::Image::from_rgb8(slint::SharedPixelBuffer::clone_from_slice(picture.as_raw(), picture.width(), picture.height()))
+}
+
+fn sample_podcasts(app: &App) {
+    let p = app.global::<Podcasts>();
+    let songs: Vec<Song> = app.global::<Library>().get_songs().iter().collect();
+    let named = |at: usize, title: &str, artist: &str| Song { id: format!("episodio{at}").into(), title: title.into(), artist: artist.into(), ..songs[at % songs.len()].clone() };
+    let episode = |at: usize, title: &str, stats: &str, part: f32, played: bool| Episode {
+        song: named(at, title, "Radio Marea"),
+        about: "Una chiacchierata sul mare d'inverno, le canzoni nate sui traghetti e chi le ha scritte. Ospite in studio Vera Nova, che ci suona due brani mai sentiti prima.".into(),
+        stats: stats.into(),
+        part,
+        played,
+    };
+    let episodes = vec![
+        episode(1, "Il mare d'inverno", "12.480 ascolti • 2 giorni fa • 1 ora 5 minuti", 0.0, false),
+        episode(2, "Chi scrive le canzoni dei traghetti, e perché nessuno se ne ricorda il nome", "9.310 ascolti • 9 dic • 48 minuti", 0.42, false),
+        episode(3, "Una notte in cabina", "15.020 ascolti • 2 dic • 52 minuti", 1.0, true),
+        episode(4, "Le voci del porto", "7.904 ascolti • 25 nov • 1 ora", 0.0, false),
+    ];
+    let show = |at: usize, title: &str, artist: &str, kind| Item { kind, song: named(at, title, artist) };
+    let auto = |name: &str| {
+        let item = engine::sample_collection(name);
+        Item { song: Song { cover: drawn(name), ..item.song }, ..item }
+    };
+    p.set_lists(list(vec![auto("podcasts"), auto("episodes_for_later")]));
+    let shows = vec![show(5, "Radio Marea", "Alba Conti", Kind::Playlist), show(6, "Storie di binario", "Linea 9", Kind::Playlist), show(7, "Mezz'ora di cielo", "Leo Brando", Kind::Playlist)];
+    app.global::<Catalog>().set_podcasts(list(shows.clone()));
+    p.set_shows(list(shows));
+    p.set_channels(list(vec![show(5, "Alba Conti", "Canale", Kind::Artist), show(6, "Linea 9", "Canale", Kind::Artist)]));
+    p.set_going(list(vec![episodes[1].clone()]));
+    p.set_kept(list(vec![episodes[3].clone(), episodes[2].clone()]));
+    p.set_author("Alba Conti".into());
+    p.set_has_author(true);
+    p.set_about("Ogni settimana una storia di mare e di musica, raccontata da chi c'era. Un'ora di voci, onde e canzoni registrate in un vecchio faro. Con ospiti, letture e le lettere di chi ascolta, da tutte le coste d'Italia e anche da più lontano. Nuovi episodi ogni venerdì mattina, prima dell'alba.".into());
+    p.set_episodes(list(episodes));
 }

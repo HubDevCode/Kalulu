@@ -181,6 +181,10 @@ pub(super) struct Choices {
     pub show_liked: bool,
     pub show_downloaded: bool,
     pub show_top: bool,
+    pub show_cached: bool,
+    pub show_uploaded: bool,
+    /// Avanti e indietro spostano dentro all'episodio invece di cambiarlo.
+    pub podcast_skip: bool,
     pub shown: kalulu_home::Visibility,
 
     // Spazio, in MB
@@ -254,7 +258,10 @@ impl Default for Choices {
             song_link: false,
             show_liked: true,
             show_downloaded: true,
-            show_top: false,
+            show_top: true,
+            show_cached: true,
+            show_uploaded: true,
+            podcast_skip: false,
             shown: Default::default(),
             audio_cache: 1024,
             image_cache: 256,
@@ -666,12 +673,21 @@ impl Engine {
     fn open_site(&self, which: Dialog) {
         let site = if which == Dialog::Spotify { "spotify" } else { "google" };
         self.waiting(true, "");
+        // Una finestra alla volta: se è già aperta si aspetta quella.
+        static OPEN: AtomicBool = AtomicBool::new(false);
+        if OPEN.swap(true, Relaxed) {
+            return;
+        }
         work(
-            move || kalulu_token::login(site),
+            move || {
+                let login = kalulu_token::login(site);
+                OPEN.store(false, Relaxed);
+                login
+            },
             move |e, login| match login {
                 kalulu_token::Login::Cookie(cookie) if which == Dialog::Spotify => e.login_spotify(cookie),
                 kalulu_token::Login::Cookie(cookie) => e.login_google(cookie),
-                kalulu_token::Login::Closed => e.waiting(false, "La finestra si è chiusa prima di entrare"),
+                kalulu_token::Login::Closed => e.waiting(false, ""),
                 kalulu_token::Login::Unavailable => {
                     e.ui(|app| app.global::<Accounts>().set_window(false));
                     e.waiting(false, "La finestra non si apre: serve WebKitGTK 4.1. Intanto puoi incollare il cookie");

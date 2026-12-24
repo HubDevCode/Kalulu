@@ -95,3 +95,28 @@ pub fn run(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_secure_address_never_panics() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("wss://127.0.0.1:{}/", server.local_addr().unwrap().port());
+        // Chi risponde non parla TLS: deve uscirne un errore, non un arresto.
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let (mut stream, _) = server.accept().unwrap();
+            stream.write_all(b"HTTP/1.1 400 no\r\n\r\n").ok();
+        });
+        assert!(connect(&url).is_err());
+    }
+
+    /// Il server vero delle stanze: solo il collegamento, senza entrare da nessuna parte.
+    #[test]
+    #[ignore = "usa la rete"]
+    fn the_real_server_answers() {
+        assert!(connect(crate::rules::DEFAULT_SERVER).is_ok());
+    }
+}

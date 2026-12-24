@@ -68,6 +68,7 @@ export component LoginDialog inherits VerticalLayout {
     property <bool> lastfm: Nav.dialog == Dialog.lastfm;
     property <bool> teal: Nav.dialog == Dialog.teal;
     property <bool> brainz: Nav.dialog == Dialog.listenbrainz;
+    // Come in Meld si apre subito il sito; il cookie a mano è un ripiego.
     property <bool> by-hand: !Accounts.window;
     property <string> name;
     property <string> word;
@@ -81,15 +82,33 @@ export component LoginDialog inherits VerticalLayout {
         else { Accounts.login-listenbrainz(root.brainz ? root.server : "https://sonosphere.fm/1", root.word); }
     }
     spacing: 14px;
-    init => { Accounts.error = ""; }
+    init => {
+        Accounts.error = "";
+        if root.site && Accounts.window { Accounts.open-window(Nav.dialog); }
+    }
     if root.site: Muted {
         text: Nav.dialog == Dialog.spotify
             ? "Kalulu legge la tua libreria di Spotify e trova gli stessi brani su YouTube Music. L'accesso resta su questo computer."
             : "Con l'account ritrovi i tuoi mi piace, le playlist e consigli fatti per te. L'accesso resta su questo computer.";
         wrap: word-wrap;
     }
-    if root.site && Accounts.window: Button { text: Accounts.busy ? "Finisci nella finestra che si è aperta" : "Accedi dal sito"; tonal: true; enabled: !Accounts.busy; icon: @image-url("../assets/icons/open.svg"); clicked => { Accounts.open-window(Nav.dialog); } }
-    if root.site && !root.by-hand: Button { text: "Incolla un cookie"; icon: @image-url("../assets/icons/token.svg"); clicked => { root.by-hand = true; } }
+    if root.site && Accounts.window && !root.by-hand: Rectangle {
+        height: 76px;
+        border-radius: 24px;
+        background: Theme.secondary-container;
+        HorizontalLayout {
+            padding: 16px; padding-right: 12px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: center;
+                if Accounts.busy: LoadingShape { width: 36px; }
+                if !Accounts.busy: Icon { width: 28px; height: 28px; source: Nav.dialog == Dialog.spotify ? @image-url("../assets/icons/spotify.svg") : @image-url("../assets/icons/artist.svg"); tint: Theme.on-secondary-container; }
+            }
+            Label { horizontal-stretch: 1; text: Accounts.busy ? "Accedi nella finestra che si è aperta: poi si chiude da sola" : "La finestra di accesso si è chiusa"; font-weight: 600; wrap: word-wrap; color: Theme.on-secondary-container; }
+            if !Accounts.busy: VerticalLayout { alignment: center; Button { text: "Riapri"; tonal: true; icon: @image-url("../assets/icons/open.svg"); clicked => { Accounts.open-window(Nav.dialog); } } }
+        }
+    }
+    if root.site && !root.by-hand: HorizontalLayout { alignment: start; Button { text: "Altri modi per accedere"; icon: @image-url("../assets/icons/token.svg"); clicked => { root.by-hand = true; } } }
     if root.site && root.by-hand: Muted {
         text: Nav.dialog == Dialog.spotify
             ? "Apri open.spotify.com nel browser dove hai già fatto l'accesso, premi F12, Applicazione, Cookie, e copia qui il valore di sp_dc."
@@ -343,7 +362,7 @@ export component AccountRow inherits Panel {
         VerticalLayout {
             alignment: center;
             Button {
-                text: root.name != "" ? "Esci" : "Accedi";
+                text: root.name != "" ? "Esci" : "Collega account";
                 tonal: root.name == "";
                 icon: root.name != "" ? @image-url("../assets/icons/close.svg") : @image-url("../assets/icons/link.svg");
                 clicked => { if root.name != "" { Accounts.logout(root.kind); } else { Accounts.error = ""; Nav.dialog = root.kind; } }

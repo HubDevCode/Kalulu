@@ -28,6 +28,7 @@ pub(super) struct Reader {
     pub library: kalulu_spotify::Library,
     pub resolver: Resolver,
     pub covers: PathBuf,
+    pub cache: AudioCache,
 }
 
 pub(super) fn track_key(track: &Track) -> String {
@@ -57,6 +58,7 @@ impl Reader {
                 let songs = files.scan(&kalulu_files::local::music_folders(), |_, _| true).map_err(|e| e.to_string())?;
                 Ok(Contents { songs, ..Default::default() })
             }
+            Place::Here(Found::Playlist(p)) if p.id == covered::CACHED => Ok(Contents { songs: covered::cached(&self.data, &self.cache), ..Default::default() }),
             Place::Here(Found::Playlist(p)) if p.id == RADIO => self.stations(),
             Place::Here(found) => contents(&self.youtube, &self.data, found).map_err(|e| problem(&e)),
             Place::Shelf(items) => {
@@ -186,10 +188,11 @@ impl Engine {
         };
         let note = join([Some(name.into()), card.detail.clone(), count.filter(|_| card.kind != CardKind::Folder)]);
         let title = if card.kind == CardKind::Liked { "Preferiti di Spotify" } else { &card.name };
-        if let Some(url) = &card.image {
+        let art = self.own_cover(&id).or_else(|| card.image.clone());
+        if let Some(url) = &art {
             self.covers.borrow_mut().ask(url, SMALL, false);
         }
-        let song = self.look(&id, title, note, card.image.as_deref());
+        let song = Song { spotify: true, ..self.look(&id, title, note, art.as_deref()) };
         self.cards.borrow_mut().insert(id, card.clone());
         Item { kind, song }
     }

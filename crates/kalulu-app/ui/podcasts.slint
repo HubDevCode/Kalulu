@@ -1,0 +1,357 @@
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Theme, Look, Song, Item, Kind } from "theme.slint";
+import { Player, Catalog, Lists, Nav } from "state.slint";
+import { SkeletonRows, SkeletonShelf } from "touches.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Art, ArtistArt, Field, Card, ChipRow, PageTitle, PlayingBars } from "widgets.slint";
+
+export struct Episode {
+    song: Song,
+    // Descrizione e, in una riga, ascolti, data e durata.
+    about: string,
+    stats: string,
+    // Quanto se n'è già ascoltato.
+    part: float,
+    played: bool,
+}
+
+export global Podcasts {
+    // La pagina aperta è quella di un podcast.
+    in property <bool> inside;
+
+    // La pagina dei podcast: -1 tutto, 0 episodi, 1 canali, 2 scaricati.
+    in-out property <int> tab: -1;
+    in property <[Item]> lists;
+    in property <[Item]> shows;
+    in property <[Item]> channels;
+    in property <[Episode]> going;
+    in property <[Episode]> kept;
+    in property <[Episode]> found;
+    // Come sono messi gli scaricati: 0 data, 1 nome, 2 autore.
+    in-out property <int> kept-sort;
+    in-out property <bool> kept-down: true;
+    in-out property <string> kept-query;
+    callback arrange-kept();
+    callback play-kept(int);
+    callback shuffle-kept();
+    callback play-going(int);
+    callback play-found(int);
+
+    // Un podcast.
+    in property <string> author;
+    in property <bool> has-author;
+    in property <string> about;
+    in property <[Episode]> episodes;
+    in property <bool> loading;
+    in property <bool> more;
+    in property <string> error;
+    in-out property <string> query;
+    callback search-inside();
+    callback load-more();
+    callback retry();
+    callback play(int);
+    callback play-latest();
+    callback show-author();
+}
+
+// Un episodio: tocca il titolo per i dettagli, il resto per ascoltarlo.
+component EpisodeRow inherits Rectangle {
+    in property <Episode> episode;
+    in property <bool> first;
+    in property <bool> last;
+    callback play();
+    callback details();
+    property <bool> current: episode.song.id == Player.song.id;
+    property <float> part: root.current ? Player.progress : episode.part;
+    property <bool> started: root.part > 0.01 && !root.played;
+    property <bool> played: episode.played && !root.current;
+    border-top-left-radius: root.first ? 20px : 5px; border-top-right-radius: self.border-top-left-radius;
+    border-bottom-left-radius: root.last ? 20px : 5px; border-bottom-right-radius: self.border-bottom-left-radius;
+    // Iniziato o finito: lo sfondo si tinge, come in Meld.
+    background: Theme.container.mix(Theme.primary, root.played ? 76% : root.started ? 88% : 100%).mix(Theme.on-surface, tap.pressed ? 90% : tap.has-hover ? 95% : 100%);
+    height: body.preferred-height;
+    accessible-role: button;
+    accessible-label: episode.song.title;
+    accessible-action-default => { root.play(); }
+    tap := TouchArea {
+        clicked => { root.play(); }
+        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at({ kind: Kind.song, song: episode.song }, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+    }
+    body := HorizontalLayout {
+        padding: 12px; padding-right: 4px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 64px; height: 64px;
+                Art { width: 100%; height: 100%; border-radius: Theme.small; song: episode.song; }
+                if root.current: Rectangle { border-radius: Theme.small; background: #00000080; PlayingBars { width: 24px; height: 20px; } }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Rectangle {
+                height: name.preferred-height;
+                name := Label { width: 100%; text: episode.song.title; font-size: 15px; font-weight: 600; wrap: word-wrap; max-height: 40px; color: root.current ? Theme.primary : Theme.on-surface; }
+                TouchArea { mouse-cursor: pointer; clicked => { root.details(); } }
+            }
+            if episode.about != "": Muted { text: episode.about; wrap: word-wrap; max-height: 36px; }
+            if root.started: Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.secondary-container;
+                Rectangle { x: 0; width: parent.width * clamp(root.part, 0, 1); height: 100%; border-radius: 2px; background: Theme.primary; }
+            }
+            Muted { text: (root.played ? "✓ Riprodotto" + (episode.stats != "" ? " • " : "") : "") + (episode.stats != "" ? episode.stats : root.played ? "" : episode.song.length); }
+        }
+        VerticalLayout { alignment: center; IconButton { label: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at({ kind: Kind.song, song: episode.song }, self.absolute-position.x, self.absolute-position.y + 40px); } } }
+    }
+}
+
+// I dettagli di un episodio, sopra alla pagina.
+component Details inherits Rectangle {
+    in property <Episode> episode;
+    callback closed();
+    callback play();
+    background: #00000099;
+    TouchArea { clicked => { root.closed(); } }
+    Rectangle {
+        width: min(root.width - 32px, 560px);
+        height: min(root.height - 32px, content.preferred-height);
+        border-radius: Theme.extra-large;
+        background: Theme.container-high;
+        clip: true;
+        TouchArea { }
+        ScrollView {
+            content-width: self.visible-width;
+            content := VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                alignment: start;
+                Rectangle {
+                    height: (parent.width - 40px) * 9 / 16;
+                    border-radius: Theme.large;
+                    clip: true;
+                    Art { width: 100%; height: 100%; border-radius: 0px; song: episode.song; }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 4px;
+                        Label { text: episode.song.title; font-size: 20px; font-weight: 700; wrap: word-wrap; overflow: clip; }
+                        Muted { text: episode.song.artist; }
+                        Muted { text: episode.stats; }
+                    }
+                    VerticalLayout { alignment: center; Button { text: "Riproduci"; tonal: true; icon: @image-url("../assets/icons/play.svg"); clicked => { root.play(); } } }
+                }
+                Text { text: episode.about != "" ? episode.about : "Nessuna descrizione disponibile per questo episodio."; wrap: word-wrap; font-size: 14px; color: Theme.on-surface-variant; }
+                HorizontalLayout { alignment: end; Button { text: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.closed(); } } }
+            }
+        }
+    }
+}
+
+// Raccolta, podcast o canale: copertina, nome e freccia.
+component ShowRow inherits Rectangle {
+    in property <Item> item;
+    in property <length> art: 64px;
+    height: root.art + 24px;
+    border-radius: 18px;
+    background: Theme.container.mix(Theme.on-surface, tap.pressed ? 88% : tap.has-hover ? 94% : 100%);
+    accessible-role: button;
+    accessible-label: item.song.title;
+    accessible-action-default => { Nav.show(root.item); }
+    if item.kind != Kind.artist: Art { x: 12px; width: root.art; height: self.width; border-radius: Theme.small; song: item.song; }
+    if item.kind == Kind.artist: ArtistArt { x: 12px; width: root.art; height: self.width; song: item.song; }
+    VerticalLayout {
+        x: root.art + 26px; width: root.width - self.x - 92px;
+        alignment: center;
+        spacing: 2px;
+        Label { text: item.song.title; font-size: 16px; font-weight: 600; }
+        Muted { text: item.song.artist; }
+    }
+    tap := TouchArea {
+        clicked => { Nav.show(root.item); }
+        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at(root.item, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+    }
+    IconButton { x: root.width - 84px; label: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
+    Icon { x: root.width - 40px; source: @image-url("../assets/icons/chevron.svg"); tint: Theme.on-surface-variant; }
+}
+
+component Section inherits HorizontalLayout {
+    in property <string> text;
+    padding-left: 4px; padding-top: 10px;
+    Label { text: root.text; font-size: 14px; font-weight: 600; color: Theme.primary; }
+}
+
+export component PodcastsPage inherits Rectangle {
+    property <bool> searching: search.text != "";
+    property <int> columns: max(2, floor((scroll.visible-width - 40px) / 190px));
+    property <length> edge: Look.compact ? 16px : 28px;
+    property <bool> all: Podcasts.tab == -1;
+    property <int> across: scroll.visible-width > 760px ? 2 : 1;
+    property <length> cell: (scroll.visible-width - root.edge * 2 - (root.across - 1) * 8px) / root.across;
+    property <bool> reading;
+    property <Episode> read;
+    property <int> from;
+    property <int> read-at;
+    function begin(from: int, at: int) {
+        if from == 0 { Podcasts.play-found(at); } else if from == 1 { Podcasts.play-going(at); } else { Podcasts.play-kept(at); }
+    }
+    function look-at(one: Episode, from: int, at: int) { root.read = one; root.from = from; root.read-at = at; root.reading = true; }
+    scroll := ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            padding: root.edge;
+            spacing: 12px;
+            alignment: start;
+            PageTitle { title: "Podcast"; }
+            search := Field { hint: "Cerca podcast ed episodi"; edited(text) => { Catalog.search-podcasts(text); } }
+
+            if root.searching && Catalog.podcasts.length == 0 && Catalog.searching-podcasts: SkeletonShelf { side: scroll.visible-width / root.columns - 24px; }
+            if root.searching && Catalog.podcasts.length == 0 && Podcasts.found.length == 0 && !Catalog.searching-podcasts: Muted { height: 120px; horizontal-alignment: center; text: "Nessun risultato"; }
+            if root.searching && Catalog.podcasts.length > 0: Section { text: "Podcast"; }
+            if root.searching: FlexboxLayout {
+                for item in Catalog.podcasts: Card {
+                    width: (scroll.visible-width - root.edge * 2) / root.columns - 0.5px;
+                    item: item;
+                    clicked => { Nav.show(item); }
+                    start => { Player.start(item); }
+                    menu(x, y) => { Nav.open-menu-at(item, x, y); }
+                }
+            }
+            if root.searching && Podcasts.found.length > 0: Section { text: "Episodi"; }
+            if root.searching: VerticalLayout {
+                spacing: 3px;
+                for one[i] in Podcasts.found: EpisodeRow { episode: one; first: i == 0; last: i == Podcasts.found.length - 1; play => { root.begin(0, i); } details => { root.look-at(one, 0, i); } }
+            }
+
+            if !root.searching: ChipRow {
+                options: ["Episodi", "Canali", "Scaricati"];
+                selected: Podcasts.tab;
+                picked(i) => { Podcasts.tab = Podcasts.tab == i ? -1 : i; }
+            }
+            if !root.searching && (root.all || Podcasts.tab == 0): FlexboxLayout {
+                spacing: 8px;
+                for item in Podcasts.lists: ShowRow { width: root.cell - 0.5px; item: item; art: 56px; }
+            }
+            if !root.searching && (root.all || Podcasts.tab == 0) && Podcasts.going.length > 0: Section { text: "Continua ad ascoltare"; }
+            if !root.searching && (root.all || Podcasts.tab == 0): VerticalLayout {
+                spacing: 3px;
+                for one[i] in Podcasts.going: EpisodeRow { episode: one; first: i == 0; last: i == Podcasts.going.length - 1; play => { root.begin(1, i); } details => { root.look-at(one, 1, i); } }
+            }
+            if !root.searching && (root.all || Podcasts.tab == 0) && Podcasts.shows.length > 0: Section { text: "Podcast"; }
+            if !root.searching && (root.all || Podcasts.tab == 0): FlexboxLayout {
+                spacing: 8px;
+                for item in Podcasts.shows: ShowRow { width: root.cell - 0.5px; item: item; }
+            }
+            if !root.searching && (root.all || Podcasts.tab == 0) && Podcasts.shows.length == 0: Muted { height: 90px; horizontal-alignment: center; text: "Cerca un podcast e salvalo: lo ritrovi qui"; }
+            if !root.searching && (root.all || Podcasts.tab == 1) && Podcasts.channels.length > 0: Section { text: "Canali"; }
+            if !root.searching && (root.all || Podcasts.tab == 1): FlexboxLayout {
+                spacing: 8px;
+                for item in Podcasts.channels: ShowRow { width: root.cell - 0.5px; item: item; }
+            }
+            if !root.searching && Podcasts.tab == 1 && Podcasts.channels.length == 0: Muted { height: 90px; horizontal-alignment: center; text: "I canali dei podcast che salvi compaiono qui"; }
+            if !root.searching && (Podcasts.tab == 2 || (root.all && Podcasts.kept.length > 0)): Section { text: "Episodi scaricati"; }
+            if !root.searching && Podcasts.tab == 2: Field { hint: "Cerca episodi"; text <=> Podcasts.kept-query; edited => { Podcasts.arrange-kept(); } }
+            if !root.searching && (Podcasts.tab == 2 || (root.all && Podcasts.kept.length > 0)): HorizontalLayout {
+                spacing: 8px;
+                ChipRow {
+                    options: ["Data", "Nome", "Autore"];
+                    selected: Podcasts.kept-sort;
+                    picked(i) => { if Podcasts.kept-sort == i { Podcasts.kept-down = !Podcasts.kept-down; } else { Podcasts.kept-sort = i; } Podcasts.arrange-kept(); }
+                }
+                IconButton { label: Podcasts.kept-down ? "Metti in ordine crescente" : "Metti in ordine decrescente"; filled: true; icon: Podcasts.kept-down ? @image-url("../assets/icons/down.svg") : @image-url("../assets/icons/up.svg"); clicked => { Podcasts.kept-down = !Podcasts.kept-down; Podcasts.arrange-kept(); } }
+                IconButton { label: "Casuale"; filled: true; enabled: Podcasts.kept.length > 0; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Podcasts.shuffle-kept(); } }
+            }
+            if !root.searching && Podcasts.tab == 2 && Podcasts.kept.length == 0: Muted { height: 90px; horizontal-alignment: center; text: Podcasts.kept-query != "" ? "Nessun risultato" : "Nessun episodio scaricato"; }
+            if !root.searching && (root.all || Podcasts.tab == 2): VerticalLayout {
+                spacing: 3px;
+                for one[i] in Podcasts.kept: EpisodeRow { episode: one; first: i == 0; last: i == Podcasts.kept.length - 1; play => { root.begin(2, i); } details => { root.look-at(one, 2, i); } }
+            }
+        }
+    }
+    if root.reading: Details { episode: root.read; closed => { root.reading = false; } play => { root.reading = false; root.begin(root.from, root.read-at); } }
+}
+
+// La testata di un podcast.
+component PodcastHead inherits VerticalLayout {
+    in-out property <bool> looking;
+    property <bool> wide: self.width > 620px;
+    property <bool> long;
+    property <Song> song: Nav.item.song;
+    padding: Look.compact ? 16px : 28px; padding-top: 72px;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: root.wide ? 24px : 16px;
+        VerticalLayout { alignment: start; Art { width: root.wide ? 160px : 96px; height: self.width; border-radius: 16px; song: root.song; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 6px;
+            Label { text: root.song.title; font-size: root.wide ? 32px : 22px; font-weight: 800; wrap: word-wrap; max-height: root.wide ? 120px : 84px; }
+            Rectangle {
+                height: 24px;
+                Label { x: 0; width: min(parent.width, self.preferred-width); text: Podcasts.author != "" ? Podcasts.author : "Podcast"; font-weight: 600; color: Podcasts.has-author ? Theme.primary : Theme.on-surface-variant; }
+                TouchArea { enabled: Podcasts.has-author; mouse-cursor: Podcasts.has-author ? pointer : default; clicked => { Podcasts.show-author(); } }
+            }
+        }
+    }
+    if Podcasts.about != "": VerticalLayout {
+        spacing: 4px;
+        Text { text: Podcasts.about; wrap: word-wrap; overflow: elide; font-size: 14px; color: Theme.on-surface-variant; max-height: root.long ? 100000px : 57px; }
+        HorizontalLayout { alignment: start; Button { text: root.long ? "Mostra meno" : "Mostra di più"; icon: root.long ? @image-url("../assets/icons/up.svg") : @image-url("../assets/icons/down.svg"); clicked => { root.long = !root.long; } } }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button { text: root.wide ? "Riproduci l'ultimo" : "Ultimo"; tonal: true; enabled: Podcasts.episodes.length > 0; icon: @image-url("../assets/icons/play.svg"); clicked => { Podcasts.play-latest(); } }
+        Button { text: Catalog.saved ? "Salvato" : "Salva"; tonal: true; icon: Catalog.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/add.svg"); clicked => { Catalog.save(); } }
+        IconButton { label: root.looking ? "Chiudi la ricerca" : "Cerca episodi"; filled: true; selected: root.looking; icon: root.looking ? @image-url("../assets/icons/close.svg") : @image-url("../assets/icons/search.svg"); clicked => { root.looking = !root.looking; if !root.looking && Podcasts.query != "" { Podcasts.query = ""; Podcasts.search-inside(); } } }
+        IconButton { label: Lists.opened-kept ? "Togli gli scarichi" : "Scarica"; filled: true; selected: Lists.opened-kept; icon: Lists.opened-kept ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); clicked => { Lists.save-opened(); } }
+        IconButton { label: "Condividi podcast"; filled: true; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share(Nav.item); } }
+        IconButton { label: "Altro"; filled: true; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(Nav.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
+    }
+    if root.looking: Field { hint: "Cerca episodi"; text <=> Podcasts.query; edited => { Podcasts.search-inside(); } }
+    if Podcasts.loading: SkeletonRows { }
+    if Podcasts.error != "": VerticalLayout {
+        spacing: 12px;
+        Muted { text: Podcasts.error; horizontal-alignment: center; }
+        HorizontalLayout { alignment: center; Button { text: "Riprova"; tonal: true; icon: @image-url("../assets/icons/repeat.svg"); clicked => { Podcasts.retry(); } } }
+    }
+    if !Podcasts.loading && Podcasts.error == "" && Podcasts.episodes.length == 0 && !Podcasts.more: Muted { height: 80px; horizontal-alignment: center; text: Podcasts.query != "" ? "Nessun risultato" : "Qui non c'è ancora niente"; }
+}
+
+export component PodcastPage inherits Rectangle {
+    property <int> count: Podcasts.episodes.length;
+    property <bool> looking;
+    property <bool> reading;
+    property <int> read;
+    property <length> edge: Look.compact ? 8px : 20px;
+    // Manca poco alla fine: si chiede la pagina dopo.
+    property <bool> near: Podcasts.more && -scroll.content-y + scroll.visible-height > scroll.content-height - 900px;
+    property <int> asked: root.near ? root.count + 1 : 0;
+    changed asked => { if root.asked > 0 { Podcasts.load-more(); } }
+    background: Theme.surface;
+    scroll := ListView {
+        for n in root.count + 2: VerticalLayout {
+            if n == 0: PodcastHead { looking <=> root.looking; }
+            if n > 0 && n <= root.count: VerticalLayout {
+                padding-left: root.edge; padding-right: root.edge; padding-bottom: 3px;
+                EpisodeRow {
+                    episode: Podcasts.episodes[n - 1];
+                    first: n == 1;
+                    last: n == root.count;
+                    play => { Podcasts.play(n - 1); }
+                    details => { root.read = n - 1; root.reading = true; }
+                }
+            }
+            if n == root.count + 1: Muted { height: Podcasts.more && !Podcasts.loading ? 64px : 24px; horizontal-alignment: center; vertical-alignment: center; text: Podcasts.more && !Podcasts.loading ? "Carico altri episodi…" : ""; }
+        }
+    }
+    IconButton { x: 8px; y: 12px; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    if root.reading: Details { episode: Podcasts.episodes[root.read]; closed => { root.reading = false; } play => { root.reading = false; Podcasts.play(root.read); } }
+}

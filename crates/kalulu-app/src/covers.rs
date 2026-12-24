@@ -27,6 +27,26 @@ const HAZE: u32 = 72;
 const WORKERS: usize = 6;
 const MAX_BYTES: u64 = 10 << 20;
 const MEMORY_LIMIT: usize = 400;
+/// Le copertine che stanno dentro al programma, come `interna:radio`.
+pub const BUILT_IN: &str = "interna:";
+/// Quattro copertine in una: gli indirizzi, uno per riga.
+const MOSAIC: &str = "mosaico:";
+
+macro_rules! drawn {
+    ($($name:literal),*) => { [$(($name, include_bytes!(concat!("../assets/covers/library_cover_", $name, ".webp")) as &[u8])),*] };
+}
+
+/// L'immagine di una copertina interna.
+pub fn built_in(url: &str) -> Option<&'static [u8]> {
+    let all = drawn!["liked", "downloaded", "top100", "cached", "uploaded", "podcasts", "episodes_for_later", "radio", "history", "local"];
+    let name = url.strip_prefix(BUILT_IN)?;
+    all.into_iter().find(|c| c.0 == name).map(|c| c.1)
+}
+
+/// L'indirizzo della copertina di una playlist: quattro insieme, o la prima se sono meno.
+pub fn mosaic(urls: Vec<String>) -> Option<String> {
+    if urls.len() >= 4 { Some(format!("{MOSAIC}{}", urls[..4].join("\n"))) } else { urls.into_iter().next() }
+}
 
 #[derive(Clone)]
 pub struct Cover {
@@ -114,7 +134,7 @@ impl Covers {
     /// Chiede una copertina, se non c'è già. Quelle urgenti passano davanti.
     pub fn ask(&mut self, url: &str, side: u32, urgent: bool) {
         let key = (url.to_owned(), side);
-        if !(url.starts_with("https://") || local(url).is_some()) || self.ready.contains_key(&key) || !self.asked.insert(key.clone()) {
+        if !(url.starts_with("https://") || url.starts_with(BUILT_IN) || url.starts_with(MOSAIC) || local(url).is_some()) || self.ready.contains_key(&key) || !self.asked.insert(key.clone()) {
             return;
         }
         let mut q = self.queue.0.lock().unwrap();
@@ -167,6 +187,28 @@ pub fn picture(dir: &Path, url: &str) -> Option<(image::RgbImage, [u8; 3])> {
 }
 
 fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
+    if let Some(urls) = key.0.strip_prefix(MOSAIC) {
+        let part = if key.1 >= LARGE { LARGE } else { key.1 };
+        let mut whole = image::RgbImage::new(part, part);
+        let mut any = false;
+        for (i, url) in urls.lines().take(4).enumerate() {
+            // Alla misura delle liste: di solito è già sul disco.
+            let one = load(agent, dir, (url.into(), if key.1 >= LARGE { LARGE } else { SMALL }));
+            let Some(p) = one.pixels else { continue };
+            let raw = p.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+            let Some(one) = image::RgbImage::from_raw(p.width(), p.height(), raw) else { continue };
+            let (half, i) = (part / 2, i as u32);
+            image::imageops::replace(&mut whole, &image::imageops::thumbnail(&one, half, half), (i % 2 * half).into(), (i / 2 * half).into());
+            any = true;
+        }
+        if !any {
+            return Loaded { key, pixels: None, haze: None, veil: None, tint: Rgb::new(0, 0, 0) };
+        }
+        return finish(key, image::DynamicImage::ImageRgb8(whole));
+    }
+    if let Some(picture) = built_in(&key.0).and_then(|b| image::load_from_memory(b).ok()) {
+        return finish(key, picture);
+    }
     let mut hasher = DefaultHasher::new();
     key.hash(&mut hasher);
     let file = dir.join(format!("{:016x}", hasher.finish()));
@@ -190,6 +232,11 @@ fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
     if let (true, Some(data)) = (fresh, &data) {
         std::fs::write(&file, data).ok();
     }
+    finish(key, picture)
+}
+
+/// Dall'immagine letta a quella pronta per lo schermo.
+fn finish(key: Key, picture: image::DynamicImage) -> Loaded {
     let ready = if key.1 == HERO {
         let widest = (picture.height() as f32 * WIDEST) as u32;
         let spare = picture.width().saturating_sub(widest);
@@ -301,6 +348,27 @@ mod tests {
         );
         let video = "https://i.ytimg.com/vi/abc/hq720.jpg?sqp=xyz";
         assert_eq!(sized(video, 226), video);
+    }
+
+    #[test]
+    fn four_covers_make_one() {
+        let dir = std::env::temp_dir().join(format!("kalulu-mosaico-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let urls: Vec<String> = [[250, 0, 0], [0, 250, 0], [0, 0, 250], [250, 250, 0]]
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let file = dir.join(format!("{i}.png"));
+                image::RgbImage::from_pixel(8, 8, image::Rgb(c)).save(&file).unwrap();
+                file.to_string_lossy().into_owned()
+            })
+            .collect();
+        assert_eq!(mosaic(urls[..3].to_vec()).as_deref(), Some(urls[0].as_str()));
+        let agent = ureq::Agent::config_builder().build().into();
+        let pixels = load(&agent, &dir, (mosaic(urls).unwrap(), SMALL)).pixels.unwrap();
+        let at = |x: usize, y: usize| pixels.as_slice()[y * SMALL as usize + x];
+        assert!(at(20, 20).r > 200 && at(200, 20).g > 200 && at(20, 200).b > 200 && at(200, 200).r > 200);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

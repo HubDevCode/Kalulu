@@ -2,18 +2,14 @@ import { Theme, Look } from "theme.slint";
 import { Player } from "state.slint";
 import { Icon, Label, Muted, IconButton, ChipRow, Slider, Switch } from "widgets.slint";
 
-// Un tratto del visualizer: pieno se ha lo spessore a zero.
-export struct Trace { path: string, color: color, width: float }
-
 // Il visualizer: le scene le calcola il motore, qui si disegnano.
 export global Show {
-    in property <[Trace]> traces;
+    // La scena già disegnata.
+    in property <image> scene;
     in property <[string]> styles;
     in property <[string]> palettes;
-    in property <float> bass;
     // Diametro della copertina al centro; zero se la scena non la vuole.
     in property <length> core;
-    in property <color> glow;
     in-out property <int> style;
     in-out property <int> palette;
     in-out property <bool> cover: true;
@@ -35,20 +31,7 @@ export component Stage inherits Rectangle {
     property <length> h: root.height;
     changed w => { Show.room(root.width, root.height); }
     changed h => { Show.room(root.width, root.height); }
-    Rectangle {
-        property <length> size: max(root.width, root.height) * (0.9 + 0.35 * Show.bass);
-        x: (root.width - self.size) / 2; y: (root.height - self.size) / 2;
-        width: self.size; height: self.size;
-        background: @radial-gradient(circle, Show.glow.with-alpha(0.16 + 0.4 * Show.bass) 0%, Show.glow.with-alpha(0%) 70%);
-    }
-    for t in Show.traces: Path {
-        width: 100%; height: 100%;
-        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
-        commands: t.path;
-        fill: t.width == 0 ? t.color : transparent;
-        stroke: t.width == 0 ? transparent : t.color;
-        stroke-width: t.width * 1px;
-    }
+    Image { width: 100%; height: 100%; source: Show.scene; image-fit: fill; }
     if Show.core > 0: Rectangle {
         width: Show.core; height: self.width;
         border-radius: self.width / 2;

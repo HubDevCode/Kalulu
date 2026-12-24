@@ -46,6 +46,11 @@ export component IconButton inherits Rectangle {
     in property <bool> filled;
     in property <color> ink: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant;
     callback clicked;
+    // Tenuto premuto, se `holds`.
+    in property <bool> holds;
+    callback held;
+    property <bool> kept;
+    Timer { interval: 500ms; running: root.holds && touch.pressed && !root.kept; triggered => { root.kept = true; root.held(); } }
     width: 40px;
     height: 40px;
     opacity: root.enabled ? 1 : 0.38;
@@ -60,7 +65,7 @@ export component IconButton inherits Rectangle {
     StateLayer { border-radius: root.border-radius; hover: touch.has-hover; pressed: touch.pressed; }
     Icon { source: root.icon; tint: root.ink; }
     out property <bool> has-hover: touch.has-hover;
-    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    touch := TouchArea { enabled: root.enabled; clicked => { if !root.kept { root.clicked(); } root.kept = false; } }
 }
 
 // Pulsante con icona e scritta. `tonal` ha lo sfondo, altrimenti è solo testo.
@@ -424,6 +429,14 @@ component Sleeve inherits Rectangle {
     }
 }
 
+// Dice che la scheda viene da Spotify.
+export component SpotifyMark inherits Rectangle {
+    width: 24px; height: 24px;
+    border-radius: 12px;
+    background: #000000b0;
+    Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/spotify.svg"); tint: #1ed760; }
+}
+
 export component Card inherits Rectangle {
     in property <Item> item;
     callback clicked;
@@ -450,6 +463,7 @@ export component Card inherits Rectangle {
             song: item.song;
         }
     }
+    if item.song.spotify: SpotifyMark { x: 14px; y: 14px; }
     VerticalLayout {
         x: 8px; y: root.side + 18px;
         width: root.side;
@@ -682,9 +696,9 @@ export component Transport inherits HorizontalLayout {
     spacing: 8px;
     alignment: center;
     VerticalLayout { alignment: center; IconButton { label: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Player.shuffle; clicked => { Player.toggle-shuffle(); } } }
-    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Precedente"; filled: true; icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
+    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Precedente"; filled: true; holds: true; held => { Player.change(-1); } icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
     PlayButton { size: root.size; playing: root.playing; waiting: Player.waiting; clicked => { Player.toggle(); } }
-    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Successivo"; filled: true; icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
+    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Successivo"; filled: true; holds: true; held => { Player.change(1); } icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
     VerticalLayout { alignment: center; IconButton { label: Player.repeat == 2 ? "Ripeti il brano" : "Ripeti"; icon: Player.repeat == 2 ? @image-url("../assets/icons/repeat-one.svg") : @image-url("../assets/icons/repeat.svg"); selected: Player.repeat > 0; clicked => { Player.cycle-repeat(); } } }
 }
 

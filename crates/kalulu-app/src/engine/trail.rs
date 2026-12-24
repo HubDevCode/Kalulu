@@ -46,6 +46,9 @@ pub(super) fn connect(app: &App) {
             e.ui(|app| {
                 let nav = app.global::<Nav>();
                 e.trail.borrow_mut().visit(nav.get_page(), nav.get_item());
+                if nav.get_page() == Page::Podcasts {
+                    e.show_podcasts();
+                }
             })
         })
     });

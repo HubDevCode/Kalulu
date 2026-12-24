@@ -134,6 +134,10 @@ pub trait Library: Send + Sync {
     fn open_common(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError> {
         self.open(song, excluded)
     }
+    /// Da che millisecondo riprende, per gli episodi lasciati a metà.
+    fn resume(&self, _: &Song) -> u64 {
+        0
+    }
     /// Consigli da mettere in coda dopo questo brano.
     fn radio(&self, song: &Song) -> Result<More, OpenError>;
     /// La pagina dopo di una radio.
@@ -155,6 +159,8 @@ pub trait Library: Send + Sync {
 pub type Files = Box<dyn Fn(&Song) -> Option<(Meta, PathBuf)> + Send + Sync>;
 /// Toglie i brani bloccati dai consigli.
 pub type Filter = Box<dyn Fn(Vec<Song>) -> Vec<Song> + Send + Sync>;
+/// Dice da dove riprende un episodio, in millisecondi.
+pub type Resume = Box<dyn Fn(&Song) -> u64 + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Preferences {
@@ -171,6 +177,7 @@ pub struct Online {
     pub cache: AudioCache,
     files: Files,
     filter: Filter,
+    resume: std::sync::OnceLock<Resume>,
     preferences: std::sync::Mutex<Preferences>,
 }
 
@@ -181,8 +188,14 @@ impl Online {
             cache,
             files,
             filter,
+            resume: Default::default(),
             preferences: Default::default(),
         })
+    }
+
+    /// Si sceglie una volta sola, prima di ascoltare.
+    pub fn set_resume(&self, resume: Resume) {
+        self.resume.set(resume).ok();
     }
 
     pub fn set_preferences(&self, preferences: Preferences) {
@@ -263,6 +276,10 @@ impl Online {
 }
 
 impl Library for Online {
+    fn resume(&self, song: &Song) -> u64 {
+        self.resume.get().map_or(0, |resume| resume(song))
+    }
+
     fn open(&self, song: &Song, excluded: &HashSet<String>) -> Result<Opened, OpenError> {
         self.open_as(song, excluded, false)
     }

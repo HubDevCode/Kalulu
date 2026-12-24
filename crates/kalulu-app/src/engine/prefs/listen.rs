@@ -81,6 +81,7 @@ impl Engine {
                 Row::toggle("keep-paused", "Mantieni la pausa al cambio brano", "Mantiene la pausa quando salti o selezioni un altro brano dal dispositivo", p.keep_paused, |s, on| s.player.keep_paused = on),
                 Row::toggle("skip-error", "Salta in caso di errore", "Continua la riproduzione quando non è possibile riprodurre un brano", p.skip_on_error, |s, on| s.player.skip_on_error = on),
                 Row::slider("seek", "Intervallo di scorrimento", "Di quanto vanno avanti e indietro le frecce della tastiera", c.seek_seconds as f32, 5.0, (5.0, 30.0, 5.0), format!("{} s", c.seek_seconds), |s, v| s.choices.seek_seconds = v as i32),
+                Row::toggle("podcast-skip", "Avanzamento rapido podcast al salto", "Negli episodi Avanti e Indietro spostano la riproduzione della durata impostata. Tieni premuto il tasto per cambiare episodio", c.podcast_skip, |s, on| s.choices.podcast_skip = on),
                 Row::switch("varispeed", "Varispeed", "Collega la tonalità alla velocità per accelerare e rallentare come su un nastro", p.linked_pitch, |e, on| e.bend(|s| s.linked_pitch = on)),
                 Row::knob("speed", "Velocità di riproduzione", "", p.speed as f32, 1.0, (0.5, 2.0, 0.05), format!("{}×", comma(p.speed as f32, 2)), |e, v| e.bend(|s| s.speed = f64::from(v))),
                 Row::knob("pitch", "Tono (semitoni)", "", tone, 0.0, (-12.0, 12.0, 0.5), format!("{}{}", if tone > 0.01 { "+" } else { "" }, comma(tone, 1)), |e, v| {
