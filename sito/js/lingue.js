@@ -43,8 +43,8 @@ window.LINGUE = {
  "duep": "Sul computer hai menu, coda, testo e visualizer affiancati. Stringi la finestra e diventa quella di un telefono, coi pannelli che salgono dal basso.",
  "duen": "La versione per Android è in arrivo.",
  "pr": "Provala adesso",
- "prp": "Questa è la home, rifatta nella pagina. Tocca una copertina: la musica è vera, e i colori la seguono.",
- "prn": "Musica di Kevin MacLeod (<a href=\"https://incompetech.com\">incompetech.com</a>, <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>) e Broke For Free (<a href=\"https://creativecommons.org/licenses/by/3.0/\">CC BY 3.0</a>), in estratti di 90 secondi. La registrazione di Enrico Caruso, del 1908 circa, è di pubblico dominio. <a href=\"audio/CREDITI.txt\">Tutti i crediti</a>.",
+ "prp": "Questa è la home, rifatta nella pagina. Tocca una copertina: brani interi, copertine vere, testi sincronizzati e filmati Canvas e video veri in loop, coi colori che li seguono.",
+ "prn": "Brani interi di Kevin MacLeod (<a href=\"https://incompetech.com\">incompetech.com</a>, <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>) e Broke For Free (<a href=\"https://creativecommons.org/licenses/by/3.0/\">CC BY 3.0</a>), più registrazioni di pubblico dominio di Enrico Caruso e Tom Lehrer con testi sincronizzati. Copertine vere e filmati Canvas e video in loop da Wikimedia Commons. <a href=\"audio/CREDITI.txt\">Audio</a> · <a href=\"img/CREDITI.txt\">Copertine</a> · <a href=\"video/CREDITI.txt\">Video</a>.",
  "te": "Canta la parola giusta",
  "tep": "Kalulu cerca il testo in dieci fonti e, quando ci sono i tempi, accende una parola alla volta.",
  "te1": "Traduzione sotto a ogni riga",
@@ -152,7 +152,7 @@ window.LINGUE = {
  "sa3": "Una playlist è un quadrato intero",
  "slp": "Kalulu ha licenza <a href=\"https://www.gnu.org/licenses/gpl-3.0.html\" rel=\"noreferrer\">GPL-3.0</a>. È scritto in Rust e deriva dal lavoro di <a href=\"https://github.com/FrancescoGrazioso/Meld\" rel=\"noreferrer\">Meld</a>, <a href=\"https://github.com/MetrolistGroup/Metrolist\" rel=\"noreferrer\">Metrolist</a> e <a href=\"https://github.com/MetrolistGroup/innertubex\" rel=\"noreferrer\">InnerTubeX</a>.",
  "p3": "Carattere <a href=\"font/OFL.txt\">Google Sans Flex</a>, licenza OFL. Icone Material, licenza Apache 2.0.",
- "p2": "Nelle immagini dell’app brani, artisti e numeri sono inventati. Le foto di Enrico Caruso, Billie Holiday, Django Reinhardt, Ella Fitzgerald e Louis Armstrong sono di pubblico dominio (<a href=\"img/CREDITI.txt\">crediti</a>) e non indicano un loro legame con Kalulu.",
+ "p2": "Nelle immagini dell’app brani, artisti e numeri sono inventati, e il mix del DJ è composto al momento nel browser. Copertine, registrazioni, testi sincronizzati e filmati Canvas della home di prova sono veri e a licenza libera (<a href=\"img/CREDITI.txt\">copertine</a>, <a href=\"audio/CREDITI.txt\">audio</a>, <a href=\"video/CREDITI.txt\">video</a>) e non indicano un legame tra quegli artisti e Kalulu.",
  "x0": "Kalulu, torna all'inizio",
  "x1": "Sezioni",
  "x2": "Passa al tema chiaro",
@@ -289,9 +289,22 @@ window.LINGUE = {
  "h.scegli": "Scegli un file",
  "h.nb": "{n} brani",
  "h.nb1": "1 brano",
- "h.pieno": "Questa pagina è un’immagine dell’app."
+ "h.pieno": "Questa pagina è un’immagine dell’app.",
+ "h.satira": "Satira",
+ "x29": "Aspetto del player",
+ "x30": "Testo sincronizzato",
+ "x31": "Chiudi",
+ "x32": "Questo brano non ha testo sincronizzato",
+ "x33": "Filmati Canvas veri",
+ "x34": "Tocca per passare tra copertina, vinile, Canvas e video"
 },
   en: {
+ "x29": "Player aspect",
+ "x30": "Timed lyrics",
+ "x31": "Close",
+ "x32": "No timed lyrics for this song",
+ "x33": "Real Canvas videos",
+ "x34": "Tap to switch between cover, vinyl, Canvas and video",
  "n.kalulu": "Kalulu",
  "n.dentro": "Inside the player",
  "n.prova": "Try the home",
@@ -365,6 +378,7 @@ window.LINGUE = {
  "h.scegli": "Choose a file",
  "h.nb": "{n} songs",
  "h.nb1": "1 song",
- "h.pieno": "This page is a picture of the app."
+ "h.pieno": "This page is a picture of the app.",
+ "h.satira": "Satire"
 },
 };

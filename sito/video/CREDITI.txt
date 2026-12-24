@@ -4,7 +4,7 @@ Real footage from Wikimedia Commons, centre-cropped to a square (8 s, 480x480, H
 
 
 onde.mp4  Devil's Churn 01.ogv  |  CC BY-SA 4.0  |  Joe Mabel  |  https://commons.wikimedia.org/wiki/File:Devil%27s_Churn_01.ogv
-notte.mp4  City at night.webm  |  CC BY 3.0  |  https://www.youtube.com/user/Editor  |  https://commons.wikimedia.org/wiki/File:City_at_night.webm
+notte.mp4  City at night.webm  |  CC BY 3.0  |  Editor  |  https://commons.wikimedia.org/wiki/File:City_at_night.webm
 chicago.mp4  Night view of Chicago.webm  |  CC BY 2.0  |  Julian Boed  |  https://commons.wikimedia.org/wiki/File:Night_view_of_Chicago.webm
 aurora.mp4  Aurora Borealis Pass over the United States at Night.ogv  |  Public domain  |  ISS Expedition 29 crew  |  https://commons.wikimedia.org/wiki/File:Aurora_Borealis_Pass_over_the_United_States_at_Night.ogv
 fiori.mp4  Bees on flowers.webm  |  CC0  |  J. M. Pearson  |  https://commons.wikimedia.org/wiki/File:Bees_on_flowers.webm

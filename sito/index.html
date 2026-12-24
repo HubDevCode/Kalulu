@@ -44,6 +44,8 @@
 <script defer src="js/musica.js"></script>
 <script defer src="js/giro.js"></script>
 <script defer src="js/pagina.js"></script>
+<script defer src="js/parole.js"></script>
+<script defer src="js/filmi.js"></script>
 <script defer src="js/prova.js"></script>
 </head>
 <body>
@@ -156,11 +158,11 @@
 <section class="provala blocco" id="prova" data-brano="gufo" data-nome="prova" aria-labelledby="t-prova">
   <div class="provala-testo">
     <h2 id="t-prova" data-t="pr">Try it right here</h2>
-    <p class="solo-js" data-t="prp">This is the home screen, rebuilt in the page. Tap a cover: the music is real, and the colours follow it.</p>
+    <p class="solo-js" data-t="prp">This is the home screen, rebuilt in the page. Tap a cover for real full-length music, real artwork, timed lyrics and real looping Canvas and video clips: the colours follow them.</p>
   </div>
   <img class="solo-ferma" src="img/en/app-home.webp" data-img="home" width="1440" height="900" loading="lazy" alt="Kalulu’s home screen, with quick access, the song playing, its lyrics and the queue." data-ta="alt:x4">
   <div class="scatola solo-js"><div class="app" id="app">
-    <div class="k-cima"><button type="button" class="k-tondo" data-pagina="libreria" aria-label="Your library" data-ta="aria-label:k.a1"><svg><use href="#i-menu"/></svg></button><p><svg class="scritta" viewBox="4 -52.5 395 55" aria-hidden="true"><use href="#scritta"/></svg><span data-t="k.ciao">Hi</span></p><button type="button" class="k-tondo" data-pagina="cerca" aria-label="Recognise a song" data-ta="aria-label:k.a2"><svg><use href="#i-visual"/></svg></button><button type="button" class="k-tondo" data-pagina="storia" aria-label="History" data-ta="aria-label:k.a3"><svg><use href="#i-storia"/></svg></button></div>
+    <div class="k-cima"><button type="button" class="k-tondo" data-pagina="libreria" aria-label="Your library" data-ta="aria-label:k.a1"><svg><use href="#i-menu"/></svg></button><p><svg class="scritta" viewBox="4 -52.5 395 55" aria-hidden="true"><use href="#scritta"/></svg><span data-t="k.ciao">Hi</span></p><button type="button" class="k-tondo" data-pagina="cerca" aria-label="Recognise a song" data-ta="aria-label:k.a2"><svg><use href="#i-visual"/></svg></button><button type="button" class="k-tondo" data-pagina="storia" aria-label="History" data-ta="aria-label:k.a3"><svg><use href="#i-storia"/></svg></button><button type="button" class="k-tondo k-parole" aria-label="Timed lyrics" data-ta="aria-label:x30"><svg><use href="#i-nota"/></svg></button></div>
     <nav class="k-menu" aria-label="Pages of the demo home" data-ta="aria-label:x20">
       <div class="k-testa"><svg class="k-muso" viewBox="50 50 560 560" aria-hidden="true"><use href="#coniglio"/></svg><p><svg class="scritta" viewBox="4 -52.5 395 55" aria-hidden="true"><use href="#scritta"/></svg><span data-t="k.ciao">Hi</span></p></div>
       <div class="k-voci">
@@ -187,12 +189,26 @@
     </nav>
     <div class="k-pagina" tabindex="0" role="region" aria-label="Demo home" data-ta="aria-label:x21"></div>
     <div class="k-lato">
-      <button class="k-disco" type="button" aria-label="Switch between cover and vinyl" data-ta="aria-label:x22"><i></i><span></span><svg class="k-braccio" viewBox="0 0 80 160" aria-hidden="true"><path d="M58 20 22 128" stroke="#d4d2d6" stroke-width="5" fill="none"/><circle cx="58" cy="18" r="16" fill="#d9d7db"/><circle cx="58" cy="18" r="8" fill="#77757a"/><path class="k-puntina" d="m22 116 13 8-13 18-13-8z"/></svg></button>
+      <div class="k-aspetti" role="group" data-ta="aria-label:x29" aria-label="Player aspect">
+        <i class="k-indice" aria-hidden="true"></i>
+        <button type="button" data-aspect="copertina" aria-pressed="false" data-t="a1">Cover</button>
+        <button type="button" data-aspect="vinile" aria-pressed="true" data-t="a2">Vinyl</button>
+        <button type="button" data-aspect="canvas" aria-pressed="false" data-t="a3">Canvas</button>
+        <button type="button" data-aspect="video" aria-pressed="false" data-t="a4">Video</button>
+      </div>
+      <button class="k-disco" type="button" aria-label="Tap to switch between cover, vinyl, Canvas and video" data-ta="aria-label:x34"><i></i><span></span><canvas class="k-film" width="480" height="480" aria-hidden="true"></canvas><video class="k-sorgente" muted loop playsinline preload="none" aria-hidden="true"></video><svg class="k-braccio" viewBox="0 0 80 160" aria-hidden="true"><path d="M58 20 22 128" stroke="#d4d2d6" stroke-width="5" fill="none"/><circle cx="58" cy="18" r="16" fill="#d9d7db"/><circle cx="58" cy="18" r="8" fill="#77757a"/><path class="k-puntina" d="m22 116 13 8-13 18-13-8z"/></svg></button>
+      <p class="k-film-nota"></p>
       <p class="k-titolo"></p><p class="k-artista"></p>
-      <div class="k-testo"></div>
+      <div class="k-testo-riga"><div class="k-testo"></div><button class="k-tondo k-parole" type="button" aria-label="Timed lyrics" data-ta="aria-label:x30"><svg><use href="#i-nota"/></svg></button></div>
       <p class="k-coda-testa"><b data-t="k.prossimi">Up next</b><button type="button" data-pagina="coda"><svg><use href="#i-coda"/></svg><span data-t="k.tutta">All</span></button></p>
       <div class="k-coda"></div>
       <canvas class="k-visual" width="592" height="380" aria-hidden="true"></canvas>
+    </div>
+    <div class="k-foglio" hidden></div>
+    <div class="k-sheet" hidden role="dialog" aria-label="Timed lyrics" data-ta="aria-label:x30">
+      <div class="k-sheet-manico" aria-hidden="true"></div>
+      <div class="k-sheet-intesta"><h3 data-t="te">Sing the right word</h3><button class="k-tondo" type="button" aria-label="Close" data-ta="aria-label:x31"><svg><use href="#i-chiudi"/></svg></button></div>
+      <div class="k-sheet-corpo"></div>
     </div>
     <div class="k-player">
       <span class="k-mini" aria-hidden="true"></span><p class="k-nome"><b></b><span></span></p>
@@ -214,7 +230,7 @@
     </div>
     <div class="k-sotto"><button type="button" data-pagina="home"><svg><use href="#i-casa"/></svg><span data-t="k.home">Home</span></button><button type="button" data-pagina="cerca"><svg><use href="#i-cerca"/></svg><span data-t="k.cerca">Search</span></button><button type="button" data-pagina="libreria"><svg><use href="#i-libreria"/></svg><span data-t="k.lib">Library</span></button></div>
   </div></div>
-  <p class="nota solo-js" data-t="prn">Music by Kevin MacLeod (<a href="https://incompetech.com">incompetech.com</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and Broke For Free (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>), in 90-second excerpts. Enrico Caruso’s recording, from around 1908, is in the public domain. <a href="audio/CREDITI.txt">All credits</a>.</p>
+  <p class="nota solo-js" data-t="prn">Full songs by Kevin MacLeod (<a href="https://incompetech.com">incompetech.com</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and Broke For Free (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>), plus public-domain recordings by Enrico Caruso and Tom Lehrer with timed lyrics. Real covers, and real looping Canvas and video clips from Wikimedia Commons. <a href="audio/CREDITI.txt">All credits</a> · <a href="img/CREDITI.txt">Covers</a> · <a href="video/CREDITI.txt">Videos</a>.</p>
 </section>
 
 <!-- 3. I testi, che si accendono scorrendo -->
@@ -424,7 +440,7 @@
   <svg class="scrittona" viewBox="4 -52.5 395 55" role="img" aria-label="Kalulu"><use href="#scritta"/></svg>
   <div class="piede-testo">
     <p data-t="p1">Independent project, not affiliated with or endorsed by Spotify, YouTube, Google or Discord. Trademarks belong to their owners.</p>
-    <p data-t="p2">Songs, artists and figures in the app’s pictures are made up. The photos of Enrico Caruso, Billie Holiday, Django Reinhardt, Ella Fitzgerald and Louis Armstrong are in the public domain (<a href="img/CREDITI.txt">credits</a>) and don’t imply any link between them and Kalulu.</p>
+    <p data-t="p2">The songs, artists and figures in the app’s pictures are made up, and the DJ mix is composed live in the browser. The covers, recordings, timed lyrics and Canvas videos in the demo home are real and freely licensed (<a href="img/CREDITI.txt">cover credits</a>, <a href="audio/CREDITI.txt">audio credits</a>, <a href="video/CREDITI.txt">video credits</a>), and don’t imply any link between those artists and Kalulu.</p>
     <p data-t="p3">Typeface <a href="font/OFL.txt">Google Sans Flex</a>, OFL license. Material icons, Apache 2.0 license.</p>
   </div>
 </footer>

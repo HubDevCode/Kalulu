@@ -2,21 +2,22 @@
    Usa i colori e il motore di pagina.js e l'analisi del suono di musica.js. */
 (() => {
 const { K } = window, { Musica, pagina, T } = K, { brani, tavole } = pagina;
+const PAROLE = K.PAROLE || {}, FILMI = K.FILMI || { CLIP: {}, TRACCE: {} };
 const app = document.getElementById("app"), $ = (s, da = app) => da.querySelector(s), $$ = (s, da = app) => [...da.querySelectorAll(s)];
 const MOTO = document.documentElement.classList.contains("moto"), STRETTO = matchMedia("(max-width: 899px)");
-const CODA = ["gufo", "scimmie", "ascensore", "zitto", "leggero", "cifra", "papera", "indagini", "carta", "caruso"];
-const UMORI = { energia: ["scimmie", "papera", "carta", "leggero"], relax: ["gufo", "ascensore", "leggero", "caruso"], allena: ["scimmie", "cifra", "carta"], concentra: ["cifra", "indagini", "gufo", "zitto"] };
-const GENERI = [["Chill", "relax", "#5b3fa8", "gufo"], ["Funk", "energia", "#8f8430", "carta"], ["Comedy", "energia", "#a8462a", "scimmie"], ["Jazz", "relax", "#2b7a5b", "ascensore"], ["Electronic", "concentra", "#2a46a0", "cifra"], ["Opera", "opera", "#99325a", "caruso"]];
-UMORI.opera = ["caruso"];
-const ARTISTI = { "Kevin MacLeod": ["scimmie", "quattro"], "Broke For Free": ["gufo", "dodici"], "Enrico Caruso": ["caruso", "nove"] };
-// Quando comincia ogni riga, in secondi; l'originale e che cosa vuol dire.
-const PAROLE = [[11.1, "La donna è mobile", "Woman is fickle"], [13.4, "qual piuma al vento,", "like a feather in the wind,"], [15.8, "muta d’accento", "she changes her tone"], [18.9, "e di pensiero.", "and her mind."], [21.7, "Sempre un amabile,", "Always a lovely,"], [24, "leggiadro viso,", "graceful face,"], [26.3, "in pianto o in riso", "in tears or in laughter"], [29.3, "è menzognero.", "it is lying."], [32.1, "La donna è mobil", "Woman is fickle"], [34.6, "qual piuma al vento,", "like a feather in the wind,"], [36.7, "muta d’accento", "she changes her tone"], [43, "e di pensier", "and her mind"], [48.5, "e di pensier", "and her mind"], [52, "e di pensier.", "and her mind."], [60.5, "", ""], [70, "È sempre misero", "Forever wretched"], [72.4, "chi a lei s’affida,", "is he who trusts her,"], [75, "chi le confida", "who hands to her"], [77.9, "mal cauto il cuore!", "an unwary heart!"], [80.9, "Pur mai non sentesi", "Yet no one ever feels"], [83.3, "felice appieno", "fully happy"], [85.7, "chi su quel seno", "who from that breast"], [89.1, "non liba amore!", "does not drink love!"], [92.7, "La donna è mobil", "Woman is fickle"], [94.9, "qual piuma al vento,", "like a feather in the wind,"], [97.2, "muta d’accento", "she changes her tone"], [104.3, "e di pensier", "and her mind"], [109.9, "e di pensier", "and her mind"], [114.6, "e di pensier.", "and her mind."]];
+const CODA = ["gufo", "scimmie", "ascensore", "zitto", "leggero", "cifra", "papera", "indagini", "carta", "caruso", "elementi", "insieme", "lobacevski", "nuovamath", "vaticano"];
+const UMORI = { energia: ["scimmie", "papera", "carta", "leggero", "lobacevski"], relax: ["gufo", "ascensore", "leggero", "caruso", "insieme"], allena: ["scimmie", "cifra", "carta", "elementi"], concentra: ["cifra", "indagini", "gufo", "zitto", "nuovamath"] };
+const GENERI = [["Chill", "relax", "#5b3fa8", "gufo"], ["Funk", "energia", "#8f8430", "carta"], ["Comedy", "energia", "#a8462a", "scimmie"], ["Jazz", "relax", "#2b7a5b", "ascensore"], ["Electronic", "concentra", "#2a46a0", "cifra"], ["Opera", "opera", "#99325a", "caruso"], ["Satire", "energia", "#b73d33", "elementi"]];
+UMORI.opera = ["caruso"]; UMORI.satira = ["elementi", "insieme", "lobacevski", "nuovamath", "vaticano"];
+const ARTISTI = { "Kevin MacLeod": ["scimmie", "quattro"], "Broke For Free": ["gufo", "dodici"], "Enrico Caruso": ["caruso", "nove"], "Tom Lehrer": ["elementi", "sei"] };
+// Durate dei brani interi, usate prima che il browser legga i metadati dell'audio.
+const DURATE = { scimmie: 125, zitto: 136.6, leggero: 205.1, ascensore: 189.1, papera: 67.3, cifra: 231.2, indagini: 93.5, carta: 220, gufo: 194.1, caruso: 129.6, elementi: 86.5, insieme: 206.8, lobacevski: 191.2, nuovamath: 270.3, vaticano: 142.4 };
 const audio = new Audio(); audio.preload = "none";
-let ora = "gufo", va = false, foglio = "home", prima = [], cercato = "", umore = "", ultima = 0, riga = -2, tiene = false, mix = false, mescola = false, ripeti = false, regalo = true, indirizzo = "";
+let ora = "gufo", va = false, foglio = "home", prima = [], cercato = "", umore = "", ultima = 0, riga = -2, tiene = false, mix = false, mescola = false, ripeti = false, regalo = true, indirizzo = "", aspetto = "vinile", foglioAperto = false;
 const cuori = new Set(["scimmie", "ascensore", "caruso"]), storia = [], interi = {};
 const tappa = pagina.tappe.find((t) => t.nome === "prova");
 const minuti = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const durata = () => (isFinite(audio.duration) ? audio.duration : ora === "caruso" ? 129.6 : 90);
+const durata = () => (isFinite(audio.duration) ? audio.duration : DURATE[ora] || 90);
 const conta = (n) => T(n === 1 ? "h.nb1" : "h.nb", { n });
 
 /* ---------- Pezzi ---------- */
@@ -28,10 +29,10 @@ function h(che, dati = {}, ...figli) {
   e.append(...figli.filter((f) => f != null)); return e;
 }
 function icona(nome) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#i-" + nome); s.append(u); s.setAttribute("aria-hidden", "true"); return s; }
-/** La copertina: un disegno per ogni brano, la foto per Caruso, i colori del nome per il file di chi visita. */
+/** La copertina vera del disco; per il file di chi visita, i colori del nome disegnati al momento. */
 function arte(k) {
   if (k === "tua") { const c = document.createElement("canvas"); c.width = c.height = 256; K.scena(c.getContext("2d"), K.inquadra(0, 0, 256, 256, brani.tua, 1)); return c; }
-  const i = new Image(256, 256); i.src = k === "caruso" ? "img/foto-caruso.webp" : `img/${k}.svg`; i.alt = ""; i.draggable = false; return i;
+  const i = new Image(256, 256); i.src = `img/${k}.webp`; i.alt = ""; i.draggable = false; return i;
 }
 const suonaNome = (k) => T("j.suona", { b: brani[k].titolo, a: brani[k].artista }), tocca = (k) => () => (ora === k ? alterna() : parti(k));
 const tessera = (k) => h("button.k-tessera", { "data-brano": k, "aria-label": suonaNome(k), onclick: tocca(k) }, h("span.k-foto", {}, arte(k)), h("b", {}, brani[k].titolo));
@@ -55,11 +56,11 @@ const PAGINE = {
     const [c, g, t, ca, su] = S, tua = brani.tua && !umore ? [tessera("tua")] : [];
     // Sul computer si riempie per colonne di tre, sul telefono per righe di tre, come nell'app.
     const griglia = due ? [c, g, t, ca, su, ...tua, ...tutti.slice(0, tua.length ? 2 : 3).map(tessera), caso]
-      : umore ? tutti.map(tessera) : [c, g, caso, t, ca, su, ...tua, ...["scimmie", "ascensore", "zitto"].map(tessera), forma("Kevin MacLeod"), ...["leggero", "cifra"].map(tessera), forma("Broke For Free"), ...["gufo", "papera"].map(tessera), forma("Enrico Caruso"), ...["indagini", "carta"].map(tessera)];
-    return [dono, h(".k-umori", {}, ...["energia", "relax", "allena", "concentra"].map((u) => h("button", { "aria-pressed": umore === u, "data-umore": u, onclick: () => { umore = umore === u ? "" : u; disegna(); } }, T("h." + u)))),
+      : umore ? tutti.map(tessera) : [c, g, caso, t, ca, su, ...tua, ...["scimmie", "ascensore", "zitto"].map(tessera), forma("Kevin MacLeod"), ...["leggero", "cifra"].map(tessera), forma("Broke For Free"), ...["gufo", "papera"].map(tessera), forma("Enrico Caruso"), ...["indagini", "carta"].map(tessera), forma("Tom Lehrer"), ...["elementi", "insieme", "lobacevski", "nuovamath", "vaticano"].map(tessera)];
+    return [dono, h(".k-umori", {}, ...["energia", "relax", "allena", "concentra", "satira"].map((u) => h("button", { "aria-pressed": umore === u, "data-umore": u, onclick: () => { umore = umore === u ? "" : u; disegna(); } }, T("h." + u)))),
       titolone(T("h.rapido")), h(".k-griglia", {}, ...griglia),
-      titolone(T("h.continua")), h(".k-fila", {}, ...["caruso", "ascensore", "gufo", "papera", "cifra", "leggero"].map((k) => h("button.k-scheda", { "data-brano": k, "aria-label": suonaNome(k), onclick: tocca(k) }, h("span.k-foto", {}, arte(k)), h("b", {}, brani[k].titolo), h("small", {}, brani[k].artista)))),
-      titolone(T("h.scelte")), lista(["carta", "indagini", "zitto", "scimmie"])];
+      titolone(T("h.continua")), h(".k-fila", {}, ...["caruso", "ascensore", "gufo", "papera", "elementi", "insieme", "vaticano"].map((k) => h("button.k-scheda", { "data-brano": k, "aria-label": suonaNome(k), onclick: tocca(k) }, h("span.k-foto", {}, arte(k)), h("b", {}, brani[k].titolo), h("small", {}, brani[k].artista)))),
+      titolone(T("h.scelte")), lista(["carta", "indagini", "zitto", "scimmie", "lobacevski", "nuovamath"])];
   },
   cerca() {
     const i = h("input", { type: "search", placeholder: T("h.cercaqui"), "aria-label": T("h.cercaqui") }), sotto = h("div"); i.value = cercato;
@@ -149,10 +150,14 @@ function mia(f) {
 
 /* ---------- Il brano in ascolto ---------- */
 const etichetta = (b, k) => { b.dataset.ta = "aria-label:" + k; b.setAttribute("aria-label", T(k)); };
+const testoRiga = (x) => x.length > 2 ? x[document.documentElement.lang === "it" ? 1 : 2] : x[1];
+const paroleOra = () => PAROLE[ora] || [];
+const indiceParole = (s) => paroleOra().findLastIndex((x) => x[0] <= s);
 function mostraOra() {
   const b = brani[ora]; tappa.ora = ora; app.classList.toggle("va", va);
   if (app.dataset.ora !== ora) {
     app.dataset.ora = ora; $(".k-disco span").replaceChildren(arte(ora)); $(".k-mini").replaceChildren(arte(ora)); disegno = arte(ora);
+    caricaFilm(); mostraParole();
   }
   const f = fila(), i = f.indexOf(ora), dopo = [...f.slice(i + 1), ...f.slice(0, i)].slice(0, 5);
   if ($(".k-coda").dataset.chi !== dopo.join() + document.documentElement.lang) { $(".k-coda").dataset.chi = dopo.join() + document.documentElement.lang; $(".k-coda").replaceChildren(...dopo.map((k) => rigaBrano(k))); }
@@ -163,9 +168,11 @@ function mostraOra() {
   const canta = document.getElementById("canta"), suoi = va && ora === "caruso", detto = $("span", canta);
   $("use", canta).setAttribute("href", suoi ? "#i-pausa" : "#i-play"); detto.dataset.t = suoi ? "j.pausa" : "te6"; detto.textContent = T(detto.dataset.t);
   if ("mediaSession" in navigator && va) navigator.mediaSession.metadata = new MediaMetadata({ title: b.titolo, artist: b.artista });
-  segna(); riga = -2; aggiorna(); pagina.sveglia(true);
+  sincronizzaFilm(); segna(); riga = -2; aggiorna(); pagina.sveglia(true);
 }
 const onda = $(".k-onda svg"), cursore = $(".k-onda i"), punto = $(".k-onda input"), [inizio, fine] = $$(".k-tempo > span"), testo = $(".k-testo"), disco = $(".k-disco"), vis = $(".k-visual"), vc = vis.getContext("2d");
+const pellicola = $(".k-film"), pc = pellicola.getContext("2d"), sorgente = $(".k-sorgente"), notaFilm = $(".k-film-nota");
+const testiera = $(".k-sheet"), tendina = $(".k-foglio"), corpo = $(".k-sheet-corpo");
 { let d = "M0 8"; for (let x = 0; x < 2400; x += 14) d += `q7 ${x / 14 % 2 ? 6 : -6} 14 0`; $("path", onda).setAttribute("d", d); }
 let largo = 1, disegno = arte(ora); new ResizeObserver(() => { largo = punto.clientWidth || 1; aggiorna(); }).observe(punto);
 const STELLE = Array.from({ length: 46 }, (_, i) => [(i * 137.5) % 592, (i * 83.1) % 380, 0.6 + (i % 4) * 0.5]);
@@ -180,16 +187,113 @@ function corona(t, l) {
   }
   vc.globalAlpha = 1; vc.save(); vc.beginPath(); vc.arc(296, 190, 84, 0, 7); vc.clip(); if (disegno.tagName === "CANVAS" || (disegno.complete && disegno.naturalWidth)) vc.drawImage(disegno, 212, 106, 168, 168); vc.restore();
 }
+
+/* ---------- Aspetti del player: copertina, vinile, Canvas e video veri ---------- */
+const ASPETTI = ["copertina", "vinile", "canvas", "video"];
+let filmUltimo = 0;
+function caricaFilm() {
+  const chiave = FILMI.TRACCE[ora], clip = FILMI.CLIP[chiave];
+  if (!clip) { sorgente.removeAttribute("src"); sorgente.removeAttribute("data-clip"); sorgente.load(); notaFilm.replaceChildren(); return; }
+  if (sorgente.dataset.clip !== chiave) { sorgente.dataset.clip = chiave; sorgente.src = `video/${chiave}.mp4`; sorgente.load(); }
+  notaFilm.replaceChildren(h("span", {}, T("x33") + " · "), h("a", { href: clip.pagina, target: "_blank", rel: "noreferrer" }, clip.titolo),
+    h("span", {}, ` · ${clip.licenza}${clip.autore ? " · " + clip.autore : ""}`));
+}
+const allinea = () => {
+  if (!sorgente.src || sorgente.readyState < 1) return;
+  const d = isFinite(sorgente.duration) ? sorgente.duration : 8;
+  const s = (audio.src ? audio.currentTime : 0) % d;
+  if (Math.abs(sorgente.currentTime - s) > 2) { try { sorgente.currentTime = s; } catch {} }
+};
+function sincronizzaFilm() {
+  if ((aspetto !== "canvas" && aspetto !== "video") || !sorgente.src) { sorgente.pause(); return; }
+  if (va) { allinea(); sorgente.play().catch(() => {}); } else sorgente.pause();
+}
+function impostaAspetto(a) {
+  if (!ASPETTI.includes(a)) a = "vinile";
+  aspetto = a; app.dataset.aspect = a; app.classList.toggle("quadrata", a === "copertina");
+  $$(".k-aspetti button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.aspect === a)));
+  $(".k-aspetti").style.setProperty("--n", ASPETTI.indexOf(a));
+  sincronizzaFilm();
+  if (a === "canvas" || a === "video") disegnaFilm(performance.now(), true);
+  else pc.clearRect(0, 0, pellicola.width, pellicola.height);
+}
+/** Il filmato vero viene disegnato sul canvas: in Canvas con la tinta del brano che respira, in Video pulito. */
+function disegnaFilm(t, forza = false) {
+  if (aspetto !== "canvas" && aspetto !== "video") return;
+  if (t - filmUltimo < 33 && !forza) return;
+  filmUltimo = t;
+  const w = pellicola.width, h = pellicola.height;
+  pc.clearRect(0, 0, w, h);
+  if (sorgente.readyState < 2 || !sorgente.videoWidth) return;
+  const colore = getComputedStyle(app).getPropertyValue("--primary").trim();
+  const battito = va ? (Musica.livelli(24)[4] || 0) : 0;
+  const r = Math.max(w / sorgente.videoWidth, h / sorgente.videoHeight), dw = sorgente.videoWidth * r, dh = sorgente.videoHeight * r;
+  pc.save();
+  pc.beginPath(); pc.roundRect(0, 0, w, h, aspetto === "canvas" ? 56 + battito * 14 : 28); pc.clip();
+  if (aspetto === "canvas") {
+    const z = 1 + battito * 0.045;
+    pc.translate(w / 2, h / 2); pc.scale(z, z); pc.translate(-w / 2, -h / 2);
+  }
+  pc.drawImage(sorgente, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  pc.setTransform(1, 0, 0, 1, 0, 0);
+  if (aspetto === "canvas") {
+    pc.globalCompositeOperation = "soft-light"; pc.globalAlpha = 0.4 + battito * 0.25; pc.fillStyle = colore; pc.fillRect(0, 0, w, h);
+    pc.globalCompositeOperation = "source-over"; pc.globalAlpha = 1; pc.strokeStyle = colore; pc.lineWidth = 6 + battito * 8; pc.strokeRect(3, 3, w - 6, h - 6);
+  } else {
+    const g = pc.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, w * 0.72);
+    g.addColorStop(0, "transparent"); g.addColorStop(1, "#00000088"); pc.fillStyle = g; pc.fillRect(0, 0, w, h);
+  }
+  pc.restore();
+}
+(function giroFilm(ms) {
+  if ((aspetto === "canvas" || aspetto === "video") && !document.hidden) {
+    if (va && sorgente.readyState >= 1) allinea();
+    if (sorgente.readyState >= 2) disegnaFilm(ms);
+  }
+  requestAnimationFrame(giroFilm);
+})(0);
+
+/* ---------- Testi sincronizzati, riga viva e foglio che sale dal basso ---------- */
+function mostraParole() {
+  const righe = paroleOra();
+  corpo.replaceChildren(...(righe.length ? righe.map((x, i) => h("button.k-verso", { "data-i": i, onclick: () => parti(ora, x[0]) },
+    h("span.k-verso-tempo", {}, minuti(x[0])), h("span", {}, testoRiga(x)))) : [h("p.k-vuoto", {}, T("x32"))]));
+  riga = -2;
+}
+function evidenziaParole(r, scorri = false) {
+  const figli = corpo.children;
+  if (r !== riga) for (let i = 0; i < figli.length; i++) {
+    figli[i].classList.toggle("viva", i === r);
+    if (i === r && scorri) corpo.scrollTop = Math.max(0, figli[r].offsetTop - corpo.clientHeight / 2 + figli[r].offsetHeight / 2);
+  }
+  riga = r;
+}
+function apriParole() {
+  foglioAperto = true; tendina.hidden = false; testiera.hidden = false; app.classList.add("con-foglio");
+  riga = -2; evidenziaParole(indiceParole(audio.src ? audio.currentTime : 0), true);
+  $(".k-sheet .k-tondo").focus({ preventScroll: true });
+}
+function chiudiParole() {
+  foglioAperto = false; tendina.hidden = true; testiera.hidden = true; app.classList.remove("con-foglio");
+  $$(".k-parole").find((b) => b.offsetParent)?.focus({ preventScroll: true });
+}
+$(".k-aspetti button").forEach((b) => b.onclick = () => impostaAspetto(b.dataset.aspect));
+$$(".k-parole").forEach((b) => b.onclick = apriParole);
+$(".k-sheet .k-tondo").onclick = chiudiParole;
+tendina.onclick = chiudiParole;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && foglioAperto) chiudiParole(); });
+
 function aggiorna(t = 0) {
   const s = tiene ? punto.value / 1000 * durata() : audio.src ? audio.currentTime : 0, d = durata(), p = Math.min(s / d, 1);
   if (!tiene) punto.value = Math.round(p * 1000);
   onda.style.clipPath = `inset(0 calc(100% - ${(p * largo).toFixed(1)}px) 0 0)`; cursore.style.transform = `translate3d(${(p * largo).toFixed(1)}px,0,0)`; punto.parentNode.style.setProperty("--p", `${(p * largo).toFixed(1)}px`);
   $(".k-braccio").style.rotate = `${va || s ? (2 + p * 17).toFixed(2) : -14}deg`;
   const a = minuti(s), b = minuti(d); if (inizio.textContent !== a) { inizio.textContent = a; punto.setAttribute("aria-valuetext", T("j.ora", { a, b })); } if (fine.textContent !== b) fine.textContent = b;
-  const r = ora === "caruso" ? PAROLE.findLastIndex((x) => x[0] <= s) : -1;
-  if (riga !== r) {
-    riga = r;
-    testo.replaceChildren(...(ora !== "caruso" ? ["", ora === "tua" ? "♪" : `♪ ${T("j.instr")} ♪`, ""] : [r - 1, r, r + 1].map((i) => (PAROLE[i] ? PAROLE[i][document.documentElement.lang === "it" ? 1 : 2] || "♪" : "♪"))).map((v, i) => h(i === 1 ? "p.viva" : "p", {}, v)));
+  const r = indiceParole(s), righe = paroleOra();
+  if (r !== riga) {
+    testo.replaceChildren(...(righe.length ? [r - 1, r, r + 1].map((i) => (righe[i] ? testoRiga(righe[i]) || "♪" : "♪")) : ["", ora === "tua" ? "♪" : `♪ ${T("j.instr")} ♪`, ""])
+      .map((v, i) => h(i === 1 ? "p.viva" : "p", {}, v)));
+    evidenziaParole(r, foglioAperto);
   }
   if (t && MOTO) {
     if (va) disco.style.setProperty("--giro", `${(t * 40 % 360).toFixed(1)}deg`);
@@ -197,6 +301,8 @@ function aggiorna(t = 0) {
   } else if (!MOTO) corona(1, null);
 }
 setInterval(() => { if (va) aggiorna(); }, 250);
+audio.addEventListener("play", sincronizzaFilm);
+audio.addEventListener("pause", sincronizzaFilm);
 audio.addEventListener("ended", () => (ripeti ? parti(ora) : salta(1)));
 audio.addEventListener("pause", () => { if (va && !audio.ended && audio.readyState > 2 && !audio.seeking) setTimeout(() => { if (va && audio.paused && !audio.ended) { va = false; mostraOra(); } }, 400); });
 
@@ -207,7 +313,7 @@ let sonno = 0; $("[data-fa=timer]").onclick = (e) => { const b = e.currentTarget
 $("[data-fa=lato]").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", !app.classList.toggle("senza-lato"));
 $("[data-fa=intero]").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : app.parentNode.requestFullscreen?.());
 $(".k-cuore").onclick = () => { cuori.has(ora) ? cuori.delete(ora) : cuori.add(ora); if (["piaciuti", "libreria"].includes(foglio)) disegna(); mostraOra(); };
-disco.onclick = () => app.classList.toggle("quadrata");
+disco.onclick = () => impostaAspetto((aspetto === "canvas" || aspetto === "video" || aspetto === "copertina") ? (aspetto === "copertina" ? "vinile" : "copertina") : "copertina");
 $(".k-volume input").oninput = (e) => { Musica.volume(e.target.value / 100); e.target.style.setProperty("--v", e.target.value + "%"); };
 punto.oninput = () => { tiene = true; aggiorna(); };
 punto.onchange = async () => { const s = punto.value / 1000 * durata(); if (!audio.src) audio.src = `audio/${ora}.mp3`; await sposta(s); tiene = false; if (va && audio.paused) audio.play(); aggiorna(); };
@@ -232,8 +338,8 @@ document.querySelector(".zitto").onclick = () => { spegniMix(); if (va) pausa();
 pagina.aggiungi({ el: app, muovi(u, ms, t) { aggiorna(t); return va; } });
 /** Durante il giro automatico la home scorre da sola, e poi torna su. */
 pagina.sfoglia = (p) => { if (foglio === "home") $(".k-pagina").scrollTop = Math.sin(Math.min(p * 1.15, 1) * Math.PI) ** 2 * 560; };
-document.addEventListener("lingua", () => { disegna(); mostraOra(); });
+document.addEventListener("lingua", () => { disegna(); caricaFilm(); mostraParole(); mostraOra(); });
 STRETTO.addEventListener("change", disegna);
-disegna(); mostraOra(); corona(1, null);
+disegna(); caricaFilm(); mostraParole(); impostaAspetto("vinile"); mostraOra(); corona(1, null);
 disegno.addEventListener?.("load", () => corona(1, null));
 })();
