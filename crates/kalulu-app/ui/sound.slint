@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look } from "theme.slint";
 import { Player } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Panel, ButtonGroup, Slider, Switch } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, Panel, ButtonGroup, Slider, Switch } from "widgets.slint";
 
 export struct Band {
     // Da 0 a 1 sulla scala delle frequenze, e guadagno in decibel.
@@ -263,7 +263,7 @@ export component EqualizerPage inherits ScrollView {
         spacing: 20px;
         alignment: start;
         HorizontalLayout {
-            Label { text: "Equalizzatore"; font-size: 30px; font-weight: 700; horizontal-stretch: 1; }
+            PageTitle { title: "Equalizzatore"; }
             VerticalLayout { alignment: center; Switch { label: "Equalizzatore"; on: Sound.equalizer; toggled => { Sound.set-equalizer(self.on); } } }
         }
         FlexboxLayout {

@@ -9,7 +9,7 @@ use stats::{lasting, relative};
 
 const DISMISSED: &str = "recap_dismissed";
 const TOP: usize = 5;
-const MONTHS: [&str; 12] = [
+pub(super) const MONTHS: [&str; 12] = [
     "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
 ];
 

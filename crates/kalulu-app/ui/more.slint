@@ -2,7 +2,7 @@ import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Nav, Page, Lists, Fact, Catalog, Ranked } from "state.slint";
 import { RecapCard } from "extra.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, Field, Art, ArtistArt, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars } from "widgets.slint";
 
 // Una riga della coda: si trascina dalla maniglia e si toglie con la croce.
 component QueueRow inherits Rectangle {
@@ -15,9 +15,12 @@ component QueueRow inherits Rectangle {
     z: grip.pressed ? 1 : 0;
     Rectangle {
         y: root.shift;
-        height: 100%;
-        border-radius: Theme.extra-small;
-        background: grip.pressed ? Theme.container-highest : root.current ? Theme.secondary-container.with-alpha(60%) : Theme.on-surface.with-alpha(tap.has-hover ? 8% : 0%);
+        height: root.height - 3px;
+        property <length> top: root.current ? 30px : root.at == 0 ? 16px : 4px;
+        property <length> low: root.current ? 30px : root.at == Player.songs.length - 1 ? 16px : 4px;
+        border-top-left-radius: self.top; border-top-right-radius: self.top;
+        border-bottom-left-radius: self.low; border-bottom-right-radius: self.low;
+        background: grip.pressed ? Theme.container-highest : root.current ? Theme.primary-container : tap.has-hover ? Theme.container-highest : Theme.container-high;
         drop-shadow-blur: grip.pressed ? 16px : 0px;
         drop-shadow-color: #00000090;
         tap := TouchArea {
@@ -48,8 +51,8 @@ component QueueRow inherits Rectangle {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 3px;
-                Label { text: root.song.title; font-weight: 600; color: root.current ? Theme.primary : Theme.on-surface; }
-                Muted { text: root.song.artist; }
+                Label { text: root.song.title; font-weight: 600; color: root.current ? Theme.on-primary-container : Theme.on-surface; }
+                Muted { text: root.song.artist; color: root.current ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
             }
             VerticalLayout { alignment: center; IconButton { label: "Togli dalla coda"; icon: @image-url("../assets/icons/close.svg"); clicked => { Player.remove(root.at); } } }
         }
@@ -67,11 +70,7 @@ export component QueuePage inherits Rectangle {
         spacing: 16px;
         HorizontalLayout {
             spacing: 8px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                Label { text: "Coda"; font-size: 30px; font-weight: 700; }
-                Muted { text: Player.songs.length + " brani · trascina le righe per cambiare l'ordine"; }
-            }
+            PageTitle { title: "Coda"; note: Player.songs.length + " brani · trascina le righe per cambiare l'ordine"; }
             VerticalLayout { alignment: center; Button { text: "Svuota"; enabled: Player.upcoming > 0; icon: @image-url("../assets/icons/close.svg"); clicked => { Player.clear(); } } }
         }
         if Player.songs.length == 0: Muted { text: "La coda è vuota: scegli un brano e si riempie da sola"; vertical-stretch: 1; horizontal-alignment: center; }
@@ -86,11 +85,7 @@ export component DownloadsPage inherits ScrollView {
         spacing: 16px;
         alignment: start;
         HorizontalLayout {
-            VerticalLayout {
-                horizontal-stretch: 1;
-                Label { text: "Scaricati"; font-size: 30px; font-weight: 700; }
-                Muted { text: Lists.ready.length + (Lists.ready.length == 1 ? " brano" : " brani") + " · " + Lists.space; }
-            }
+            PageTitle { title: "Scaricati"; note: Lists.ready.length + (Lists.ready.length == 1 ? " brano" : " brani") + " · " + Lists.space; }
             if Lists.loading.length > 0: VerticalLayout { alignment: center; Button { text: Lists.paused ? "Riprendi" : "Metti in pausa"; tonal: true; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
         }
         if Lists.loading.length > 0: Panel {
@@ -123,8 +118,11 @@ export component DownloadsPage inherits ScrollView {
         }
         if Lists.ready.length == 0 && Lists.loading.length == 0: Muted { height: 120px; horizontal-alignment: center; text: "Scarica un brano dal suo menu: lo ascolti anche senza rete"; }
         VerticalLayout {
+            spacing: 3px;
             for song[i] in Lists.ready: SongRow {
                 song: song;
+                first: i == 0;
+                last: i == Lists.ready.length - 1;
                 current: song.id == Player.song.id;
                 more: true;
                 clicked => { Lists.play(i); }
@@ -227,7 +225,8 @@ component Ranking inherits Panel {
                 padding: 6px;
                 spacing: 12px;
                 Label { width: 24px; text: i + 1; horizontal-alignment: center; font-weight: 700; color: i < 3 ? Theme.primary : Theme.on-surface-variant; }
-                Art { width: 48px; border-radius: root.round ? 24px : Theme.thumb; song: one.song; }
+                if root.round: ArtistArt { width: 48px; song: one.song; }
+                if !root.round: Art { width: 48px; song: one.song; }
                 VerticalLayout { alignment: center; spacing: 3px; horizontal-stretch: 1; Label { text: one.song.title; font-weight: 600; } Muted { text: one.note; } }
             }
             TouchArea { clicked => { if one.song.id != "" { Nav.show({ kind: root.kind, song: one.song }); } } }
@@ -243,7 +242,7 @@ export component StatsPage inherits ScrollView {
         padding: Look.compact ? 16px : 28px;
         spacing: 20px;
         alignment: start;
-        Label { text: "I tuoi ascolti"; font-size: 30px; font-weight: 700; }
+        PageTitle { title: "I tuoi ascolti"; }
         RecapCard { }
         ButtonGroup { options: Look.compact ? ["7 giorni", "Mese", "Anno", "Tutto"] : ["Ultimi 7 giorni", "Ultimo mese", "Ultimo anno", "Da sempre"]; selected <=> Stats.period; chosen => { Stats.load(); } }
         if Stats.can-lastfm: HorizontalLayout {
@@ -307,7 +306,7 @@ export component PodcastsPage inherits ScrollView {
         padding: Look.compact ? 16px : 28px;
         spacing: 16px;
         alignment: start;
-        Label { text: "Podcast"; font-size: 30px; font-weight: 700; }
+        PageTitle { title: "Podcast"; }
         Field { hint: "Cerca un podcast"; edited(text) => { Catalog.search-podcasts(text); } }
         if Catalog.podcasts.length == 0: Muted { height: 120px; horizontal-alignment: center; text: Catalog.searching-podcasts ? "Cerco…" : "Cerca un podcast e salvalo: lo ritrovi qui"; }
         FlexboxLayout {
@@ -363,7 +362,7 @@ export component TogetherPage inherits ScrollView {
         padding: Look.compact ? 16px : 28px;
         spacing: 20px;
         alignment: start;
-        Label { text: "Ascolta insieme"; font-size: 30px; font-weight: 700; }
+        PageTitle { title: "Ascolta insieme"; }
         if Together.note != "": Panel { background: Theme.secondary-container; HorizontalLayout { padding: 16px; Label { text: Together.note; wrap: word-wrap; color: Theme.on-secondary-container; } } }
         if Together.phase == 0: Panel {
             VerticalLayout {

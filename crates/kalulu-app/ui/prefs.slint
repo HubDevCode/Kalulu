@@ -91,6 +91,10 @@ export global Prefs {
         @image-url("../assets/icons/visualizer.svg"),
         @image-url("../assets/icons/equalizer.svg"),
         @image-url("../assets/icons/bell.svg"),
+        // Coi loro colori.
+        @image-url("../assets/icons/spotify.svg"),
+        @image-url("../assets/icons/discord.svg"),
+        @image-url("../assets/icons/lastfm.svg"),
     ];
 }
 
@@ -217,7 +221,8 @@ component Row inherits Rectangle {
                 opacity: setting.enabled ? 1 : 0.4;
                 padding: 16px; padding-top: 12px; padding-bottom: 12px;
                 spacing: 16px;
-                if setting.icon > 0: VerticalLayout { alignment: center; Icon { source: Prefs.icons[setting.icon - 1]; tint: root.selected ? root.ink : Theme.on-surface-variant; } }
+                if setting.icon > 23: VerticalLayout { alignment: center; Image { width: 26px; height: 26px; source: Prefs.icons[setting.icon - 1]; } }
+                if setting.icon > 0 && setting.icon < 24: VerticalLayout { alignment: center; Icon { source: Prefs.icons[setting.icon - 1]; tint: root.selected ? root.ink : Theme.on-surface-variant; } }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     min-height: 40px;
@@ -373,6 +378,7 @@ export component PrefsOverlay inherits Rectangle {
     property <bool> narrow: root.width < 860px;
     property <bool> both: !root.narrow && !Prefs.services;
     property <bool> listing: root.narrow && !Prefs.services && Prefs.page == "" && Prefs.query == "";
+    property <bool> inner: Prefs.nested || (root.narrow && !root.listing && !Prefs.services);
     property <float> shown;
     init => { self.shown = 1; }
     animate shown { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -407,9 +413,9 @@ export component PrefsOverlay inherits Rectangle {
                 x: 0; y: 0; height: 80px;
                 padding-left: 16px; padding-right: 16px;
                 spacing: 8px;
-                if Prefs.nested || (root.narrow && !root.listing && !Prefs.services): VerticalLayout { alignment: center; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Prefs.back(); } } }
+                if root.inner || Look.compact: VerticalLayout { alignment: center; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { if root.inner { Prefs.back(); } else { Prefs.close(); } } } }
                 Label { horizontal-stretch: 1; vertical-alignment: center; text: Prefs.query != "" ? "Risultati" : root.listing ? "Impostazioni" : Prefs.title; font-size: 28px; font-weight: 600; }
-                VerticalLayout { alignment: center; IconButton { label: "Chiudi"; filled: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.close(); } } }
+                if !Look.compact: VerticalLayout { alignment: center; IconButton { label: "Chiudi"; filled: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.close(); } } }
             }
             Rectangle {
                 x: Look.compact ? 0px : root.both ? 0px : 16px;

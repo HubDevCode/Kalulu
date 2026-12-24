@@ -1,0 +1,25 @@
+import { Theme, Wave } from "theme.slint";
+
+// L'indicatore di caricamento di Material 3: una forma che ne diventa un'altra mentre gira.
+export component LoadingShape inherits Rectangle {
+    in property <color> tint: Theme.primary;
+    property <float> time;
+    width: 48px; height: self.width;
+    accessible-role: progress-indicator;
+    accessible-label: "Sto caricando";
+    Timer { interval: 33ms; running: root.visible; triggered => { root.time = root.time > 90000 ? 0 : root.time + 33; } }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 48; viewbox-height: 48;
+        commands: Wave.loading(root.time);
+        fill: root.tint;
+    }
+}
+
+// Lo stesso dentro a un cerchio, per le pagine che aspettano.
+export component ContainedLoading inherits Rectangle {
+    width: 56px; height: 56px;
+    border-radius: self.width / 2;
+    background: Theme.primary-container;
+    LoadingShape { width: root.width * 76%; tint: Theme.on-primary-container; }
+}

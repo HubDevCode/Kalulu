@@ -1,0 +1,158 @@
+// Il cambio di brano: trascinando si vede arrivare l'altra copertina, e lo stesso quando cambia da solo.
+import { Theme, Song, Look, CoverStyle, Wave } from "theme.slint";
+import { Player } from "state.slint";
+import { Cover, Label, Muted } from "widgets.slint";
+import { Marquee } from "touches.slint";
+import { LoadingShape } from "shapes.slint";
+
+// Tiene i conti: `shift` è di quanto è spostato il brano di adesso, `other` quello che gli sta accanto.
+component Slide inherits Rectangle {
+    // Giù chiude, su apre.
+    in property <bool> handle-down;
+    in property <bool> handle-up;
+    callback down;
+    callback up;
+    callback tapped;
+    in property <Song> song: Player.song;
+    property <Song> last;
+    property <Song> left-behind;
+    property <int> last-at;
+    // Verso della corsa: 1 il brano nuovo arriva da destra, -1 da sinistra.
+    property <int> way: 1;
+    property <float> from;
+    property <int> goal;
+    property <float> run: self.goal;
+    animate run { duration: 380ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    // Falso quando si torna indietro senza cambiare brano.
+    property <bool> changed-song;
+    property <length> held;
+    property <length> drag: swipe.swiping && abs((swipe.current-position.x - swipe.pressed-position.x) / 1px) > abs((swipe.current-position.y - swipe.pressed-position.y) / 1px)
+        ? clamp(swipe.current-position.x - swipe.pressed-position.x, -root.width, root.width) : root.held;
+    property <float> rest: root.goal - root.run;
+    out property <bool> moving: root.rest > 0.001 || root.drag != 0px;
+    out property <length> shift: root.rest > 0.001 ? root.way * root.width * root.from * root.rest : root.drag;
+    out property <int> side: root.rest > 0.001 ? (root.changed-song ? -root.way : root.way > 0 ? -1 : 1) : root.drag < 0px ? 1 : -1;
+    out property <Song> other: root.rest > 0.001 && root.changed-song ? root.left-behind
+        : root.side > 0 ? Player.after : Player.before;
+    out property <bool> has-other: root.moving && (root.other.title != "" || (root.rest > 0.001 && root.changed-song));
+    clip: true;
+    init => { self.last = self.song; self.last-at = Player.current; }
+    property <string> now: root.song.id;
+    changed now => {
+        if root.last.id != "" {
+            root.left-behind = root.last;
+            root.way = root.held < 0px ? 1 : root.held > 0px ? -1 : Player.current < root.last-at ? -1 : 1;
+            root.from = 1 - abs(root.held / root.width);
+            root.changed-song = true;
+            root.held = 0px;
+            root.goal += 1;
+        }
+        root.last = root.song;
+        root.last-at = Player.current;
+    }
+    // La copertina grande arriva dopo: quella che se ne va deve avere già la sua.
+    property <image> arrived: root.song.cover;
+    changed arrived => { if root.last.id == root.song.id { root.last = root.song; } }
+    // Il brano non è cambiato, per esempio perché è ricominciato: si torna al posto.
+    give-up := Timer {
+        interval: 450ms; running: false;
+        triggered => {
+            self.running = false;
+            if root.held != 0px { root.go-back(); }
+        }
+    }
+    function go-back() {
+        root.way = root.held < 0px ? -1 : 1;
+        root.from = abs(root.held / root.width);
+        root.changed-song = false;
+        root.held = 0px;
+        root.goal += 1;
+    }
+    swipe := SwipeGestureHandler {
+        width: 100%; height: 100%;
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        handle-swipe-down: root.handle-down;
+        handle-swipe-up: root.handle-up;
+        swiped => {
+            if abs((self.current-position.x - self.pressed-position.x) / 1px) > abs((self.current-position.y - self.pressed-position.y) / 1px) {
+                root.held = clamp(self.current-position.x - self.pressed-position.x, -root.width, root.width);
+                if abs(root.held / 1px) > min(80, root.width / 1px * 0.22) && (root.held < 0px ? Player.after.title : Player.before.title) != "" {
+                    Player.skip(root.held < 0px ? 1 : -1);
+                    give-up.running = true;
+                } else {
+                    root.go-back();
+                }
+            } else if self.current-position.y - self.pressed-position.y > 50px { root.down(); }
+            else if self.pressed-position.y - self.current-position.y > 40px { root.up(); }
+        }
+        TouchArea { clicked => { root.tapped(); } }
+    }
+    @children
+}
+
+export component CoverSlide inherits Slide {
+    in property <bool> arm: true;
+    in property <length> size: min(root.width, root.height);
+    property <length> gap: (root.width - root.size) / 2;
+    if root.has-other: Cover {
+        x: root.gap + root.shift + root.side * root.width;
+        y: (root.height - self.height) / 2;
+        width: root.size; height: root.size;
+        arm: false;
+        song: root.other;
+        opacity: clamp(1 - abs((root.shift + root.side * root.width) / root.width) * 0.7, 0, 1);
+    }
+    Cover {
+        x: root.gap + root.shift;
+        y: (root.height - self.height) / 2;
+        width: root.size; height: root.size;
+        arm: root.arm;
+        song: root.song;
+        playing: Player.playing && !root.moving;
+        progress: Player.progress;
+        opacity: clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
+    }
+}
+
+component MiniFace inherits Rectangle {
+    in property <Song> song;
+    in property <bool> live;
+    property <angle> turn;
+    Timer { interval: 66ms; running: root.live && Player.playing && !Player.waiting; triggered => { root.turn = mod((root.turn + 1.6deg) / 1deg, 360) * 1deg; } }
+    property <float> time;
+    Timer { interval: 50ms; running: root.live && Player.playing && !Player.waiting; triggered => { root.time = root.time > 600000 ? 0 : root.time + 50; } }
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 12px;
+        Rectangle {
+            width: 48px;
+            // La copertina a biscotto gira piano, l'immagine resta dritta.
+            Image { width: 36px; height: 36px; source: song.cover.width > 0 ? Wave.spinning(song.cover, root.turn / 1deg) : song.cover; }
+            if song.cover.width == 0: Rectangle { width: 36px; height: 36px; border-radius: 18px; background: @linear-gradient(145deg, song.tint 0%, song.shade 100%); }
+            if root.live && Player.waiting: Rectangle { width: 38px; height: 38px; border-radius: 19px; background: #00000073; LoadingShape { width: 26px; tint: white; } }
+            Rectangle { width: 45px; height: 45px; border-radius: 22.5px; border-width: 3px; border-color: Theme.on-primary-container.with-alpha(22%); }
+            if root.live: Path {
+                width: 48px; height: 48px;
+                viewbox-width: 36; viewbox-height: 36;
+                commands: Wave.ring(Player.progress, root.time);
+                stroke: Theme.on-primary-container;
+                stroke-width: 3px;
+                stroke-line-cap: round;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            if root.live: Marquee { text: song.title; size: 15px; weight: 600; ink: Theme.on-primary-container; }
+            if !root.live: Label { text: song.title; font-size: 15px; font-weight: 600; color: Theme.on-primary-container; }
+            Muted { text: root.live && Player.note != "" ? Player.note : song.artist; color: Theme.on-primary-container.with-alpha(70%); }
+        }
+    }
+}
+
+export component MiniSlide inherits Slide {
+    if root.has-other: MiniFace { x: root.shift + root.side * root.width; width: root.width; height: root.height; song: root.other; }
+    MiniFace { x: root.shift; width: root.width; height: root.height; song: root.song; live: true; }
+}

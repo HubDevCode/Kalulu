@@ -144,7 +144,7 @@ impl Engine {
             Shortcut::Expand | Shortcut::Fullscreen => {
                 nav.set_expanded(!nav.get_expanded());
                 if shortcut == Shortcut::Fullscreen {
-                    app.window().set_fullscreen(nav.get_expanded());
+                    self.set_full(nav.get_expanded());
                 }
             }
             Shortcut::Lyrics | Shortcut::Subtitles => {
@@ -156,7 +156,7 @@ impl Engine {
             Shortcut::Devices => dialog(Dialog::Devices),
         }
         if !nav.get_expanded() && app.window().is_fullscreen() {
-            app.window().set_fullscreen(false);
+            self.set_full(false);
         }
     }
 

@@ -1,0 +1,190 @@
+//! Le forme di Material 3: gli artisti, la copertina del brano in ascolto e l'indicatore di caricamento.
+//! Ogni forma è un raggio che cambia con l'angolo, così si passa dall'una all'altra mescolando i raggi.
+
+use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::f32::consts::{PI, TAU};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Shape {
+    Cookie(f32, f32),
+    Clover,
+    Bun,
+    Puffy,
+    Pentagon,
+    Pill,
+    Oval,
+}
+
+use Shape::*;
+
+const SUNNY: Shape = Cookie(8.0, 0.085);
+/// Le stesse di Meld, nello stesso ordine.
+const ARTISTS: [Shape; 9] =
+    [SUNNY, Cookie(4.0, 0.1), Cookie(6.0, 0.075), Cookie(7.0, 0.065), Cookie(9.0, 0.05), Cookie(12.0, 0.035), Clover, Puffy, Bun];
+/// Le tappe dell'indicatore di caricamento di Material 3.
+const LOADING: [Shape; 7] = [Cookie(10.0, 0.09), Cookie(9.0, 0.05), Pentagon, Pill, SUNNY, Cookie(4.0, 0.1), Oval];
+const STEP_MS: f32 = 650.0;
+const POINTS: usize = 96;
+/// Il lato delle copertine ritagliate.
+const SIDE: u32 = 168;
+const KEPT: usize = 400;
+
+fn radius(shape: Shape, angle: f32) -> f32 {
+    let oval = |wide: f32, tall: f32| 1.0 / (angle.cos() / wide).hypot(angle.sin() / tall);
+    match shape {
+        Cookie(sides, depth) => 1.0 - depth + depth * (sides * angle).cos(),
+        Clover => 0.8 + 0.2 * (4.0 * angle).cos().abs().sqrt(),
+        Puffy => oval(1.0, 0.86) * (0.95 + 0.05 * (12.0 * angle).cos()),
+        // Due panini sovrapposti: un quadrato morbido stretto a metà.
+        Bun => {
+            let square = (angle.cos().abs().powi(5) + angle.sin().abs().powi(5)).powf(-0.2);
+            square * (1.0 - 0.14 * (-(angle.sin() / 0.16).powi(2)).exp())
+        }
+        Pentagon => {
+            let part = TAU / 5.0;
+            let edge = (part / 2.0).cos() / ((angle + PI / 2.0).rem_euclid(part) - part / 2.0).cos();
+            0.35 + 0.65 * edge
+        }
+        Pill => {
+            let turned = angle - PI / 4.0;
+            let (c, s) = (turned.cos().abs(), turned.sin().abs());
+            // Un rettangolo con le estremità tonde: metà lunghezza 1, metà altezza 0.62.
+            let side = 0.62 / s.max(1e-4);
+            if side * c <= 0.38 { side } else { 0.38 * c + (0.62f32.powi(2) - (0.38 * s).powi(2)).max(0.0).sqrt() }
+        }
+        Oval => {
+            let turned = angle + PI / 4.0;
+            1.0 / turned.cos().hypot(turned.sin() / 0.7)
+        }
+    }
+}
+
+fn seed(id: &str) -> usize {
+    id.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b.into())) & 0x7fff_ffff
+}
+
+/// La forma di un artista e di quanto è girata.
+fn of(id: &str) -> (Shape, f32) {
+    let seed = seed(id);
+    (ARTISTS[seed % ARTISTS.len()], ((seed / ARTISTS.len()) % 8) as f32 * PI / 4.0)
+}
+
+fn path(center: f32, turn: f32, radius: impl Fn(f32) -> f32) -> String {
+    use std::fmt::Write;
+    let mut path = String::with_capacity(POINTS * 14);
+    for i in 0..POINTS {
+        let angle = i as f32 / POINTS as f32 * TAU;
+        let r = radius(angle);
+        let (x, y) = (center + r * (angle + turn).cos(), center + r * (angle + turn).sin());
+        let _ = write!(path, "{} {x:.2} {y:.2} ", if i == 0 { 'M' } else { 'L' });
+    }
+    path + "Z"
+}
+
+/// La sagoma di un artista in un quadrato di 100 unità.
+pub fn outline(id: &str) -> String {
+    let (shape, turn) = of(id);
+    path(50.0, turn, |a| 49.0 * radius(shape, a))
+}
+
+/// L'indicatore di caricamento dopo `time` millisecondi, in un quadrato di 48 unità.
+pub fn loading(time: f32) -> String {
+    let step = (time / STEP_MS).max(0.0);
+    let (now, part) = (step.floor() as usize, step.fract());
+    // Arriva un po' oltre e torna, come la molla di Material.
+    let (t, over) = ((part * 1.35).min(1.0) - 1.0, 1.2);
+    let blend = 1.0 + (over + 1.0) * t.powi(3) + over * t.powi(2);
+    let (from, to) = (LOADING[now % LOADING.len()], LOADING[(now + 1) % LOADING.len()]);
+    let turn = (now as f32 + blend) * PI / 2.0 + time / 4_666.0 * TAU;
+    path(24.0, turn % TAU, |a| 19.0 * (radius(from, a) * (1.0 - blend) + radius(to, a) * blend))
+}
+
+/// Quanto di un punto sta dentro alla forma, da 0 a 1, coi bordi lisci.
+fn inside(shape: Shape, turn: f32, x: f32, y: f32, half: f32) -> f32 {
+    let far = x.hypot(y);
+    if far < half * 0.6 {
+        return 1.0;
+    }
+    ((half - 0.5) * radius(shape, y.atan2(x) - turn) - far + 0.5).clamp(0.0, 1.0)
+}
+
+fn cut(cover: &Image, side: u32, shape: Shape, turn: f32) -> Option<Image> {
+    let from = cover.to_rgba8()?;
+    let (wide, tall) = (from.width(), from.height());
+    let square = wide.min(tall);
+    if square == 0 {
+        return None;
+    }
+    let side = side.min(square);
+    let (left, top) = ((wide - square) / 2, (tall - square) / 2);
+    let pixels = from.as_slice();
+    let mut cut = SharedPixelBuffer::<Rgba8Pixel>::new(side, side);
+    let half = side as f32 / 2.0;
+    for (i, to) in cut.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = (i as u32 % side, i as u32 / side);
+        let part = inside(shape, turn, x as f32 + 0.5 - half, y as f32 + 0.5 - half, half);
+        let (fx, fy) = (left + (x * 2 + 1) * square / (side * 2), top + (y * 2 + 1) * square / (side * 2));
+        let p = pixels[(fy * wide + fx) as usize];
+        *to = Rgba8Pixel { a: (f32::from(p.a) * part) as u8, ..p };
+    }
+    Some(Image::from_rgba8(cut))
+}
+
+thread_local! {
+    static CUT: RefCell<HashMap<(String, u32), Image>> = RefCell::default();
+}
+
+/// La copertina di un artista ritagliata nella sua forma.
+pub fn artist(cover: Image, id: &str) -> Image {
+    let key = (id.to_owned(), cover.size().width);
+    if let Some(ready) = CUT.with_borrow(|c| c.get(&key).cloned()) {
+        return ready;
+    }
+    let (shape, turn) = of(id);
+    let Some(ready) = cut(&cover, SIDE, shape, turn) else { return cover };
+    CUT.with_borrow_mut(|c| {
+        if c.len() >= KEPT {
+            c.clear();
+        }
+        c.insert(key, ready.clone());
+    });
+    ready
+}
+
+/// La copertina del brano in ascolto: la forma gira, l'immagine resta dritta.
+pub fn spinning(cover: Image, degrees: f32) -> Image {
+    cut(&cover, 104, Cookie(9.0, 0.05), degrees.to_radians()).unwrap_or(cover)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_shape_stays_in_its_square() {
+        for shape in ARTISTS.into_iter().chain(LOADING) {
+            for i in 0..720 {
+                let r = radius(shape, i as f32 / 720.0 * TAU);
+                assert!((0.55..=1.2).contains(&r), "{shape:?} {i} {r}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_cut_cover_is_clear_at_the_corners_and_full_in_the_middle() {
+        let mut full = SharedPixelBuffer::<Rgba8Pixel>::new(60, 40);
+        full.make_mut_slice().fill(Rgba8Pixel { r: 9, g: 9, b: 9, a: 255 });
+        let ready = cut(&Image::from_rgba8(full), 40, Cookie(9.0, 0.05), 0.0).unwrap().to_rgba8().unwrap();
+        let alpha = |x: usize, y: usize| ready.as_slice()[y * 40 + x].a;
+        assert_eq!((ready.width(), alpha(0, 0), alpha(39, 39), alpha(20, 20)), (40, 0, 0, 255));
+        assert_eq!(artist(Image::default(), "a").size().width, 0);
+    }
+
+    #[test]
+    fn the_loader_moves_and_the_same_artist_keeps_its_shape() {
+        assert_ne!(loading(0.0), loading(300.0));
+        assert_eq!(outline("UC1"), outline("UC1"));
+    }
+}

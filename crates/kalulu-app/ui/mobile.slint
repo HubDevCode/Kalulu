@@ -9,8 +9,10 @@ import { MenuRow, MenuEntries } from "menu.slint";
 import { QueueList } from "more.slint";
 import { Accounts } from "accounts.slint";
 import { SidePane } from "side.slint";
-import { Prefs } from "prefs.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Cover, SongRow, Panel, Transport, Timeline } from "widgets.slint";
+import { NavSections } from "nav.slint";
+import { CoverSlide, MiniSlide } from "slide.slint";
+import { LoadingShape } from "shapes.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Panel, Transport, Timeline } from "widgets.slint";
 
 component NavBarItem inherits Rectangle {
     in property <image> icon;
@@ -36,46 +38,59 @@ component NavBarItem inherits Rectangle {
     tap := TouchArea { clicked => { root.clicked(); } }
 }
 
-// Mini player e barra di navigazione, sempre in fondo.
+// Un tasto tondo del mini player.
+component MiniButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> strong;
+    in property <color> tint: root.strong ? Theme.on-primary : Theme.primary;
+    in property <bool> waiting;
+    callback clicked;
+    width: 42px; height: 42px;
+    border-radius: tap.pressed ? 14px : 21px;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    background: root.strong ? Theme.primary : Theme.on-primary;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    if root.waiting: LoadingShape { width: 30px; tint: root.tint; }
+    if !root.waiting: Icon { source: root.icon; tint: root.tint; }
+    tap := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Mini player a pastiglia di Meld e barra di navigazione, sempre in fondo.
 export component MobileBars inherits Rectangle {
     height: 144px;
-    background: Theme.container;
-    border-top-left-radius: Theme.large;
-    border-top-right-radius: Theme.large;
-    SwipeGestureHandler {
+    Rectangle {
         x: 0; y: 0;
-        height: 76px;
-        handle-swipe-up: true;
-        handle-swipe-left: true;
-        handle-swipe-right: true;
-        swiped => {
-            if self.pressed-position.y - self.current-position.y > 40px { Nav.expanded = true; }
-            else if self.pressed-position.x - self.current-position.x > 40px { Player.skip(1); }
-            else if self.current-position.x - self.pressed-position.x > 40px { Player.skip(-1); }
-        }
-        TouchArea { clicked => { Nav.expanded = true; } }
+        height: 100%;
+        background: @linear-gradient(180deg, transparent 0%, Theme.surface.with-alpha(92%) 45%, Theme.container 55%);
+    }
+    Rectangle {
+        x: 12px; y: 4px;
+        width: root.width - 24px;
+        height: 64px;
+        border-radius: 32px;
+        background: Theme.primary-container;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: #00000070;
         HorizontalLayout {
-            padding: 10px;
-            padding-left: 16px; padding-right: 12px;
-            spacing: 12px;
-            Art { width: 52px; border-radius: Theme.cover; song: Player.song; }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 2px;
-                Marquee { text: Player.song.title; }
-                Muted { text: Player.note != "" ? Player.note : Player.song.artist; }
+            padding-right: 11px;
+            spacing: 8px;
+            // Il testo e la copertina scorrono sotto al bordo tondo.
+            Rectangle {
+                border-top-left-radius: 32px; border-bottom-left-radius: 32px;
+                clip: true;
+                MiniSlide {
+                    width: 100%; height: 100%;
+                    handle-up: true;
+                    up => { Nav.expanded = true; }
+                    tapped => { Nav.expanded = true; }
+                }
             }
-            VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
-            VerticalLayout { alignment: center; PlayButton { size: 44px; playing: Player.playing; clicked => { Player.toggle(); } } }
-        }
-        Rectangle {
-            x: 28px; y: 73px;
-            width: parent.width - 56px;
-            height: 3px;
-            border-radius: 1.5px;
-            background: Theme.secondary-container;
-            Rectangle { x: 0; width: parent.width * Player.progress; border-radius: 1.5px; background: Theme.primary; }
+            VerticalLayout { alignment: center; MiniButton { label: "Mi piace"; tint: Player.liked ? #e5484d : Theme.primary; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
+            VerticalLayout { alignment: center; MiniButton { label: Player.playing ? "Pausa" : "Riproduci"; strong: true; waiting: Player.waiting; icon: Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg"); clicked => { Player.toggle(); } } }
         }
     }
     HorizontalLayout {
@@ -135,15 +150,9 @@ export component MobilePlayer inherits Rectangle {
         TouchArea { }
         SwipeGestureHandler {
             y: 0;
-            height: top.height + art.height;
+            height: top.height;
             handle-swipe-down: true;
-            handle-swipe-left: true;
-            handle-swipe-right: true;
-            swiped => {
-                if self.current-position.y - self.pressed-position.y > 60px { Nav.expanded = false; }
-                else if self.pressed-position.x - self.current-position.x > 40px { Player.skip(1); }
-                else if self.current-position.x - self.pressed-position.x > 40px { Player.skip(-1); }
-            }
+            swiped => { Nav.expanded = false; }
         }
         VerticalLayout {
             top := HorizontalLayout {
@@ -157,17 +166,15 @@ export component MobilePlayer inherits Rectangle {
                 padding-left: 24px; padding-right: 24px;
                 Label { height: 32px; text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
             }
-            art := Rectangle {
+            Rectangle {
                 vertical-stretch: 1;
                 min-height: 120px;
-                Cover {
+                CoverSlide {
+                    width: 100%; height: 100%;
                     // Il braccio sporge a destra: il vinile è un po' più piccolo della copertina.
-                    property <length> size: min(parent.height - 16px, root.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
-                    width: self.size;
-                    height: self.size;
-                    song: Player.song;
-                    playing: Player.playing;
-                    progress: Player.progress;
+                    size: min(parent.height - 16px, root.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
+                    handle-down: true;
+                    down => { Nav.expanded = false; }
                 }
             }
             VerticalLayout {
@@ -269,27 +276,8 @@ export component Drawer inherits Rectangle {
         handle-swipe-left: true;
         swiped => { Nav.drawer = false; }
         VerticalLayout {
-            ScrollView {
-                vertical-stretch: 1;
-                content-width: self.visible-width;
-                VerticalLayout {
-                    padding: 12px;
-                    alignment: start;
-                    spacing: 2px;
-                    MenuRow { text: "DJ Mixer"; selected: Nav.page == Page.dj; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
-                    MenuRow { text: "Radio"; icon: @image-url("../assets/icons/radio.svg"); clicked => { Nav.show({ kind: Kind.playlist, song: { id: "radio", title: "Radio", artist: "Una stazione per ogni momento", tint: #7a5af0, shade: #1d1040 } }); } }
-                    MenuRow { text: "Coda"; selected: Nav.page == Page.queue; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.go(Page.queue); } }
-                    MenuRow { text: "Scaricati"; selected: Nav.page == Page.downloads; icon: @image-url("../assets/icons/download.svg"); clicked => { Nav.go(Page.downloads); } }
-                    MenuRow { text: "Podcast"; selected: Nav.page == Page.podcasts; icon: @image-url("../assets/icons/podcast.svg"); clicked => { Nav.go(Page.podcasts); } }
-                    MenuRow { text: "Ascolta insieme"; selected: Nav.page == Page.together; icon: @image-url("../assets/icons/group.svg"); clicked => { Nav.go(Page.together); } }
-                    MenuRow { text: "Equalizzatore"; selected: Nav.page == Page.equalizer; icon: @image-url("../assets/icons/equalizer.svg"); clicked => { Nav.go(Page.equalizer); } }
-                    MenuRow { text: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { Nav.show({ kind: Kind.playlist, song: { id: "history", title: "Cronologia", tint: #7a5af0, shade: #1d1040 } }); } }
-                    MenuRow { text: "I tuoi ascolti"; selected: Nav.page == Page.stats; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Nav.go(Page.stats); } }
-                    MenuRow { text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); clicked => { Nav.drawer = false; Prefs.show(""); } }
-                    MenuRow { text: "Servizi collegati"; icon: @image-url("../assets/icons/link.svg"); clicked => { Nav.drawer = false; Prefs.show("services"); } }
-                }
-            }
-            HorizontalLayout { padding: 24px; padding-top: 8px; Muted { text: "Kalulu 0.1.0 · gratis e open source"; } }
+            NavSections { vertical-stretch: 1; }
+            HorizontalLayout { padding-left: 24px; padding-bottom: 10px; Muted { text: "Kalulu 0.1.0 · gratis e open source"; } }
         }
         }
     }

@@ -7,6 +7,8 @@ mod demo;
 mod engine;
 mod fonts;
 mod mixing;
+mod bunny;
+mod shapes;
 mod theme;
 
 use slint::{Color, ComponentHandle, Model};
@@ -23,6 +25,11 @@ fn blank() -> Result<App, slint::PlatformError> {
         }
     });
     app.global::<Wave>().on_ring(|part, time| theme::ring(part, time).into());
+    app.global::<Wave>().on_loading(|time| shapes::loading(time).into());
+    app.global::<Wave>().on_artist(|cover, id| shapes::artist(cover, &id));
+    app.global::<Wave>().on_outline(|id| shapes::outline(&id).into());
+    app.global::<Wave>().on_spinning(shapes::spinning);
+    app.global::<Wave>().on_bunny(|solid, time, search, loud| bunny::draw(solid, time, search, loud).into());
     app.global::<Wave>().on_path(|width, wavelength, amplitude, phase| {
         theme::wave(width, wavelength, amplitude, phase).into()
     });

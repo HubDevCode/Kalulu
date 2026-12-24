@@ -1,0 +1,186 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look, Song, Item, Kind } from "theme.slint";
+import { Player, Nav } from "state.slint";
+import { SkeletonRows } from "touches.slint";
+import { ContainedLoading } from "shapes.slint";
+import { Icon, Label, Muted, IconButton, Button, Field, Art, SongRow } from "widgets.slint";
+
+export struct Played { key: string, song: Song, when: string }
+
+export struct Day { title: string, rows: [Played] }
+
+export global Past {
+    in property <[Day]> days;
+    // Le ultime copertine, dietro al titolo.
+    in property <[Song]> covers;
+    in property <int> total;
+    in property <bool> loading;
+    in property <bool> has-more;
+    in-out property <string> query;
+    // 0 quando, 1 titolo, 2 artista, 3 tempo di ascolto.
+    in-out property <int> sort;
+    in-out property <bool> reverse;
+    in-out property <bool> picking;
+    in property <int> picked;
+    in property <int> picks-made;
+    callback load();
+    callback more();
+    callback arrange();
+    callback play(string);
+    callback remove(string);
+    callback pick(string);
+    callback pick-all();
+    callback pick-none();
+    callback remove-picked();
+    pure callback is-picked(string, int) -> bool;
+}
+
+// Ciò che si è ascoltato, giorno per giorno.
+export component HistoryPage inherits Rectangle {
+    property <bool> wide: root.width >= 700px;
+    property <length> tall: root.wide ? 300px : 250px;
+    property <length> scrolled: max(0px, -scroll.content-y);
+    property <float> gone: clamp(root.scrolled / (root.tall - 64px), 0, 1);
+    property <bool> sorting;
+    background: Theme.surface;
+    clip: true;
+    init => { Past.load(); }
+
+    // Le copertine degli ultimi ascolti, inclinate, che si perdono nella pagina.
+    stage := Rectangle {
+        y: -root.scrolled * 0.5;
+        height: root.tall;
+        clip: true;
+        background: Theme.glow;
+        property <length> side: root.wide ? 168px : 118px;
+        property <int> across: ceil(root.width / self.side) + 1;
+        if Past.covers.length > 0: Rectangle {
+            transform-rotation: -7deg;
+            transform-scale: 1.16;
+            for r in 3: Rectangle {
+                y: (r - 0.35) * (stage.side + 10px);
+                height: stage.side;
+                for c in stage.across: Art {
+                    x: (c - (mod(r, 2) == 0 ? 0.5 : 0.1)) * (stage.side + 10px);
+                    width: stage.side; height: stage.side;
+                    border-radius: Theme.small;
+                    song: Past.covers[mod(r * stage.across + c, Past.covers.length)];
+                }
+            }
+        }
+        Rectangle { background: @linear-gradient(180deg, Theme.surface.with-alpha(45%) 0%, Theme.surface.with-alpha(55%) 45%, Theme.surface.with-alpha(92%) 84%, Theme.surface 100%); }
+    }
+    scroll := ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                height: root.tall;
+                VerticalLayout {
+                    x: (parent.width - self.width) / 2;
+                    y: parent.height - self.height - 20px;
+                    width: min(parent.width, 840px);
+                    height: self.preferred-height;
+                    padding-left: 16px; padding-right: 16px;
+                    spacing: 4px;
+                    opacity: clamp(1 - root.gone * 1.5, 0, 1);
+                    Text { text: "Cronologia"; font-size: root.wide ? 52px : 38px; font-weight: 850; letter-spacing: -1px; color: Theme.on-surface; }
+                    Muted { font-size: 14px; color: Theme.on-surface.with-alpha(80%); text: Past.total == 0 ? "Gli ultimi brani ascoltati finiscono qui" : Past.total == 1 ? "1 ascolto" : Past.total + (Past.has-more ? "+ ascolti" : " ascolti"); }
+                }
+            }
+            Rectangle {
+                background: Theme.surface;
+                min-height: root.height - 64px;
+                VerticalLayout {
+                    x: (parent.width - self.width) / 2;
+                    width: min(parent.width, 840px);
+                    padding-left: root.wide ? 16px : 12px; padding-right: self.padding-left;
+                    padding-bottom: 24px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Field { hint: "Cerca nella cronologia"; text <=> Past.query; edited => { Past.arrange(); } }
+                        VerticalLayout { alignment: center; IconButton { label: "Ordina"; filled: true; selected: root.sorting || Past.sort > 0; icon: @image-url("../assets/icons/equalizer.svg"); clicked => { root.sorting = !root.sorting; } } }
+                        VerticalLayout { alignment: center; IconButton { label: "Scegli più ascolti"; filled: true; selected: Past.picking; icon: @image-url("../assets/icons/check.svg"); clicked => { Past.pick-none(); Past.picking = !Past.picking; } } }
+                    }
+                    if root.sorting: FlexboxLayout {
+                        padding-top: 10px;
+                        spacing: 8px;
+                        for name[i] in ["Data di ascolto", "Titolo", "Artista", "Tempo di ascolto"]: Rectangle {
+                            property <bool> on: Past.sort == i;
+                            height: 36px;
+                            border-radius: self.on ? 12px : 18px;
+                            background: self.on ? Theme.secondary-container : Theme.container-high;
+                            accessible-role: button;
+                            accessible-label: name;
+                            accessible-checked: self.on;
+                            HorizontalLayout {
+                                padding-left: 14px; padding-right: 14px;
+                                spacing: 4px;
+                                Label { text: name; font-weight: 600; color: on ? Theme.on-secondary-container : Theme.on-surface; }
+                                if on: VerticalLayout { alignment: center; Icon { width: 16px; height: 16px; source: Past.reverse ? @image-url("../assets/icons/up.svg") : @image-url("../assets/icons/down.svg"); tint: Theme.on-secondary-container; } }
+                            }
+                            TouchArea { clicked => { if on { Past.reverse = !Past.reverse; } else { Past.sort = i; Past.reverse = false; } Past.arrange(); } }
+                        }
+                    }
+                    if Past.loading && Past.days.length == 0: VerticalLayout { padding-top: 16px; SkeletonRows { count: 8; } }
+                    if !Past.loading && Past.days.length == 0: VerticalLayout {
+                        padding-top: 56px;
+                        spacing: 16px;
+                        HorizontalLayout { alignment: center; Icon { width: 48px; height: 48px; source: @image-url("../assets/icons/history.svg"); tint: Theme.on-surface-variant.with-alpha(35%); } }
+                        Muted { horizontal-alignment: center; font-size: 16px; text: Past.query != "" ? "Nessun ascolto con queste parole" : "Ancora nessun ascolto"; }
+                    }
+                    for day in Past.days: VerticalLayout {
+                        spacing: 2px;
+                        if day.title != "": HorizontalLayout { padding-top: 16px; padding-bottom: 4px; Label { text: day.title; font-weight: 600; color: Theme.primary; } }
+                        if day.title == "": Rectangle { height: 12px; }
+                        for one[i] in day.rows: SongRow {
+                            property <int> made: Past.picks-made;
+                            song: { id: one.song.id, title: one.song.title, artist: one.song.artist, tint: one.song.tint, shade: one.song.shade, art: one.song.art, cover: one.song.cover, length: one.when };
+                            timed: true;
+                            corner: 20px;
+                            first: i == 0;
+                            last: i == day.rows.length - 1;
+                            current: one.song.id == Player.song.id;
+                            more: true;
+                            picking: Past.picking;
+                            picked: Past.picking && Past.is-picked(one.key, self.made);
+                            clicked => { if Past.picking { Past.pick(one.key); } else { Past.play(one.key); } }
+                            held => { Past.picking = true; Past.pick(one.key); }
+                            menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: one.song }, x, y); }
+                        }
+                    }
+                    if Past.has-more && Past.query == "": HorizontalLayout { alignment: center; padding-top: 16px; if !Past.loading: Button { text: "Mostra altri"; tonal: true; icon: @image-url("../assets/icons/down.svg"); clicked => { Past.more(); } } if Past.loading: ContainedLoading { } }
+                    if Past.picking: Rectangle { height: 72px; }
+                }
+            }
+        }
+    }
+    if Past.picking: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 12px;
+        width: tools.preferred-width;
+        height: 56px;
+        border-radius: 28px;
+        background: Theme.container-highest;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000080;
+        TouchArea { }
+        tools := HorizontalLayout {
+            padding: 8px; padding-left: 22px;
+            spacing: 4px;
+            Label { text: Past.picked == 1 ? "1 scelto" : Past.picked + " scelti"; font-weight: 700; min-width: 84px; }
+            IconButton { label: "Tutti"; icon: @image-url("../assets/icons/check.svg"); clicked => { Past.pick-all(); } }
+            IconButton { label: "Togli dalla cronologia"; enabled: Past.picked > 0; icon: @image-url("../assets/icons/remove.svg"); clicked => { Past.remove-picked(); } }
+            IconButton { label: "Basta"; icon: @image-url("../assets/icons/close.svg"); clicked => { Past.pick-none(); Past.picking = false; } }
+        }
+    }
+    Rectangle {
+        y: 0; height: 64px;
+        opacity: root.scrolled >= root.tall - 80px ? 1 : 0;
+        animate opacity { duration: 180ms; }
+        background: Theme.container;
+        Label { x: 64px; width: parent.width - 80px; height: 100%; text: "Cronologia"; font-size: 22px; font-weight: 600; }
+    }
+    IconButton { x: 8px; y: 12px; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+}

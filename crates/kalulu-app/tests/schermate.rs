@@ -90,6 +90,16 @@ fn schermate() {
     app.global::<kalulu_app::Together>().set_host(true);
     nav.set_page(Page::Together);
     shot("insieme-stanza");
+    nav.set_page(Page::History);
+    shot("cronologia");
+    nav.set_page(Page::Search);
+    for (name, phase, loud) in [("ascolta", 1, 0.7), ("riconosce", 2, 0.0)] {
+        app.global::<Catalog>().set_hearing(phase);
+        app.global::<Catalog>().set_loudness(loud);
+        shot(&format!("cerca-{name}"));
+    }
+    app.global::<Catalog>().set_hearing(0);
+    app.global::<Catalog>().set_loudness(0.0);
     nav.invoke_show(album.clone());
     shot("album");
     window.set_size(PhysicalSize::new(1900, 1000));
@@ -198,6 +208,7 @@ fn schermate() {
         ("ascolti", Page::Stats),
         ("insieme", Page::Together),
         ("scaricati", Page::Downloads),
+        ("cronologia", Page::History),
     ] {
         nav.invoke_go(page);
         shot(&format!("mobile-{name}"));
@@ -216,6 +227,9 @@ fn schermate() {
     prefs.set_open(false);
     nav.set_expanded(true);
     shot("mobile-player");
+    player.set_waiting(true);
+    shot("mobile-player-attesa");
+    player.set_waiting(false);
     nav.set_menu(true);
     shot("mobile-menu-brano");
     nav.set_menu(false);

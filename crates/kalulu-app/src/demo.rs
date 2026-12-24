@@ -51,6 +51,8 @@ pub fn fill(app: &App) {
         tint: color(tint),
         shade: color(shade),
         id: title.into(),
+        cover: picture(tint, shade, 168),
+        length: "3:24".into(),
         ..Song::default()
     });
     let items = |list: &[(Kind, usize, &str, &str)]| {
@@ -115,6 +117,14 @@ pub fn fill(app: &App) {
         recolor(&app, player.get_song().tint);
     });
     let all = ModelRc::new(VecModel::from(songs.to_vec()));
+    let heard = |title: &str, from: usize, count: usize, when: &str| Day {
+        title: title.into(),
+        rows: list((from..from + count).map(|i| Played { key: i.to_string().into(), song: songs[i % 12].clone(), when: when.into() }).collect::<Vec<_>>()),
+    };
+    let past = app.global::<Past>();
+    past.set_covers(all.clone());
+    past.set_total(132);
+    past.set_days(list(vec![heard("Oggi", 0, 4, "2 ore fa"), heard("Ieri", 4, 3, "1 giorno fa"), heard("Questa settimana", 7, 5, "3 giorni fa")]));
     catalog.set_quick(catalog.get_library());
     catalog.set_picks(all.clone());
     catalog.set_songs(all.clone());

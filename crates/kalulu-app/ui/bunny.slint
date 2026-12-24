@@ -1,0 +1,64 @@
+import { Theme, Wave, Brand } from "theme.slint";
+import { Catalog } from "state.slint";
+import { LoadingShape } from "shapes.slint";
+
+// Il coniglio a tratti, di un colore solo. `phase` è 0 fermo, 1 ascolta, 2 cerca.
+export component Bunny inherits Rectangle {
+    in property <int> phase;
+    in property <float> loud;
+    in property <color> ink: white;
+    property <float> time;
+    property <float> search: root.phase == 2 ? 1 : 0;
+    animate search { duration: 600ms; easing: ease-in-out; }
+    property <length> thick: root.width * 17 / 560;
+    Timer { interval: 33ms; running: root.visible; triggered => { root.time = root.time > 3000 ? 0 : root.time + 0.033; } }
+    height: self.width;
+    // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.
+    Path {
+        width: root.width + root.thick; height: root.width + root.thick;
+        viewbox-x: 50; viewbox-y: 50; viewbox-width: 560; viewbox-height: 560;
+        commands: Wave.bunny(false, root.time, root.search, root.loud);
+        stroke: root.ink; stroke-width: root.thick;
+        stroke-line-cap: round; stroke-line-join: round;
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-x: 50; viewbox-y: 50; viewbox-width: 560; viewbox-height: 560;
+        commands: Wave.bunny(true, root.time, root.search, root.loud);
+        fill: root.ink;
+    }
+}
+
+// Il tasto che riconosce i brani: il cerchio col coniglio, che cercando cambia forma come l'indicatore
+// di Material 3 mentre le orecchie girano e le note corrono attorno.
+export component BunnyButton inherits Rectangle {
+    in property <length> size: 200px;
+    property <float> pulse;
+    width: root.size * 1.5; height: root.size * 1.4;
+    accessible-role: button;
+    accessible-label: Catalog.hearing > 0 ? "Smetti di ascoltare" : "Riconosci un brano";
+    accessible-action-default => { Catalog.recognize(); }
+    Timer { interval: 40ms; running: Catalog.hearing == 1; triggered => { root.pulse = root.pulse >= 1 ? 0 : root.pulse + 0.02; } }
+    // Le onde partono dal cerchio e seguono il volume.
+    for i in Catalog.hearing == 1 ? 3 : 0: Rectangle {
+        property <float> part: mod(root.pulse + i / 3, 1);
+        width: root.size * (1 + self.part * (0.18 + Catalog.loudness * 0.3)); height: self.width;
+        border-radius: self.width / 2;
+        background: Brand.violet.with-alpha((1 - self.part) * 30%);
+    }
+    for scale in Catalog.hearing == 0 ? [1.2, 1.1] : []: Rectangle {
+        width: root.size * scale; height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: Brand.violet.with-alpha(40%);
+    }
+    if Catalog.hearing != 2: Rectangle {
+        width: root.size * (tap.pressed ? 0.95 : 1); height: self.width;
+        animate width { duration: 200ms; easing: ease-out-back; }
+        border-radius: self.width / 2;
+        background: @linear-gradient(160deg, Brand.violet.brighter(14%) 0%, Brand.violet 60%, Brand.violet.darker(18%) 100%);
+    }
+    if Catalog.hearing == 2: LoadingShape { width: root.size * 1.42; tint: Brand.violet; }
+    Bunny { width: root.size * 80%; phase: Catalog.hearing; loud: Catalog.loudness; }
+    tap := TouchArea { mouse-cursor: pointer; clicked => { Catalog.recognize(); } }
+}

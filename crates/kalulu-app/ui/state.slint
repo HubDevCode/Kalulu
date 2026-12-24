@@ -1,6 +1,6 @@
 import { Song, Item, Kind, Row, DeckInfo } from "theme.slint";
 
-export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads }
+export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads, history }
 
 // I riquadri che si aprono sopra a tutto.
 export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, teal, details, verses, import, devices, help, report }
@@ -65,6 +65,11 @@ export global Player {
         : { id: queued.id, title: queued.title, artist: queued.artist, tint: queued.tint, shade: queued.shade, art: queued.art,
             cover: root.film.width > 0 ? root.film : root.cover.width > 0 ? root.cover : queued.cover };
     // Quanti brani mostrare dopo quello attuale.
+    // Il brano sta arrivando: al posto del play gira l'indicatore.
+    in property <bool> waiting;
+    // Chi c'è prima e dopo, per vederli arrivare trascinando.
+    out property <Song> before: root.songs[root.current - 1];
+    out property <Song> after: root.songs[root.current + 1];
     out property <int> upcoming: clamp(root.songs.length - root.current - 1, 0, 50);
 
     callback toggle();
@@ -200,7 +205,12 @@ export global Catalog {
 
 export global Nav {
     in-out property <Page> page;
-    in-out property <Page> previous;
+    // A schermo intero per davvero: lo cambia Rust.
+    in-out property <bool> full;
+    callback set-full(bool);
+    // La pagina è cambiata: Rust tiene la strada fatta, per tornare indietro.
+    callback visited();
+    callback back();
     // Album, artista o playlist aperti in `Page.collection`.
     in-out property <Item> item;
     in-out property <bool> expanded;
@@ -250,9 +260,9 @@ export global Nav {
         if item.kind == Kind.song {
             Player.start(item);
         } else {
-            if root.page != Page.collection { root.previous = root.page; }
             root.item = item;
             root.go(Page.collection);
+            root.visited();
             Catalog.open(item);
         }
     }
@@ -265,9 +275,6 @@ export global Nav {
         root.menu-y = y;
         root.menu-opened();
         root.menu = true;
-    }
-    public function back() {
-        root.go(root.previous);
     }
 }
 

@@ -11,6 +11,7 @@ mod imports;
 mod lists;
 mod motion;
 mod outside;
+mod past;
 mod places;
 mod prefs;
 mod recap;
@@ -18,6 +19,7 @@ mod rooms;
 mod stats;
 mod tone;
 mod track;
+mod trail;
 mod words;
 
 use crate::covers::{Covers, HERO, LARGE, SMALL};
@@ -237,6 +239,9 @@ pub struct Engine {
     /// Di chi è lo sfondo sfocato.
     hazed: RefCell<String>,
     prefs: prefs::Prefs,
+    trail: RefCell<trail::Trail>,
+    /// Gli ascolti letti dalla cronologia.
+    heard: RefCell<past::Heard>,
     /// Quanto occupano scarichi e copie, contato l'ultima volta.
     space: Cell<accounts::Space>,
     /// La grandezza di tutto rispetto a quella dello schermo.
@@ -506,6 +511,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         search_timer: Default::default(),
         settings_timer: Default::default(),
         prefs: Default::default(),
+        trail: Default::default(),
+        heard: Default::default(),
         space: Default::default(),
         density: Cell::new(1.0),
         fonts: RefCell::new(crate::fonts::load()),
@@ -598,12 +605,14 @@ fn connect(app: &App) {
     imports::connect(app);
     lists::connect(app);
     motion::connect(app);
+    past::connect(app);
     prefs::connect(app);
     outside::connect(app);
     recap::connect(app);
     rooms::connect(app);
     stats::connect(app);
     tone::connect(app);
+    trail::connect(app);
     words::connect(app);
     let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
     player.on_toggle(|| with(|e| e.deck.toggle()));
@@ -1017,6 +1026,7 @@ impl Engine {
                 Repeat::One => 2,
             });
             ui.set_note(note(&state.status).into());
+            ui.set_waiting(matches!(state.status, Status::Loading | Status::Buffering | Status::Reconnecting));
             ui.set_seconds((state.duration_ms / 1000) as i32);
             // Cambiato da fuori, per esempio dai controlli del desktop.
             let mut saved = self.saved.borrow_mut();
@@ -1259,6 +1269,7 @@ impl Engine {
             for model in rows.into_iter().chain(lists) {
                 repaint(&model, |item| self.paint(&mut item.song));
             }
+            self.paint_past(app);
             let mut item = nav.get_item();
             if self.paint(&mut item.song) {
                 nav.set_item(item);
@@ -2013,7 +2024,7 @@ fn count(songs: usize) -> String {
 
 fn note(status: &Status) -> String {
     match status {
-        Status::Loading => "Carico…".into(),
+        Status::Loading => String::new(),
         Status::Buffering => "Aspetto la rete…".into(),
         Status::Reconnecting => "Mi ricollego…".into(),
         Status::Failed(why) => why.clone(),

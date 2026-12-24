@@ -1,5 +1,6 @@
 import { Theme, Song, Item, Kind, CoverStyle, Look, Wave } from "theme.slint";
-import { Player } from "state.slint";
+import { Player, Nav, Page } from "state.slint";
+import { LoadingShape } from "shapes.slint";
 
 export component Icon inherits Image {
     in property <color> tint: Theme.on-surface;
@@ -91,6 +92,8 @@ export component Button inherits Rectangle {
 export component PlayButton inherits Rectangle {
     in property <bool> playing;
     in property <length> size: 48px;
+    // Sta caricando: gira l'indicatore di Material 3.
+    in property <bool> waiting;
     callback clicked;
     width: root.size;
     height: root.size;
@@ -103,7 +106,8 @@ export component PlayButton inherits Rectangle {
     accessible-label: root.playing ? "Pausa" : "Riproduci";
     accessible-action-default => { root.clicked(); }
     StateLayer { border-radius: root.border-radius; hover: touch.has-hover; pressed: touch.pressed; tint: root.ink; }
-    Icon {
+    if root.waiting: LoadingShape { width: root.size * 72%; tint: root.ink; }
+    if !root.waiting: Icon {
         width: root.size * 50%;
         height: self.width;
         source: root.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg");
@@ -127,6 +131,19 @@ export component Art inherits Rectangle {
         background: song.tint.brighter(35%).with-alpha(35%);
     }
     if song.cover.width > 0: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; }
+}
+
+// Un artista, nella sua forma di Material 3.
+export component ArtistArt inherits Rectangle {
+    in property <Song> song;
+    if song.cover.width == 0: Path {
+        width: 100%; height: 100%;
+        viewbox-width: 100; viewbox-height: 100;
+        commands: Wave.outline(song.id);
+        fill: @linear-gradient(145deg, song.tint 0%, song.shade 100%);
+    }
+    if song.cover.width == 0: Label { text: song.title.character-count > 0 ? "♪" : ""; font-size: root.width * 34%; color: white.with-alpha(60%); }
+    if song.cover.width > 0: Image { width: 100%; height: 100%; source: Wave.artist(song.cover, song.id); }
 }
 
 export component Vinyl inherits Rectangle {
@@ -270,7 +287,16 @@ export component PlayingBars inherits Rectangle {
 
 export component SongRow inherits Rectangle {
     in property <Song> song;
+    in property <Kind> kind;
     in property <bool> current;
+    // Il gruppo di Meld: il primo ha gli angoli tondi in alto, l'ultimo in basso.
+    in property <bool> first;
+    in property <bool> last;
+    in property <length> corner: 16px;
+    // `length` dice quando, non quanto dura: si vede anche sul telefono, sotto al titolo.
+    in property <bool> timed;
+    // Si è tenuto premuto.
+    callback held;
     // Mostra i tre puntini.
     in property <bool> more;
     // Si stanno scegliendo dei brani, e questo lo è.
@@ -282,9 +308,18 @@ export component SongRow inherits Rectangle {
     // I titoli lunghi vanno a capo, dove c'è posto per farli crescere.
     in property <bool> grows: Look.long-titles;
     height: root.grows ? max(64px, words.preferred-height + 12px) : 64px;
-    border-radius: Theme.extra-small;
-    background: root.picked ? Theme.secondary-container : Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
+    property <color> back: root.picked ? Theme.secondary-container : root.current ? Theme.primary-container : Theme.container;
+    property <color> ink: root.current && !root.picked ? Theme.on-primary-container : Theme.on-surface;
+    property <length> top: root.current ? root.height / 2 : root.first ? root.corner : 4px;
+    property <length> low: root.current ? root.height / 2 : root.last ? root.corner : 4px;
+    animate top, low { duration: 320ms; easing: ease-out-back; }
+    border-top-left-radius: root.top; border-top-right-radius: root.top;
+    border-bottom-left-radius: root.low; border-bottom-right-radius: root.low;
+    background: root.back.mix(root.ink, touch.pressed ? 88% : touch.has-hover ? 93% : 100%);
     animate background { duration: 150ms; }
+    // La copertina del brano in ascolto gira nella sua forma.
+    property <float> turn;
+    Timer { interval: 66ms; running: root.current && Player.playing && root.visible; triggered => { root.turn = mod(root.turn + 1.6, 360); } }
     // Sul telefono: verso destra suona dopo, verso sinistra va in coda, come in Meld.
     property <length> dragged: swipe.swiping ? clamp(swipe.current-position.x - swipe.pressed-position.x, -120px, 120px) : 0px;
     if root.dragged != 0px: Icon {
@@ -297,21 +332,24 @@ export component SongRow inherits Rectangle {
         x: root.dragged;
         width: root.width;
         padding: 6px;
+        padding-left: 8px;
         spacing: 14px;
         Rectangle {
             width: 52px;
-            Art { width: 52px; height: 52px; song: root.song; }
+            if root.kind == Kind.artist: ArtistArt { width: 52px; height: 52px; song: root.song; }
+            if root.kind != Kind.artist && root.current && !root.picked && song.cover.width > 0: Image { width: 52px; height: 52px; source: Wave.spinning(song.cover, root.turn); }
+            if root.kind != Kind.artist && !(root.current && !root.picked && song.cover.width > 0): Art { width: 52px; height: 52px; song: root.song; }
             if root.picked: Rectangle { border-radius: Theme.thumb; background: Theme.primary; Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.on-primary; } }
-            if root.current && !root.picked: Rectangle { border-radius: Theme.thumb; background: #00000090; PlayingBars { width: 22px; height: 22px; } }
+            if root.current && !root.picked: Rectangle { width: 30px; height: 30px; border-radius: 15px; background: #00000090; PlayingBars { width: 16px; height: 16px; } }
         }
         words := VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 4px;
-            Label { text: song.title; font-weight: 500; color: root.current ? Theme.primary : Theme.on-surface; wrap: root.grows ? word-wrap : no-wrap; max-height: 56px; }
-            Muted { text: song.artist; }
+            Label { text: song.title; font-weight: 500; color: root.ink; wrap: root.grows ? word-wrap : no-wrap; max-height: 56px; }
+            Muted { text: song.artist + (root.timed && Look.compact ? " · " + song.length : ""); color: root.current && !root.picked ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
         }
-        if song.length != "" && !Look.compact: Muted { text: song.length; min-width: self.preferred-width; horizontal-stretch: 0; }
+        if song.length != "" && !Look.compact: Muted { text: song.length; color: root.current && !root.picked ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; min-width: self.preferred-width; horizontal-stretch: 0; }
         if root.more: Rectangle { width: 40px; }
     }
     swipe := SwipeGestureHandler {
@@ -323,10 +361,16 @@ export component SongRow inherits Rectangle {
             if self.current-position.x - self.pressed-position.x < -80px { Player.enqueue(root.song); }
         }
     touch := TouchArea {
-        clicked => { root.clicked(); }
-        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+        // Il tocco lungo non fa anche partire il brano.
+        property <bool> long;
+        clicked => { if !self.long { root.clicked(); } }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.long = false; }
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        }
     }
     }
+    Timer { interval: 550ms; running: touch.pressed && !touch.long && root.dragged == 0px; triggered => { touch.long = true; root.held(); } }
     if root.more && !root.picking: dots := IconButton {
         x: root.width - self.width - 4px;
         label: "Altro";
@@ -395,9 +439,10 @@ export component Card inherits Rectangle {
         x: 8px; y: 8px;
         width: root.side; height: root.side;
         if item.kind == Kind.album: Sleeve { width: 100%; height: 100%; song: item.song; open: touch.has-hover; }
-        if item.kind != Kind.album: Art {
+        if item.kind == Kind.artist: ArtistArt { width: 100%; height: 100%; song: item.song; }
+        if item.kind != Kind.album && item.kind != Kind.artist: Art {
             width: 100%; height: 100%;
-            border-radius: item.kind == Kind.artist ? self.width / 2 : Theme.small;
+            border-radius: Theme.small;
             song: item.song;
         }
     }
@@ -418,6 +463,21 @@ export component Card inherits Rectangle {
         y: root.side - self.height + 2px;
         size: 44px;
         clicked => { root.start(); }
+    }
+}
+
+// Il titolo di una pagina, con la freccia per tornare a dov'eri.
+export component PageTitle inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: 8px;
+    horizontal-stretch: 1;
+    VerticalLayout { alignment: start; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } } }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Label { text: root.title; font-size: 30px; font-weight: 700; min-height: 40px; }
+        if root.note != "": Muted { text: root.note; }
     }
 }
 
@@ -619,7 +679,7 @@ export component Transport inherits HorizontalLayout {
     alignment: center;
     VerticalLayout { alignment: center; IconButton { label: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Player.shuffle; clicked => { Player.toggle-shuffle(); } } }
     VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Precedente"; filled: true; icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
-    PlayButton { size: root.size; playing: root.playing; clicked => { Player.toggle(); } }
+    PlayButton { size: root.size; playing: root.playing; waiting: Player.waiting; clicked => { Player.toggle(); } }
     VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Successivo"; filled: true; icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
     VerticalLayout { alignment: center; IconButton { label: Player.repeat == 2 ? "Ripeti il brano" : "Ripeti"; icon: Player.repeat == 2 ? @image-url("../assets/icons/repeat-one.svg") : @image-url("../assets/icons/repeat.svg"); selected: Player.repeat > 0; clicked => { Player.cycle-repeat(); } } }
 }

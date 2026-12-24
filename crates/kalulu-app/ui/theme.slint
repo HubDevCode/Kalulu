@@ -77,6 +77,15 @@ export global Wave {
     pure callback path(width: length, wavelength: length, amplitude: length, phase: length) -> string;
     // Un anello ondulato di 36 unità, pieno fino a `part`; `time` in millisecondi lo fa girare.
     pure callback ring(part: float, time: float) -> string;
+    // L'indicatore di caricamento di Material 3, in 48 unità.
+    pure callback loading(time: float) -> string;
+    // La copertina ritagliata nella forma dell'artista, e la sua sagoma in 100 unità.
+    pure callback artist(cover: image, id: string) -> image;
+    pure callback outline(id: string) -> string;
+    // La copertina a biscotto che gira attorno all'immagine ferma; gradi.
+    pure callback spinning(cover: image, turn: float) -> image;
+    // Il coniglio: tratti o parti piene, secondi, quanto cerca e quanto sente.
+    pure callback bunny(solid: bool, time: float, search: float, loud: float) -> string;
 }
 
 export struct Song {

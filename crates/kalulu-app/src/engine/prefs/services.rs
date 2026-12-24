@@ -41,8 +41,8 @@ impl Engine {
         let names: Vec<&str> = accounts.iter().filter(|a| a.enabled).map(|a| service_name(&a.service).0).collect();
         let near = devices.peers.iter().find(|p| p.state == PeerState::Connected);
         let root = page(SERVICES, "Servizi collegati", "", vec![group("", vec![
-            Row::link("s:spotify", "Spotify", &if spotify.is_empty() { "Non connesso".into() } else { state(true, &spotify) }).icon(19),
-            Row::link("s:discord", "Discord", &state(c.discord.enabled, "")).icon(17),
+            Row::link("s:spotify", "Spotify", &if spotify.is_empty() { "Non connesso".into() } else { state(true, &spotify) }).icon(24),
+            Row::link("s:discord", "Discord", &state(c.discord.enabled, "")).icon(25),
             Row::link("s:scrobble", "Scrobbling", &state(!names.is_empty(), &names.join(", "))).icon(21),
             Row::link("s:connect", "Device Connect", &state(devices.enabled, near.map_or("Non connesso", |p| &p.name))).icon(16),
             Row::link("s:remote", "API remota", &state(saved.remote.enabled, "")).icon(14),
