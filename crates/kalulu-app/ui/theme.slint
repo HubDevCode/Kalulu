@@ -17,6 +17,8 @@ export struct Palette {
     on-surface: color,
     on-surface-variant: color,
     outline-variant: color,
+    // Chiaro in ogni tema: le parole dei testi sopra la copertina.
+    primary-fixed: color,
 }
 
 export global Theme {
@@ -44,6 +46,8 @@ export global Theme {
     out property <color> on-surface-variant: odd.on-surface-variant.mix(even.on-surface-variant, blend);
     out property <color> outline-variant: odd.outline-variant.mix(even.outline-variant, blend);
 
+    out property <color> primary-fixed: odd.primary-fixed.mix(even.primary-fixed, blend);
+
     // Colore della copertina per le superfici grandi: scuro come nei concept, ci va sopra `on-surface`.
     out property <color> glow: root.primary-container.mix(root.surface, 34%);
 
@@ -68,6 +72,8 @@ export global Brand {
 export global Wave {
     // Comandi SVG di un'onda larga `width`, spostata di `phase`.
     pure callback path(width: length, wavelength: length, amplitude: length, phase: length) -> string;
+    // Un anello ondulato di 36 unità, pieno fino a `part`; `time` in millisecondi lo fa girare.
+    pure callback ring(part: float, time: float) -> string;
 }
 
 export struct Song {

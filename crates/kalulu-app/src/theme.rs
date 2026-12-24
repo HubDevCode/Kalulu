@@ -40,6 +40,7 @@ pub fn system(black: bool) -> Option<Palette> {
             on_surface: c("on_surface")?,
             on_surface_variant: c("on_surface_variant")?,
             outline_variant: c("outline_variant")?,
+            primary_fixed: c("primary_fixed").or_else(|| c("primary"))?,
         })
     })
 }
@@ -74,6 +75,7 @@ pub fn palette(seed: Color, black: bool) -> Palette {
         on_surface: c(s.on_surface),
         on_surface_variant: c(s.on_surface_variant),
         outline_variant: c(s.outline_variant),
+        primary_fixed: c(s.primary_fixed),
     }
 }
 
@@ -99,6 +101,26 @@ pub fn wave(width: f32, wavelength: f32, amplitude: f32, phase: f32) -> String {
     path
 }
 
+/// L'anello ondulato di Material 3, in un quadrato di 36 unità, pieno fino a `part`.
+pub fn ring(part: f32, time: f32) -> String {
+    use std::fmt::Write;
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    const WAVES: f32 = 8.0;
+    const SPIN_MS: f32 = 6_000.0;
+    let part = part.clamp(0.0, 1.0);
+    // Vicino all'inizio e alla fine l'onda si spiana.
+    let swell = 1.2 * (part.min(1.0 - part) / 0.1).clamp(0.0, 1.0);
+    let steps = (part * 120.0).ceil().max(1.0) as usize;
+    let mut path = String::new();
+    for i in 0..=steps {
+        let turn = part * i as f32 / steps as f32 * TAU;
+        let radius = 15.0 + swell * (turn * WAVES + time / SPIN_MS * TAU * WAVES).sin();
+        let (y, x) = (turn - FRAC_PI_2).sin_cos();
+        let _ = write!(path, "{} {:.2} {:.2} ", if i == 0 { 'M' } else { 'L' }, 18.0 + radius * x, 18.0 + radius * y);
+    }
+    path
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +130,12 @@ mod tests {
         assert_eq!(variant(5.0), Variant::Neutral);
         assert_eq!(variant(30.0), Variant::TonalSpot);
         assert_eq!(variant(70.0), Variant::Vibrant);
+    }
+
+    #[test]
+    fn a_ring_starts_at_the_top_and_closes() {
+        assert!(ring(0.0, 0.0).starts_with("M 18.00 3.00"));
+        assert!(ring(1.0, 0.0).trim_end().ends_with("L 18.00 3.00"));
     }
 
     #[test]

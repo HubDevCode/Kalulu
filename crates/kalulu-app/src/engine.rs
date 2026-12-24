@@ -16,6 +16,7 @@ mod recap;
 mod rooms;
 mod stats;
 mod tone;
+mod track;
 mod words;
 
 use crate::covers::{Covers, HERO, LARGE, SMALL};

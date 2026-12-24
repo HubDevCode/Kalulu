@@ -5,7 +5,7 @@ import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists,
 import { SearchPage, LibraryPage, CollectionPage, MobileHome, Problem } from "pages.slint";
 import { MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
 import { MixEditor } from "mixer.slint";
-import { Lyrics, LyricsView, LyricsTools, Verse, Word } from "lyrics.slint";
+import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
 import { Sound, Visualizer, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
 import { Accounts } from "accounts.slint";
 import { SidePane } from "side.slint";
@@ -21,7 +21,7 @@ export { Transition, Mix, DeckInfo, Row, Player, Mixing, Catalog, Nav, Page, Dia
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
-export { Options, Lyrics, Verse, Word, Sound, Band, Named, Accounts, Stats, Ranked, Together, Person, Wish }
+export { Options, Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Stats, Ranked, Together, Person, Wish }
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -424,7 +424,7 @@ component FullPlayer inherits Rectangle {
                         Tab { text: "In coda"; icon: @image-url("../assets/icons/queue.svg"); selected: root.queue; clicked => { root.queue = true; } }
                     }
                     Rectangle { height: 1px; background: Theme.outline-variant; }
-                    if !root.queue: LyricsView { vertical-stretch: 1; size: 32px; }
+                    if !root.queue: LyricsView { vertical-stretch: 1; }
                     if !root.queue: HorizontalLayout { padding-top: 8px; LyricsTools { } }
                     if root.queue: QueueList { vertical-stretch: 1; }
                 }

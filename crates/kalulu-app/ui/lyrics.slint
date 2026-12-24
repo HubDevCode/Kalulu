@@ -1,13 +1,25 @@
-import { Theme, Look } from "theme.slint";
+import { Theme, Look, Wave } from "theme.slint";
 import { Player, Nav, Dialog } from "state.slint";
 import { Icon, Label, Muted, IconButton, Button, ButtonGroup, Art } from "widgets.slint";
 
-export struct Word {
+export struct Syllable {
     text: string,
     // Millisecondi.
     start: int,
     end: int,
+    // Le lettere, solo nelle parole tenute a lungo, e quante ce n'è prima nella parola.
+    letters: [string],
+    first: int,
+    roman: string,
+}
+
+export struct Word {
+    parts: [Syllable],
+    start: int,
+    end: int,
+    count: int,
     space: bool,
+    held: bool,
 }
 
 export struct Verse {
@@ -16,13 +28,18 @@ export struct Verse {
     end: int,
     // Vuoto se si conosce solo il tempo della riga.
     words: [Word],
+    // Ogni sillaba ha la sua pronuncia.
+    syllabled: bool,
     translation: string,
     romanized: string,
-    // Il coro sotto alla riga.
+    // Il coro, sotto alla riga o sopra se comincia prima.
     echo: string,
+    echo-words: [Word],
+    echo-first: bool,
     // 0 come vuole chi ascolta, 1 sinistra, 2 centro, 3 destra: nei duetti le voci si dividono.
     side: int,
-    // Una pausa senza parole: tre pallini che si riempiono.
+    rtl: bool,
+    // Una pausa senza parole: un anello che si riempie.
     gap: bool,
 }
 
@@ -37,21 +54,38 @@ export global Lyrics {
     in property <[Verse]> verses;
     // Le righe hanno i tempi: quella cantata si accende.
     in property <bool> synced;
+    // Le righe accese, quella al centro e l'ultima di quelle accese.
+    in property <[bool]> lit;
     in property <int> line: -1;
+    in property <int> last-lit: -1;
     // Punto del brano, aggiornato di continuo mentre si guarda il testo.
     in property <int> now;
     in-out property <bool> watched;
     // Da dove viene il testo, e che cosa sta succedendo se non c'è.
     in property <string> source;
+    in property <string> writers;
     in property <string> note: "Nessun testo per questo brano";
+    in property <bool> searching;
     // Anticipo o ritardo scelto per il brano, in millisecondi.
     in property <int> offset;
 
-    // 0 onda, 1 espressiva, 2 semplice, 3 nessuna.
+    // Le scelte di Meld, con i suoi valori di partenza.
+    // 0 Apple, 1 Braccato, 2 espressiva, 3 semplice, 4 nessuna.
     in-out property <int> effect;
-    // Moltiplica la grandezza delle scritte.
-    in-out property <float> size: 1;
-    in-out property <bool> centered;
+    in-out property <float> size: 36;
+    in-out property <float> spacing: 1.3;
+    // 0 sinistra, 1 centro, 2 destra.
+    in-out property <int> align: 1;
+    // Bianco o nero al posto del colore della copertina.
+    in-out property <bool> neutral;
+    in-out property <bool> brighter: true;
+    in-out property <bool> echo-always;
+    in-out property <bool> tap-to-seek: true;
+    in-out property <bool> blur;
+    in-out property <bool> auto-scroll: true;
+    in-out property <bool> singer-sides: true;
+    // La pronuncia sotto a ogni sillaba invece che sotto alla riga.
+    in-out property <bool> syllables;
     in-out property <bool> translate;
     in-out property <bool> romanize;
     in property <bool> translating;
@@ -61,151 +95,397 @@ export global Lyrics {
     callback style-changed();
     callback help-changed();
     callback copy();
+
+    out property <color> ink: root.neutral ? Theme.on-surface : Theme.primary-fixed;
+    // Quanto si vedono le parole non ancora cantate.
+    out property <float> dim: root.brighter && Look.backdrop == 2 ? 0.2 : 0.35;
 }
 
-// Una parola che si colora mentre la si canta.
-component Sung inherits Rectangle {
+global Motion {
+    // Una molla che arriva senza superare: `t` e `response` in secondi.
+    public pure function settle(t: float, response: float) -> float {
+        return t <= 0 ? 0 : 1 - (1 + 6.2832 * t / response) * pow(2.71828, -6.2832 * t / response);
+    }
+    // Il bagliore delle lettere tenute: sale svelto e cala piano.
+    public pure function glow(p: float) -> float {
+        return p <= 0 || p >= 1 ? 0 : p < 0.15 ? 0.8 * p / 0.15 : p < 0.3 ? 0.8 + 0.2 * (p - 0.15) / 0.15 : p < 0.6 ? 1 - 0.7 * (p - 0.3) / 0.3 : 0.3 * (1 - (p - 0.6) / 0.4);
+    }
+    public pure function smooth(p: float) -> float {
+        return p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
+    }
+}
+
+// Un pezzo di parola con la fascia di luce che lo attraversa: `head` è dov'è arrivata la voce.
+component Lit inherits Rectangle {
+    in property <string> text;
+    in property <length> size;
+    in property <length> head;
+    in property <length> band;
+    in property <color> bright;
+    in property <color> dark;
+    in property <bool> rtl;
+    in property <length> lift;
+    in property <float> grow: 1;
+    in property <float> grow-y: root.grow;
+    in property <float> glow;
+    in property <length> glow-size: root.size * 0.3;
+    // Dove comincia e finisce la sfumatura, in parti della larghezza.
+    property <float> from: (root.head - root.band * 0.4) / max(1px, root.width);
+    property <float> to: (root.head + root.band * 0.4) / max(1px, root.width);
+    pure function shade(at: float) -> color {
+        return root.bright.mix(root.dark, clamp((root.to - at) / max(0.001, root.to - root.from), 0, 1));
+    }
+    property <float> a: clamp(root.from, 0, 1);
+    property <float> b: clamp(root.to, 0, 1);
+    width: letters.preferred-width;
+    if root.glow > 0.01: Text {
+        x: 0; y: root.lift; height: root.height;
+        vertical-alignment: center;
+        text: root.text;
+        font-size: root.size; font-weight: 700; letter-spacing: -0.5px;
+        color: transparent;
+        stroke: root.bright.with-alpha(root.glow * 22%);
+        stroke-width: root.glow-size;
+    }
+    if root.glow > 0.01: Text {
+        x: 0; y: root.lift; height: root.height;
+        vertical-alignment: center;
+        text: root.text;
+        font-size: root.size; font-weight: 700; letter-spacing: -0.5px;
+        color: transparent;
+        stroke: root.bright.with-alpha(root.glow * 40%);
+        stroke-width: root.glow-size * 0.45;
+    }
+    letters := Text {
+        x: 0; y: root.lift;
+        height: root.height;
+        vertical-alignment: center;
+        text: root.text;
+        font-size: root.size;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        transform-scale-x: root.grow;
+        transform-scale-y: root.grow-y;
+        color: root.to <= 0 ? root.dark : root.from >= 1 ? root.bright
+            : root.rtl ? @linear-gradient(270deg, root.shade(0) 0%, root.shade(root.a) root.a * 100%, root.shade(root.b) root.b * 100%, root.shade(1) 100%)
+            : @linear-gradient(90deg, root.shade(0) 0%, root.shade(root.a) root.a * 100%, root.shade(root.b) root.b * 100%, root.shade(1) 100%);
+    }
+}
+
+// Una sillaba. Fuori dalla riga accesa non segue il tempo e non costa niente.
+component Sung inherits HorizontalLayout {
+    in property <Syllable> part;
     in property <Word> word;
     in property <length> size;
-    property <float> done: clamp((Lyrics.now - word.start) / max(1, word.end - word.start), 0, 1);
-    // Le parole tenute a lungo si alzano e si illuminano di più.
-    property <bool> held: Lyrics.effect == 1 && word.end - word.start > 700;
-    property <float> swell: root.held ? sin(root.done * 180deg) : 0;
-    property <length> lift: Lyrics.effect == 2 ? 0px : root.done > 0 ? -2px - root.swell * 3px : 0px;
-    animate lift { duration: 260ms; easing: ease-out; }
-    width: dim.preferred-width;
-    height: dim.preferred-height;
-    dim := Text {
-        x: 0; y: root.lift;
-        text: word.space ? word.text + " " : word.text;
-        font-size: root.size;
-        font-weight: 700;
-        color: Theme.on-surface.with-alpha(38%);
+    in property <length> tall;
+    // Quanto è accesa la riga, da 0 a 1.
+    in property <float> light;
+    in property <color> ink;
+    in property <float> dim;
+    in property <bool> rtl;
+    in property <bool> echo;
+    property <bool> live: root.light > 0.001;
+    property <int> now: root.live ? Lyrics.now : 0;
+    property <length> band: Lyrics.effect == 1 ? root.size * 0.4 : Lyrics.effect == 2 ? root.size * 0.45 : Lyrics.effect == 3 ? root.size * 0.6 : root.size;
+    property <float> span: max(100, part.end - part.start);
+    // Prima e dopo la fascia continua ad andare, almeno abbastanza svelta da entrare e uscire.
+    property <length> pace: max(root.width / root.span, root.band / 400);
+    property <length> head: !root.live ? -root.band : root.now < part.start ? max(-root.band, (root.now - part.start) * root.pace)
+        : root.now > part.end ? root.width + min(root.band, (root.now - part.end) * root.pace) : root.width * ((root.now - part.start) / root.span);
+    property <color> bright: root.ink.with-alpha(root.dim + (1 - root.dim) * root.light);
+    property <color> dark: root.ink.with-alpha(root.dim);
+    property <float> since: root.live ? root.now - word.start : 0;
+    property <float> length-ms: max(100, word.end - word.start);
+    property <float> done: clamp(root.since / root.length-ms, 0, 1);
+    property <bool> spelled: word.held && Lyrics.effect == 0 && root.live && root.since > 0;
+
+    // Apple: le parole normali si alzano appena.
+    property <float> rise: 1 - pow(1 - clamp(root.since / 1000, 0, 1), 3);
+    // Braccato: un'onda che sale e torna quasi giù.
+    property <float> wave: root.since <= 0 ? 0 : root.since < 360 ? 0.05 * Motion.smooth(root.since / 360) : 0.05 - 0.03 * Motion.smooth((root.since - 360) / 540);
+    // Espressiva: un colpetto quando la parola comincia.
+    property <float> kick: root.since <= 0 || root.since >= 750 ? 0 : root.since < 125 ? root.since / 125 : 1 - (root.since - 125) / 625;
+    property <float> nudge: root.done <= 0 || root.done >= 1 ? 0 : 0.038 * sin(root.done * 180deg) * pow(2.71828, -3 * root.done);
+    if !root.spelled: Lit {
+        height: root.tall;
+        text: part.text; size: root.size; band: root.band; rtl: root.rtl; head: root.head;
+        bright: root.bright;
+        dark: Lyrics.effect == 2 ? root.ink.with-alpha(root.dim + (0.62 - root.dim) * root.light * root.done) : root.dark;
+        lift: root.echo ? 0px : -root.size * root.light * (Lyrics.effect == 0 ? 0.05 * root.rise : Lyrics.effect == 1 ? root.wave : 0);
+        grow: Lyrics.effect == 1 && !root.echo && root.length-ms > 1500 ? 1 + 0.05 * sin(root.done * 180deg) * root.light : Lyrics.effect == 2 ? 1 + (root.nudge + 0.025 * root.kick) * root.light : 1;
+        grow-y: Lyrics.effect == 2 ? 1 + (root.nudge + 0.015 * root.kick) * root.light : self.grow;
+        glow: root.echo || root.length-ms < 1000 ? 0
+            : Lyrics.effect == 1 && root.length-ms > 1500 ? 0.5 * Motion.glow(root.since / (root.length-ms * 1.2)) * root.light
+            : Lyrics.effect == 2 ? 0.6 * clamp((root.length-ms - 1000) / 1500, 0, 1) * sin(root.done * 180deg) * root.light : 0;
     }
-    if root.swell > 0.05: Text {
-        x: 0; y: root.lift;
-        text: dim.text;
-        font-size: root.size;
-        font-weight: 700;
-        color: transparent;
-        stroke: Theme.primary.with-alpha(root.swell * 45%);
-        stroke-width: root.swell * 5px;
-    }
-    Rectangle {
-        x: 0; y: root.lift - 4px;
-        width: root.width * root.done;
-        height: root.height + 8px;
-        clip: true;
-        Text {
-            x: 0; y: 4px;
-            width: dim.preferred-width;
-            text: dim.text;
-            font-size: root.size;
-            font-weight: 700;
-            color: Theme.primary;
+    // Le parole tenute, una lettera alla volta: si alzano, si allargano e si illuminano.
+    if root.spelled: HorizontalLayout {
+        for letter[k] in part.letters: glyph := Lit {
+            property <float> long: root.length-ms / 1000;
+            property <float> response: min(3, self.long);
+            property <float> hold: 2 * self.long / word.count;
+            property <float> t: root.since / 1000 - (part.first + k + 1) * min(self.long / word.count * 0.4, 0.4);
+            property <float> up: Motion.settle(self.t, self.response);
+            property <float> pulse: self.up * (1 - Motion.settle(self.t - self.hold, self.response)) * clamp(self.long - 1, 0, 1) * root.light;
+            property <float> out: word.count < 2 ? 0 : (part.first + k) / ((word.count - 1) / 2) - 1;
+            height: root.tall;
+            text: letter; size: root.size; band: root.band; rtl: root.rtl;
+            head: root.head - self.x;
+            bright: root.bright; dark: root.dark;
+            lift: -root.size * (0.05 * self.up * root.light + 0.035 * self.pulse);
+            grow: 1 + 0.1 * self.pulse;
+            glow: 0.9 * clamp((self.long - 1) / 0.5, 0, 1) * Motion.glow(self.t / (self.hold + 2 * self.response)) * root.light;
         }
     }
 }
 
-component Gap inherits HorizontalLayout {
-    in property <Verse> verse;
-    in property <bool> active;
-    property <float> done: root.active ? clamp((Lyrics.now - verse.start) / max(1, verse.end - verse.start), 0, 1) : 0;
-    spacing: 8px;
-    alignment: Lyrics.centered ? center : start;
-    height: root.active ? 40px : 14px;
-    animate height { duration: 300ms; easing: ease-out; }
-    for i in 3: Rectangle {
-        property <float> full: clamp(root.done * 3 - i, 0, 1);
-        width: 14px;
-        Rectangle {
-            width: root.active ? 9px + parent.full * 4px : 5px;
-            height: self.width;
-            border-radius: self.width / 2;
-            background: Theme.on-surface.with-alpha(28%).mix(Theme.primary, 1 - parent.full);
+// Copie spostate e leggere: da lontano sembrano una scritta sfocata.
+component Blurred inherits Rectangle {
+    in property <string> text;
+    in property <length> size;
+    in property <length> haze;
+    in property <color> ink;
+    in property <TextHorizontalAlignment> align: left;
+    for turn in 6: Text {
+        x: cos(turn * 60deg) * root.haze; y: sin(turn * 60deg) * root.haze;
+        width: root.width; height: root.height;
+        text: root.text;
+        font-size: root.size; font-weight: 700; letter-spacing: -0.5px;
+        line-height-factor: Lyrics.spacing / 1.21;
+        wrap: word-wrap;
+        horizontal-alignment: root.align;
+        vertical-alignment: center;
+        color: root.ink;
+    }
+}
+
+// Le parole di una riga, che vanno a capo intere.
+component Sentence inherits FlexboxLayout {
+    in property <[Word]> words;
+    in property <length> size;
+    in property <float> light;
+    in property <color> ink;
+    in property <float> dim;
+    in property <bool> rtl;
+    in property <bool> echo;
+    in property <bool> spelled-out;
+    in property <TextHorizontalAlignment> align;
+    // Quanto è fuori fuoco.
+    in property <length> haze;
+    property <length> gap: root.size * 0.24;
+    flex-direction: root.rtl ? row-reverse : row;
+    alignment: root.align == TextHorizontalAlignment.center ? center : (root.align == TextHorizontalAlignment.right) != root.rtl ? end : start;
+    for word in root.words: HorizontalLayout {
+        padding-left: word.space ? root.gap / 2 : 0px;
+        padding-right: self.padding-left;
+        for part in word.parts: VerticalLayout {
+            Rectangle {
+                height: root.size * Lyrics.spacing;
+                HorizontalLayout {
+                    Sung { part: part; word: word; size: root.size; tall: root.size * Lyrics.spacing; light: root.light; ink: root.ink; dim: root.haze > 0.5px ? root.dim * 0.4 : root.dim; rtl: root.rtl; echo: root.echo; }
+                }
+                if root.haze > 0.5px: Blurred { text: part.text; size: root.size; haze: root.haze; ink: root.ink.with-alpha(root.dim * 0.3); }
+            }
+            if root.spelled-out: Text { text: part.roman == "" ? " " : part.roman; font-size: root.size * 0.42; font-weight: 600; horizontal-alignment: center; color: root.ink.with-alpha(root.dim + (0.8 - root.dim) * root.light); }
         }
     }
+}
+
+// L'anello ondulato delle pause lunghe.
+component Gap inherits Rectangle {
+    in property <Verse> verse;
+    in property <bool> active;
+    property <float> done: root.active ? clamp((Lyrics.now - verse.start) / max(1, verse.end - verse.start), 0, 1) : 1;
+    // Resta aperto finché l'anello non si è chiuso.
+    property <bool> open;
+    property <bool> shown;
+    height: root.active || root.open ? 72px : 0px;
+    init => { self.open = root.active; self.shown = root.active; }
+    changed active => {
+        if root.active { root.open = true; }
+    }
+    Timer { interval: root.active ? 300ms : 850ms; running: root.active ? !root.shown : root.open; triggered => {
+        if root.active { root.shown = true; } else { root.open = false; root.shown = false; }
+    } }
+    if root.active || root.open: Rectangle {
+        property <float> closing;
+        property <bool> leaving: !root.active;
+        width: 36px; height: 36px;
+        y: 10px;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: 200ms; }
+        changed leaving => { self.closing = self.leaving ? 1 : 0; }
+        animate closing { duration: 800ms; }
+        transform-scale: self.closing < 0.35 ? 1 + 0.2 * Motion.smooth(self.closing / 0.35) : 1.2 * (1 - Motion.smooth((self.closing - 0.35) / 0.65));
+        for part in [{ from: 0.0, to: 1.0, faint: true }, { from: 0.0, to: 0.0, faint: false }]: Path {
+            property <float> end: part.faint ? 1 : root.done;
+            viewbox-width: 36; viewbox-height: 36;
+            width: 36px; height: 36px;
+            stroke: Lyrics.ink.with-alpha(part.faint ? 40% : 100%);
+            stroke-width: 4px;
+            stroke-line-cap: round;
+            commands: part.faint ? "M 18 3 A 15 15 0 1 1 17.99 3" : Wave.ring(self.end, animation-tick() / 1ms);
+        }
+    }
+}
+
+// Il coro: più piccolo, compare con la riga crescendo un po'.
+component Echo inherits VerticalLayout {
+    in property <Verse> verse;
+    in property <length> size;
+    in property <float> light;
+    in property <float> dim;
+    in property <TextHorizontalAlignment> align;
+    in property <bool> timed;
+    property <float> shown;
+    init => { self.shown = 1; }
+    animate shown { duration: 450ms; easing: cubic-bezier(0.41, 0, 0.12, 0.99); }
+    padding-top: verse.echo-first ? 0px : 8px;
+    padding-bottom: verse.echo-first ? 8px : 0px;
+    opacity: self.shown * 0.8;
+    transform-scale: 0.8 + 0.2 * self.shown;
+    transform-origin: { x: root.align == TextHorizontalAlignment.left ? 0px : root.align == TextHorizontalAlignment.center ? self.width / 2 : self.width, y: 0px };
+    if root.timed && verse.echo-words.length > 0: Sentence { words: verse.echo-words; size: root.size * 0.62; light: root.light; ink: Lyrics.ink; dim: root.dim; rtl: verse.rtl; echo: true; align: root.align; }
+    if !root.timed || verse.echo-words.length == 0: Text { text: verse.echo; font-size: root.size * 0.62; font-weight: 700; letter-spacing: -0.5px; line-height-factor: Lyrics.spacing / 1.21; wrap: word-wrap; horizontal-alignment: root.align; color: Lyrics.ink.with-alpha(root.dim + (1 - root.dim) * root.light); }
 }
 
 component VerseView inherits Rectangle {
     in property <Verse> verse;
     in property <int> index;
     in property <length> size;
-    property <int> away: abs(root.index - Lyrics.line);
-    property <bool> active: Lyrics.synced && root.index == Lyrics.line;
-    property <bool> timed: verse.words.length > 0 && Lyrics.effect != 3;
-    property <TextHorizontalAlignment> align: verse.side == 3 ? right : verse.side == 2 || (verse.side == 0 && Lyrics.centered) ? center : left;
-    out property <bool> current: root.active;
-    height: column.preferred-height;
-    // Le righe lontane si spengono piano, come se fossero fuori fuoco.
-    opacity: !Lyrics.synced || root.active ? 1 : touch.has-hover ? 0.8 : max(0.16, 0.6 - root.away * 0.09);
-    animate opacity { duration: 350ms; easing: ease-out; }
+    in property <bool> tight;
+    // Si segue la voce: le righe lontane rimpiccioliscono.
+    in property <bool> following;
+    // Il ritardo di questa riga nello scorrere.
+    in property <duration> wait;
+    in property <bool> picked;
+    out property <bool> lit: Lyrics.synced && Lyrics.lit[root.index];
+    property <int> away: root.lit ? 0 : max(1, root.index < Lyrics.line ? Lyrics.line - root.index : root.index - max(Lyrics.line, Lyrics.last-lit));
+    property <int> place: Lyrics.singer-sides && verse.side != 0 ? verse.side - 1 : Lyrics.align;
+    property <TextHorizontalAlignment> align: root.place == 0 ? left : root.place == 1 ? center : right;
+    property <bool> split: Lyrics.singer-sides && (verse.side == 1 || verse.side == 3);
+    property <bool> timed: verse.words.length > 0 && Lyrics.effect != 4;
+    property <bool> echo-shown: verse.echo != "" && (root.lit || Lyrics.echo-always || !Lyrics.synced);
+    property <float> dim: !Lyrics.synced ? 1 : root.tight ? 0.58 : Lyrics.dim;
+    property <float> light: root.lit || !Lyrics.synced ? 1 : 0;
+    property <length> haze: Lyrics.blur && Lyrics.synced && root.following && !root.lit ? min(8px, root.away * 1.4px) : 0px;
+    animate light { duration: 750ms + root.wait; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+    animate haze { duration: 750ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+    height: verse.gap ? gap.height : column.preferred-height + (root.tight ? 4px : 24px);
     accessible-role: button;
     accessible-label: verse.text;
     accessible-action-default => { Lyrics.seek(root.index); }
-    if Lyrics.synced && touch.has-hover: Rectangle {
-        x: -14px; y: -8px;
-        width: root.width + 28px;
-        height: root.height + 16px;
-        border-radius: Theme.extra-small;
-        background: Theme.on-surface.with-alpha(6%);
+    if root.picked || (Lyrics.synced && Lyrics.tap-to-seek && !verse.gap && touch.has-hover): Rectangle {
+        border-radius: Theme.cover;
+        background: root.picked ? Theme.primary.with-alpha(15%) : Theme.on-surface.with-alpha(6%);
     }
+    gap := Gap { visible: verse.gap; verse: verse; active: verse.gap && root.lit; }
     column := VerticalLayout {
-        spacing: 4px;
-        x: verse.side == 3 ? root.width * 15% : 0px;
-        y: 0;
-        width: verse.side == 1 || verse.side == 3 ? root.width * 85% : root.width;
-        if verse.gap: Gap { verse: verse; active: root.active; }
-        if !verse.gap && root.timed: FlexboxLayout {
-            alignment: root.align == TextHorizontalAlignment.right ? end : root.align == TextHorizontalAlignment.center ? center : start;
-            for word in verse.words: Rectangle {
-                // Solo la riga cantata segue il tempo: le altre restano ferme e non costano niente.
-                width: still.preferred-width;
-                height: still.preferred-height;
-                still := Text {
-                    x: 0;
-                    text: word.space ? word.text + " " : word.text;
-                    font-size: root.size;
-                    font-weight: 700;
-                    color: root.active ? transparent : Theme.on-surface;
-                }
-                if root.active: Sung { x: 0; y: 0; word: word; size: root.size; }
+        visible: !verse.gap;
+        x: (root.split && verse.side == 3 ? root.width * 10% : 0px) + 12px;
+        y: root.tight ? 2px : 12px;
+        width: root.width * (root.split ? 90% : 100%) - 24px;
+        height: self.preferred-height;
+        transform-scale: !root.following || !Lyrics.synced || root.lit ? 1 : root.away <= 1 ? 0.97 : root.away <= 3 ? 0.93 : root.away == 4 ? 0.9 : 0.85;
+        animate transform-scale { duration: 800ms + root.wait * 2; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+        transform-origin: { x: root.place == 0 ? 0px : root.place == 1 ? self.width / 2 : self.width, y: self.height / 2 };
+        if root.echo-shown && verse.echo-first: Echo { verse: verse; size: root.size; light: root.light; dim: root.dim; align: root.align; timed: root.timed; }
+        if root.timed && !verse.gap: Sentence { words: verse.words; size: root.size; light: root.light; ink: Lyrics.ink; dim: root.dim; rtl: verse.rtl; align: root.align; haze: root.haze; spelled-out: Lyrics.romanize && Lyrics.syllables && verse.syllabled; }
+        if !root.timed && !verse.gap && verse.text != "": Rectangle {
+            Text {
+                width: 100%;
+                text: verse.text;
+                font-size: root.size;
+                font-weight: 700;
+                letter-spacing: -0.5px;
+                line-height-factor: Lyrics.spacing / 1.21;
+                wrap: word-wrap;
+                horizontal-alignment: root.align;
+                color: Lyrics.ink.with-alpha((root.dim + (1 - root.dim) * root.light) * (root.haze > 0.5px ? 0.4 : 1));
             }
+            if root.haze > 0.5px: Blurred { width: 100%; height: 100%; text: verse.text; size: root.size; haze: root.haze; align: root.align; ink: Lyrics.ink.with-alpha(root.dim * 0.3); }
         }
-        if !verse.gap && !root.timed: Text {
-            text: verse.text;
-            font-size: root.size;
-            font-weight: 700;
-            wrap: word-wrap;
-            horizontal-alignment: root.align;
-            color: root.active ? Theme.primary : Theme.on-surface;
-            animate color { duration: 300ms; }
-        }
-        if verse.echo != "": Text { text: verse.echo; font-size: root.size * 62%; font-weight: 600; wrap: word-wrap; horizontal-alignment: root.align; color: Theme.on-surface.with-alpha(75%); }
-        if verse.romanized != "": Text { text: verse.romanized; font-size: root.size * 58%; font-weight: 500; wrap: word-wrap; horizontal-alignment: root.align; color: Theme.on-surface-variant; }
-        if verse.translation != "": Text { text: verse.translation; font-size: root.size * 62%; font-weight: 500; wrap: word-wrap; horizontal-alignment: root.align; color: Theme.tertiary; }
+        if root.echo-shown && !verse.echo-first: Echo { verse: verse; size: root.size; light: root.light; dim: root.dim; align: root.align; timed: root.timed; }
+        if verse.romanized != "" && !(Lyrics.syllables && verse.syllabled && root.timed): Text { text: verse.romanized; font-size: root.size * 0.62; font-weight: 600; wrap: word-wrap; horizontal-alignment: root.align; color: Lyrics.ink.with-alpha(root.dim + (0.8 - root.dim) * root.light); }
+        if verse.translation != "": VerticalLayout { padding-top: 4px; Text { text: verse.translation; font-size: root.size * 0.62; font-weight: 600; wrap: word-wrap; horizontal-alignment: root.align; color: Lyrics.ink.with-alpha(root.dim * 0.8 + (0.5 - root.dim * 0.8) * root.light); } }
     }
-    touch := TouchArea { enabled: Lyrics.synced; clicked => { Lyrics.seek(root.index); } }
+    // Tenere premuto apre la condivisione da questa riga.
+    Timer { interval: 500ms; running: touch.pressed && !verse.gap; triggered => { touch.held = true; Lyrics.from = root.index; Nav.dialog = Dialog.verses; self.stop(); } }
+    touch := TouchArea {
+        property <bool> held;
+        enabled: !verse.gap;
+        pointer-event(e) => { if e.kind == PointerEventKind.down { self.held = false; } }
+        clicked => { if !self.held && Lyrics.synced && Lyrics.tap-to-seek { Lyrics.seek(root.index); } }
+    }
 }
 
-// Il testo intero: la riga cantata resta al centro. Se lo si scorre a mano aspetta un po' prima di tornarci.
+// Il testo intero, come in Meld: le righe accese stanno al centro e le altre le seguono una dopo l'altra,
+// con una piccola molla. Se lo si scorre a mano resta lì finché non si preme "Scorrimento automatico".
 export component LyricsView inherits Rectangle {
-    in property <length> size: 28px;
-    in property <length> side: 24px;
-    property <length> middle;
-    property <bool> free;
+    // Rispetto alla grandezza scelta.
+    in property <float> size: 1;
+    // Righe vicine, per gli spazi piccoli.
+    in property <bool> tight;
+    property <length> text-size: Lyrics.size * 1px * root.size;
+    property <length> middle: self.height / 2;
+    property <length> top;
+    property <length> bottom;
+    // Il punto del testo che sta in alto, e quello di prima.
+    property <length> target;
+    property <length> before;
+    property <bool> free: !Lyrics.auto-scroll;
+    property <bool> moving;
+    property <duration> began;
+    property <bool> down: true;
+    property <length> fade-top: min(130px, self.height / 4);
+    property <length> fade-bottom: min(160px, self.height / 4);
     function follow() {
-        if !root.free && Lyrics.synced {
-            page.scroll-to({ x: 0px, y: max(0px, root.middle - page.height * 42%) }, ScrollBehavior.smooth);
+        if !root.free && Lyrics.synced && Lyrics.line >= 0 {
+            // Se le righe accese non ci stanno tutte vince la prima.
+            root.go(max(0px, (root.bottom - root.top < root.height * 70% ? (root.top + root.bottom) / 2 : root.top + root.height * 35%) - root.middle));
         }
     }
-    clip: true;
-    Timer {
-        interval: 4s;
-        running: root.free;
-        triggered => { root.free = false; root.follow(); }
+    function go(to: length) {
+        if abs(to / 1px - root.target / 1px) > 0.5 {
+            root.before = root.target;
+            root.down = to > root.target;
+            root.target = to;
+            page.content-y = -to;
+            root.began = animation-tick();
+            root.moving = true;
+        }
     }
-    if Lyrics.verses.length == 0: VerticalLayout {
+    function resume() {
+        root.free = false;
+        page.scroll-to({ x: 0px, y: root.target }, ScrollBehavior.smooth);
+        root.follow();
+    }
+    // Il piccolo rimbalzo in fondo allo scorrimento, uguale per tutte.
+    pure function bounce(wait: duration) -> length {
+        return root.swing((animation-tick() - root.began - wait) / 1ms) * (root.target - root.before);
+    }
+    pure function swing(t: float) -> float {
+        return t <= 0 || t >= 1125 ? 0 : 0.02 * (t < 450 ? Motion.smooth(t / 450) : 1 - Motion.smooth((t - 450) / 675));
+    }
+    changed height => { root.follow(); }
+    clip: true;
+    Timer { interval: 1700ms; running: root.moving; triggered => { root.moving = false; } }
+    if Lyrics.searching && Lyrics.verses.length == 0: VerticalLayout {
+        padding: 12px;
+        padding-top: root.middle - root.text-size * 0.65;
+        spacing: root.text-size * 0.7;
+        alignment: start;
+        for part[i] in [0.72, 0.54, 0.86, 0.62, 0.78, 0.46, 0.68, 0.58]: Rectangle {
+            height: root.text-size * 0.8;
+            Rectangle {
+                x: Lyrics.align == 0 ? 0px : Lyrics.align == 1 ? (parent.width - self.width) / 2 : parent.width - self.width;
+                width: parent.width * part;
+                border-radius: self.height / 2;
+                background: Lyrics.ink.with-alpha((i == 0 ? 34% : 16%) * (0.75 + 0.25 * sin(animation-tick() / 1200ms * 360deg - i * 40deg)));
+            }
+        }
+    }
+    if !Lyrics.searching && Lyrics.verses.length == 0: VerticalLayout {
         alignment: center;
         spacing: 12px;
         HorizontalLayout { alignment: center; Icon { width: 40px; height: 40px; source: @image-url("../assets/icons/lyrics.svg"); tint: Theme.on-surface-variant.with-alpha(50%); } }
@@ -217,29 +497,55 @@ export component LyricsView inherits Rectangle {
         height: root.height;
         content-width: self.width;
         content-height: lines.preferred-height;
-        flicked => { root.free = true; }
+        flicked => { root.free = Lyrics.synced; }
         lines := VerticalLayout {
             width: page.width;
-            padding: root.side;
-            padding-top: Lyrics.synced ? page.height * 42% : root.side;
-            padding-bottom: Lyrics.synced ? page.height * 55% : root.side;
-            spacing: root.size * 72%;
+            padding-top: Lyrics.synced ? root.middle : 24px;
+            padding-bottom: Lyrics.synced ? root.middle : 24px;
             alignment: start;
-            for verse[i] in Lyrics.verses: row := VerseView {
-                verse: verse;
-                index: i;
-                size: root.size * Lyrics.size;
-                function center() {
-                    if self.current { root.middle = self.y + self.height / 2; root.follow(); }
+            for verse[i] in Lyrics.verses: row := Rectangle {
+                property <int> steps: !Lyrics.synced || Lyrics.line < 0 ? 0 : clamp(root.down ? i - max(0, Lyrics.line - (Look.compact ? 2 : 4)) : Lyrics.line + (Look.compact ? 2 : 4) - i, 0, 12);
+                property <duration> wait: self.steps * 45ms;
+                // Dove deve stare la riga, e dove si vede mentre ci arriva.
+                property <length> goal: self.y - root.target;
+                property <length> seen: self.goal;
+                animate seen { delay: row.wait; duration: 450ms; easing: cubic-bezier(0.41, 0, 0.12, 0.99); }
+                property <length> shift: Lyrics.synced ? self.seen - self.goal - (root.moving ? root.bounce(self.wait) : 0px) : 0px;
+                // Sopra e sotto il testo svanisce.
+                property <length> at: self.y + page.content-y + self.shift;
+                function publish() {
+                    if i == Lyrics.line { root.top = self.y; }
+                    if i == max(Lyrics.line, Lyrics.last-lit) { root.bottom = self.y + self.height - (root.tight ? 2px : 16px); }
+                    if i == Lyrics.line || i == Lyrics.last-lit { root.follow(); }
                 }
-                init => { self.center(); }
-                changed current => { self.center(); }
-                changed y => { self.center(); }
+                property <int> watch: Lyrics.line * 10000 + Lyrics.last-lit;
+                height: line.height + (verse.gap ? 0px : root.tight ? 2px : 16px);
+                opacity: !Lyrics.synced ? 1 : min(clamp((self.at + line.height / 2) / root.fade-top, 0, 1), clamp((root.height - self.at - line.height / 2) / root.fade-bottom, 0, 1));
+                init => { self.publish(); }
+                changed watch => { self.publish(); }
+                changed y => { self.publish(); }
+                changed height => { self.publish(); }
+                line := VerseView {
+                    x: 0; y: row.shift;
+                    width: parent.width;
+                    verse: verse;
+                    index: i;
+                    size: root.text-size;
+                    tight: root.tight;
+                    following: !root.free;
+                    wait: row.wait;
+                }
             }
-            if Lyrics.verses.length > 0 && Lyrics.source != "": Muted { text: "Testo da " + Lyrics.source; }
+            if Lyrics.verses.length > 0 && (Lyrics.source != "" || Lyrics.writers != ""): VerticalLayout {
+                padding: 12px;
+                padding-top: 24px;
+                spacing: 4px;
+                if Lyrics.writers != "": Text { text: "Scritto da: " + Lyrics.writers; font-size: 14px; font-weight: 500; wrap: word-wrap; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(60%); }
+                if Lyrics.source != "": Text { text: "Testo fornito da " + Lyrics.source; font-size: 14px; font-weight: 500; wrap: word-wrap; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(60%); }
+            }
         }
     }
-    if root.free && Lyrics.synced: Rectangle {
+    if root.free && Lyrics.auto-scroll && Lyrics.synced && Lyrics.verses.length > 0: Rectangle {
         x: (root.width - self.width) / 2;
         y: root.height - 56px;
         width: back.preferred-width;
@@ -248,7 +554,7 @@ export component LyricsView inherits Rectangle {
         drop-shadow-blur: 12px;
         drop-shadow-color: #00000060;
         background: Theme.secondary-container;
-        back := Button { text: "Torna alla riga"; tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { root.free = false; root.follow(); } }
+        back := Button { text: "Scorrimento automatico"; tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { root.resume(); } }
     }
 }
 
@@ -258,9 +564,8 @@ export component LyricsTools inherits FlexboxLayout {
     cross-axis-alignment: center;
     IconButton { label: "Traduci"; selected: Lyrics.translate; icon: @image-url("../assets/icons/globe.svg"); clicked => { Lyrics.translate = !Lyrics.translate; Lyrics.help-changed(); } }
     IconButton { label: "Pronuncia"; selected: Lyrics.romanize; icon: @image-url("../assets/icons/mic.svg"); clicked => { Lyrics.romanize = !Lyrics.romanize; Lyrics.help-changed(); } }
-    IconButton { label: "Al centro"; selected: Lyrics.centered; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Lyrics.centered = !Lyrics.centered; Lyrics.style-changed(); } }
-    IconButton { label: "Più piccolo"; enabled: Lyrics.size > 0.65; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 0.1; Lyrics.style-changed(); } }
-    IconButton { label: "Più grande"; enabled: Lyrics.size < 1.75; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 0.1; Lyrics.style-changed(); } }
+    IconButton { label: "Più piccolo"; enabled: Lyrics.size > 24; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 2; Lyrics.style-changed(); } }
+    IconButton { label: "Più grande"; enabled: Lyrics.size < 60; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 2; Lyrics.style-changed(); } }
     IconButton { label: "Cerca di nuovo"; icon: @image-url("../assets/icons/history.svg"); clicked => { Lyrics.refresh(); } }
     IconButton { label: "Condividi le parole"; enabled: Lyrics.verses.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Lyrics.from = max(0, Lyrics.line); Nav.dialog = Dialog.verses; } }
     if Lyrics.synced: IconButton { label: "Prima"; icon: @image-url("../assets/icons/back.svg"); clicked => { Lyrics.shift(-250); } }
@@ -270,14 +575,14 @@ export component LyricsTools inherits FlexboxLayout {
 
 export component LyricsLook inherits VerticalLayout {
     spacing: 12px;
-    Label { text: "Effetto delle parole"; font-size: 16px; font-weight: 600; }
+    Label { text: "Animazione delle parole"; font-size: 16px; font-weight: 600; }
     Flickable {
         height: 40px;
         content-width: effects.preferred-width;
         content-height: 40px;
         effects := ButtonGroup {
             width: self.preferred-width;
-            options: ["Onda", "Espressivo", "Semplice", "Nessuno"];
+            options: ["Apple", "Braccato", "Espressiva", "Semplice", "Nessuna"];
             selected <=> Lyrics.effect;
             chosen => { Lyrics.style-changed(); }
         }

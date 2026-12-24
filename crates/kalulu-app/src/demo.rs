@@ -152,11 +152,10 @@ fn lyrics(app: &App) {
     let ui = app.global::<Lyrics>();
     let verses = LYRICS.iter().enumerate().map(|(i, text)| {
         let (start, count) = (i as i32 * 4000, text.split(' ').count() as i32);
-        let word = |(n, w): (usize, &str)| Word {
-            text: w.into(),
-            start: start + n as i32 * 3600 / count,
-            end: start + (n as i32 + 1) * 3600 / count,
-            space: true,
+        let word = |(n, w): (usize, &str)| {
+            let (from, to) = (start + n as i32 * 3600 / count, start + (n as i32 + 1) * 3600 / count);
+            let part = Syllable { text: w.into(), start: from, end: to, ..Default::default() };
+            Word { parts: list([part]), start: from, end: to, count: w.chars().count() as i32, space: true, held: false }
         };
         Verse {
             text: (*text).into(),
@@ -170,6 +169,8 @@ fn lyrics(app: &App) {
     });
     ui.set_verses(list(verses));
     ui.set_synced(true);
+    ui.set_lit(list((0..LYRICS.len()).map(|i| i == 3)));
+    ui.set_last_lit(3);
     ui.set_line(3);
     ui.set_now(14_100);
     ui.set_source("LrcLib".into());

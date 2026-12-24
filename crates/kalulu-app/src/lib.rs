@@ -15,6 +15,7 @@ const VIOLET: Color = Color::from_rgb_u8(0x7a, 0x5a, 0xf0);
 
 fn blank() -> Result<App, slint::PlatformError> {
     let app = App::new()?;
+    app.global::<Wave>().on_ring(|part, time| theme::ring(part, time).into());
     app.global::<Wave>().on_path(|width, wavelength, amplitude, phase| {
         theme::wave(width, wavelength, amplitude, phase).into()
     });
