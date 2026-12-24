@@ -39,7 +39,7 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [x] Player: FFmpeg, PipeWire, coda, gapless, dissolvenza, mix DJ, normalizzazione, cache, MPRIS, equalizzatore, velocità e tono, spettro, timer, silenzi (`kalulu-player`)
 - [x] Dati: libreria, playlist, cronologia, statistiche, impostazioni, backup, database di Meld (`kalulu-data`)
 - [x] Spotify: accesso, libreria, ricerca, modifiche, abbinamento, coda, "mi piace", home, mix (`kalulu-spotify`)
-- [x] Home e libreria mescolata (`kalulu-home`)
+- [x] Home e libreria mescolata, anche in un ordine scelto a mano (`kalulu-home`)
 - [x] Testi: 10 fonti, parola per parola, modifica, pronuncia, traduzione (anche DeepL senza chiave), elenco dei modelli AI (`kalulu-lyrics`)
 - [x] Servizi: Last.fm, ListenBrainz, teal, Discord, SponsorBlock, riconoscimento (`kalulu-services`)
 - [x] Download e file locali (`kalulu-files`), Insieme (`kalulu-together`)
@@ -58,5 +58,12 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [ ] Testi: Lyprio (vuole una chiave privata di Metrolist), pronuncia del thai senza rete
 
 Non si portano per ora: Android, iOS e quello che esiste solo lì (widget, Android Auto, notifiche, Wear).
+
+Limiti da sapere:
+
+- Trasmissione e Device Connect non sono mai stati provati con dispositivi veri.
+- L'importazione da Amazon e quella dei backup di altre app sono provate solo con dati costruiti a mano.
+- `Conversion` e `send_likes` in `kalulu-core` non hanno una prova dedicata.
+- Le novità delle versioni arrivano in Markdown: a mostrarle pensa la grafica.
 
 Da provare con un account vero, che qui non c'era: tutto l'accesso a Spotify e a Google.
