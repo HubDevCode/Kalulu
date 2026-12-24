@@ -2714,6 +2714,8 @@ dependencies = [
  "kalulu-youtube",
  "serde",
  "tempfile",
+ "thiserror 2.0.24",
+ "ureq",
 ]
 
 [[package]]
@@ -2726,6 +2728,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "unicode-normalization",
  "zip",
 ]
 

@@ -143,7 +143,12 @@ mod tests {
 
     impl Finder for Fake {
         fn search(&self, step: &Step) -> std::result::Result<Vec<Song>, String> {
-            let title = step.text.split(' ').next_back().unwrap_or_default().to_string();
+            let title = step
+                .text
+                .split(' ')
+                .next_back()
+                .unwrap_or_default()
+                .to_string();
             let artists = vec![kalulu_youtube::pages::ArtistRef {
                 id: None,
                 name: "Mina".into(),

@@ -109,7 +109,10 @@ impl Master {
     /// Dove si sente la musica spendendo meno rete: l'audio da solo, o la versione più leggera che ce l'ha.
     pub fn audio_url(&self) -> Option<&str> {
         let has_audio = |v: &&Variant| {
-            v.codecs.is_empty() || ["mp4a", "opus", "ac-3"].iter().any(|c| v.codecs.contains(c))
+            v.codecs.is_empty()
+                || ["mp4a", "opus", "ac-3"]
+                    .iter()
+                    .any(|c| v.codecs.contains(c))
         };
         let best = self.variants.iter().max_by_key(|v| v.bandwidth)?;
         // Tra gli audio separati l'ultimo del gruppo migliore è quello con più qualità.

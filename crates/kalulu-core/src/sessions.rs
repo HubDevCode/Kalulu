@@ -115,7 +115,11 @@ impl Sessions {
             .spawn(move || {
                 let mut active = false;
                 loop {
-                    let wait = if active { EVERY } else { Duration::from_secs(86_400) };
+                    let wait = if active {
+                        EVERY
+                    } else {
+                        Duration::from_secs(86_400)
+                    };
                     match changes.recv_timeout(wait) {
                         Ok(now) if now == active => continue,
                         Ok(now) => active = now,

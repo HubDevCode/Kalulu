@@ -8,7 +8,7 @@ mod playlists;
 mod store;
 
 pub use backup::{BackupError, Restored};
-pub use history::{HistoryEntry, SongStat, Stat, Stats};
+pub use history::{HistoryEntry, PlayValues, SongStat, Stat, Stats};
 pub use library::{LocalAudio, Saved, SavedItem, Sort, StoredSong};
 pub use playlists::{Playlist, PlaylistEntry};
 pub use store::SettingsFile;
@@ -20,6 +20,8 @@ use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 pub type Result<T, E = rusqlite::Error> = std::result::Result<T, E>;
 
@@ -49,6 +51,16 @@ pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// Il testo da confrontare in una ricerca: senza accenti né maiuscole.
+pub fn search_key(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_lowercase();
+    }
+    let plain = text.nfd().filter(|c| !is_combining_mark(*c));
+    let upper: String = plain.flat_map(char::to_uppercase).collect();
+    upper.to_lowercase().nfc().collect()
 }
 
 /// Anno, mese e giorno a tanti giorni dal 1970, col calendario civile di Howard Hinnant.

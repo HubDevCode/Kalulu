@@ -62,6 +62,10 @@ pub enum Error {
 }
 
 impl Error {
+    pub fn is_not_found(&self) -> bool {
+        matches!(self, Error::Http(ureq::Error::StatusCode(404)))
+    }
+
     /// Problema di rete, non del brano: conviene riprovare più tardi e non saltare.
     pub fn is_network(&self) -> bool {
         matches!(self, Error::Http(e) if !matches!(e, ureq::Error::StatusCode(_)))

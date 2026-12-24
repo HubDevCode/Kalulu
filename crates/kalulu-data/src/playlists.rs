@@ -253,6 +253,72 @@ impl Data {
         })
     }
 
+    /// Rende la playlist uguale a quella di YouTube senza cambiare i posti che restano.
+    /// Quelli in `keep` non sono ancora arrivati là e vanno in fondo.
+    pub fn follow_remote_playlist(&self, id: &str, remote: &[Song], keep: &[i64]) -> Result<()> {
+        let local = self.playlist_songs(id)?;
+        self.write(Area::Playlists, |t| {
+            let mut free: Vec<&PlaylistEntry> =
+                local.iter().filter(|e| !keep.contains(&e.entry)).collect();
+            let mut placed = vec![None; remote.len()];
+            // Prima i posti sicuri, poi i brani che un posto non ce l'avevano ancora.
+            for exact in [true, false] {
+                for (song, slot) in remote.iter().zip(&mut placed).filter(|(_, s)| s.is_none()) {
+                    let same = |e: &&PlaylistEntry| {
+                        let (ours, theirs) = (&e.song.set_video_id, &song.set_video_id);
+                        e.song.id == song.id
+                            && if exact { ours.is_some() && ours == theirs } else { ours.is_none() || theirs.is_none() }
+                    };
+                    if let Some(i) = free.iter().position(same) {
+                        *slot = Some(free.remove(i).entry);
+                    }
+                }
+            }
+            for entry in free {
+                t.execute("DELETE FROM playlist_song WHERE id = ?", [entry.entry])?;
+            }
+            let mut all = Vec::new();
+            for (song, slot) in remote.iter().zip(placed) {
+                all.push(match slot {
+                    Some(entry) => {
+                        put_song(t, song)?;
+                        t.prepare_cached("UPDATE playlist_song SET set_video_id = COALESCE(?, set_video_id) WHERE id = ?")?
+                            .execute(params![song.set_video_id, entry])?;
+                        entry
+                    }
+                    None => append(t, id, std::slice::from_ref(song))?[0],
+                });
+            }
+            all.extend(local.iter().map(|e| e.entry).filter(|e| keep.contains(e)));
+            renumber(t, &all)
+        })
+    }
+
+    /// Rimette un brano al posto che aveva.
+    pub fn insert_in_playlist(&self, id: &str, at: usize, song: &Song) -> Result<i64> {
+        self.write(Area::Playlists, |t| {
+            let mut all = order(t, id)?;
+            let new = append(t, id, std::slice::from_ref(song))?[0];
+            all.insert(at.min(all.len()), new);
+            renumber(t, &all)?;
+            touch(t, id)?;
+            Ok(new)
+        })
+    }
+
+    /// Ricorda il posto che YouTube ha dato a ogni brano.
+    pub fn set_playlist_places(&self, places: &[(i64, String)]) -> Result<()> {
+        self.write(Area::Playlists, |t| {
+            for (entry, place) in places {
+                t.execute(
+                    "UPDATE playlist_song SET set_video_id = ? WHERE id = ?",
+                    params![place, entry],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
     /// Le playlist in cui c'è già questo brano.
     pub fn playlists_with(&self, song_id: &str) -> Result<HashSet<String>> {
         self.read(|c| {
@@ -302,6 +368,36 @@ mod tests {
             data.playlists(true).unwrap().is_empty()
                 && data.playlists_with("d").unwrap().is_empty()
         );
+    }
+
+    #[test]
+    fn segue_quella_di_youtube_tenendo_i_posti() {
+        let data = Data::in_memory().unwrap();
+        let at = |id: &str, place: &str| Song {
+            set_video_id: Some(place.into()),
+            ..song(id, "Mina")
+        };
+        let first = [
+            at("a", "1"),
+            at("b", "2"),
+            song("c", "Mina"),
+            song("z", "Mina"),
+        ];
+        let id = data.create_playlist("Estate", &first).unwrap();
+        let before = data.playlist_songs(&id).unwrap();
+        let remote = [at("c", "3"), at("a", "1"), at("a", "4")];
+        data.follow_remote_playlist(&id, &remote, &[before[3].entry])
+            .unwrap();
+        let after = data.playlist_songs(&id).unwrap();
+        assert_eq!(ids(&data, &id), "caaz");
+        assert_eq!(after[0].entry, before[2].entry);
+        assert_eq!(after[0].song.set_video_id.as_deref(), Some("3"));
+        assert_eq!(
+            (after[1].entry, after[3].entry),
+            (before[0].entry, before[3].entry)
+        );
+        data.insert_in_playlist(&id, 1, &song("n", "Mina")).unwrap();
+        assert_eq!(ids(&data, &id), "cnaaz");
     }
 
     #[test]
