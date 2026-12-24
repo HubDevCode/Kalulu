@@ -47,7 +47,7 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     // SAFETY: cambia solo la precedenza di questo thread.
     unsafe {
         let same = libc::sched_param { sched_priority: 0 };
-        libc::sched_setscheduler(0, libc::SCHED_OTHER | RESET_ON_FORK, &same);
+        libc::sched_setscheduler(0, libc::SCHED_NORMAL | RESET_ON_FORK, &same);
         libc::setpriority(libc::PRIO_PROCESS, 0, -10);
     }
     slint::android::init_with_event_listener(android, |event| match event {
