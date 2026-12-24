@@ -1,0 +1,308 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look, CoverStyle, Song, Wave } from "theme.slint";
+import { AccountList } from "accounts.slint";
+import { Lyrics, WordsSample } from "lyrics.slint";
+import { Stage } from "show.slint";
+import { Prefs, Setting, SettingKind, SettingRow } from "prefs.slint";
+import { CoverChoice, TransitionChoice, CrossfadeLength, StyleChoice, Mix, Transition } from "settings.slint";
+import { Icon, Label, Muted, Button, Art, Vinyl } from "widgets.slint";
+
+export struct SetupStep {
+    // Che cosa si vede sopra alle scelte.
+    kind: string,
+    title: string,
+    text: string,
+    rows: [Setting],
+}
+
+// I passi della configurazione iniziale: li scrive Rust, con le stesse righe delle impostazioni.
+export global Start {
+    in property <[SetupStep]> steps;
+    // Il passo che si guarda.
+    in-out property <string> kind;
+}
+
+// Una scelta con tutte le possibilità in vista.
+component Chips inherits VerticalLayout {
+    in property <Setting> setting;
+    spacing: 8px;
+    padding-top: 4px; padding-bottom: 4px;
+    HorizontalLayout { padding-left: 4px; Label { text: setting.title; font-size: 14px; font-weight: 600; color: Theme.primary; } }
+    FlexboxLayout {
+        spacing: 8px;
+        for name[i] in setting.options: Rectangle {
+            property <bool> on: i == setting.chosen;
+            height: 40px;
+            border-radius: self.on ? 20px : 12px;
+            animate border-radius { duration: 200ms; easing: ease-out; }
+            background: self.on ? Theme.primary : Theme.container-high.mix(Theme.on-surface, tap.pressed ? 88% : tap.has-hover ? 94% : 100%);
+            animate background { duration: 200ms; }
+            opacity: setting.enabled ? 1 : 0.4;
+            accessible-role: radio-button;
+            accessible-label: name;
+            accessible-checked: self.on;
+            accessible-action-default => { Prefs.picked(setting.id, i); }
+            HorizontalLayout { padding-left: 16px; padding-right: 16px; Label { text: name; font-size: 14px; font-weight: 600; color: on ? Theme.on-primary : Theme.on-surface; } }
+            tap := TouchArea { enabled: setting.enabled; clicked => { Prefs.picked(setting.id, i); } }
+        }
+    }
+}
+
+// Un elenco lungo, come le lingue: si scorre nel suo riquadro e si apre su quella scelta.
+component LongChoice inherits VerticalLayout {
+    in property <Setting> setting;
+    spacing: 8px;
+    HorizontalLayout {
+        padding-left: 4px; padding-right: 4px;
+        Label { horizontal-stretch: 1; text: setting.title; font-size: 14px; font-weight: 600; color: Theme.primary; }
+        Label { text: setting.shown; font-size: 14px; font-weight: 700; }
+    }
+    Rectangle {
+        height: 176px;
+        border-radius: 20px;
+        clip: true;
+        background: Theme.container-high;
+        list := Flickable {
+            content-width: self.width;
+            content-height: setting.options.length * 44px;
+            init => { self.content-y = -clamp(setting.chosen * 44px - 66px, 0px, max(0px, setting.options.length * 44px - 176px)); }
+            for name[i] in setting.options: Rectangle {
+                x: 6px; y: i * 44px + 2px; width: parent.width - 12px; height: 40px;
+                visible: self.y + 44px > -list.content-y && self.y < 176px - list.content-y;
+                border-radius: 14px;
+                background: i == setting.chosen ? Theme.secondary-container : Theme.on-surface.with-alpha(tap.pressed ? 10% : tap.has-hover ? 6% : 0%);
+                accessible-role: radio-button;
+                accessible-label: name;
+                accessible-checked: i == setting.chosen;
+                accessible-action-default => { Prefs.picked(setting.id, i); }
+                HorizontalLayout {
+                    padding-left: 14px; padding-right: 14px;
+                    Label { horizontal-stretch: 1; text: name; font-size: 15px; vertical-alignment: center; color: i == setting.chosen ? Theme.on-secondary-container : Theme.on-surface; }
+                    if i == setting.chosen: VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: @image-url("../assets/icons/check.svg"); tint: Theme.on-secondary-container; } }
+                }
+                tap := TouchArea { clicked => { Prefs.picked(setting.id, i); } }
+            }
+        }
+    }
+}
+
+// Gli sfondi del player disegnati coi colori di adesso: si somigliano a quelli veri anche senza un brano.
+component BackdropSample inherits Rectangle {
+    in property <int> kind;
+    property <float> turn: root.kind == 2 ? mod(animation-tick() / 12s, 1) : 0;
+    clip: true;
+    background: root.kind == 3 ? Theme.surface : @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
+    if root.kind == 1 || root.kind == 2: Rectangle {
+        for spot in [{ x: 0.2, y: 0.2, size: 1.3, at: 0.0 }, { x: 0.9, y: 0.45, size: 1.1, at: 0.33 }, { x: 0.35, y: 0.95, size: 1.2, at: 0.66 }]: Rectangle {
+            x: root.width * (spot.x + 0.22 * sin((root.turn + spot.at) * 360deg)) - self.width / 2;
+            y: root.height * (spot.y + 0.14 * cos((root.turn + spot.at) * 360deg)) - self.height / 2;
+            width: max(root.width, root.height) * spot.size; height: self.width;
+            property <color> tint: spot.at == 0 ? Theme.primary : spot.at < 0.5 ? Theme.tertiary : Theme.secondary-container;
+            background: @radial-gradient(circle, self.tint.with-alpha(root.kind == 2 ? 75% : 50%) 0%, self.tint.with-alpha(0%) 70%);
+        }
+    }
+    if root.kind == 1 || root.kind == 2: Rectangle { background: Theme.surface.with-alpha(30%); }
+}
+
+// Un piccolo player con le scelte fatte fin qui.
+component PlayerSample inherits Rectangle {
+    in property <Song> song;
+    // Il Canvas al posto della copertina.
+    in property <bool> canvas;
+    in property <bool> alone;
+    property <color> ink: Look.mono ? Theme.on-surface : Theme.primary;
+    property <float> beat: Look.wavy || root.canvas ? mod(animation-tick() / 1000ms, 3600) : 0;
+    width: 178px; height: 262px;
+    border-radius: 26px;
+    clip: true;
+    background: Theme.surface;
+    BackdropSample { width: 100%; height: 100%; kind: Look.backdrop; visible: !root.canvas; }
+    if root.canvas: Rectangle {
+        background: @linear-gradient(160deg, Theme.primary-container 0%, Theme.tertiary-container 55%, Theme.primary 100%);
+        for i in 5: Rectangle {
+            property <float> t: mod(root.beat / 5 + i / 5, 1);
+            width: 40px + 260px * self.t; height: self.width;
+            x: (parent.width - self.width) / 2 + 18px * sin(root.beat * 40deg);
+            y: parent.height * 36% - self.height / 2;
+            border-radius: self.width / 2;
+            border-width: 3px;
+            border-color: Theme.on-surface.with-alpha((1 - self.t) * 45%);
+        }
+        Rectangle { y: parent.height * 45%; height: 55%; background: @linear-gradient(180deg, transparent 0%, #000000a0 100%); }
+    }
+    if !root.canvas && Look.cover == CoverStyle.rounded: Art { x: 27px; y: 26px; width: 124px; height: 124px; border-radius: Look.rounder ? 24px : 14px; song: root.song; }
+    if !root.canvas && Look.cover == CoverStyle.vinyl: Vinyl { x: 14px; y: 26px; width: 150px; height: 124px; song: root.song; playing: true; sample: true; progress: 0.3; }
+    if root.canvas && !root.alone: Art { x: 16px; y: 170px; width: 34px; height: 34px; border-radius: 8px; song: root.song; }
+    VerticalLayout {
+        x: root.canvas && !root.alone ? 58px : 18px; y: 170px; width: parent.width - self.x - 18px;
+        spacing: 2px;
+        Label { text: root.song.title != "" ? root.song.title : "Il tuo brano"; font-size: 13px; font-weight: 700; color: root.canvas ? white : Theme.on-surface; }
+        Muted { text: root.song.artist != "" ? root.song.artist : "Il tuo artista"; font-size: 11px; color: root.canvas ? #ffffffb0 : Theme.on-surface-variant; }
+    }
+    Path {
+        x: 18px; y: 206px; width: 74px; height: 14px;
+        viewbox-width: 74; viewbox-height: 14; viewbox-y: -7;
+        commands: Look.wavy ? Wave.path(74px, 24px, 3px, mod(root.beat * 24, 24) * 1px) : "M 0 0 L 74 0";
+        stroke: root.canvas ? white : root.ink;
+        stroke-width: Look.thickness * 0.75px;
+        stroke-line-cap: round;
+    }
+    Rectangle { x: 98px; y: 213px - self.height / 2; width: 62px; height: Look.thickness * 0.75px; border-radius: self.height / 2; background: (root.canvas ? white : root.ink).with-alpha(30%); }
+    HorizontalLayout {
+        y: 222px; height: 32px;
+        alignment: center; spacing: 14px;
+        for i in 3: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: i == 1 ? 40px : 22px; height: i == 1 ? 30px : 22px;
+                border-radius: i == 1 && Look.square-play ? 10px : self.height / 2;
+                background: i == 1 ? (root.canvas ? white : root.ink) : (root.canvas ? #ffffff30 : Theme.on-surface.with-alpha(12%));
+                Icon {
+                    width: i == 1 ? 18px : 14px; height: self.width;
+                    source: i == 0 ? @image-url("../assets/icons/previous.svg") : i == 1 ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/next.svg");
+                    tint: i == 1 ? (root.canvas ? #101014 : Look.mono ? Theme.surface : Theme.on-primary) : root.canvas ? white : Theme.on-surface;
+                }
+            }
+        }
+    }
+}
+
+// I colori scelti su un pezzetto di app.
+component ThemeSample inherits Rectangle {
+    in property <Song> song;
+    height: 150px;
+    border-radius: 24px;
+    clip: true;
+    background: Theme.surface;
+    animate background { duration: 300ms; }
+    border-width: 1px;
+    border-color: Theme.outline-variant;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            for tint in [Theme.primary, Theme.secondary-container, Theme.tertiary, Theme.primary-container, Theme.container-highest]: Rectangle { height: 26px; border-radius: 13px; background: tint; animate background { duration: 300ms; } }
+        }
+        Rectangle {
+            border-radius: 20px;
+            background: Theme.primary-container;
+            animate background { duration: 300ms; }
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+                VerticalLayout { alignment: center; Art { width: 48px; height: 48px; border-radius: 14px; song: root.song; } }
+                VerticalLayout {
+                    horizontal-stretch: 1; alignment: center; spacing: 2px;
+                    Label { text: "In riproduzione"; font-size: 15px; font-weight: 700; color: Theme.on-primary-container; }
+                    Muted { text: "Così si vede Kalulu"; color: Theme.on-primary-container.with-alpha(70%); }
+                }
+                VerticalLayout { alignment: center; Rectangle { width: 44px; height: 44px; border-radius: Look.square-play ? 14px : 22px; background: Theme.primary; Icon { source: @image-url("../assets/icons/play.svg"); tint: Theme.on-primary; } } }
+            }
+        }
+    }
+}
+
+component StepPage inherits Rectangle {
+    in property <SetupStep> step;
+    in property <Song> song;
+    property <string> kind: step.kind;
+    // La figura resta ferma in alto, le scelte scorrono sotto.
+    VerticalLayout {
+        spacing: 12px;
+        Label { text: step.title; font-size: Look.compact ? 26px : 32px; font-weight: 700; wrap: word-wrap; }
+        Muted { text: step.text; font-size: 15px; wrap: word-wrap; }
+        if root.kind == "rabbit": Rectangle {
+            vertical-stretch: 1;
+            Rectangle {
+                width: 200px; height: 200px;
+                border-radius: 100px;
+                clip: true;
+                Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
+            }
+        }
+        if root.kind == "theme": ThemeSample { song: root.song; }
+        if root.kind == "player" || root.kind == "canvas": HorizontalLayout { alignment: center; PlayerSample { song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: root.step.rows[1].on; } }
+        if root.kind == "visualizer": Rectangle { height: Look.compact ? 220px : 240px; border-radius: 24px; clip: true; Stage { width: 100%; height: 100%; } }
+        if root.kind == "lyrics": Rectangle { height: 176px; border-radius: 24px; clip: true; background: Theme.container-low; WordsSample { x: 18px; width: parent.width - 36px; height: 100%; } }
+        if root.kind != "rabbit": scroll := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                alignment: start;
+                spacing: 12px;
+                padding-bottom: 12px;
+                if root.kind == "player": CoverChoice { song: root.song; }
+                if root.kind == "mix": TransitionChoice { }
+                if root.kind == "mix" && Mix.mode == Transition.crossfade: CrossfadeLength { }
+                if root.kind == "mix" && Mix.mode == Transition.dj: StyleChoice { }
+                if root.kind == "accounts": AccountList { all: false; }
+                for row in root.step.rows: VerticalLayout {
+                    if row.kind == SettingKind.choice && row.options.length > 12: LongChoice { setting: row; }
+                    if row.kind == SettingKind.choice && row.options.length <= 12: Chips { setting: row; }
+                    if row.kind != SettingKind.choice: SettingRow { setting: row; first: true; last: true; }
+                }
+            }
+        }
+    }
+}
+
+export component Setup inherits Rectangle {
+    in property <Song> song;
+    in-out property <int> step;
+    callback done;
+    property <int> last: max(0, Start.steps.length - 1);
+    // Il passo che si vede, anche a metà tra due: avanti e indietro scorrono di lato.
+    property <float> at: root.step;
+    animate at { duration: 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    property <string> kind: root.step < Start.steps.length ? Start.steps[root.step].kind : "";
+    init => { Start.kind = root.kind; }
+    changed kind => { Start.kind = root.kind; }
+    background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
+    TouchArea { }
+    card := Rectangle {
+        property <length> edge: Look.compact ? 20px : 36px;
+        width: Look.compact ? root.width : min(760px, root.width - 80px);
+        height: Look.compact ? root.height - Look.top - max(Look.bottom, Look.keys) : min(root.height - 48px, 760px);
+        y: Look.compact ? Look.top : (root.height - self.height) / 2;
+        border-radius: Look.compact ? 0px : Theme.extra-large;
+        background: Look.compact ? transparent : Theme.container;
+        clip: true;
+        HorizontalLayout {
+            x: card.edge; y: card.edge; height: 40px; width: parent.width - card.edge * 2;
+            spacing: 6px;
+            for i in Start.steps.length: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: i == root.step ? 28px : 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: i <= root.step ? Theme.primary : Theme.container-highest;
+                    animate width { duration: 300ms; easing: ease-out-back; }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.step < root.last: VerticalLayout { alignment: center; Button { text: "Salta"; clicked => { root.step = root.last; } } }
+        }
+        for one[i] in Start.steps: cell := Rectangle {
+            x: (i - root.at) * parent.width;
+            y: card.edge + 52px;
+            width: parent.width;
+            height: parent.height - self.y - card.edge - 60px;
+            visible: abs(i - root.at) < 0.999;
+            if cell.visible: StepPage { x: card.edge; width: parent.width - self.x * 2; height: 100%; step: one; song: root.song; }
+        }
+        HorizontalLayout {
+            x: card.edge; width: parent.width - card.edge * 2;
+            y: parent.height - card.edge - self.height; height: 44px;
+            if root.step > 0: Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.step -= 1; } }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: root.step == 0 ? "Inizia" : root.step == root.last ? "Ascolta" : "Continua";
+                tonal: true;
+                icon: root.step == root.last ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/forward.svg");
+                clicked => { if root.step >= root.last { root.done(); } else { root.step += 1; } }
+            }
+        }
+    }
+}

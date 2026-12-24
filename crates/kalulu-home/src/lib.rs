@@ -158,6 +158,12 @@ fn endpoint(chip: &Chip) -> (&str, Option<&str>) {
     )
 }
 
+/// I podcast hanno una pagina loro: nella home non si mescolano alla musica. Il nome cambia con la lingua.
+fn is_podcasts(chip: &Chip) -> bool {
+    let title = chip.title.to_lowercase();
+    ["podcast", "pódcast", "подкаст", "подкасти", "ポッドキャスト", "팟캐스트", "播客"].iter().any(|word| title.contains(word))
+}
+
 fn is_filter(chip: &Chip) -> bool {
     chip.params.is_some() || endpoint(chip).0 != "FEmusic_home"
 }
@@ -815,6 +821,23 @@ impl Home {
     }
 
     /// Sceglie un filtro della home; `None` torna a tutto. Quello che si era già visto torna subito.
+    /// Le righe dei podcast da scoprire.
+    pub fn podcasts(&self) -> Result<Vec<Section>, Error> {
+        let find = |chips: &[Chip]| chips.iter().find(|c| is_podcasts(c)).cloned();
+        let youtube = &self.0.youtube;
+        let mut chip = find(&self.0.state.lock().unwrap().feed.chips);
+        if chip.is_none() {
+            // La home può non essere ancora arrivata.
+            chip = find(&youtube.home(None)?.chips);
+        }
+        let Some(chip) = chip else { return Ok(Vec::new()) };
+        let page = match endpoint(&chip) {
+            ("FEmusic_home", params) => youtube.home(params)?,
+            (id, params) => youtube.page(id, params)?,
+        };
+        Ok(self.0.state.lock().unwrap().filter.home(page.sections))
+    }
+
     pub fn choose(&self, chip: Option<Chip>) -> Result<(), Error> {
         let fresh = self.change(|state| {
             if state.feed.chip == chip {
@@ -924,7 +947,7 @@ fn chip_page(feed: &Feed) -> Option<ChipPage> {
         });
     }
     let unused =
-        |c: &&Chip| is_filter(c) && !feeds.iter().any(|f| endpoint(&f.chip) == endpoint(c));
+        |c: &&Chip| is_filter(c) && !is_podcasts(c) && !feeds.iter().any(|f| endpoint(&f.chip) == endpoint(c));
     let left: Vec<&Chip> = feed.chips.iter().filter(unused).collect();
     // Uno a caso, ma sempre lo stesso finché la home è questa.
     let chip = left.get(feed.at as usize % left.len().max(1))?;

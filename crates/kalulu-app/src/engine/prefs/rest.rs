@@ -139,6 +139,7 @@ impl Engine {
     /// Cambia lingua o paese e ricarica ciò che ne dipende.
     fn relocate(self: &Rc<Self>, change: impl FnOnce(&mut Choices)) {
         self.choose(|s| change(&mut s.choices));
+        self.forget_podcasts();
         self.load_home(true);
     }
 
@@ -300,9 +301,9 @@ impl Engine {
             group("", vec![Row::widget("w:brand", "Kalulu", &format!("Versione {} · gratis e open source\nRiscrittura in Rust di Meld", env!("CARGO_PKG_VERSION")))]),
             group("Aiuto", vec![
                 Row::action("shortcuts", "Scorciatoie da tastiera", "", |e| e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Help))),
-                Row::action("setup", "Rifai la configurazione iniziale", "Copertina, passaggi e account", |e| {
+                Row::action("setup", "Rifai la configurazione iniziale", "Lingua, colori, lettore, Canvas, visualizer, testi, passaggi e account", |e| {
                     e.close_prefs();
-                    e.ui(|app| app.global::<Nav>().set_setup(true));
+                    e.begin_setup();
                 }),
             ]),
             group("Diagnostica", vec![Row::action("report-errors", "Resoconto degli errori", "Resta su questo computer: decidi tu se mandarlo a qualcuno", |e| {

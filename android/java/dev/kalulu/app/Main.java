@@ -160,6 +160,9 @@ public final class Main extends NativeActivity {
                     }
                 });
                 return "ok";
+            case "bars":
+                runOnUiThread(() -> bars(!text.isEmpty()));
+                return "ok";
             case "buzz":
                 runOnUiThread(() -> getWindow().getDecorView().performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS));
                 return "ok";
@@ -211,6 +214,28 @@ public final class Main extends NativeActivity {
             default:
                 return Bridge.answer(this, what, text);
         }
+    }
+
+    /** Nasconde l'ora e le icone in cima, o le rimette. Scorrendo dal bordo tornano per un momento. */
+    @SuppressWarnings("deprecation")
+    private void bars(boolean hide) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController bars = getWindow().getInsetsController();
+            if (bars == null) {
+                return;
+            }
+            if (hide) {
+                bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(android.view.WindowInsets.Type.statusBars());
+            } else {
+                bars.show(android.view.WindowInsets.Type.statusBars());
+            }
+            return;
+        }
+        View view = getWindow().getDecorView();
+        int extra = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        int now = view.getSystemUiVisibility();
+        view.setSystemUiVisibility(hide ? now | extra : now & ~extra);
     }
 
     private String start(Intent intent) {

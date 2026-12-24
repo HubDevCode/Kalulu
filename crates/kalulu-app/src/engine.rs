@@ -659,6 +659,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.follow(engine.likes.subscribe(), |e, _| e.show_accounts());
     engine.follow(engine.home.subscribe(), |e, ()| e.show_home());
     engine.search("");
+    engine.show_setup();
     engine.show_podcasts();
     std::thread::spawn(crate::poster::warm);
     engine.show_downloads();
@@ -816,7 +817,6 @@ fn connect(app: &App) {
             None => e.toast("La home non è ancora pronta"),
         })
     });
-    catalog.on_choose_chip(|i| with(|e| e.choose_chip(i)));
     catalog.on_open(|item| with(|e| e.open(&item)));
     catalog.on_play(|at| with(|e| e.play_opened(at.max(0) as usize)));
     catalog.on_more(|| {
@@ -827,6 +827,12 @@ fn connect(app: &App) {
     });
     catalog.on_save(|| with(|e| e.save_opened()));
 
+    nav.on_hide_bars(|hide| {
+        #[cfg(target_os = "android")]
+        kalulu_phone::ask("bars", if hide { "hide" } else { "" });
+        #[cfg(not(target_os = "android"))]
+        let _ = hide;
+    });
     nav.on_settings_changed(|| with(|e| e.settings_changed()));
     nav.on_setup_done(|| {
         with(|e| {
@@ -1586,23 +1592,10 @@ impl Engine {
         self.load_genres();
     }
 
-    fn choose_chip(&self, i: i32) {
-        let view = self.home.view();
-        let chip = view.chips.get(i.max(0) as usize).cloned();
-        let chip = chip.filter(|c| view.chosen.as_ref() != Some(c));
-        let home = self.home.clone();
-        work(move || home.choose(chip), |_, result| {
-            log("home", result);
-        });
-    }
-
     fn show_home(&self) {
         let view = self.home.view();
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
-            catalog.set_chips(list(view.chips.iter().map(|c| c.title.as_str().into()).collect()));
-            let chip = view.chips.iter().position(|c| view.chosen.as_ref() == Some(c));
-            catalog.set_chip(chip.map_or(-1, |i| i as i32));
             catalog.set_problem(match &view.error {
                 Some(_) if view.shelves.is_empty() => "Non riesco a collegarmi a YouTube Music".into(),
                 _ => SharedString::new(),

@@ -1,6 +1,6 @@
 //! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
 
-use kalulu_app::{App, Look, Lyrics, Nav, Page, Player};
+use kalulu_app::{App, Look, Lyrics, Nav, Page, Player, Prefs, Start};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
@@ -137,6 +137,33 @@ fn il_dito() {
     assert!(same(&before, &during, 100, 180), "la pagina si è mossa insieme alla riga");
     phone.rest(900);
 
+    // L'accesso rapido: un lancio cambia pagina, quello opposto torna esattamente dov'era, un tratto corto pure.
+    nav.invoke_go(Page::Search);
+    phone.rest(200);
+    nav.invoke_go(Page::Home);
+    phone.rest(400);
+    let first = phone.pixels();
+    let swipe = |from: f32, to: f32, ms: u64| {
+        phone.down(from, 300.0);
+        phone.slide(to, 303.0, ms);
+        phone.up();
+        phone.rest(700);
+        phone.pixels()
+    };
+    let second = swipe(330.0, 180.0, 90);
+    phone.shot("rapido-pagina-2");
+    assert!(!same(&first, &second, 200, 420), "il lancio non ha cambiato pagina");
+    phone.rest(400);
+    assert!(same(&second, &phone.pixels(), 200, 420), "la riga si muove ancora da sola");
+    assert!(same(&first, &swipe(120.0, 270.0, 90), 200, 420), "tornando indietro non si ritrova la prima pagina");
+    assert!(same(&first, &swipe(300.0, 270.0, 400), 200, 420), "un tratto corto non torna al suo posto");
+    // Riprendendola al volo segue il dito da dove si trova.
+    phone.down(330.0, 300.0);
+    phone.slide(180.0, 303.0, 90);
+    phone.up();
+    phone.rest(60);
+    assert!(same(&first, &swipe(150.0, 330.0, 90), 200, 420), "presa al volo non torna indietro");
+
     // Tenuto premuto un brano si apre il menu, e quello non parte.
     nav.invoke_go(Page::History);
     phone.rest(400);
@@ -254,4 +281,44 @@ fn il_dito() {
     phone.up();
     phone.rest(500);
     assert!(!nav.get_drawer(), "il cassetto non si chiude trascinandolo");
+
+    // Le impostazioni scorrono: a metà strada si vedono le due pagine, alla fine solo quella nuova.
+    let prefs = app.global::<Prefs>();
+    prefs.set_open(true);
+    phone.rest(600);
+    let before = phone.pixels();
+    prefs.set_old_page(prefs.get_page());
+    prefs.set_old_title(prefs.get_title());
+    prefs.set_old_groups(prefs.get_groups());
+    prefs.set_page("".into());
+    prefs.set_way(-1);
+    prefs.set_turns(prefs.get_turns() + 1);
+    phone.rest(50);
+    phone.shot("impostazioni-indietro");
+    let during = phone.pixels();
+    phone.rest(700);
+    let after = phone.pixels();
+    phone.shot("impostazioni-elenco");
+    assert!(before != during && during != after, "il passaggio tra le impostazioni è un taglio");
+    phone.rest(200);
+    assert!(same(&after, &phone.pixels(), 100, 800), "le impostazioni si muovono ancora");
+    prefs.set_open(false);
+    phone.rest(500);
+
+    // La configurazione iniziale, un passo alla volta col suo pulsante.
+    nav.set_setup_step(0);
+    nav.set_setup(true);
+    phone.rest(400);
+    let steps = app.global::<Start>().get_steps().row_count() as i32;
+    assert!(steps > 9);
+    for step in 0..steps {
+        assert_eq!(nav.get_setup_step(), step);
+        phone.shot(&format!("passo-{:02}", step + 1));
+        phone.tap(340.0, 850.0);
+        if step == 0 {
+            phone.shot("passo-a-meta");
+        }
+        phone.rest(450);
+    }
+    assert!(!nav.get_setup(), "la configurazione non finisce");
 }

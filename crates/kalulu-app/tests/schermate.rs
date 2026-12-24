@@ -281,7 +281,7 @@ fn schermate() {
     shot("impostazioni");
     prefs.set_open(false);
     nav.set_setup(true);
-    for step in 0..5 {
+    for step in 0..app.global::<kalulu_app::Start>().get_steps().row_count() as i32 {
         nav.set_setup_step(step);
         shot(&format!("configurazione-{}", step + 1));
     }
@@ -448,7 +448,7 @@ fn schermate() {
     player.set_canvas(Default::default());
     nav.set_lyrics(false);
     nav.set_setup(true);
-    nav.set_setup_step(2);
+    nav.set_setup_step(3);
     shot("mobile-configurazione");
     nav.set_setup(false);
     // Lo schermo più piccolo da reggere.

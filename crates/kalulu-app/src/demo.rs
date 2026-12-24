@@ -337,8 +337,6 @@ fn more(app: &App, songs: &[Song]) {
     engine::sample_prefs(app);
     engine::sample_spots(app);
     app.global::<Motion>().set_space("12 MB di filmati salvati".into());
-    let catalog = app.global::<Catalog>();
-    catalog.set_chips(list(["Energia", "Relax", "Allenamento", "Concentrazione"].map(Into::into)));
     sample_podcasts(app);
     let about = About { liked: true, has_artist: true, has_album: true, ..Default::default() };
     let nav = app.global::<Nav>();

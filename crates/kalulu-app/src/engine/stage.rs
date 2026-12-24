@@ -20,7 +20,22 @@ struct Job {
     scale: f32,
 }
 
-#[derive(Default)]
+/// Una cassa, un basso e qualche nota: il suono finto dell'anteprima, che non si sente.
+fn beat(at: f32) -> Vec<f32> {
+    use std::f32::consts::TAU;
+    (0..FRAME)
+        .map(|i| {
+            let t = at + i as f32 / 48_000.0;
+            let (kick, off) = (t % 0.5, (t + 0.25) % 0.5);
+            let note = [220.0, 277.2, 329.6, 440.0][(t * 4.0) as usize % 4];
+            0.7 * (-kick * 9.0).exp() * (TAU * 58.0 * t).sin()
+                + 0.25 * (TAU * 110.0 * t).sin() * (0.6 + 0.4 * (t * 1.7).sin())
+                + 0.2 * (-(t % 0.25) * 8.0).exp() * ((TAU * note * t).sin() + 0.5 * (TAU * note * 3.0 * t).sin())
+                + 0.1 * (-off * 30.0).exp() * (TAU * 6_300.0 * t).sin()
+        })
+        .collect()
+}
+
 pub(super) struct Theatre {
     /// Chi disegna, in un thread suo: la finestra riceve solo l'immagine pronta.
     painter: RefCell<Option<Sender<Job>>>,
@@ -32,6 +47,22 @@ pub(super) struct Theatre {
     bass: Cell<f32>,
     /// Com'era la finestra prima del visualizer.
     was_full: Cell<bool>,
+    began: Instant,
+}
+
+impl Default for Theatre {
+    fn default() -> Self {
+        Self {
+            painter: Default::default(),
+            busy: Default::default(),
+            room: Default::default(),
+            timer: Default::default(),
+            last: Default::default(),
+            bass: Default::default(),
+            was_full: Default::default(),
+            began: Instant::now(),
+        }
+    }
 }
 
 /// Una scena pronta: immagine, bassi e raggio della copertina.
@@ -138,8 +169,10 @@ impl Engine {
         }
         let now = Instant::now();
         let gone = self.theatre.last.replace(Some(now)).map_or(0.016, |last| (now - last).as_secs_f32().min(0.1));
-        let playing = self.state.borrow().playing;
-        let sound = if playing { self.player.spectrum().recent(FRAME) } else { Vec::new() };
+        // Nella configurazione iniziale non suona ancora niente: la scena balla su un ritmo inventato.
+        let sample = self.app.upgrade().is_some_and(|app| app.global::<Nav>().get_setup());
+        let playing = self.state.borrow().playing || sample;
+        let sound = if self.state.borrow().playing { self.player.spectrum().recent(FRAME) } else if sample { beat(self.theatre.began.elapsed().as_secs_f32()) } else { Vec::new() };
         self.order_scene(Some((sound, gone)));
         if !playing && self.theatre.bass.get() < 0.002 {
             self.theatre.timer.stop();

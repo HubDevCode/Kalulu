@@ -48,6 +48,7 @@ pub(super) fn connect(app: &App) {
                 e.trail.borrow_mut().visit(nav.get_page(), nav.get_item());
                 if nav.get_page() == Page::Podcasts {
                     e.show_podcasts();
+                    e.find_podcasts();
                 }
             })
         })

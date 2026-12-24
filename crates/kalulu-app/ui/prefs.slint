@@ -53,6 +53,17 @@ export global Prefs {
     // La pagina da cui si è arrivati, se c'è.
     in property <bool> nested;
     in property <[SettingGroup]> groups;
+    // La pagina che se ne va, finché quella nuova non ha preso il suo posto. `turns` cresce a ogni passaggio;
+    // `way` è 1 quando si va avanti e -1 quando si torna.
+    in property <int> turns;
+    in property <int> way: 1;
+    in property <string> old-page;
+    in property <string> old-title;
+    in property <[SettingGroup]> old-groups;
+    in property <length> old-y;
+    // Dove si era arrivati a scorrere, e da dove deve ripartire la pagina che si apre.
+    in-out property <length> scrolled;
+    in property <length> starts;
     in-out property <string> query;
     // La scelta aperta e quella che aspetta conferma.
     in-out property <string> opened;
@@ -196,7 +207,7 @@ component Clients inherits VerticalLayout {
     }
 }
 
-component Row inherits Rectangle {
+export component SettingRow inherits Rectangle {
     in property <Setting> setting;
     in property <bool> first;
     in property <bool> last;
@@ -383,7 +394,7 @@ component Groups inherits VerticalLayout {
     for group in root.groups: VerticalLayout {
         spacing: 2px;
         if group.title != "": HorizontalLayout { padding-left: 16px; padding-bottom: 8px; Label { text: group.title; font-size: 14px; font-weight: 600; color: Theme.primary; } }
-        for setting[i] in group.rows: Row { setting: setting; first: i == 0; last: i == group.rows.length - 1; result: root.results; selected: setting.kind == SettingKind.link && root.page != "" && setting.id == root.page; }
+        for setting[i] in group.rows: SettingRow { setting: setting; first: i == 0; last: i == group.rows.length - 1; result: root.results; selected: setting.kind == SettingKind.link && root.page != "" && setting.id == root.page; }
         if group.note != "": HorizontalLayout { padding: 16px; padding-top: 8px; padding-bottom: 0px; Muted { text: group.note; wrap: word-wrap; } }
     }
 }
@@ -395,6 +406,38 @@ component SearchLine inherits Rectangle {
     if Prefs.query != "": IconButton { x: parent.width - 44px; label: "Cancella"; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.query = ""; Prefs.search(""); } }
 }
 
+// Una pagina delle impostazioni, o l'elenco. `past` è quella che sta uscendo: si guarda soltanto.
+component PrefsPage inherits Rectangle {
+    in property <bool> past;
+    in property <bool> listing;
+    in property <bool> searching;
+    in property <[SettingGroup]> groups;
+    VerticalLayout {
+        if root.listing: VerticalLayout { padding: 16px; padding-bottom: 0px; SearchLine { } }
+        view := ScrollView {
+            property <int> marks: Prefs.marks;
+            changed marks => {
+                // La riga cercata va a un terzo dell'altezza, con le sue vicine sopra e sotto.
+                if !root.past { view.content-y = clamp(view.content-y - (Prefs.marked-y - view.absolute-position.y - view.height / 3), min(0px, view.visible-height - view.content-height), 0px); }
+            }
+            init => { self.content-y = root.past ? Prefs.old-y : Prefs.starts; }
+            property <length> at: self.content-y;
+            changed at => { if !root.past { Prefs.scrolled = self.at; } }
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            VerticalLayout {
+                padding: 16px;
+                padding-bottom: 32px;
+                alignment: start;
+                if root.listing && root.searching && Prefs.found.length == 0: Muted { text: "Nessuna impostazione trovata"; horizontal-alignment: center; }
+                if !root.listing || !root.searching: Groups { groups: root.listing ? Prefs.root : root.groups; }
+                if root.listing && root.searching: Groups { groups: Prefs.found; results: true; }
+            }
+        }
+    }
+    if root.past: TouchArea { }
+}
+
 export component PrefsOverlay inherits Rectangle {
     // Stretto: prima l'elenco, poi la pagina con la freccia per tornare.
     property <bool> narrow: root.width < 860px;
@@ -402,16 +445,23 @@ export component PrefsOverlay inherits Rectangle {
     property <bool> both: !root.narrow && (!Prefs.services || root.searching);
     property <bool> listing: root.narrow && !Prefs.services && Prefs.page == "";
     property <bool> inner: Prefs.nested || (root.narrow && !root.listing && !Prefs.services);
-    property <float> shown;
-    init => { self.shown = 1; }
-    animate shown { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-    Rectangle { y: -Look.top; height: root.height + Look.top + max(Look.bottom, Look.keys); background: Look.compact ? Theme.container.with-alpha(root.shown) : #000000.with-alpha(root.shown * 50%); }
+    // Da 0 a 1 mentre si apre, e all'indietro mentre si chiude.
+    in property <float> shown: 1;
+    // Quanto manca perché la pagina nuova sia al suo posto.
+    property <float> turned: Prefs.turns;
+    animate turned { duration: 380ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    property <float> rest: clamp(Prefs.turns - root.turned, 0, 1);
+    property <bool> moving: root.rest > 0.001;
+    property <bool> old-listing: root.narrow && !Prefs.services && Prefs.old-page == "";
+    Rectangle { y: -Look.top; height: root.height + Look.top + max(Look.bottom, Look.keys); x: Look.compact ? root.width * (1 - root.shown) : 0px; background: Look.compact ? Theme.container : #000000.with-alpha(root.shown * 50%); }
     TouchArea { clicked => { Prefs.close(); } }
     card := Rectangle {
         width: Look.compact ? root.width : min(Prefs.services && !root.searching ? 760px : 1180px, root.width - 48px);
         height: Look.compact ? root.height : min(800px, root.height - 48px);
-        opacity: root.shown;
-        transform-scale: 0.96 + 0.04 * root.shown;
+        // Sul telefono entra di lato come ogni altra pagina.
+        x: Look.compact ? root.width * (1 - root.shown) : (root.width - self.width) / 2;
+        opacity: Look.compact ? 1 : root.shown;
+        transform-scale: Look.compact ? 1 : 0.96 + 0.04 * root.shown;
         border-radius: Look.compact ? 0px : Theme.extra-large;
         background: Theme.container;
         clip: true;
@@ -443,7 +493,12 @@ export component PrefsOverlay inherits Rectangle {
                 padding-left: 16px; padding-right: 16px;
                 spacing: 8px;
                 if root.inner || Look.compact: VerticalLayout { alignment: center; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { if root.inner { Prefs.back(); } else { Prefs.close(); } } } }
-                Label { horizontal-stretch: 1; vertical-alignment: center; text: root.listing ? (root.searching ? "Risultati" : "Impostazioni") : Prefs.title; font-size: 28px; font-weight: 600; }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    clip: root.moving;
+                    if root.moving: Label { x: -Prefs.way * (1 - root.rest) * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.old-listing ? "Impostazioni" : Prefs.old-title; font-size: 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(root.rest * 2 - 1, 0, 1)); }
+                    Label { x: Prefs.way * root.rest * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.listing ? (root.searching ? "Risultati" : "Impostazioni") : Prefs.title; font-size: 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(1 - root.rest * 2, 0, 1)); }
+                }
                 if !Look.compact: VerticalLayout { alignment: center; IconButton { label: "Chiudi"; filled: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.close(); } } }
             }
             Rectangle {
@@ -454,26 +509,17 @@ export component PrefsOverlay inherits Rectangle {
                 border-radius: Look.compact ? 0px : Theme.large;
                 background: Theme.container-low;
                 clip: true;
-                VerticalLayout {
-                    if root.listing: VerticalLayout { padding: 16px; padding-bottom: 0px; SearchLine { } }
-                    // Cambiando pagina si riparte dall'alto.
-                    for at in [Prefs.page]: view := ScrollView {
-                        property <int> marks: Prefs.marks;
-                        changed marks => {
-                            // La riga cercata va a un terzo dell'altezza, con le sue vicine sopra e sotto.
-                            view.content-y = clamp(view.content-y - (Prefs.marked-y - view.absolute-position.y - view.height / 3), min(0px, view.visible-height - view.content-height), 0px);
-                        }
-                        vertical-stretch: 1;
-                        content-width: self.visible-width;
-                        VerticalLayout {
-                            padding: 16px;
-                            padding-bottom: 32px;
-                            alignment: start;
-                            if root.listing && root.searching && Prefs.found.length == 0: Muted { text: "Nessuna impostazione trovata"; horizontal-alignment: center; }
-                            if !root.listing || !root.searching: Groups { groups: root.listing ? Prefs.root : Prefs.groups; }
-                            if root.listing && root.searching: Groups { groups: Prefs.found; results: true; }
-                        }
-                    }
+                // Le due pagine scorrono insieme, una attaccata all'altra. Cambiando pagina si riparte dall'alto;
+                // tornando si ritrova il punto di prima.
+                if root.moving: PrefsPage {
+                    x: -Prefs.way * (1 - root.rest) * parent.width; y: 0;
+                    width: 100%; height: 100%;
+                    past: true; listing: root.old-listing; searching: root.searching; groups: Prefs.old-groups;
+                }
+                for at in [Prefs.page]: PrefsPage {
+                    x: Prefs.way * root.rest * parent.width; y: 0;
+                    width: 100%; height: 100%;
+                    listing: root.listing; searching: root.searching; groups: Prefs.groups;
                 }
             }
         }

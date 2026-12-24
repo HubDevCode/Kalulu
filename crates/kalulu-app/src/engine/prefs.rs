@@ -5,6 +5,7 @@ mod listen;
 mod look;
 mod rest;
 mod services;
+mod setup;
 pub(super) use services::service_name;
 
 use super::*;
@@ -66,6 +67,10 @@ pub(super) struct Prefs {
     page: RefCell<String>,
     rows: RefCell<HashMap<String, Act>>,
     shown: RefCell<Vec<Rc<VecModel<Setting>>>>,
+    /// Fin dove si era scorsa ogni pagina: tornandoci la si ritrova lì.
+    spots: RefCell<HashMap<String, f32>>,
+    /// Le righe della configurazione iniziale, un elenco per passo.
+    steps: RefCell<Vec<Rc<VecModel<Setting>>>>,
 }
 
 impl Row {
@@ -245,6 +250,7 @@ pub(super) fn sample(app: &App) {
         Row::field("name", "Nome dispositivo", "Come lo vedono gli altri", "Portatile", |_, _| {}),
         Row::action("clear", "Svuota cache dei brani", "", |_| {}).shows("120 MB").asks("I brani ascoltati di recente andranno scaricati di nuovo dalla rete."),
     ];
+    setup::sample(app);
     let prefs = app.global::<crate::Prefs>();
     prefs.set_page("appearance".into());
     prefs.set_title("Aspetto".into());
@@ -305,6 +311,7 @@ impl Engine {
         act(self, value);
         self.prefs.rows.borrow_mut().entry(id.into()).or_insert(act);
         self.refresh_prefs();
+        self.show_setup();
     }
 
     /// Apre le impostazioni a una pagina; vuota vuol dire dall'inizio.
@@ -318,6 +325,12 @@ impl Engine {
             prefs.set_query(SharedString::new());
             prefs.set_marked(SharedString::new());
             self.prefs.page.replace(page.into());
+            // Appena aperte non arrivano da nessun'altra pagina.
+            if !prefs.get_open() {
+                self.prefs.spots.borrow_mut().clear();
+                prefs.set_starts(0.0);
+                prefs.set_page(page.into());
+            }
             prefs.set_open(true);
         });
         self.show_cache();
@@ -426,9 +439,12 @@ impl Engine {
         self.show_presence();
         let now = self.prefs.page.borrow().clone();
         let mut groups: Vec<(SharedString, SharedString, Vec<Row>)> = Vec::new();
-        let (mut title, mut nested, mut services) = ("", false, false);
+        let (mut title, mut nested, mut services, mut back) = ("", false, false, now.is_empty());
         for page in self.pages() {
             let own = page.id == now;
+            if prefs.get_page() == page.id && page.parent == now {
+                back = true;
+            }
             if own {
                 (title, nested) = (page.title, !page.parent.is_empty());
                 services = page.id == SERVICES || page.id.starts_with("s:");
@@ -449,6 +465,22 @@ impl Engine {
                 data.push(row.data);
             }
             fresh.push((title, note, data));
+        }
+        let old = prefs.get_page();
+        if old != now.as_str() {
+            let mut spots = self.prefs.spots.borrow_mut();
+            spots.insert(old.to_string(), prefs.get_scrolled());
+            prefs.set_old_title(prefs.get_title());
+            prefs.set_old_groups(prefs.get_groups());
+            prefs.set_old_y(prefs.get_scrolled());
+            prefs.set_old_page(old);
+            let starts = if back { spots.get(&now).copied().unwrap_or(0.0) } else { 0.0 };
+            prefs.set_starts(starts);
+            prefs.set_scrolled(starts);
+            prefs.set_way(if back { -1 } else { 1 });
+            prefs.set_turns(prefs.get_turns() + 1);
+            // Le righe di prima restano a quella che se ne va.
+            self.prefs.shown.borrow_mut().clear();
         }
         prefs.set_page(now.into());
         prefs.set_title(title.into());

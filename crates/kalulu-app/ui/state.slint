@@ -173,10 +173,6 @@ export global Catalog {
     callback shelf-action(string);
     // Il dado dell'accesso rapido.
     callback surprise();
-    // I filtri in cima alla home: quello scelto, -1 se nessuno.
-    in property <[string]> chips;
-    in property <int> chip: -1;
-    callback choose-chip(int);
     // Immagine e filmato grandi in cima alla pagina: intera, coi lati che svaniscono, e sfocata.
     in property <image> portrait;
     in property <image> portrait-veil;
@@ -303,6 +299,7 @@ export global Nav {
     // Una scelta delle impostazioni è cambiata.
     callback settings-changed();
     callback setup-done();
+    callback hide-bars(bool);
     callback show-artist(Song);
 
     public function go(page: Page) {

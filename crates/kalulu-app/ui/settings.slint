@@ -1,6 +1,5 @@
 import { Theme, Look, CoverStyle, Song } from "theme.slint";
 import { Nav } from "state.slint";
-import { AccountList } from "accounts.slint";
 import { Icon, Label, Muted, Button, Art, Vinyl, Panel, ButtonGroup, Slider, Switch } from "widgets.slint";
 
 export enum Transition { none, crossfade, dj }
@@ -211,86 +210,4 @@ export component MixTuning inherits VerticalLayout {
     SwitchRow { title: "Rispetta la tonalità"; text: "Accorcia il mix quando i due brani insieme stonano"; on <=> Mix.harmonic; toggled => { Mix.tune(); } }
     SwitchRow { title: "Filtri ed eco"; text: "Li usa quando i brani non si possono mettere a tempo"; on <=> Mix.effects; toggled => { Mix.tune(); } }
     SliderRow { title: "Intensità"; text: "Forza dello scambio dei bassi, dei filtri e dell'eco"; shown: round(Mix.intensity * 100) + " %"; value <=> Mix.intensity; edited => { Mix.tune(); } }
-}
-
-// Benvenuto → copertina → passaggi → account → fine. Lingua e testi arrivano con le traduzioni.
-export component Setup inherits Rectangle {
-    in property <Song> song;
-    in-out property <int> step;
-    callback done;
-    property <int> last: 4;
-    property <[string]> titles: ["Benvenuto in Kalulu", "Come vuoi vedere le copertine?", "Come passi da un brano all'altro?", "I tuoi account", "È tutto pronto"];
-    property <[string]> texts: [
-        "Poche scelte e si comincia. Puoi cambiarle quando vuoi dalle impostazioni.",
-        "Vale per il brano che stai ascoltando, nel pannello e a schermo intero.",
-        "Il DJ Mixer sceglie il punto giusto e unisce i due brani a tempo.",
-        "Sono facoltativi: la musica si ascolta anche senza accedere.",
-        "Configurazione completata. Comincia ad ascoltare.",
-    ];
-    background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
-    TouchArea { }
-    VerticalLayout {
-        y: Look.top;
-        height: root.height - Look.top - Look.bottom;
-        alignment: center;
-        HorizontalLayout {
-            alignment: center;
-            Rectangle {
-                width: min(760px, root.width - (Look.compact ? 24px : 80px));
-                height: Look.compact ? root.height - Look.top - Look.bottom - 24px : 560px;
-                border-radius: Theme.extra-large;
-                background: Theme.container;
-                VerticalLayout {
-                    padding: Look.compact ? 24px : 36px;
-                    spacing: 12px;
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: 6px;
-                        for i in root.last + 1: Rectangle {
-                            width: i == root.step ? 32px : 8px;
-                            height: 8px;
-                            border-radius: 4px;
-                            background: i <= root.step ? Theme.primary : Theme.container-highest;
-                            animate width { duration: 300ms; easing: ease-out-back; }
-                        }
-                    }
-                    Rectangle { height: 8px; }
-                    Label { text: root.titles[root.step]; font-size: Look.compact ? 28px : 32px; font-weight: 700; wrap: word-wrap; }
-                    Muted { text: root.texts[root.step]; font-size: 16px; wrap: word-wrap; }
-                    Rectangle {
-                        vertical-stretch: 1;
-                        if root.step == 0 || root.step == root.last: Rectangle {
-                            width: 200px; height: 200px;
-                            border-radius: 100px;
-                            clip: true;
-                            Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
-                        }
-                        if root.step == 1: VerticalLayout { alignment: center; CoverChoice { song: root.song; } }
-                        if root.step == 2: VerticalLayout {
-                            alignment: center;
-                            spacing: 20px;
-                            TransitionChoice { }
-                            if Mix.mode == Transition.crossfade: CrossfadeLength { }
-                            if Mix.mode == Transition.dj: StyleChoice { }
-                        }
-                        if root.step == 3: VerticalLayout {
-                            alignment: center;
-                            spacing: 12px;
-                            AccountList { all: false; }
-                        }
-                    }
-                    HorizontalLayout {
-                        if root.step > 0: Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.step -= 1; } }
-                        Rectangle { }
-                        Button {
-                            text: root.step == 0 ? "Inizia" : root.step == root.last ? "Ascolta" : "Continua";
-                            tonal: true;
-                            icon: root.step == root.last ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/forward.svg");
-                            clicked => { if root.step == root.last { root.done(); } else { root.step += 1; } }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

@@ -183,7 +183,9 @@ component Sung inherits HorizontalLayout {
     in property <bool> rtl;
     in property <bool> echo;
     property <bool> live: root.light > 0.001;
-    property <int> now: root.live ? Lyrics.now : 0;
+    // Il punto del brano; nell'esempio ne ha uno suo.
+    in property <int> clock: Lyrics.now;
+    property <int> now: root.live ? root.clock : 0;
     property <length> band: Lyrics.effect == 1 ? root.size * 0.4 : Lyrics.effect == 2 ? root.size * 0.45 : Lyrics.effect == 3 ? root.size * 0.6 : root.size;
     property <float> span: max(100, part.end - part.start);
     // Prima e dopo la fascia continua ad andare, almeno abbastanza svelta da entrare e uscire.
@@ -287,6 +289,33 @@ component Sentence inherits FlexboxLayout {
             }
             if root.spelled-out: Text { text: part.roman == "" ? " " : part.roman; font-size: root.size * 0.42; font-weight: 600; horizontal-alignment: center; color: root.ink.with-alpha((root.dim + (0.8 - root.dim) * root.light) * root.fade); }
         }
+    }
+}
+
+// Un verso d'esempio che si canta da solo, con l'effetto scelto: per sceglierlo guardandolo.
+export component WordsSample inherits Rectangle {
+    property <[Word]> words: [
+        { parts: [{ text: "Resta", start: 300, end: 800, letters: [], first: 0, roman: "" }], start: 300, end: 800, count: 5, space: true, held: false },
+        { parts: [{ text: "ancora", start: 800, end: 1500, letters: [], first: 0, roman: "" }], start: 800, end: 1500, count: 6, space: true, held: false },
+        { parts: [{ text: "un", start: 1500, end: 1800, letters: [], first: 0, roman: "" }], start: 1500, end: 1800, count: 2, space: true, held: false },
+        { parts: [{ text: "giro", start: 1800, end: 3900, letters: ["g", "i", "r", "o"], first: 0, roman: "" }], start: 1800, end: 3900, count: 4, space: true, held: true },
+    ];
+    property <int> now;
+    property <length> size: Look.compact ? 25px : 30px;
+    Timer { interval: 33ms; running: root.visible; triggered => { root.now = root.now >= 5200 ? 0 : root.now + 33; } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        Text { text: "Conto i passi sulla strada"; font-size: root.size * 0.8; font-weight: 700; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(Lyrics.dim); }
+        HorizontalLayout {
+            alignment: Lyrics.align == 0 ? start : Lyrics.align == 1 ? center : end;
+            if Lyrics.effect == 4: Text { height: root.size * 1.4; text: "Resta ancora un giro"; font-size: root.size; font-weight: 700; letter-spacing: -0.5px; vertical-alignment: center; color: Lyrics.ink; }
+            if Lyrics.effect != 4: HorizontalLayout {
+                spacing: root.size * 0.24;
+                for word in root.words: Sung { part: word.parts[0]; word: word; size: root.size; tall: root.size * 1.4; light: 1; ink: Lyrics.ink; dim: Lyrics.dim; clock: root.now; }
+            }
+        }
+        Text { text: "e la notte mi risponde"; font-size: root.size * 0.8; font-weight: 700; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(Lyrics.dim); }
     }
 }
 

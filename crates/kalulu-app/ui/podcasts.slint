@@ -1,4 +1,5 @@
 import { ScrollView, ListView } from "std-widgets.slint";
+import { Carousel, SongPages } from "carousel.slint";
 import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Catalog, Lists, Nav } from "state.slint";
 import { SkeletonRows, SkeletonShelf } from "touches.slint";
@@ -16,7 +17,21 @@ export struct Episode {
     played: bool,
 }
 
+// Una riga di podcast da scoprire: quelle che prima stavano nella home.
+export struct PodcastShelf {
+    title: string,
+    // Ha una pagina sua.
+    opens: bool,
+    // Episodi in colonne, invece di copertine.
+    songs: bool,
+    items: [Item],
+}
+
 export global Podcasts {
+    in property <[PodcastShelf]> shelves;
+    in property <bool> finding;
+    callback open-shelf(int);
+
     // La pagina aperta è quella di un podcast.
     in property <bool> inside;
 
@@ -254,6 +269,19 @@ export component PodcastsPage inherits Rectangle {
                 for item in Podcasts.shows: ShowRow { width: root.cell - 0.5px; item: item; }
             }
             if !root.searching && (root.all || Podcasts.tab == 0) && Podcasts.shows.length == 0: Muted { height: 90px; horizontal-alignment: center; text: "Cerca un podcast e salvalo: lo ritrovi qui"; }
+            if !root.searching && root.all && Podcasts.shelves.length == 0 && Podcasts.finding: SkeletonShelf { side: Look.compact ? 160px : 200px; }
+            if !root.searching && root.all: VerticalLayout {
+                spacing: 12px;
+                for shelf[i] in Podcasts.shelves: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        Heading { horizontal-stretch: 1; text: shelf.title; }
+                        if shelf.opens: VerticalLayout { alignment: center; IconButton { label: "Mostra tutto"; icon: @image-url("../assets/icons/chevron.svg"); clicked => { Podcasts.open-shelf(i); } } }
+                    }
+                    if !shelf.songs: Carousel { width: scroll.visible-width - root.edge * 2; items: shelf.items; }
+                    if shelf.songs: SongPages { width: scroll.visible-width - root.edge * 2; items: shelf.items; }
+                }
+            }
             if !root.searching && (root.all || Podcasts.tab == 1) && Podcasts.channels.length > 0: Section { text: "Canali"; }
             if !root.searching && (root.all || Podcasts.tab == 1): FlexboxLayout {
                 spacing: 8px;

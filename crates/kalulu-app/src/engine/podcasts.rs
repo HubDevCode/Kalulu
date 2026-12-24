@@ -2,13 +2,15 @@
 
 use super::covered::{LATER, NEW_EPISODES, special};
 use super::*;
-use crate::{Episode, Podcasts};
+use crate::{Episode, PodcastShelf, Podcasts};
 use kalulu_youtube::PodcastPage;
 
 /// Se manca meno di così l'episodio è finito.
 const ENDING_MS: u64 = 30_000;
 /// Ogni quanto si segna il punto dell'episodio in ascolto.
 const EVERY: Duration = Duration::from_secs(5);
+/// Per quanto valgono le righe da scoprire.
+const FRESH: Duration = Duration::from_secs(30 * 60);
 /// Senza account: da quanti podcast salvati si prendono i nuovi episodi, e quanti da ognuno.
 const FOLLOWED: usize = 12;
 const NEWEST: usize = 3;
@@ -22,6 +24,9 @@ pub(super) struct Shows {
     kept: RefCell<Vec<yt::Song>>,
     going: RefCell<Vec<yt::Song>>,
     found: RefCell<Vec<yt::Song>>,
+    /// Le righe da scoprire, e quando sono arrivate.
+    shelves: RefCell<Vec<yt::Section>>,
+    asked: Cell<Option<Instant>>,
     marked: Cell<Option<Instant>>,
     /// L'episodio che è già nell'archivio.
     known: RefCell<String>,
@@ -102,6 +107,7 @@ fn matches(song: &yt::Song, query: &str) -> bool {
 
 pub(super) fn connect(app: &App) {
     let p = app.global::<Podcasts>();
+    p.on_open_shelf(|at| with(|e| e.open_podcast_shelf(at)));
     p.on_arrange_kept(|| with(|e| e.show_kept_episodes()));
     p.on_play_kept(|at| with(|e| e.play_episodes(&e.shows.kept, at)));
     p.on_play_going(|at| with(|e| e.play_episodes(&e.shows.going, at)));
@@ -226,6 +232,45 @@ impl Engine {
                 e.show_kept_episodes();
             },
         );
+    }
+
+    /// Cambiata la lingua si ricomincia.
+    pub(super) fn forget_podcasts(&self) {
+        self.shows.asked.set(None);
+    }
+
+    /// Le righe che stavano nella home sotto al pulsante Podcast. Valgono mezz'ora.
+    pub(super) fn find_podcasts(&self) {
+        if self.shows.asked.get().is_some_and(|at| at.elapsed() < FRESH) {
+            return;
+        }
+        self.shows.asked.set(Some(Instant::now()));
+        let empty = self.shows.shelves.borrow().is_empty();
+        self.ui(|app| app.global::<Podcasts>().set_finding(empty));
+        let home = self.home.clone();
+        work(
+            move || home.podcasts(),
+            |e, found| {
+                e.ui(|app| app.global::<Podcasts>().set_finding(false));
+                let Some(found) = log("podcast", found) else { return e.shows.asked.set(None) };
+                let shelves = found.iter().map(|s| PodcastShelf {
+                    title: s.title.as_deref().unwrap_or("Podcast").into(),
+                    opens: s.browse_id.is_some(),
+                    songs: s.items.iter().all(|i| matches!(i, Found::Song(_) | Found::Episode(_))),
+                    items: e.items(&s.items),
+                });
+                let shelves = list(shelves.collect());
+                e.shows.shelves.replace(found);
+                e.ui(|app| app.global::<Podcasts>().set_shelves(shelves));
+            },
+        );
+    }
+
+    fn open_podcast_shelf(self: &Rc<Self>, at: i32) {
+        let shelf = self.shows.shelves.borrow().get(at.max(0) as usize).cloned();
+        if let Some(yt::Section { browse_id: Some(id), title, params, .. }) = shelf {
+            self.show(Found::Link(yt::Link { id, title: title.unwrap_or_default(), params, ..Default::default() }));
+        }
     }
 
     fn show_kept_episodes(&self) {
@@ -360,6 +405,9 @@ impl Engine {
         let p = app.global::<Podcasts>();
         for model in [p.get_lists(), p.get_shows(), p.get_channels()] {
             repaint(&model, |item| self.paint(&mut item.song));
+        }
+        for shelf in p.get_shelves().iter() {
+            repaint(&shelf.items, |item| self.paint(&mut item.song));
         }
         for model in [p.get_kept(), p.get_going(), p.get_found(), p.get_episodes()] {
             repaint(&model, |one| self.paint(&mut one.song));
