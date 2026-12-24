@@ -86,6 +86,9 @@ fn schermate() {
         nav.set_page(page);
         shot(name);
     }
+    app.global::<kalulu_app::Together>().set_joining(true);
+    nav.set_page(Page::Together);
+    shot("insieme-codice");
     app.global::<kalulu_app::Together>().set_phase(2);
     app.global::<kalulu_app::Together>().set_host(true);
     nav.set_page(Page::Together);

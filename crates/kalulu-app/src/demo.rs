@@ -272,11 +272,15 @@ fn more(app: &App, songs: &[Song]) {
     stats.set_albums(ranking(7));
     let together = app.global::<Together>();
     together.set_name("Alba".into());
-    together.set_code("K4LULU".into());
-    let person = |name: &str, host, me| Person { id: name.into(), name: name.into(), host, me, online: true };
+    together.set_letter("A".into());
+    together.set_shown("K4LU LU26".into());
+    together.on_letter_at(|t, i| t.chars().nth(i as usize).map(String::from).unwrap_or_default().into());
+    together.set_title(songs[0].title.clone());
+    together.set_artist(songs[0].artist.clone());
+    let person = |name: &str, host, me| Person { id: name.into(), name: name.into(), letter: name[..1].into(), host, me, online: true };
     together.set_people(list([person("Alba", true, true), person("Leo", false, false)]));
     together.set_joins(list([person("Vera", false, false)]));
-    together.set_wishes(list([Wish { id: "1".into(), from: "Leo".into(), title: "Neon · Quartiere 9".into() }]));
+    together.set_wishes(list([Wish { id: "1".into(), from: "Leo".into(), song: songs[2].clone() }]));
     stats.set_habits(list((0..105).map(|d| if d > 102 { -1.0 } else { (d as f32 * 2.3).sin().max(0.0) })));
     let ranked = |from: usize| {
         list(songs[from..from + 5].iter().map(|song| Ranked { song: song.clone(), note: "3 h 12 min".into(), part: 1.0 }).collect::<Vec<_>>())

@@ -48,15 +48,16 @@ impl Engine {
             Row::link("s:remote", "API remota", &state(saved.remote.enabled, "")).icon(14),
             Row::link("s:together", "Listen Together", &state(room.options.enabled, room.room.as_ref().map_or("Non connesso", |r| &r.code))).icon(15),
         ])]);
-        vec![
+        let mut pages = vec![
             root,
             self.spotify_page(c, &spotify),
             discord_page(c),
             scrobble_page(c, &accounts),
             connect_page(&devices, c),
             self.remote_page(&saved.remote),
-            together_page(&room.options),
-        ]
+        ];
+        pages.extend(together_pages(&room.options, self.room_log()));
+        pages
     }
 
     fn spotify_page(&self, c: &Choices, name: &str) -> Page {
@@ -249,27 +250,113 @@ fn connect_page(s: &kalulu_connect::State, c: &Choices) -> Page {
     ])
 }
 
-fn together_page(o: &Room) -> Page {
+fn server_ok(url: &str) -> bool {
+    kalulu_together::is_allowed_server(url)
+}
+
+fn use_server(e: &Rc<Engine>, text: &str) {
+    if !server_ok(text) {
+        return e.toast("Inserisci un indirizzo wss:// o un indirizzo ws:// nella tua rete locale");
+    }
+    let url = text.to_owned();
+    e.room(|o| {
+        if url != Room::default().server && !o.servers.iter().any(|s| s.url == url) {
+            o.servers.push(kalulu_together::Server { url: url.clone(), name: "Server personalizzato".into(), operator: "Utente".into() });
+        }
+        o.server = url;
+    });
+    if text.starts_with("ws://") {
+        e.toast("Connessione non cifrata: usala solo su una rete di cui ti fidi");
+    }
+}
+
+fn together_pages(o: &Room, log: Vec<(String, String)>) -> Vec<Page> {
+    let home = Room::default().server;
+    let mut servers = vec![("The Meowery · Polonia".to_owned(), home)];
+    servers.extend(o.servers.iter().map(|s| (format!("{} · Personalizzata", s.name), s.url.clone())));
+    let now = servers.iter().find(|(_, url)| *url == o.server).map_or(o.server.as_str(), |(name, _)| name).to_owned();
     let blocked = o.blocked.iter().map(|name| {
         let who = name.clone();
-        Row::action(&format!("unblock:{name}"), name, "Tocca per sbloccare", move |e| e.room(|o| o.blocked.retain(|b| *b != who)))
+        Row::action(&format!("unblock:{name}"), name, "Sblocca", move |e| e.room(|o| o.blocked.retain(|b| *b != who)))
     });
-    page("s:together", "Listen Together", SERVICES, vec![
-        group("", vec![
-            Row::switch("together-on", "Attiva Listen Together", "Ascolta la stessa musica con gli amici, nello stesso momento", o.enabled, |e, on| e.room(|o| o.enabled = on)),
-            Row::field("together-name", "Nome utente", "Come ti vedono gli altri", &o.name, |e, text| e.room(|o| o.name = text.into())),
-            Row::field("together-server", "Server", "Vuoto torna a quello di partenza", &o.server, |e, text| {
-                let server = if text.is_empty() { Room::default().server } else { text.into() };
-                if server.starts_with("wss://") || server.starts_with("ws://") { e.room(|o| o.server = server) } else { e.toast("L'indirizzo comincia con wss://") }
-            }),
+    let choose = servers.iter().map(|(name, url)| {
+        let to = url.clone();
+        Row::action(&format!("server:{url}"), name, url, move |e| e.room(|o| o.server = to.clone())).shows(if *url == o.server { "In uso" } else { "" })
+    });
+    let forget = o.servers.iter().map(|s| {
+        let url = s.url.clone();
+        Row::action(&format!("forget:{url}"), &format!("Rimuovi {}", s.name), &s.url, move |e| {
+            e.room(|o| {
+                o.servers.retain(|s| s.url != url);
+                if o.server == url {
+                    o.server = Room::default().server;
+                }
+            })
+        })
+    });
+    let details = o.servers.iter().map(|s| {
+        let url = s.url.clone();
+        Row::field(&format!("name:{url}"), "Nome server", &s.url, &s.name, move |e, text| {
+            e.room(|o| if let Some(s) = o.servers.iter_mut().find(|s| s.url == url) { s.name = text.into() })
+        })
+    });
+    let lines = log.iter().rev().take(60).enumerate().map(|(i, (at, text))| {
+        let mut row = Row::info(text, at);
+        row.data.id = format!("log:{i}").into();
+        row
+    });
+    let all = log.iter().map(|(at, text)| format!("{at} {text}")).collect::<Vec<_>>().join("\n");
+    vec![
+        page("s:together", "Listen Together", SERVICES, vec![
+            group("", vec![
+                Row::switch("together-on", "Listen Together", "Ascolta la musica con i tuoi amici in tempo reale. Crea una stanza per ospitare o unisciti a una stanza esistente con un codice", o.enabled, |e, on| e.room(|o| o.enabled = on)),
+                Row::action("together-open", "Apri la stanza", "Crea una stanza o entra con un codice", |e| {
+                    e.close_prefs();
+                    e.ui(|app| app.global::<Nav>().invoke_go(crate::Page::Together));
+                }).when(o.enabled),
+            ]),
+            group("Account", vec![
+                Row::field("together-name", "Nome utente", "Come ti vedono gli altri", &o.name, |e, text| e.room(|o| o.name = text.into())).when(o.enabled),
+                Row::link("s:together-servers", "Server", "Scegli il server che connette i membri della stanza").shows(now).when(o.enabled),
+            ]),
+            group("Impostazioni", vec![
+                Row::switch("together-joins", "Approva automaticamente le richieste di partecipazione", "", o.accept_joins, |e, on| e.room(|o| o.accept_joins = on)).when(o.enabled),
+                Row::switch("together-wishes", "Approva automaticamente i brani suggeriti", "Approva e inserisce in coda automaticamente le richieste dei brani dagli ospiti", o.accept_suggestions, |e, on| e.room(|o| o.accept_suggestions = on)).when(o.enabled),
+                Row::switch("together-volume", "Sincronizza il volume dell'host", "Gli ospiti seguono il livello del volume dell'host", o.follow_volume, |e, on| e.room(|o| o.follow_volume = on)).when(o.enabled),
+                Row::link("s:together-blocked", "Utenti bloccati", "Persone a cui impedisci di partecipare alle tue stanze").shows(o.blocked.len().to_string()).when(o.enabled),
+                Row::link("s:together-help", "Come funziona", "Codici delle stanze, controlli dell'host e suggerimenti musicali"),
+            ]),
+            group("Avanzate", vec![Row::link("s:together-log", "Log del server", "Log di debug e connessione")]),
         ]),
-        group("Stanza", vec![
-            Row::switch("together-joins", "Approva automaticamente le richieste di ingresso", "", o.accept_joins, |e, on| e.room(|o| o.accept_joins = on)),
-            Row::switch("together-wishes", "Approva automaticamente i brani suggeriti", "", o.accept_suggestions, |e, on| e.room(|o| o.accept_suggestions = on)),
-            Row::switch("together-volume", "Sincronizza il volume dell'host", "Da ospite segui il volume di chi guida", o.follow_volume, |e, on| e.room(|o| o.follow_volume = on)),
+        page("s:together-servers", "Server", "s:together", vec![
+            group("Server", choose.collect()),
+            noted("Aggiungi server personalizzato", "Un indirizzo wss://, oppure ws:// se è sulla tua rete di casa.", vec![Row::field("together-server", "URL server", "", "", use_server)]),
+            group("Modifica dettagli server", details.chain(forget).collect()),
         ]),
-        group("Utenti bloccati", blocked.collect()),
-    ])
+        page("s:together-blocked", "Utenti bloccati", "s:together", vec![
+            group("", vec![Row::field("together-block", "Blocca", "Username da bloccare", "", |e, text| {
+                let name = text.to_owned();
+                e.room(|o| if !name.is_empty() && !o.blocked.contains(&name) { o.blocked.push(name) })
+            })]),
+            group("Utenti", if o.blocked.is_empty() { vec![Row::info("Nessun utente bloccato", "")] } else { blocked.collect() }),
+        ]),
+        page("s:together-help", "Come funziona", "s:together", vec![noted("", "Ascolta la musica in sincronia con i tuoi amici. L'host controlla la riproduzione e gli ospiti la seguono automaticamente.", vec![
+            Row::info("Crea una stanza", "Diventi l'host"),
+            Row::info("Condividi il codice", "Mandalo ai tuoi amici: vale anche con Meld e Metrolist"),
+            Row::info("Entra con il codice", "Gli ospiti possono unirsi con il codice stanza"),
+            Row::info("Comanda l'host", "Solo l'host può controllare la riproduzione; gli ospiti propongono brani"),
+        ])]),
+        page("s:together-log", "Log di connessione", "s:together", vec![
+            group("", vec![
+                Row::action("log-copy", "Copia i log", "", move |e| e.copy(&all, "Log copiati")).when(!log.is_empty()),
+                Row::action("log-clear", "Cancella", "", |e| {
+                    e.clear_room_log();
+                    e.refresh_prefs();
+                }).when(!log.is_empty()),
+            ]),
+            group("Log", if log.is_empty() { vec![Row::info("Ancora nessun log", "")] } else { lines.collect() }),
+        ]),
+    ]
 }
 
 #[cfg(test)]
