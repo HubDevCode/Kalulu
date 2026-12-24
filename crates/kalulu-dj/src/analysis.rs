@@ -60,7 +60,12 @@ impl Analysis {
     }
 
     pub fn key_name(&self) -> String {
-        const NAMES: [&str; 12] = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+        // I caratteri di Android non hanno né ♭ né ♯.
+        const NAMES: [&str; 12] = if cfg!(target_os = "android") {
+            ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+        } else {
+            ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
+        };
         format!("{}{}", NAMES[self.key % 12], if self.minor { "m" } else { "" })
     }
 
