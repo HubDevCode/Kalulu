@@ -3,7 +3,7 @@ import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Nav, Page, Lists, Fact, Catalog, Ranked } from "state.slint";
 import { RecapCard } from "extra.slint";
 import { SkeletonRows, SkeletonShelf } from "touches.slint";
-import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, Field, Art, ArtistArt, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, HoldArea, PageTitle, Button, Field, Art, ArtistArt, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars } from "widgets.slint";
 
 // Una riga della coda: si trascina dalla maniglia e si toglie con la croce.
 component QueueRow inherits Rectangle {
@@ -12,11 +12,13 @@ component QueueRow inherits Rectangle {
     in property <bool> current;
     property <length> shift: grip.pressed ? grip.mouse-y - grip.pressed-y : 0px;
     property <int> to: clamp(root.at + round(root.shift / 60px), 0, Player.songs.length - 1);
-    height: 60px;
+    // Il posto lasciato sotto all'ultima.
+    in property <length> tail;
+    height: 60px + root.tail;
     z: grip.pressed ? 1 : 0;
     Rectangle {
         y: root.shift;
-        height: root.height - 3px;
+        height: 57px;
         property <length> top: root.current ? 30px : root.at == 0 ? 16px : 4px;
         property <length> low: root.current ? 30px : root.at == Player.songs.length - 1 ? 16px : 4px;
         border-top-left-radius: self.top; border-top-right-radius: self.top;
@@ -24,13 +26,9 @@ component QueueRow inherits Rectangle {
         background: grip.pressed ? Theme.container-highest : root.current ? Theme.primary-container : tap.has-hover ? Theme.container-highest : Theme.container-high;
         drop-shadow-blur: grip.pressed ? 16px : 0px;
         drop-shadow-color: #00000090;
-        tap := TouchArea {
-            clicked => { Player.play(root.at); }
-            pointer-event(e) => {
-                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
-                    Nav.open-menu-at({ kind: Kind.song, song: root.song }, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                }
-            }
+        tap := HoldArea {
+            tapped => { Player.play(root.at); }
+            menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: root.song }, x, y); }
         }
         HorizontalLayout {
             padding: 6px;
@@ -61,12 +59,14 @@ component QueueRow inherits Rectangle {
 }
 
 export component QueueList inherits ListView {
-    for song[i] in Player.songs: QueueRow { width: 100%; song: song; at: i; current: i == Player.current; }
+    in property <length> tail;
+    for song[i] in Player.songs: QueueRow { tail: i == Player.songs.length - 1 ? root.tail : 0px; width: 100%; song: song; at: i; current: i == Player.current; }
 }
 
 export component QueuePage inherits Rectangle {
     VerticalLayout {
         padding: Look.compact ? 12px : 28px;
+        padding-top: (Look.compact ? 12px : 28px) + Look.over;
         padding-bottom: 0px;
         spacing: 16px;
         HorizontalLayout {
@@ -75,7 +75,7 @@ export component QueuePage inherits Rectangle {
             VerticalLayout { alignment: center; Button { text: "Svuota"; enabled: Player.upcoming > 0; icon: @image-url("../assets/icons/close.svg"); clicked => { Player.clear(); } } }
         }
         if Player.songs.length == 0: Muted { text: "La coda è vuota: scegli un brano e si riempie da sola"; vertical-stretch: 1; horizontal-alignment: center; }
-        if Player.songs.length > 0: QueueList { vertical-stretch: 1; }
+        if Player.songs.length > 0: QueueList { vertical-stretch: 1; tail: Look.under; }
     }
 }
 
@@ -83,6 +83,8 @@ export component DownloadsPage inherits ScrollView {
     content-width: self.visible-width;
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
+        padding-top: Look.compact ? 12px + Look.over : 28px;
+        padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 16px;
         alignment: start;
         HorizontalLayout {
@@ -242,6 +244,8 @@ export component StatsPage inherits ScrollView {
     init => { Stats.load(); }
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
+        padding-top: Look.compact ? 12px + Look.over : 28px;
+        padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 20px;
         alignment: start;
         PageTitle { title: "I tuoi ascolti"; }

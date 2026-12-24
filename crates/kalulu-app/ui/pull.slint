@@ -1,0 +1,65 @@
+// Il dito che trascina: quanto si è mosso, da che parte e quanto va svelto. Lo usano il mini player, il
+// player grande, le schede che salgono dal basso e il cassetto, così si muovono tutti allo stesso modo.
+
+// Il mini player che sale, o quello grande che scende, finché il dito non lo lascia.
+export global Rise {
+    in-out property <bool> pulling;
+    // Da 0, mini player, a 1, player grande.
+    in-out property <float> at;
+}
+
+export component Puller inherits SwipeGestureHandler {
+    // Lo decide il primo movimento: 0 nessuno, 1 di lato, 2 in verticale.
+    out property <int> axis;
+    // Contati nella finestra: chi si muove col dito misura giusto lo stesso.
+    out property <length> by-x;
+    out property <length> by-y;
+    // In pixel al millesimo, lungo l'asse scelto. Oltre `fling` si va dove porta il lancio.
+    out property <float> speed;
+    out property <float> fling: 0.3;
+    // A ogni passo, e quando il dito si alza.
+    callback dragged();
+    callback let-go();
+    property <length> from-x;
+    property <length> from-y;
+    property <duration> old;
+    property <duration> new;
+    property <duration> last;
+    property <length> old-by;
+    property <length> new-by;
+    pure function along() -> length { return root.axis == 1 ? root.by-x : root.by-y; }
+    function drop() {
+        if root.axis != 0 {
+            // Un dito fermo non lancia niente.
+            if animation-tick() - root.last > 90ms { root.speed = 0; }
+            root.let-go();
+            root.axis = 0;
+            root.by-x = 0px;
+            root.by-y = 0px;
+        }
+    }
+    moved => {
+        if self.swiping {
+            if root.axis == 0 {
+                root.from-x = self.absolute-position.x + self.current-position.x;
+                root.from-y = self.absolute-position.y + self.current-position.y;
+                root.old = animation-tick(); root.new = root.old; root.last = root.old;
+                root.old-by = 0px; root.new-by = 0px;
+                root.by-x = 0px; root.by-y = 0px;
+                root.speed = 0;
+                root.axis = abs((self.current-position.x - self.pressed-position.x) / 1px) > abs((self.current-position.y - self.pressed-position.y) / 1px) ? 1 : 2;
+            }
+            root.by-x = self.absolute-position.x + self.current-position.x - root.from-x;
+            root.by-y = self.absolute-position.y + self.current-position.y - root.from-y;
+            root.last = animation-tick();
+            if root.last - root.new > 24ms {
+                root.old = root.new; root.old-by = root.new-by;
+                root.new = root.last; root.new-by = root.along();
+            }
+            if root.last - root.old > 6ms { root.speed = ((root.along() - root.old-by) / 1px) / ((root.last - root.old) / 1ms); }
+            root.dragged();
+        }
+    }
+    swiped => { root.drop(); }
+    cancelled => { root.speed = 0; root.drop(); }
+}

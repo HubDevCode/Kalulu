@@ -434,6 +434,8 @@ export component LyricsView inherits Rectangle {
     in property <bool> tight;
     // Tre righe sole, quella cantata e le due vicine: non si scorrono.
     in property <bool> brief;
+    // Non c'è altro testo sopra: chi lo contiene può farsi trascinare giù.
+    out property <bool> at-top: page.content-y > -1px;
     property <length> text-size: Lyrics.size * 1px * root.size;
     property <length> middle: self.height / 2;
     property <length> top;

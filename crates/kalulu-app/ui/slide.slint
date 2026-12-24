@@ -4,14 +4,16 @@ import { Player } from "state.slint";
 import { Cover, Icon, Label, Muted } from "widgets.slint";
 import { Marquee } from "touches.slint";
 import { LoadingShape } from "shapes.slint";
+import { Puller } from "pull.slint";
 
 // Tiene i conti: `shift` è di quanto è spostato il brano di adesso, `other` quello che gli sta accanto.
 component Slide inherits Rectangle {
     // Giù chiude, su apre.
     in property <bool> handle-down;
     in property <bool> handle-up;
-    callback down;
-    callback up;
+    // In verticale il dito porta con sé il player: di quanto, e poi se n'è andato.
+    callback pulled(/* di quanto */ length);
+    callback let-go(/* di quanto */ length, /* px al ms */ float);
     callback tapped;
     in property <Song> song: Player.song;
     property <Song> last;
@@ -26,8 +28,7 @@ component Slide inherits Rectangle {
     // Falso quando si torna indietro senza cambiare brano.
     property <bool> changed-song;
     property <length> held;
-    property <length> drag: swipe.swiping && abs((swipe.current-position.x - swipe.pressed-position.x) / 1px) > abs((swipe.current-position.y - swipe.pressed-position.y) / 1px)
-        ? clamp(swipe.current-position.x - swipe.pressed-position.x, -root.width, root.width) : root.held;
+    property <length> drag: swipe.axis == 1 ? clamp(swipe.by-x, -root.width, root.width) : root.held;
     property <float> rest: root.goal - root.run;
     out property <bool> moving: root.rest > 0.001 || root.drag != 0px;
     out property <length> shift: root.rest > 0.001 ? root.way * root.width * root.from * root.rest : root.drag;
@@ -69,23 +70,23 @@ component Slide inherits Rectangle {
         root.held = 0px;
         root.goal += 1;
     }
-    swipe := SwipeGestureHandler {
+    swipe := Puller {
         width: 100%; height: 100%;
         handle-swipe-left: true;
         handle-swipe-right: true;
         handle-swipe-down: root.handle-down;
         handle-swipe-up: root.handle-up;
-        swiped => {
-            if abs((self.current-position.x - self.pressed-position.x) / 1px) > abs((self.current-position.y - self.pressed-position.y) / 1px) {
-                root.held = clamp(self.current-position.x - self.pressed-position.x, -root.width, root.width);
-                if abs(root.held / 1px) > min(80, root.width / 1px * 0.22) && (root.held < 0px ? Player.after.title : Player.before.title) != "" {
+        dragged => { if self.axis == 2 { root.pulled(self.by-y); } }
+        let-go => {
+            if self.axis == 1 {
+                root.held = clamp(self.by-x, -root.width, root.width);
+                if (abs(root.held / 1px) > min(80, root.width / 1px * 0.22) || (abs(self.speed) > self.fling && self.speed * (root.held / 1px) > 0)) && (root.held < 0px ? Player.after.title : Player.before.title) != "" {
                     Player.change(root.held < 0px ? 1 : -1);
                     give-up.running = true;
                 } else {
                     root.go-back();
                 }
-            } else if self.current-position.y - self.pressed-position.y > 50px { root.down(); }
-            else if self.pressed-position.y - self.current-position.y > 40px { root.up(); }
+            } else { root.let-go(self.by-y, self.speed); }
         }
         TouchArea { clicked => { root.tapped(); } }
     }
@@ -228,7 +229,7 @@ export component CoverSlide inherits Slide {
     }
 }
 
-component MiniFace inherits Rectangle {
+export component MiniFace inherits Rectangle {
     in property <Song> song;
     in property <bool> live;
     property <angle> turn: root.live ? mod(Clock.slow * 0.024, 360) * 1deg : 0deg;

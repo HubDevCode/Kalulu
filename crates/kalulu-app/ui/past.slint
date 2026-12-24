@@ -38,9 +38,9 @@ export global Past {
 // Ciò che si è ascoltato, giorno per giorno.
 export component HistoryPage inherits Rectangle {
     property <bool> wide: root.width >= 700px;
-    property <length> tall: root.wide ? 300px : 250px;
+    property <length> tall: (root.wide ? 300px : 230px) + Look.over;
     property <length> scrolled: max(0px, -scroll.content-y);
-    property <float> gone: clamp(root.scrolled / (root.tall - 64px), 0, 1);
+    property <float> gone: clamp(root.scrolled / (root.tall - 64px - Look.over), 0, 1);
     property <bool> sorting;
     background: Theme.surface;
     clip: true;
@@ -91,12 +91,12 @@ export component HistoryPage inherits Rectangle {
             Rectangle {
                 background: Theme.surface;
                 // Senza contare le righe la pagina finirebbe prima dell'ultima.
-                min-height: max(root.height - 64px, inside.min-height);
+                min-height: max(root.height - 64px - Look.over, inside.min-height);
                 inside := VerticalLayout {
                     x: (parent.width - self.width) / 2;
                     width: min(parent.width, 840px);
                     padding-left: root.wide ? 16px : 12px; padding-right: self.padding-left;
-                    padding-bottom: 24px;
+                    padding-bottom: 24px + Look.under;
                     alignment: start;
                     HorizontalLayout {
                         spacing: 8px;
@@ -147,7 +147,6 @@ export component HistoryPage inherits Rectangle {
                             picking: Past.picking;
                             picked: Past.picking && Past.is-picked(one.key, self.made);
                             clicked => { if Past.picking { Past.pick(one.key); } else { Past.play(one.key); } }
-                            held => { Past.picking = true; Past.pick(one.key); }
                             menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: one.song }, x, y); }
                         }
                     }
@@ -159,7 +158,7 @@ export component HistoryPage inherits Rectangle {
     }
     if Past.picking: Rectangle {
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - 12px;
+        y: root.height - self.height - 12px - Look.under;
         width: tools.preferred-width;
         height: 56px;
         border-radius: 28px;
@@ -177,11 +176,11 @@ export component HistoryPage inherits Rectangle {
         }
     }
     Rectangle {
-        y: 0; height: 64px;
-        opacity: root.scrolled >= root.tall - 80px ? 1 : 0;
+        y: 0; height: 64px + Look.over;
+        opacity: root.scrolled >= root.tall - 80px - Look.over ? 1 : 0;
         animate opacity { duration: 180ms; }
         background: Theme.container;
-        Label { x: 64px; width: parent.width - 80px; height: 100%; text: "Cronologia"; font-size: 22px; font-weight: 600; }
+        Label { x: 64px; y: Look.over; width: parent.width - 80px; height: 64px; text: "Cronologia"; font-size: 22px; font-weight: 600; }
     }
-    IconButton { x: 8px; y: 12px; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    IconButton { x: 8px; y: 12px + Look.over; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
 }

@@ -2,7 +2,7 @@ import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Catalog, Nav, Page, Dialog, Imports } from "state.slint";
 import { SkeletonRows, SkeletonShelf } from "touches.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, ArtistArt, Field, Card, SongRow, ChipRow, PlayingBars, SpotifyMark } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, PlayButton, Art, ArtistArt, Field, Card, SongRow, ChipRow, PlayingBars, SpotifyMark } from "widgets.slint";
 import { MenuRow } from "menu.slint";
 import { TopBar } from "pages.slint";
 
@@ -105,7 +105,6 @@ component Line inherits Rectangle {
     in property <Item> item;
     in property <bool> first;
     in property <bool> last;
-    property <bool> held;
     height: 72px;
     property <length> top: root.first ? 20px : 5px;
     property <length> low: root.last ? 20px : 5px;
@@ -125,12 +124,11 @@ component Line inherits Rectangle {
         Label { text: item.song.title; font-size: 16px; font-weight: 600; }
         Muted { text: item.song.artist; }
     }
-    hold := Timer { interval: 450ms; running: tap.pressed; triggered => { self.running = false; root.held = true; Nav.open-menu-at(root.item, tap.absolute-position.x + tap.mouse-x, tap.absolute-position.y + tap.mouse-y); } }
-    tap := TouchArea {
-        clicked => { if !root.held { Nav.show(root.item); } root.held = false; }
-        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at(root.item, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+    tap := HoldArea {
+        tapped => { Nav.show(root.item); }
+        menu(x, y) => { Nav.open-menu-at(root.item, x, y); }
     }
-    if tap.has-hover && !Look.compact && !Library.manual: PlayButton { x: root.width - 100px; size: 40px; clicked => { Player.start(root.item); } }
+    if tap.hovered && !Library.manual: PlayButton { x: root.width - 100px; size: 40px; clicked => { Player.start(root.item); } }
     if !Library.manual: IconButton { x: root.width - 48px; label: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
 }
 
@@ -149,7 +147,7 @@ export component LibraryPage inherits Rectangle {
         TopBar {
             title: "La tua libreria";
             back: true;
-            IconButton { x: parent.width - 48px; label: "Importa"; icon: @image-url("../assets/icons/import.svg"); clicked => { Imports.forget(); Nav.dialog = Dialog.import; } }
+            IconButton { x: parent.width - 48px; y: 12px + Look.over; label: "Importa"; icon: @image-url("../assets/icons/import.svg"); clicked => { Imports.forget(); Nav.dialog = Dialog.import; } }
         }
         // Scelto album o podcast restano solo quelli, come in Meld.
         HorizontalLayout {
@@ -161,11 +159,11 @@ export component LibraryPage inherits Rectangle {
                 picked(i) => { Library.filter = Library.filter == i ? -1 : i; Library.changed(); }
             }
             if Library.filter == 2: ChipRow {
-                options: ["✕  Album", "Salvati", "Dai tuoi brani"];
+                options: ["×  Album", "Salvati", "Dai tuoi brani"];
                 selected: Library.from-songs ? 2 : 1;
                 picked(i) => { if i == 0 { Library.filter = -1; } else { Library.from-songs = i == 2; } Library.changed(); }
             }
-            if Library.filter == 3: ChipRow { options: ["✕  Podcast"]; selected: 0; picked(i) => { Library.filter = -1; Library.changed(); } }
+            if Library.filter == 3: ChipRow { options: ["×  Podcast"]; selected: 0; picked(i) => { Library.filter = -1; Library.changed(); } }
         }
         HorizontalLayout {
             padding: 12px; padding-left: root.edge; padding-right: root.edge;
@@ -214,7 +212,7 @@ export component LibraryPage inherits Rectangle {
         if root.count > 0 && root.songs: ListView {
             vertical-stretch: 1;
             for song[i] in Library.songs: Rectangle {
-                height: 67px;
+                height: 67px + (i == Library.songs.length - 1 ? 12px + Look.under : 0px);
                 SongRow {
                     x: root.edge; y: 0;
                     width: root.width - root.edge * 2;
@@ -234,7 +232,7 @@ export component LibraryPage inherits Rectangle {
             vertical-stretch: 1;
             for r in ceil(Library.items.length / root.columns): Rectangle {
                 // Sotto all'ultima resta il posto del tasto.
-                height: root.line + ((r + 1) * root.columns >= Library.items.length ? 80px : 0px);
+                height: root.line + ((r + 1) * root.columns >= Library.items.length ? 80px + Look.under : 0px);
                 for c in root.columns: Rectangle {
                     property <int> at: r * root.columns + c;
                     property <bool> there: self.at < Library.items.length;
@@ -261,7 +259,7 @@ export component LibraryPage inherits Rectangle {
     }
     // Una playlist nuova, vuota.
     if !root.songs && Library.filter != 1 && Library.filter != 2 && Library.filter != 3: Rectangle {
-        x: root.width - self.width - 16px; y: root.height - self.height - 16px;
+        x: root.width - self.width - 16px; y: root.height - self.height - 16px - Look.under;
         width: words.preferred-width; height: 56px;
         border-radius: fab.pressed ? 28px : 16px;
         animate border-radius { duration: Theme.quick; easing: ease-out-back; }
@@ -280,7 +278,7 @@ export component LibraryPage inherits Rectangle {
     if root.choosing: TouchArea {
         clicked => { root.choosing = false; }
         Rectangle {
-            x: root.edge; y: 162px;
+            x: root.edge; y: 162px + Look.over;
             width: 230px;
             height: options.preferred-height;
             border-radius: 20px;
@@ -298,6 +296,7 @@ export component LibraryPage inherits Rectangle {
         TouchArea { clicked => { root.naming = false; } }
         Rectangle {
             width: min(root.width - 40px, 400px); height: 190px;
+            y: max(24px + Look.over, (root.height - max(Look.under, Look.keys) - self.height) / 2);
             border-radius: Theme.extra-large;
             background: Theme.container-high;
             TouchArea { }

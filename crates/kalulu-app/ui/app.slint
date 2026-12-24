@@ -6,7 +6,8 @@ import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
 import { Library, LibraryPage } from "library.slint";
 import { SearchPage, CollectionPage } from "pages.slint";
-import { MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
+import { Bars, MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
+import { Rise } from "pull.slint";
 import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
 import { Sound, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
@@ -54,6 +55,8 @@ component DjPage inherits ScrollView {
     content-width: self.visible-width;
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
+        padding-top: Look.compact ? 12px + Look.over : 28px;
+        padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 20px;
         alignment: start;
         PageTitle { title: "DJ Mixer"; }
@@ -406,9 +409,7 @@ export component App inherits Window {
     property <bool> compact: root.width < 700px || Look.bottom-bar || (Look.phone && root.height < 500px);
     changed compact => { Look.compact = root.compact; }
     // Le barre del telefono e la tastiera, quando c'è.
-    // Le icone di sistema stanno a metà della loro barra: ciò che avanza sotto si somma ai margini
-    // delle testate, e si vedrebbe un vuoto.
-    property <length> edge-top: min(root.safe-area-insets.top, root.safe-area-insets.top / 2 + 10px);
+    property <length> edge-top: root.safe-area-insets.top;
     changed edge-top => { Look.top = root.edge-top; }
     property <length> edge-bottom: root.safe-area-insets.bottom;
     changed edge-bottom => { Look.bottom = root.edge-bottom; }
@@ -418,7 +419,15 @@ export component App inherits Window {
     changed edge-right => { Look.right = root.edge-right; }
     property <length> edge-keys: root.virtual-keyboard-size.height;
     changed edge-keys => { Look.keys = root.edge-keys; }
-    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
+    property <length> over: root.compact ? root.edge-top : 0px;
+    changed over => { Look.over = root.over; }
+    property <length> under: root.compact ? Bars.all : 0px;
+    changed under => { Look.under = root.under; }
+    // La pastiglia che sale e diventa il player grande, e quanta strada fa.
+    property <length> way: max(1px, root.height - Bars.all);
+    property <float> rise: Rise.pulling ? Rise.at : Nav.expanded ? 1 : 0;
+    animate rise { duration: Rise.pulling ? 0ms : 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.over = root.over; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
@@ -481,9 +490,9 @@ export component App inherits Window {
     pane := Rectangle {
         visible: !root.covered;
         x: root.compact ? Look.left : 264px;
-        y: root.compact ? Look.top : 0px;
+        y: 0;
         width: root.width - self.x - (root.compact ? Look.right : root.side-panel ? 352px : 8px);
-        height: root.height - self.y - (root.compact ? 144px + Look.bottom : 96px);
+        height: root.height - self.y - (root.compact ? 0px : 96px);
         border-radius: root.compact ? 0px : Theme.large;
         clip: true;
         background: Theme.surface;
@@ -501,6 +510,8 @@ export component App inherits Window {
         if Nav.page == Page.history: HistoryPage { width: 100%; height: 100%; }
         if Nav.page == Page.together: TogetherPage { width: 100%; height: 100%; }
     }
+    // Le icone di sistema si leggono sempre; dove in cima c'è un'immagine ci pensa la pagina.
+    if root.compact && Look.top > 0px && (Podcasts.inside || Nav.page != Page.collection) && Nav.page != Page.history: Rectangle { visible: !root.covered; y: 0; height: Look.top; background: Theme.surface; }
     if root.side-panel && !root.compact && !root.covered: SidePanel { x: root.width - self.width - 8px; y: 0; height: pane.height; }
     if !root.compact: PlayerBar {
         visible: !root.covered;
@@ -527,9 +538,9 @@ export component App inherits Window {
         skip(n) => { Player.skip(n); }
         close => { Nav.expanded = false; Nav.text-tools = false; if Nav.full { Nav.set-full(false); } }
     }
-    if root.compact: MobileBars { visible: !root.covered; y: root.height - self.height; }
+    if root.compact: MobileBars { visible: !root.covered; y: root.height - self.height; rise: root.rise; way: root.way; }
     if root.compact: Drawer { width: 100%; height: 100%; }
-    if root.compact: MobilePlayer { width: 100%; height: 100%; }
+    if root.compact: MobilePlayer { width: 100%; height: 100%; shown: root.rise; way: root.way; }
     if root.compact: MobileMenu { width: 100%; height: 100%; }
     if Nav.setup: Setup {
         width: 100%; height: 100%;
@@ -546,5 +557,5 @@ export component App inherits Window {
     // Sul telefono il sito è una pagina vera di Android, sopra a tutto.
     if !Look.phone: SitePage { width: 100%; height: 100%; }
     if Nav.starting: Greeting { width: 100%; height: 100%; }
-    Toast { x: 0; y: root.height - self.height - (root.compact ? max(156px + Look.bottom, Look.keys + 12px) : 108px); width: 100%; height: 60px; }
+    Toast { x: 0; y: root.height - self.height - (root.compact ? max(Bars.all + 10px, Look.keys + 12px) : 108px); width: 100%; height: 60px; }
 }

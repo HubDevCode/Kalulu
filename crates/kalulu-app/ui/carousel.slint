@@ -1,6 +1,6 @@
 import { Theme, Look, Song, Item, Kind, Wave } from "theme.slint";
 import { Player, Catalog, Nav } from "state.slint";
-import { Icon, Label, Muted, IconButton, PlayButton, Art, ArtistArt, PlayingBars, SongRow } from "widgets.slint";
+import { Icon, Label, Muted, IconButton, PlayButton, Art, ArtistArt, PlayingBars, SongRow, HoldArea } from "widgets.slint";
 
 // Il titolo di una riga, come in Meld: nel colore del tema, con la scritta piccola e l'immagine quando ci sono.
 export component SectionTitle inherits HorizontalLayout {
@@ -104,11 +104,11 @@ export component Carousel inherits Rectangle {
                 Label { text: item.song.title; font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
                 Muted { text: item.song.artist; font-size: 12px; horizontal-alignment: item.kind == Kind.artist ? center : left; }
             }
-            tap := TouchArea {
-                clicked => { Nav.show(item); }
-                pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at(item, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+            tap := HoldArea {
+                tapped => { Nav.show(item); }
+                menu(x, y) => { Nav.open-menu-at(item, x, y); }
             }
-            if tap.has-hover && !Look.compact && parent.width > root.side * 0.8: PlayButton {
+            if tap.hovered && parent.width > root.side * 0.8: PlayButton {
                 x: parent.width - self.width - 8px;
                 y: root.side - self.height - 8px;
                 size: 42px;
@@ -260,9 +260,9 @@ export component SpeedDial inherits Rectangle {
             Text { x: 8px; y: parent.height - self.height - (item.kind == Kind.artist ? 12px : 7px); width: parent.width - 16px; text: item.song.title; font-size: 14px; font-weight: 600; color: white; wrap: item.kind == Kind.artist ? no-wrap : word-wrap; overflow: elide; max-height: 36px; horizontal-alignment: item.kind == Kind.artist ? center : left; }
             if item.kind == Kind.song && item.song.id == Player.song.id: PlayingBars { x: 8px; y: 8px; width: 20px; height: 20px; }
             Rectangle { background: white.with-alpha(tap.pressed ? 18% : tap.has-hover ? 10% : 0%); }
-            tap := TouchArea {
-                clicked => { Nav.show(item); }
-                pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at(item, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+            tap := HoldArea {
+                tapped => { Nav.show(item); }
+                menu(x, y) => { Nav.open-menu-at(item, x, y); }
             }
         }
         // Il dado rotola, poi parte un brano a sorpresa.

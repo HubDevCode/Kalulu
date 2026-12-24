@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, Kind } from "theme.slint";
 import { Player, Nav, Page, Dialog, Action, Lists, Imports, MenuEntry, MenuGroup } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Slider, Switch, ButtonGroup } from "widgets.slint";
+import { Puller } from "pull.slint";
 import { SleepControls, TempoControls } from "sound.slint";
 import { Show } from "show.slint";
 import { NicknameCard, GuestCard } from "together.slint";
@@ -332,22 +333,32 @@ export component Dialogs inherits Rectangle {
     // Vero per i servizi collegati, falso per le impostazioni.
     callback settings(bool);
     property <bool> open: Nav.dialog != Dialog.none;
-    property <float> shown: root.open ? 1 : 0;
-    animate shown { duration: 220ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    property <float> shown: drag.axis == 2 ? 1 - clamp(drag.by-y / max(1px, card.height), 0, 1) : root.open ? 1 : 0;
+    animate shown { duration: drag.axis == 2 ? 0ms : Look.compact ? 320ms : 220ms; easing: Look.compact ? cubic-bezier(0.05, 0.7, 0.1, 1) : cubic-bezier(0.2, 0, 0, 1); }
     visible: root.shown > 0;
     function close() { Nav.dialog = Dialog.none; }
     // L'ombra copre anche le barre del telefono e la tastiera.
     Rectangle { y: -Look.top; height: root.height + Look.top + max(Look.bottom, Look.keys); background: #000000.with-alpha(root.shown * 55%); }
     TouchArea { enabled: root.open; clicked => { root.close(); } }
-    Rectangle {
-        width: min(root.width - 32px, Nav.dialog == Dialog.sleep || Nav.dialog == Dialog.share || Nav.dialog == Dialog.verses ? 560px : 480px);
+    // Sul telefono è una scheda che sale dal basso e si trascina giù; sul computer un riquadro in mezzo.
+    if Look.compact: Rectangle { y: root.height; height: Look.keys > 0px ? 0px : Look.bottom; width: root.width - 20px; background: Theme.container-high; visible: root.shown == 1; }
+    card := Rectangle {
+        width: Look.compact ? root.width - 20px : min(root.width - 32px, Nav.dialog == Dialog.sleep || Nav.dialog == Dialog.share || Nav.dialog == Dialog.verses ? 560px : 480px);
         height: min(root.height - 48px, inside.preferred-height);
-        y: (root.height - self.height) / 2 + (1 - root.shown) * 24px;
-        opacity: root.shown;
+        y: Look.compact ? root.height - self.height + (1 - root.shown) * (self.height + Look.bottom) : (root.height - self.height) / 2 + (1 - root.shown) * 24px;
+        opacity: Look.compact ? 1 : root.shown;
         border-radius: Theme.extra-large;
+        border-bottom-left-radius: Look.compact ? 0px : Theme.extra-large;
+        border-bottom-right-radius: self.border-bottom-left-radius;
         background: Theme.container-high;
         clip: true;
         TouchArea { }
+        drag := Puller {
+        width: 100%; height: 100%;
+        enabled: Look.compact && root.open;
+        handle-swipe-down: self.pressed-position.y < 72px;
+        let-go => { if self.speed > self.fling || self.by-y > 120px { root.close(); } }
+        Rectangle { visible: Look.compact; y: 10px; width: drag.axis == 2 ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(50%); animate width { duration: 200ms; easing: ease-out-back; } }
         inside := VerticalLayout {
             padding: 24px;
             spacing: 18px;
@@ -423,6 +434,7 @@ export component Dialogs inherits Rectangle {
             if Nav.dialog == Dialog.token: TokenCard { }
             if Nav.dialog == Dialog.channels: ChannelsCard { room: root.height - 180px; }
         }
+        }
     }
 }
 
@@ -439,30 +451,37 @@ export component Toast inherits Rectangle {
     visible: root.shown > 0;
     changed turn => { away.running = false; away.running = true; }
     away := Timer { interval: 5s; running: false; triggered => { self.running = false; Nav.toast = ""; } }
+    // Largo quanto serve sul computer, quasi tutto lo schermo sul telefono; se il testo è lungo va a capo.
+    property <length> key: Nav.toast-action == "" ? 0px : button.preferred-width + 20px;
+    measure := Text { visible: false; text: words.text; font-size: 14px; font-weight: 600; }
     Rectangle {
         x: (root.width - self.width) / 2;
-        y: (root.height - self.height) * 1 + (1 - root.shown) * 40px;
-        width: min(root.width - 24px, line.preferred-width);
-        height: 52px;
+        y: root.height - self.height + (1 - root.shown) * 40px;
+        width: Look.compact ? root.width - 24px : min(root.width - 24px, measure.preferred-width + 50px + root.key);
+        height: max(52px, words.preferred-height + 28px);
         opacity: clamp(root.shown, 0, 1);
-        border-radius: 26px;
+        border-radius: Look.compact ? 16px : 26px;
         background: Theme.on-surface;
-        drop-shadow-blur: 18px;
-        drop-shadow-color: #00000080;
-        line := HorizontalLayout {
-            padding-left: 24px; padding-right: Nav.toast-action == "" ? 24px : 8px;
-            spacing: 12px;
-            Label { text: root.open ? Nav.toast : root.said; color: Theme.surface; font-weight: 600; }
-            if Nav.toast-action != "": VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    height: 36px;
-                    border-radius: 18px;
-                    background: Theme.primary-container;
-                    HorizontalLayout { padding-left: 16px; padding-right: 16px; Label { text: Nav.toast-action; font-weight: 700; color: Theme.on-primary-container; } }
-                    TouchArea { clicked => { Nav.undo(); Nav.toast = ""; } }
-                }
-            }
+        words := Text {
+            x: Look.compact ? 18px : 24px; y: 0;
+            width: parent.width - self.x * 2 - root.key;
+            height: 100%;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            text: root.open ? Nav.toast : root.said;
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.surface;
+        }
+        button := Rectangle {
+            visible: Nav.toast-action != "";
+            x: parent.width - self.width - 8px;
+            width: self.preferred-width; height: 36px;
+            preferred-width: name.preferred-width + 32px;
+            border-radius: 18px;
+            background: Theme.primary-container;
+            name := Label { width: 100%; horizontal-alignment: center; text: Nav.toast-action; font-weight: 700; color: Theme.on-primary-container; }
+            TouchArea { clicked => { Nav.undo(); Nav.toast = ""; } }
         }
     }
 }

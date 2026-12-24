@@ -2,7 +2,7 @@ import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Catalog, Lists, Nav } from "state.slint";
 import { SkeletonRows, SkeletonShelf } from "touches.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Art, ArtistArt, Field, Card, ChipRow, PageTitle, PlayingBars } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, Art, ArtistArt, Field, Card, ChipRow, PageTitle, PlayingBars } from "widgets.slint";
 
 export struct Episode {
     song: Song,
@@ -74,9 +74,9 @@ component EpisodeRow inherits Rectangle {
     accessible-role: button;
     accessible-label: episode.song.title;
     accessible-action-default => { root.play(); }
-    tap := TouchArea {
-        clicked => { root.play(); }
-        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at({ kind: Kind.song, song: episode.song }, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+    tap := HoldArea {
+        tapped => { root.play(); }
+        menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: episode.song }, x, y); }
     }
     body := HorizontalLayout {
         padding: 12px; padding-right: 4px;
@@ -105,7 +105,7 @@ component EpisodeRow inherits Rectangle {
                 background: Theme.secondary-container;
                 Rectangle { x: 0; width: parent.width * clamp(root.part, 0, 1); height: 100%; border-radius: 2px; background: Theme.primary; }
             }
-            Muted { text: (root.played ? "✓ Riprodotto" + (episode.stats != "" ? " • " : "") : "") + (episode.stats != "" ? episode.stats : root.played ? "" : episode.song.length); }
+            Muted { text: (root.played ? "Riprodotto" + (episode.stats != "" ? " • " : "") : "") + (episode.stats != "" ? episode.stats : root.played ? "" : episode.song.length); }
         }
         VerticalLayout { alignment: center; IconButton { label: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at({ kind: Kind.song, song: episode.song }, self.absolute-position.x, self.absolute-position.y + 40px); } } }
     }
@@ -120,7 +120,8 @@ component Details inherits Rectangle {
     TouchArea { clicked => { root.closed(); } }
     Rectangle {
         width: min(root.width - 32px, 560px);
-        height: min(root.height - 32px, content.preferred-height);
+        y: Look.over + (root.height - Look.over - Look.under - self.height) / 2;
+        height: min(root.height - 32px - Look.over - Look.under, content.preferred-height);
         border-radius: Theme.extra-large;
         background: Theme.container-high;
         clip: true;
@@ -175,9 +176,9 @@ component ShowRow inherits Rectangle {
         Label { text: item.song.title; font-size: 16px; font-weight: 600; }
         Muted { text: item.song.artist; }
     }
-    tap := TouchArea {
-        clicked => { Nav.show(root.item); }
-        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at(root.item, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+    tap := HoldArea {
+        tapped => { Nav.show(root.item); }
+        menu(x, y) => { Nav.open-menu-at(root.item, x, y); }
     }
     IconButton { x: root.width - 84px; label: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
     Icon { x: root.width - 40px; source: @image-url("../assets/icons/chevron.svg"); tint: Theme.on-surface-variant; }
@@ -208,6 +209,8 @@ export component PodcastsPage inherits Rectangle {
         content-width: self.visible-width;
         VerticalLayout {
             padding: root.edge;
+            padding-top: Look.compact ? 12px + Look.over : root.edge;
+            padding-bottom: root.edge + Look.under;
             spacing: 12px;
             alignment: start;
             PageTitle { title: "Podcast"; }
@@ -285,7 +288,7 @@ component PodcastHead inherits VerticalLayout {
     property <bool> wide: self.width > 620px;
     property <bool> long;
     property <Song> song: Nav.item.song;
-    padding: Look.compact ? 16px : 28px; padding-top: 72px;
+    padding: Look.compact ? 16px : 28px; padding-top: 72px + Look.over;
     spacing: 16px;
     HorizontalLayout {
         spacing: root.wide ? 24px : 16px;
@@ -351,9 +354,9 @@ export component PodcastPage inherits Rectangle {
                     details => { root.read = n - 1; root.reading = true; }
                 }
             }
-            if n == root.count + 1: Muted { height: Podcasts.more && !Podcasts.loading ? 64px : 24px; horizontal-alignment: center; vertical-alignment: center; text: Podcasts.more && !Podcasts.loading ? "Carico altri episodi…" : ""; }
+            if n == root.count + 1: Muted { height: (Podcasts.more && !Podcasts.loading ? 64px : 24px) + Look.under; horizontal-alignment: center; vertical-alignment: center; text: Podcasts.more && !Podcasts.loading ? "Carico altri episodi…" : ""; }
         }
     }
-    IconButton { x: 8px; y: 12px; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    IconButton { x: 8px; y: 12px + Look.over; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
     if root.reading: Details { episode: Podcasts.episodes[root.read]; closed => { root.reading = false; } play => { root.reading = false; Podcasts.play(root.read); } }
 }

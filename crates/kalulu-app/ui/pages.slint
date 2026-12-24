@@ -2,10 +2,11 @@ import { Strip } from "carousel.slint";
 import { SkeletonRows, SkeletonShelf, Confetti } from "touches.slint";
 import { Match, MatchPage, MatchHistory } from "heard.slint";
 import { BunnyButton } from "bunny.slint";
+import { Puller } from "pull.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
 import { Player, Catalog, Nav, Page, Lists, Imports, Dialog, Action } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, ArtistArt, Vinyl, SongRow, Card, Panel, ButtonGroup, Shelf, ChipRow, Field } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, PlayButton, Art, ArtistArt, Vinyl, SongRow, Card, Panel, ButtonGroup, Shelf, ChipRow, Field } from "widgets.slint";
 
 // Lo spartito dei concept, appena visibile dietro a ricerca e libreria.
 export component Stave inherits Rectangle {
@@ -48,9 +49,9 @@ export component Problem inherits Panel {
 export component TopBar inherits Rectangle {
     in property <string> title;
     in property <bool> back;
-    height: 64px;
-    if root.back: IconButton { x: 8px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
-    Heading { x: root.back ? 60px : 16px; width: root.width - 76px; text: root.title; }
+    height: 64px + Look.over;
+    if root.back: IconButton { x: 8px; y: 12px + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    Heading { x: root.back ? 60px : 16px; y: Look.over; height: 64px; width: root.width - 76px; text: root.title; }
     @children
 }
 
@@ -73,28 +74,32 @@ component GenreTile inherits Rectangle {
         song: item.song;
         transform-rotation: 22deg;
     }
-    tap := TouchArea { clicked => { Nav.show(root.item); } }
+    tap := HoldArea { tapped => { Nav.show(root.item); } holds: false; }
     if tap.pressed: Rectangle { background: #ffffff20; }
 }
 
 export component SearchPage inherits Rectangle {
     property <bool> open;
     // Quanto spunta il pannello dei generi: si vedono già le prime due righe.
-    property <length> peek: clamp(root.height * 34%, 150px, 270px);
+    property <length> peek: clamp((root.height - Look.under - Look.over) * 34%, 150px, 270px);
+    // Il campo di ricerca e, quando il pannello è aperto, dove arriva.
+    property <length> top: 84px + Look.over;
+    property <length> resting: root.height - Look.under - root.peek;
+    property <length> trip: max(1px, root.resting - root.top);
     property <int> columns: max(2, floor(root.width / 210px));
     background: Theme.surface;
     Stave { }
 
     // Il coniglio riconosce il brano che si sente attorno.
     VerticalLayout {
-        y: 84px;
-        height: root.height - 84px - root.peek;
+        y: root.top;
+        height: root.trip;
         alignment: center;
         spacing: 24px;
         Heading { text: Catalog.hearing == 1 ? "Ascolto…" : Catalog.hearing == 2 ? "Lo sto cercando…" : "Tocca per riconoscere un brano"; horizontal-alignment: center; }
         HorizontalLayout {
             alignment: center;
-            BunnyButton { size: clamp((root.height - 84px - root.peek) * 48%, 96px, 230px); }
+            BunnyButton { size: clamp(root.trip * 48%, 96px, 230px); }
         }
         // Android non lascia ascoltare le altre app: sul telefono c'è solo il microfono.
         if !Look.phone: HorizontalLayout {
@@ -103,38 +108,41 @@ export component SearchPage inherits Rectangle {
         }
     }
 
-    // Generi: un pannello che sale dal basso.
+    // Generi: un pannello che si trascina col dito, su per vederli tutti e giù per tornare al coniglio.
     sheet := Rectangle {
+        property <bool> pulled: drag.axis == 2;
+        property <float> up: self.pulled ? clamp((root.open ? 1 : 0) - drag.by-y / root.trip, 0, 1) : root.open ? 1 : 0;
+        animate up { duration: self.pulled ? 0ms : 400ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
         x: Look.compact ? 0px : 28px;
-        y: root.open ? 84px : root.height - root.peek;
-        animate y { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        y: root.resting - root.trip * self.up;
         width: root.width - self.x * 2;
-        height: root.height - 84px;
+        height: root.height - root.top;
         border-top-left-radius: Theme.large;
         border-top-right-radius: Theme.large;
         background: Theme.container;
         clip: true;
-        VerticalLayout {
-            SwipeGestureHandler {
-                handle-swipe-up: true;
-                handle-swipe-down: true;
-                swiped => { root.open = self.current-position.y < self.pressed-position.y; }
-                VerticalLayout {
-                    Rectangle {
-                        height: 56px;
-                        Rectangle { y: 10px; width: 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(50%); }
-                        Label { x: 20px; y: 24px; text: "Sfoglia i generi"; font-size: 16px; font-weight: 600; }
-                        Icon { x: parent.width - 42px; y: 22px; source: root.open ? @image-url("../assets/icons/down.svg") : @image-url("../assets/icons/up.svg"); tint: Theme.on-surface-variant; }
-                        TouchArea { clicked => { root.open = !root.open; } }
-                    }
-                }
+        drag := Puller {
+            width: 100%; height: 100%;
+            handle-swipe-up: !root.open;
+            handle-swipe-down: root.open && (genres.content-y > -1px || self.pressed-position.y < 56px);
+            let-go => {
+                if root.open { if self.speed > self.fling || (self.by-y > root.trip * 35% && self.speed > -self.fling) { root.open = false; } }
+                else if self.speed < -self.fling || (-self.by-y > root.trip * 35% && self.speed < self.fling) { root.open = true; }
             }
-            ScrollView {
+        VerticalLayout {
+            Rectangle {
+                height: 56px;
+                Rectangle { y: 10px; width: sheet.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(sheet.pulled ? 90% : 50%); animate width, background { duration: 200ms; easing: ease-out-back; } }
+                Label { x: 20px; y: 24px; text: "Sfoglia i generi"; font-size: 16px; font-weight: 600; }
+                TouchArea { clicked => { root.open = !root.open; } }
+            }
+            genres := ScrollView {
                 vertical-stretch: 1;
                 content-width: self.visible-width;
                 VerticalLayout {
                     padding: 16px;
                     padding-top: 4px;
+                    padding-bottom: 16px + Look.under;
                     alignment: start;
                     spacing: 12px;
                     if Catalog.genres.length == 0: SkeletonShelf { side: 92px; }
@@ -150,17 +158,22 @@ export component SearchPage inherits Rectangle {
                 }
             }
         }
+        }
+        property <bool> wide-open: root.open;
+        // Richiuso, si riparte dalle prime righe.
+        changed wide-open => { if !self.wide-open { genres.content-y = 0px; } }
     }
 
     if input.text != "": Rectangle {
         background: Theme.surface;
-        ChipRow { x: 16px; y: 84px; width: root.width - 32px; options: Catalog.kinds; selected: Catalog.kind; picked(i) => { Catalog.kind = i; Catalog.search(input.text); } }
+        ChipRow { x: 16px; y: root.top; width: root.width - 32px; options: Catalog.kinds; selected: Catalog.kind; picked(i) => { Catalog.kind = i; Catalog.search(input.text); } }
         ScrollView {
-            y: 128px;
-            height: root.height - 128px;
+            y: 128px + Look.over;
+            height: root.height - self.y;
             content-width: self.visible-width;
             VerticalLayout {
                 padding: 8px;
+                padding-bottom: 8px + max(Look.under, Look.keys);
                 alignment: start;
                 if Catalog.suggestions.length > 0 && Catalog.results.length == 0: VerticalLayout {
                     for words in Catalog.suggestions: Rectangle {
@@ -192,13 +205,13 @@ export component SearchPage inherits Rectangle {
         }
     }
 
-    if input.text == "" && !root.open && Catalog.suggestions.length > 0: ChipRow { x: 16px; y: 84px; width: root.width - 32px; options: Catalog.suggestions; picked(i) => { input.text = Catalog.suggestions[i]; Catalog.search(input.text); } }
+    if input.text == "" && !root.open && Catalog.suggestions.length > 0: ChipRow { x: 16px; y: root.top; width: root.width - 32px; options: Catalog.suggestions; picked(i) => { input.text = Catalog.suggestions[i]; Catalog.search(input.text); } }
 
-    IconButton { x: 10px; y: 24px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { if root.open { root.open = false; } else if input.text != "" { input.text = ""; Catalog.search(""); } else { Nav.back(); } } }
+    IconButton { x: 10px; y: 24px + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { if root.open { root.open = false; } else if input.text != "" { input.text = ""; Catalog.search(""); } else { Nav.back(); } } }
     // Campo di ricerca di Material 3.
     Rectangle {
         x: 60px;
-        y: 16px;
+        y: 16px + Look.over;
         width: min(root.width - 76px, 640px);
         height: 56px;
         border-radius: 28px;
@@ -228,9 +241,9 @@ export component SearchPage inherits Rectangle {
             clicked => { input.text = ""; Catalog.search(""); }
         }
     }
-    if input.text == "" && Catalog.hearing == 0: IconButton { x: 60px + min(root.width - 76px, 640px) - 48px; y: 24px; label: "Brani riconosciuti"; icon: @image-url("../assets/icons/history.svg"); clicked => { Match.past = true; } }
+    if input.text == "" && Catalog.hearing == 0: IconButton { x: 60px + min(root.width - 76px, 640px) - 48px; y: 24px + Look.over; label: "Brani riconosciuti"; icon: @image-url("../assets/icons/history.svg"); clicked => { Match.past = true; } }
     if Match.state > 0: MatchPage { width: 100%; height: 100%; }
-    if Match.state > 0: IconButton { x: 10px; y: 12px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Match.close(); } }
+    if Match.state > 0: IconButton { x: 10px; y: 12px + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Match.close(); } }
     if Match.past: MatchHistory { width: 100%; height: 100%; }
 }
 
@@ -257,7 +270,6 @@ component SortChip inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
-// Il punto da cui si trascina una casella della libreria.
 // L'immagine di Meld in cima alle pagine: larga, coi lati che si perdono in una copia sfocata e il
 // fondo che diventa la pagina. Scorrendo resta indietro, cresce appena e si spegne.
 component Hero inherits Rectangle {
@@ -294,7 +306,7 @@ component Hero inherits Rectangle {
         }
         if Catalog.portrait-drawn && !root.film: Rectangle {
             width: min(200px, root.height * 46%); height: self.width;
-            x: (parent.width - self.width) / 2; y: 44px;
+            x: (parent.width - self.width) / 2; y: 44px + Look.over;
             border-radius: 28px;
             clip: true;
             Image { width: 100%; height: 100%; source: Catalog.portrait.width > 0 ? Catalog.portrait : song.cover; image-fit: cover; }
@@ -356,13 +368,13 @@ export component CollectionPage inherits Rectangle {
     property <bool> pictured: item.song.art != "" || item.song.cover.width > 0 || Catalog.portrait.width > 0;
     // Le misure di Meld. Senza un'immagine non serve tutto quel posto.
     property <length> tall: !root.pictured ? 280px
-        : root.width < 600px ? max(360px, min(root.width * 1.1, root.height * 56%))
+        : root.width < 600px ? max(360px, min(root.width * 1.1, (root.height - Look.under) * 56%)) + Look.over / 2
         : root.wide ? max(440px, min(root.height * 78%, 640px))
         : max(360px, min(root.height * 60%, 440px));
     property <length> scrolled: max(0px, -scroll.content-y);
     property <float> gone: clamp(root.scrolled / root.tall, 0, 1);
     // La barra diventa piena quando l'immagine le è passata dietro.
-    property <bool> covered: root.scrolled >= root.tall - 64px;
+    property <bool> covered: root.scrolled >= root.tall - 64px - Look.over;
     background: Theme.surface;
     Hero { x: 0; y: 0; width: root.width; height: root.tall; song: root.item.song; gone: root.gone; }
     scroll := ScrollView {
@@ -411,10 +423,10 @@ export component CollectionPage inherits Rectangle {
             Rectangle {
             background: Theme.surface;
             // Senza contare le righe la pagina finirebbe prima dell'ultima.
-            min-height: max(root.height - 64px, inside.min-height);
+            min-height: max(root.height - 64px - Look.over, inside.min-height);
             inside := VerticalLayout {
             padding-top: 8px;
-            padding-bottom: 32px;
+            padding-bottom: 32px + Look.under;
             spacing: 16px;
             alignment: start;
             if Catalog.loading: HorizontalLayout { padding-left: 8px; padding-right: 8px; SkeletonRows { } }
@@ -459,7 +471,7 @@ export component CollectionPage inherits Rectangle {
     Confetti { x: 0; y: 0; width: 100%; height: 420px; count: Catalog.cheers; }
     if Catalog.picking: Rectangle {
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - 12px;
+        y: root.height - self.height - 12px - Look.under;
         width: min(root.width - 16px, tools.preferred-width);
         height: 56px;
         border-radius: 28px;
@@ -484,11 +496,11 @@ export component CollectionPage inherits Rectangle {
         }
     }
     Rectangle {
-        y: 0; height: 64px;
+        y: 0; height: 64px + Look.over;
         opacity: root.covered ? 1 : 0;
         animate opacity { duration: 180ms; }
         background: Theme.surface;
-        Label { x: 64px; width: parent.width - 80px; height: 100%; vertical-alignment: center; text: item.song.title; font-size: 22px; font-weight: 600; }
+        Label { x: 64px; y: Look.over; width: parent.width - 80px; height: 64px; vertical-alignment: center; text: item.song.title; font-size: 22px; font-weight: 600; }
     }
-    IconButton { x: 8px; y: 12px; label: "Indietro"; filled: !root.covered; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    IconButton { x: 8px; y: 12px + Look.over; label: "Indietro"; filled: !root.covered; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
 }

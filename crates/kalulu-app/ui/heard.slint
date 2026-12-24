@@ -74,7 +74,7 @@ export component MatchPage inherits Rectangle {
         all := VerticalLayout {
             width: parent.visible-width;
             alignment: center;
-            padding: 24px; padding-top: 72px;
+            padding: 24px; padding-top: 72px + Look.over; padding-bottom: 24px + Look.under;
             if Match.state == 1: VerticalLayout {
                 x: (parent.width - self.width) / 2;
                 width: min(parent.width, 460px);
@@ -136,12 +136,12 @@ export component MatchHistory inherits Rectangle {
     TouchArea { }
     init => { Match.load(); }
     ScrollView {
-        y: 64px; height: root.height - 64px;
+        y: 64px + Look.over; height: root.height - self.y;
         content-width: self.visible-width;
         VerticalLayout {
             x: (parent.width - self.width) / 2;
             width: min(parent.width, 840px);
-            padding: 12px; padding-top: 0px;
+            padding: 12px; padding-top: 0px; padding-bottom: 12px + Look.under;
             alignment: start;
             if Match.days.length == 0: VerticalLayout {
                 padding-top: 80px;
@@ -168,6 +168,6 @@ export component MatchHistory inherits Rectangle {
             }
         }
     }
-    IconButton { x: 10px; y: 12px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Match.past = false; } }
-    Heading { x: 60px; y: 0; height: 64px; text: "Brani riconosciuti"; }
+    IconButton { x: 10px; y: 12px + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Match.past = false; } }
+    Heading { x: 60px; y: Look.over; height: 64px; text: "Brani riconosciuti"; }
 }

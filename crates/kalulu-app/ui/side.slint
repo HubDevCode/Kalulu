@@ -36,18 +36,18 @@ export component SidePane inherits Rectangle {
         border-color: Theme.on-surface.with-alpha(8%);
         background: @linear-gradient(180deg, Theme.glow 0%, Theme.glow.mix(root.back, 45%) 55%, root.back 100%);
         Rectangle {
-            x: 18px;
+            x: Look.compact ? 14px : 18px;
             width: root.face; height: root.face;
             border-radius: root.face / 2;
             clip: true;
             Image { width: 100%; height: 100%; image-fit: cover; source: Accounts.photo.width > 0 ? Accounts.photo : @image-url("../assets/coniglio.png"); }
         }
         VerticalLayout {
-            x: root.face + 34px;
+            x: root.face + (Look.compact ? 28px : 34px);
             width: parent.width - self.x - 12px;
             alignment: center;
             spacing: 6px;
-            Image { height: Look.compact ? 21px : 19px; image-fit: contain; horizontal-alignment: left; source: @image-url("../assets/logo.png"); }
+            Image { height: 19px; image-fit: contain; horizontal-alignment: left; source: @image-url("../assets/logo.png"); }
             Muted { text: root.who != "" ? root.who : Look.compact ? "Nessun account" : Nav.greeting; color: Theme.on-surface; }
         }
         Rectangle { background: Theme.on-surface.with-alpha(me.pressed ? 10% : me.has-hover ? 5% : 0%); border-top-right-radius: root.curve - 8px; border-bottom-right-radius: 12px; }
@@ -60,7 +60,7 @@ export component SidePane inherits Rectangle {
         }
     }
     VerticalLayout {
-        padding-top: root.head + 18px + root.top;
+        padding-top: root.head + (Look.compact ? 10px : 18px) + root.top;
         padding-bottom: 6px + root.bottom;
         @children
     }

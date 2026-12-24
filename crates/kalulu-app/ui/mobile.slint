@@ -11,7 +11,8 @@ import { Accounts } from "accounts.slint";
 import { SidePane } from "side.slint";
 import { NavSections, NavFoot } from "nav.slint";
 import { Prefs } from "prefs.slint";
-import { CoverSlide, MiniSlide, ModeSwitch, CanvasBack } from "slide.slint";
+import { CoverSlide, MiniSlide, MiniFace, ModeSwitch, CanvasBack } from "slide.slint";
+import { Puller, Rise } from "pull.slint";
 import { LoadingShape } from "shapes.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Panel, Art, Transport, Timeline } from "widgets.slint";
 
@@ -27,7 +28,7 @@ component NavBarItem inherits Rectangle {
     accessible-item-selected: root.selected;
     accessible-action-default => { root.clicked(); }
     Rectangle {
-        y: 8px;
+        y: 6px;
         width: root.selected ? 56px : 40px;
         height: 32px;
         border-radius: 16px;
@@ -35,7 +36,7 @@ component NavBarItem inherits Rectangle {
         animate width { duration: 300ms; easing: ease-out-back; }
         Icon { source: root.icon; tint: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
     }
-    Label { y: 43px; text: root.text; font-size: 12px; font-weight: root.selected ? 700 : 500; color: root.selected ? Theme.on-surface : Theme.on-surface-variant; }
+    Label { y: 41px; text: root.text; font-size: 12px; font-weight: root.selected ? 700 : 500; color: root.selected ? Theme.on-surface : Theme.on-surface-variant; }
     tap := TouchArea { clicked => { root.clicked(); } }
 }
 
@@ -59,49 +60,94 @@ component MiniButton inherits Rectangle {
     tap := TouchArea { clicked => { root.clicked(); } }
 }
 
-// Mini player a pastiglia di Meld e barra di navigazione, sempre in fondo.
+component MiniKeys inherits HorizontalLayout {
+    padding-right: 12px;
+    spacing: 8px;
+    VerticalLayout { alignment: center; MiniButton { label: "Mi piace"; tint: Player.liked ? #e5484d : Theme.primary; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
+    VerticalLayout { alignment: center; MiniButton { label: Player.playing ? "Pausa" : "Riproduci"; strong: true; waiting: Player.waiting; icon: Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg"); clicked => { Player.toggle(); } } }
+}
+
+// Le misure di Meld: la pastiglia sta sospesa sopra alla pagina, la barra è in fondo.
+export global Bars {
+    out property <length> mini: 66px;
+    out property <length> gap: 6px;
+    out property <length> nav: 64px;
+    out property <length> side: 12px;
+    // C'è qualcosa da far suonare: altrimenti la pastiglia non serve.
+    out property <bool> on: Player.song.title != "";
+    out property <length> all: root.nav + (root.on ? root.mini + root.gap : 0px) + Look.bottom;
+}
+
+// Mini player a pastiglia di Meld e barra di navigazione, sempre in fondo e sopra alla pagina.
 export component MobileBars inherits Rectangle {
-    height: 144px + Look.bottom;
+    // Quanto è salito il player: la barra se ne va giù mentre lui arriva.
+    in property <float> rise;
+    // Quanta strada fa la pastiglia per arrivare in cima.
+    in property <length> way;
+    height: Bars.all;
     Rectangle {
-        x: 0; y: 0;
-        height: 100%;
-        background: @linear-gradient(180deg, transparent 0%, Theme.surface.with-alpha(92%) 45%, Theme.container 55%);
-    }
-    Rectangle {
-        x: 12px + Look.left; y: 4px;
-        width: root.width - 24px - Look.left - Look.right;
-        height: 64px;
-        border-radius: 32px;
-        background: Theme.primary-container;
-        drop-shadow-blur: 14px;
-        drop-shadow-offset-y: 3px;
-        drop-shadow-color: #00000070;
+        y: root.height - self.height + self.height * root.rise;
+        height: Bars.nav + Look.bottom;
+        background: Theme.container;
+        // Tra un tasto e l'altro non si tocca la pagina sotto.
+        TouchArea { }
         HorizontalLayout {
-            padding-right: 11px;
-            spacing: 8px;
+            y: 0; height: Bars.nav;
+            padding-left: 8px + Look.left; padding-right: 8px + Look.right;
+            NavBarItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
+            NavBarItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
+            NavBarItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
+        }
+    }
+    if Bars.on: Rectangle {
+        x: Bars.side + Look.left; y: 0;
+        width: root.width - Bars.side * 2 - Look.left - Look.right;
+        height: Bars.mini;
+        border-radius: self.height / 2;
+        background: Theme.primary-container;
+        TouchArea { }
+        HorizontalLayout {
             // Il testo e la copertina scorrono sotto al bordo tondo.
             Rectangle {
-                border-top-left-radius: 32px; border-bottom-left-radius: 32px;
+                border-top-left-radius: Bars.mini / 2; border-bottom-left-radius: Bars.mini / 2;
                 clip: true;
                 MiniSlide {
                     width: 100%; height: 100%;
                     handle-up: true;
-                    up => { Nav.expanded = true; }
+                    // Il player sale attaccato al dito e, lasciato, finisce da solo.
+                    pulled(by) => { Rise.at = clamp(-by / root.way, 0.001, 0.999); Rise.pulling = true; }
+                    let-go(by, speed) => {
+                        Nav.expanded = speed < -0.3 || (speed < 0.3 && -by > root.way * 40%);
+                        Rise.pulling = false;
+                    }
                     tapped => { Nav.expanded = true; }
                 }
             }
-            VerticalLayout { alignment: center; MiniButton { label: "Mi piace"; tint: Player.liked ? #e5484d : Theme.primary; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
-            VerticalLayout { alignment: center; MiniButton { label: Player.playing ? "Pausa" : "Riproduci"; strong: true; waiting: Player.waiting; icon: Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg"); clicked => { Player.toggle(); } } }
+            MiniKeys { }
         }
     }
-    HorizontalLayout {
-        y: 78px;
-        height: 66px;
-        padding-left: 8px + Look.left; padding-right: 8px + Look.right;
-        NavBarItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
-        NavBarItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
-        NavBarItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
+}
+
+// La riga che si canta, sotto o sopra alla copertina: va a capo come in Meld, e il posto di due righe c'è
+// sempre così il resto non balla. Cambiando, la vecchia svanisce mentre arriva la nuova.
+component SungLine inherits Rectangle {
+    property <bool> on: Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length;
+    property <string> now: !root.on ? "" : Lyrics.verses[Lyrics.line].gap ? "•  •  •" : Lyrics.verses[Lyrics.line].text;
+    property <string> first;
+    property <string> second;
+    property <bool> flip;
+    property <float> mix: root.flip ? 1 : 0;
+    animate mix { duration: 400ms; }
+    init => { root.first = root.now; }
+    changed now => {
+        if root.flip { root.first = root.now; } else { root.second = root.now; }
+        root.flip = !root.flip;
     }
+    property <length> room: root.flip ? b.preferred-height : a.preferred-height;
+    height: max(48px, min(96px, root.room)) + 16px;
+    animate height { duration: 250ms; easing: ease-out; }
+    a := Text { x: 24px; width: root.width - 48px; height: 100%; text: root.first; opacity: 1 - root.mix; visible: root.mix < 1; wrap: word-wrap; overflow: clip; font-size: 18px; font-weight: 700; color: Theme.on-surface; horizontal-alignment: center; vertical-alignment: center; }
+    b := Text { x: 24px; width: root.width - 48px; height: 100%; text: root.second; opacity: root.mix; visible: root.mix > 0; wrap: word-wrap; overflow: clip; font-size: 18px; font-weight: 700; color: Theme.on-surface; horizontal-alignment: center; vertical-alignment: center; }
 }
 
 // Il testo chiuso, in fondo al player: si tira su e diventa la scheda.
@@ -111,30 +157,32 @@ component LyricsStrip inherits Rectangle {
     clip: true;
     Rectangle { y: 8px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(root.pulled ? 80% : 40%); animate width, background { duration: 200ms; easing: ease-out-back; } }
     Label { x: 24px; y: 20px; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; }
-    Label { x: 24px; y: 44px; width: parent.width - 48px; text: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "♪" : Lyrics.verses[max(0, Lyrics.line)].text; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
+    Label { x: 24px; y: 44px; width: parent.width - 48px; text: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "•  •  •" : Lyrics.verses[max(0, Lyrics.line)].text; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
 }
 
-// Pannello che sale dal basso e segue il dito; si chiude toccando fuori o trascinando giù.
+// Pannello che sale dal basso e segue il dito; si chiude toccando fuori o trascinando giù. Il contenuto
+// si scorre, e quando è già in cima il dito porta giù tutta la scheda.
 component Sheet inherits Rectangle {
     in-out property <bool> open;
     in property <length> tall: root.height * 78%;
     in property <string> title;
-    // Senza titolo né tasto per chiudere: li ha già dentro.
+    // Senza titolo: lo ha già dentro.
     in property <bool> bare;
-    // Si chiude col dito: la freccia non serve sempre.
-    in property <bool> closes: true;
-    // Un comando in alto a destra al posto della freccia.
+    // Un comando in alto a destra.
     in property <string> tool;
     in property <image> tool-icon;
     callback tool-clicked;
+    // Falso quando il contenuto è scorso e trascinarlo giù deve farlo scorrere.
+    in property <bool> at-top: true;
     // Quanto ne spunta da chiusa, e di quanto la sta tirando su un dito da fuori.
     in property <length> peek;
     in property <bool> lifting;
     in property <length> lift;
+    property <length> head: root.bare ? 28px : 64px;
     property <length> trip: max(1px, root.tall - root.peek);
-    property <length> drop: swipe.swiping ? clamp(swipe.current-position.y - swipe.pressed-position.y, 0px, root.trip) : 0px;
-    out property <float> shown: root.open ? 1 - root.drop / root.trip : root.lifting ? clamp(root.lift / root.trip, 0, 1) : 0;
-    animate shown { duration: swipe.swiping || root.lifting ? 0ms : 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    property <bool> pulled: swipe.axis == 2;
+    out property <float> shown: root.pulled ? 1 - clamp(swipe.by-y / root.trip, 0, 1) : root.lifting ? clamp(root.lift / root.trip, 0, 1) : root.open ? 1 : 0;
+    animate shown { duration: root.pulled || root.lifting ? 0ms : 380ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
     visible: root.shown > 0;
     background: #000000.with-alpha(root.shown * 50%);
     TouchArea { enabled: root.open; clicked => { root.open = false; } }
@@ -148,35 +196,32 @@ component Sheet inherits Rectangle {
         border-top-right-radius: Theme.large;
         background: Theme.container;
         clip: true;
-        TouchArea { }
-        VerticalLayout {
-            opacity: root.peek > 0px ? clamp(root.shown * 3 - 0.4, 0, 1) : 1;
-            Rectangle {
-                height: root.bare ? 32px : 64px;
-                Rectangle { y: 10px; width: swipe.swiping ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(swipe.swiping ? 90% : 50%); animate width, background { duration: 200ms; easing: ease-out-back; } }
-                Heading { x: 20px; y: 24px; text: root.title; }
+        swipe := Puller {
+            width: 100%; height: 100%;
+            enabled: root.open;
+            handle-swipe-down: root.at-top || self.pressed-position.y < root.head;
+            let-go => { if self.speed > self.fling || (self.by-y > root.trip * 35% && self.speed > -self.fling) { root.open = false; } }
+            TouchArea { }
+            VerticalLayout {
+                opacity: root.peek > 0px ? clamp(root.shown * 3 - 0.4, 0, 1) : 1;
+                Rectangle {
+                    height: root.head;
+                    Rectangle { y: 10px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(root.pulled ? 90% : 50%); animate width, background { duration: 200ms; easing: ease-out-back; } }
+                    if !root.bare: Heading { x: 20px; y: 24px; text: root.title; }
+                    if root.tool != "": IconButton { x: parent.width - 52px; y: 18px; filled: true; label: root.tool; icon: root.tool-icon; clicked => { root.tool-clicked(); } }
+                }
+                @children
+                Rectangle { height: max(Look.bottom, Look.keys); }
             }
-            @children
-            Rectangle { height: max(Look.bottom, Look.keys); }
         }
         // Salendo, la striscia sfuma nella scheda.
         if root.peek > 0px && root.shown < 0.4: LyricsStrip { x: 0; y: 0; width: 100%; height: root.peek; pulled: true; opacity: clamp(1 - root.shown * 3, 0, 1); }
     }
-    // Sta fermo mentre la scheda si muove, altrimenti il dito misurerebbe male.
-    swipe := SwipeGestureHandler {
-        x: card.x; y: root.height - root.tall;
-        width: card.width; height: root.bare ? 32px : 64px;
-        enabled: root.open;
-        handle-swipe-down: true;
-        swiped => { if self.current-position.y - self.pressed-position.y > min(110px, root.tall * 20%) { root.open = false; } }
-        if root.tool != "": IconButton { x: parent.width - 52px; y: 18px + card.y - swipe.y; filled: true; label: root.tool; icon: root.tool-icon; clicked => { root.tool-clicked(); } }
-        if root.closes && !root.bare: IconButton { x: parent.width - 52px; y: 18px + card.y - swipe.y; filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { root.open = false; } }
-    }
 }
 
 export component MobilePlayer inherits Rectangle {
-    property <float> shown: Nav.expanded ? 1 : 0;
-    animate shown { duration: 400ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    // Da 0, la pastiglia, a 1, tutto lo schermo.
+    in property <float> shown;
     property <bool> hides: root.shown >= 1;
     init => { Nav.risen = root.hides; }
     changed hides => { Nav.risen = root.hides; }
@@ -188,18 +233,58 @@ export component MobilePlayer inherits Rectangle {
     // Toccando il Canvas i comandi si chiudono verso il basso e il titolo scende con loro, come in Meld.
     property <float> full: root.bare ? 0 : 1;
     animate full { duration: 420ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    // Dove comincia: esattamente sopra alla pastiglia, che crescendo diventa il player.
+    in property <length> way;
+    property <float> left: 1 - root.shown;
+    function pull(by: length) { Rise.at = clamp(1 - by / root.way, 0.001, 0.999); Rise.pulling = true; }
+    function drop(by: length, speed: float) {
+        Nav.expanded = speed < -0.3 || (speed < 0.3 && by < root.way * 40%);
+        Rise.pulling = false;
+    }
+    // Fermi per tre secondi davanti al Canvas, resta solo lui; al primo tocco torna il player. Quello
+    // ingrandito apposta invece resta finché non lo si ritocca.
+    property <bool> by-itself;
+    property <bool> woke;
+    property <int> touches: Nav.touches;
+    property <bool> quiet: Player.canvas-on && Player.playing && root.hides && !Nav.lyrics && !Nav.queue && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none;
+    changed touches => {
+        if root.by-itself && Player.canvas-bare {
+            root.woke = true;
+            Player.canvas-bare = false;
+        }
+        root.by-itself = false;
+        idle.running = false;
+        idle.running = root.quiet && !Player.canvas-bare;
+    }
+    changed quiet => { idle.running = root.quiet && !Player.canvas-bare; }
+    property <bool> bared: Player.canvas-bare;
+    changed bared => { if !root.bared { idle.running = false; idle.running = root.quiet; } }
+    idle := Timer { interval: 3s; running: false; triggered => { self.running = false; if root.quiet && !Player.canvas-bare { root.by-itself = true; Player.canvas-bare = true; } } }
+    Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
+
     page := Rectangle {
-        y: root.height * (1 - root.shown);
-        height: root.height;
+        x: (Bars.side + Look.left) * root.left;
+        y: root.way * root.left;
+        width: root.width - (Bars.side * 2 + Look.left + Look.right) * root.left;
+        height: Bars.mini + (root.height - Bars.mini) * root.shown;
+        border-radius: Bars.mini / 2 * root.left;
+        clip: true;
+        background: Theme.primary-container;
         visible: root.shown > 0;
+        whole := Rectangle {
+        // Il player resta grande com'è: è la pastiglia che si apre e lo scopre.
+        x: -page.x; y: 0;
+        width: root.width; height: root.height;
+        visible: root.shown > 0.15;
         Backdrop { width: 100%; height: 100%; visible: !film.covers; }
         film := CanvasBack { width: 100%; height: 100%; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
         TouchArea { }
-        SwipeGestureHandler {
+        Puller {
             y: 0;
             height: 64px + Look.top;
             handle-swipe-down: true;
-            swiped => { Nav.expanded = false; }
+            dragged => { root.pull(self.by-y); }
+            let-go => { root.drop(self.by-y, self.speed); }
         }
         column := VerticalLayout {
             x: root.wide ? root.width * 42% : 0px;
@@ -219,10 +304,7 @@ export component MobilePlayer inherits Rectangle {
                 }
             }
             if Player.has-video && !root.wide: Rectangle { height: 40px * root.full; opacity: root.full; visible: root.full > 0; HorizontalLayout { alignment: center; ModeSwitch { } } }
-            if Look.line-shown && Look.line-above && !root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: HorizontalLayout {
-                padding-left: 24px; padding-right: 24px;
-                Label { height: 32px; text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
-            }
+            if Look.line-shown && Look.line-above && !root.bare && Lyrics.synced: SungLine { }
             hole := Rectangle {
                 vertical-stretch: 1;
                 min-height: root.wide ? 0px : 120px;
@@ -234,14 +316,13 @@ export component MobilePlayer inherits Rectangle {
                     // Il braccio sporge a destra: il vinile è un po' più piccolo della copertina.
                     size: min(self.height - 16px, self.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
                     handle-down: true;
-                    down => { Nav.expanded = false; }
-                    tapped => { if Player.canvas-on { Player.canvas-bare = !Player.canvas-bare; } }
+                    pulled(by) => { root.pull(by); }
+                    let-go(by, speed) => { root.drop(by, speed); }
+                    // Il tocco che ha appena svegliato il player non lo richiude.
+                    tapped => { if root.woke { root.woke = false; } else if Player.canvas-on { root.by-itself = false; Player.canvas-bare = !Player.canvas-bare; } }
                 }
             }
-            if root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: HorizontalLayout {
-                padding-left: 24px; padding-right: 24px;
-                Label { height: 40px; text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
-            }
+            if root.bare && Lyrics.synced: SungLine { }
             VerticalLayout {
                 padding-left: 20px; padding-right: 20px;
                 padding-top: 8px;
@@ -295,43 +376,56 @@ export component MobilePlayer inherits Rectangle {
             border-top-right-radius: Theme.large;
             visible: verses.shown == 0 && root.full > 0;
         }
-        pull := SwipeGestureHandler {
+        pull := Puller {
             x: 0;
             y: parent.height - self.height;
             width: root.wide ? column.x : parent.width;
             height: root.strip;
             enabled: !root.bare;
             handle-swipe-up: true;
-            swiped => { if self.pressed-position.y - self.current-position.y > 60px { Nav.lyrics = true; } }
+            let-go => { if self.speed < -self.fling || (-self.by-y > root.height * 25% && self.speed < self.fling) { Nav.lyrics = true; } }
             TouchArea { enabled: !root.bare; clicked => { Nav.lyrics = true; } }
+        }
+        }
+        // Nel primo tratto il mini player svanisce e sotto compare quello grande.
+        if root.shown < 0.4: Rectangle {
+            background: Theme.primary-container.with-alpha(1 - clamp((root.shown - 0.15) * 4, 0, 1));
+            HorizontalLayout {
+                x: 0; y: 0;
+                width: page.width; height: Bars.mini;
+                visible: root.shown < 0.25;
+                opacity: clamp(1 - root.shown * 4, 0, 1);
+                MiniFace { horizontal-stretch: 1; song: Player.song; live: true; }
+                MiniKeys { }
+            }
         }
     }
 
     verses := Sheet {
         width: 100%; height: 100%;
         peek: root.strip;
-        lifting: pull.swiping;
-        lift: pull.swiping ? max(0px, pull.pressed-position.y - pull.current-position.y) : 0px;
+        lifting: pull.axis == 2;
+        lift: max(0px, -pull.by-y);
         title: "Lyrics";
-        closes: false;
         tool: Look.hide-controls ? "" : "Impostazioni del testo";
         tool-icon: @image-url("../assets/icons/text.svg");
         tool-clicked => { Nav.text-tools = true; }
         tall: root.height - 24px - Look.top;
         open <=> Nav.lyrics;
-        LyricsView { vertical-stretch: 1; size: 0.75; }
+        at-top: words.at-top;
+        words := LyricsView { vertical-stretch: 1; size: 0.75; }
     }
     Sheet {
         width: 100%; height: 100%;
         title: "In coda";
         open <=> Nav.queue;
-        QueueList { vertical-stretch: 1; }
+        at-top: queue.content-y > -1px;
+        queue := QueueList { vertical-stretch: 1; }
     }
     // I comandi del testo, sopra alla scheda dei testi.
     Sheet {
         width: 100%; height: 100%;
         title: "Impostazioni del testo";
-        closes: false;
         tall: min(root.height - 48px - Look.top, tools.preferred-height + 64px + Look.bottom);
         open <=> Nav.text-tools;
         tools := LyricsTools { padding: 16px; padding-top: 0px; done => { Nav.text-tools = false; } all => { Prefs.show("lyrics"); } }
@@ -346,7 +440,8 @@ export component MobileMenu inherits Rectangle {
         bare: true;
         tall: min(root.height - 24px - Look.top, 720px);
         open <=> Nav.menu;
-        ScrollView {
+        at-top: list.content-y > -1px;
+        list := ScrollView {
             vertical-stretch: 1;
             content-width: self.visible-width;
             VerticalLayout {
@@ -358,30 +453,34 @@ export component MobileMenu inherits Rectangle {
     }
 }
 
-// Menu laterale: profilo in alto, voci, versione in fondo.
+// Menu laterale: profilo in alto, voci, versione in fondo. Si chiude trascinandolo.
 export component Drawer inherits Rectangle {
-    property <float> shown: Nav.drawer ? 1 : 0;
-    animate shown { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-    visible: root.shown > 0;
-    background: #000000.with-alpha(root.shown * 50%);
-    TouchArea { enabled: Nav.drawer; clicked => { Nav.drawer = false; } }
-    side := SidePane {
-        x: -self.width * (1 - root.shown);
-        width: min(root.width * 84%, 340px);
-        height: root.height;
-        face: 72px;
-        head: 128px;
-        top: Look.top;
-        bottom: Look.bottom;
-        curve: 52px;
-        SwipeGestureHandler {
-            vertical-stretch: 1;
-            handle-swipe-left: true;
-            swiped => { Nav.drawer = false; }
-            NavSections { }
+    property <length> wide: min(root.width * 74%, 288px);
+    property <bool> pulled: swipe.axis == 1;
+    property <float> shown: swipe.axis == 1 ? 1 + clamp(swipe.by-x / root.wide, -1, 0) : Nav.drawer ? 1 : 0;
+    animate shown { duration: root.pulled ? 0ms : 320ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    Rectangle {
+        visible: root.shown > 0;
+        background: #000000.with-alpha(root.shown * 50%);
+        TouchArea { enabled: Nav.drawer; clicked => { Nav.drawer = false; } }
+        side := SidePane {
+            x: -self.width * (1 - root.shown);
+            width: root.wide;
+            height: root.height;
+            face: 48px;
+            head: 84px;
+            top: Look.top;
+            bottom: Look.bottom;
+            curve: 28px;
+            swipe := Puller {
+                vertical-stretch: 1;
+                handle-swipe-left: true;
+                let-go => { if self.speed < -self.fling || (-self.by-x > root.wide * 35% && self.speed < self.fling) { Nav.drawer = false; } }
+                NavSections { }
+            }
+            // Tutto lo spazio che avanza sta sopra alla versione, che resta in fondo.
+            Rectangle { vertical-stretch: 1; preferred-height: 0px; }
+            NavFoot { }
         }
-        // Tutto lo spazio che avanza sta sopra alla versione, che resta in fondo.
-        Rectangle { vertical-stretch: 1; preferred-height: 0px; }
-        NavFoot { }
     }
 }

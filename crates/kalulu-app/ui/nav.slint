@@ -9,7 +9,7 @@ component NavItem inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     callback clicked;
-    height: Look.compact ? 48px : 40px;
+    height: Look.compact ? 42px : 40px;
     border-radius: self.height / 2;
     background: root.selected ? Theme.secondary-container : Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
     animate background { duration: Theme.quick; }
@@ -21,7 +21,7 @@ component NavItem inherits Rectangle {
         padding-left: 14px;
         spacing: 14px;
         VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; } }
-        Label { text: root.text; font-size: Look.compact ? 15px : 14px; font-weight: root.selected ? 700 : 500; color: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
+        Label { text: root.text; font-size: 14px; font-weight: root.selected ? 700 : 500; color: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
     }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -63,7 +63,7 @@ export component NavSections inherits VerticalLayout {
 export component NavFoot inherits HorizontalLayout {
     height: 44px;
     vertical-stretch: 0;
-    padding-left: 22px; padding-right: Look.compact ? 34px : 28px;
+    padding-left: 22px; padding-right: Look.compact ? 18px : 28px;
     Muted { text: "Kalulu " + Nav.version + " · open source"; font-size: 12px; horizontal-stretch: 1; }
     VerticalLayout { alignment: center; IconButton { filled: true; label: "Scegli le voci del menu"; icon: @image-url("../assets/icons/edit.svg"); clicked => { Nav.drawer = false; Prefs.show("spots"); } } }
 }
