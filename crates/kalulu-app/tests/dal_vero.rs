@@ -17,7 +17,7 @@ fn plays_searches_and_browses() {
     player.invoke_set_volume(0.0);
     nav.set_setup(false);
 
-    stage.wait("home", 20, || catalog.get_sections().row_count() > 0);
+    stage.wait("home", 20, || catalog.get_shelves().row_count() > 0);
     stage.rest(3000);
     stage.shot("home");
 

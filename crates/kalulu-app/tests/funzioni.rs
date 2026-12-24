@@ -15,7 +15,7 @@ fn every_page_talks_to_the_engine() {
     let (lyrics, sound, lists) = (app.global::<Lyrics>(), app.global::<Sound>(), app.global::<Lists>());
     player.invoke_set_volume(0.0);
     nav.set_setup(false);
-    stage.wait("home", 25, || catalog.get_sections().row_count() > 0);
+    stage.wait("home", 25, || catalog.get_shelves().row_count() > 0);
 
     // Ricerca per tipo, poi un brano con il testo.
     catalog.set_kind(1);

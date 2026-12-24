@@ -63,20 +63,27 @@ pub fn fill(app: &App) {
         ModelRc::new(VecModel::from(list.iter().map(item).collect::<Vec<_>>()))
     };
     let (player, catalog) = (app.global::<Player>(), app.global::<Catalog>());
-    catalog.set_recent(items(&[
+    let recent = items(&[
         (Kind::Album, 4, "Orbite", "I Satelliti"),
         (Kind::Artist, 0, "Vera Nova", "Artista"),
         (Kind::Playlist, 6, "Viaggio di notte", "Playlist · 42 brani"),
         (Kind::Song, 5, "Corri piano", "Leo Brando"),
         (Kind::Artist, 2, "Quartiere 9", "Artista"),
-    ]));
-    catalog.set_sections(ModelRc::new(VecModel::from(vec![Row { title: "Nuove uscite".into(), items: items(&[
+        (Kind::Album, 10, "Respiro", "Alba Conti"),
+        (Kind::Playlist, 8, "In viaggio", "Playlist · 18 brani"),
+        (Kind::Song, 7, "Ultimo metrò", "Quartiere 9"),
+        (Kind::Song, 9, "Blu cobalto", "Nadir"),
+    ]);
+    let news = items(&[
         (Kind::Playlist, 9, "Mix di nuove uscite", "Per te"),
         (Kind::Album, 1, "Bassa marea", "Marea"),
         (Kind::Album, 3, "Fuori stagione", "Alba Conti"),
         (Kind::Album, 11, "Domenica", "I Satelliti · Singolo"),
         (Kind::Album, 7, "Linea 9", "Quartiere 9 · EP"),
-    ]) }])));
+        (Kind::Album, 5, "Di corsa", "Leo Brando"),
+        (Kind::Album, 6, "Agosto", "Marea"),
+        (Kind::Album, 8, "Mappe", "Vera Nova"),
+    ]);
     catalog.set_library(items(&[
         (Kind::Playlist, 5, "Brani che ti piacciono", "Playlist · 264 brani"),
         (Kind::Album, 4, "Orbite", "Album · I Satelliti"),
@@ -125,10 +132,25 @@ pub fn fill(app: &App) {
     past.set_covers(all.clone());
     past.set_total(132);
     past.set_days(list(vec![heard("Oggi", 0, 4, "2 ore fa"), heard("Ieri", 4, 3, "1 giorno fa"), heard("Questa settimana", 7, 5, "3 giorni fa")]));
-    catalog.set_quick(catalog.get_library());
-    catalog.set_picks(all.clone());
+    let shelf = |key: &str, title: &str, style, action, items: ModelRc<Item>| HomeShelf { key: key.into(), title: title.into(), style, action, rows: 4, items, ..Default::default() };
+    let picks = list(songs.iter().map(|s| Item { kind: Kind::Song, song: s.clone() }));
+    let moods = catalog.get_genres();
+    let mut similar = shelf("similar", "Vera Nova", 1, 1, news.clone());
+    (similar.label, similar.thumb, similar.pictured) = ("Simile a".into(), songs[0].clone(), true);
+    let mut dial: Vec<Item> = catalog.get_library().iter().collect();
+    dial.extend(recent.iter());
+    catalog.set_shelves(list(vec![
+        shelf("speed_dial", "Accesso rapido", 0, 0, list(dial)),
+        shelf("keep_listening", "Continua ad ascoltare", 1, 1, recent.clone()),
+        shelf("quick_picks", "Scelte rapide", 2, 2, picks),
+        shelf("new_releases", "Nuove uscite", 1, 1, news.clone()),
+        similar,
+        shelf("moods", "Umori e generi", 3, 0, moods),
+    ]));
+    app.global::<Recap>().set_covers(list(songs[..3].to_vec()));
+    app.global::<Recap>().set_teaser("4218 minuti, 312 brani e 96 artisti".into());
     catalog.set_songs(all.clone());
-    catalog.set_related(catalog.get_sections());
+    catalog.set_related(list(vec![Row { title: "Dello stesso artista".into(), items: news }]));
     player.set_songs(all);
     player.set_playing(true);
     player.set_progress(0.38);

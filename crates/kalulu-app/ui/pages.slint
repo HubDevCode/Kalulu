@@ -1,4 +1,4 @@
-import { Recap, RecapCard } from "extra.slint";
+import { Strip } from "carousel.slint";
 import { SkeletonRows, SkeletonShelf, Confetti } from "touches.slint";
 import { Match, MatchPage, MatchHistory } from "heard.slint";
 import { BunnyButton } from "bunny.slint";
@@ -52,126 +52,6 @@ export component TopBar inherits Rectangle {
     if root.back: IconButton { x: 8px; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
     Heading { x: root.back ? 60px : 16px; width: root.width - 76px; text: root.title; }
     @children
-}
-
-// Riga di schede che scorre di lato.
-component CardStrip inherits Flickable {
-    in property <[Item]> items;
-    in property <length> size: 156px;
-    height: root.size + 60px;
-    content-width: strip.preferred-width;
-    content-height: self.height;
-    strip := HorizontalLayout {
-        padding-left: 8px; padding-right: 8px;
-        for item in root.items: Card {
-            width: root.size;
-            item: item;
-            clicked => { Nav.show(item); }
-            start => { Player.start(item); }
-            menu(x, y) => { Nav.open-menu-at(item, x, y); }
-        }
-    }
-}
-
-component StripShelf inherits VerticalLayout {
-    in property <string> title;
-    in property <[Item]> items;
-    spacing: 4px;
-    HorizontalLayout { padding-left: 16px; Heading { text: root.title; } }
-    CardStrip { items: root.items; }
-}
-
-// Home del telefono: stesso ordine di righe del desktop e di Meld.
-export component MobileHome inherits Rectangle {
-    ScrollView {
-        content-width: self.visible-width;
-        VerticalLayout {
-            padding-top: 72px;
-            padding-bottom: 16px;
-            spacing: 24px;
-            alignment: start;
-            if Catalog.problem != "": HorizontalLayout { padding-left: 16px; padding-right: 16px; Problem { } }
-            if Recap.invited: HorizontalLayout { padding-left: 16px; padding-right: 16px; RecapCard { removable: true; } }
-            if Catalog.chips.length > 0: HorizontalLayout { padding-left: 16px; ChipRow { options: Catalog.chips; selected: Catalog.chip; picked(i) => { Catalog.choose-chip(i); } } }
-            if Catalog.quick.length > 0: VerticalLayout {
-                spacing: 8px;
-                HorizontalLayout { padding-left: 16px; padding-bottom: 4px; Heading { text: "Accesso rapido"; } }
-                quick := Flickable {
-                    height: 136px;
-                    content-width: rows.preferred-width;
-                    content-height: self.height;
-                    rows := VerticalLayout {
-                        spacing: 8px;
-                        for r in 2: HorizontalLayout {
-                            padding-left: 16px; padding-right: 16px;
-                            spacing: 8px;
-                            for c in 3: Rectangle {
-                                property <int> at: c * 2 + r;
-                                property <Item> item: Catalog.quick[self.at];
-                                property <Song> song: self.item.song;
-                                visible: self.at < Catalog.quick.length;
-                                width: 188px;
-                                height: 64px;
-                                border-radius: Theme.small;
-                                background: tap.pressed ? Theme.container-highest : Theme.container;
-                                HorizontalLayout {
-                                    padding: 8px;
-                                    spacing: 10px;
-                                    Art { width: 48px; border-radius: Theme.cover; song: song; }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 2px;
-                                        Label { text: song.title; font-weight: 600; }
-                                        Muted { text: song.artist; }
-                                    }
-                                }
-                                tap := TouchArea { clicked => { Nav.show(item); } }
-                            }
-                        }
-                    }
-                }
-            }
-            if Catalog.sections.length == 0 && Catalog.quick.length == 0 && Catalog.problem == "": HorizontalLayout { padding-left: 16px; VerticalLayout { spacing: 28px; SkeletonShelf { side: 140px; } SkeletonShelf { side: 140px; } } }
-            if Catalog.recent.length > 0: StripShelf { title: "Continua ad ascoltare"; items: Catalog.recent; }
-            if Catalog.picks.length > 0: VerticalLayout {
-                spacing: 8px;
-                HorizontalLayout { padding-left: 16px; padding-right: 16px; Heading { text: "Scelte rapide"; } }
-                picks := Flickable {
-                    property <length> column: root.width * 86%;
-                    height: 256px;
-                    content-width: self.column * 3 + 16px;
-                    content-height: self.height;
-                    HorizontalLayout {
-                        padding-left: 8px; padding-right: 8px;
-                        for c in 3: VerticalLayout {
-                            width: picks.column;
-                            for r in 4: SongRow {
-                                property <int> at: c * 4 + r;
-                                visible: self.at < Catalog.picks.length;
-                                song: Catalog.picks[self.at];
-                                current: self.song.id == Player.song.id;
-                                more: true;
-                                clicked => { Player.start({ kind: Kind.song, song: self.song }); }
-                                menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: self.song }, x, y); }
-                            }
-                        }
-                    }
-                }
-            }
-            for section in Catalog.sections: StripShelf { title: section.title; items: section.items; }
-        }
-    }
-    // Resta ferma mentre la pagina scorre.
-    Rectangle {
-        y: 0;
-        height: 64px;
-        background: Theme.surface.with-alpha(94%);
-        IconButton { x: 8px; label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } }
-        Image { y: 14px; width: 118px; source: @image-url("../assets/logo.png"); }
-        Muted { y: 36px; text: Nav.greeting; }
-        IconButton { x: parent.width - 88px; label: "I tuoi ascolti"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Nav.go(Page.stats); } }
-        IconButton { x: parent.width - 48px; label: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { Nav.go(Page.history); } }
-    }
 }
 
 component GenreTile inherits Rectangle {
@@ -698,7 +578,7 @@ export component CollectionPage inherits Rectangle {
                 }
                 if Catalog.has-more: HorizontalLayout { alignment: center; padding: 12px; Button { text: "Mostra altri"; tonal: true; icon: @image-url("../assets/icons/down.svg"); clicked => { Catalog.more(); } } }
             }
-            for section in Catalog.related: StripShelf { title: section.title; items: section.items; }
+            for section in Catalog.related: Strip { title: section.title; items: section.items; }
             if Catalog.picking: Rectangle { height: 72px; }
             }
             }

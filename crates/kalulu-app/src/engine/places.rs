@@ -8,6 +8,8 @@ use kalulu_spotify::{Resolver, Source};
 pub(super) const LOCAL: &str = "local";
 pub(super) const RADIO: &str = "radio";
 const SPOTIFY: &str = "spotify:";
+/// Una riga della home aperta per intero.
+pub(super) const SHELF: &str = "riga:";
 
 #[derive(Clone, PartialEq)]
 pub(super) enum Place {
@@ -15,6 +17,7 @@ pub(super) enum Place {
     Track(Track),
     Spotify(Source, Card),
     Folder(String),
+    Shelf(Vec<Found>),
 }
 
 /// Legge le pagine. Va usato fuori dal thread della grafica.
@@ -56,6 +59,12 @@ impl Reader {
             }
             Place::Here(Found::Playlist(p)) if p.id == RADIO => self.stations(),
             Place::Here(found) => contents(&self.youtube, &self.data, found).map_err(|e| problem(&e)),
+            Place::Shelf(items) => {
+                let songs = songs_of(items);
+                let rest: Vec<_> = items.iter().filter(|i| !matches!(i, Found::Song(_))).cloned().collect();
+                let related = vec![yt::Section { items: rest, ..Default::default() }];
+                Ok(Contents { songs, related, ..Default::default() })
+            }
             Place::Track(track) => Ok(Contents { tracks: vec![track.clone()], ..Default::default() }),
             Place::Folder(id) => {
                 let items = self.library.playlists(Some(id)).load_all().map_err(mistake)?;
@@ -132,6 +141,7 @@ impl Reader {
                 Ok(c.songs)
             }
             Place::Here(_) => Ok(self.contents(place)?.songs),
+            Place::Shelf(items) => Ok(songs_of(items)),
             Place::Track(track) => Ok(self.resolver.resolve(track).song().cloned().into_iter().collect()),
             Place::Folder(_) => Ok(Vec::new()),
             Place::Spotify(source, _) => {
@@ -149,6 +159,10 @@ impl Engine {
         let id = item.song.id.as_str();
         if let Some(track) = self.tracks.borrow().get(id) {
             return Place::Track(track.clone());
+        }
+        if let Some(key) = id.strip_prefix(SHELF) {
+            let shelf = self.home.view().shelves.into_iter().find(|s| s.key == key);
+            return Place::Shelf(shelf.map(|s| s.items).unwrap_or_default());
         }
         if let Some(folder) = id.strip_prefix("spotify:folder:") {
             return Place::Folder(folder.into());

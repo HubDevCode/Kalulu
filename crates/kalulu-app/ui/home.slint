@@ -1,0 +1,69 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look, Item, Kind } from "theme.slint";
+import { Player, Catalog, Nav, Page } from "state.slint";
+import { Recap, RecapCard } from "extra.slint";
+import { SkeletonShelf } from "touches.slint";
+import { ContainedLoading } from "shapes.slint";
+import { SectionTitle, Carousel, SongPages, MoodGrid, SpeedDial } from "carousel.slint";
+import { Problem } from "pages.slint";
+import { Muted, IconButton, ChipRow, SongRow } from "widgets.slint";
+
+// Le righe di Meld, nel suo ordine (HomeShelfBuilder). Le stesse sul computer e sul telefono.
+export component HomePage inherits Rectangle {
+    property <length> edge: Look.compact ? 16px : 24px;
+    property <length> room: min(1400px, root.width) - root.edge * 2;
+    background: Theme.surface;
+    page := ScrollView {
+        content-width: self.visible-width;
+        VerticalLayout {
+            x: (page.visible-width - self.width) / 2;
+            width: min(1400px, page.visible-width);
+            padding-left: root.edge; padding-right: root.edge;
+            padding-top: Look.compact ? 72px : 24px;
+            padding-bottom: 24px;
+            spacing: Look.compact ? 18px : 24px;
+            alignment: start;
+            if Catalog.problem != "": Problem { }
+            if Recap.invited: RecapCard { removable: true; }
+            if Catalog.chips.length > 0: ChipRow { options: Catalog.chips; selected: Catalog.chip; picked(i) => { Catalog.choose-chip(i); } }
+            if Catalog.shelves.length == 0 && Catalog.problem == "": VerticalLayout { spacing: 32px; SkeletonShelf { } SkeletonShelf { } SkeletonShelf { } }
+            for shelf in Catalog.shelves: VerticalLayout {
+                spacing: 4px;
+                SectionTitle {
+                    title: shelf.title;
+                    label: shelf.label;
+                    thumb: shelf.thumb;
+                    pictured: shelf.pictured;
+                    action: shelf.action;
+                    clicked => { Catalog.shelf-action(shelf.key); }
+                }
+                if shelf.style == 0: SpeedDial { items: shelf.items; }
+                if shelf.style == 1: Carousel { items: shelf.items; }
+                if shelf.style == 2: SongPages { items: shelf.items; rows: shelf.rows; }
+                if shelf.style == 3: MoodGrid { items: shelf.items; }
+                if shelf.style == 4: VerticalLayout {
+                    spacing: 3px;
+                    for item[i] in shelf.items: SongRow { kind: item.kind; song: item.song; first: i == 0; last: i == shelf.items.length - 1; more: true; current: item.song.id == Player.song.id; clicked => { Nav.show(item); } menu(x, y) => { Nav.open-menu-at(item, x, y); } }
+                }
+            }
+            if Catalog.shelves.length > 0 && Catalog.more-home: HorizontalLayout { alignment: center; padding-top: 12px; ContainedLoading { } }
+        }
+    }
+    // Vicino al fondo arriva il resto.
+    property <bool> low: -page.content-y + page.visible-height > page.content-height - 900px;
+    changed low => { if root.low && Catalog.more-home { Catalog.load-more-home(); } }
+    property <int> many: Catalog.shelves.length;
+    changed many => { if root.low && Catalog.more-home { Catalog.load-more-home(); } }
+
+    // Sul telefono la testata resta ferma mentre la pagina scorre.
+    if Look.compact: Rectangle {
+        y: 0;
+        height: 64px;
+        background: Theme.surface.with-alpha(94%);
+        IconButton { x: 8px; label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } }
+        Image { y: 14px; width: 118px; source: @image-url("../assets/logo.png"); }
+        Muted { y: 36px; text: Nav.greeting; }
+        IconButton { x: parent.width - 88px; label: "I tuoi ascolti"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Nav.go(Page.stats); } }
+        IconButton { x: parent.width - 48px; label: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { Nav.go(Page.history); } }
+    }
+}

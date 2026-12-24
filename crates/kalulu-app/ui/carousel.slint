@@ -1,0 +1,327 @@
+import { Theme, Look, Song, Item, Kind, Wave } from "theme.slint";
+import { Player, Catalog, Nav } from "state.slint";
+import { Icon, Label, Muted, IconButton, PlayButton, Art, ArtistArt, PlayingBars, SongRow } from "widgets.slint";
+
+// Il titolo di una riga, come in Meld: nel colore del tema, con la scritta piccola e l'immagine quando ci sono.
+export component SectionTitle inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> label;
+    in property <Song> thumb;
+    in property <bool> pictured;
+    // 0 niente, 1 apre, 2 suona tutto, 3 casuale.
+    in property <int> action;
+    callback clicked;
+    height: root.label != "" || root.pictured || !Look.compact ? 60px : 50px;
+    padding-bottom: 6px;
+    spacing: 12px;
+    if root.pictured: VerticalLayout { alignment: center; ArtistArt { width: 48px; height: 48px; song: root.thumb; } }
+    Rectangle {
+        horizontal-stretch: 1;
+        VerticalLayout {
+            alignment: center;
+            if root.label != "": Muted { text: root.label; font-size: 12px; }
+            Label { text: root.title; font-size: Look.compact ? 24px : 28px; font-weight: 700; color: Theme.primary; }
+        }
+        if root.action == 1: TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+    if root.action > 0: VerticalLayout {
+        alignment: center;
+        IconButton {
+            label: root.action == 1 ? "Mostra tutto" : root.action == 2 ? "Riproduci tutto" : "Casuale";
+            filled: root.action > 1;
+            icon: root.action == 1 ? @image-url("../assets/icons/forward.svg") : root.action == 2 ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/shuffle.svg");
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+// Il carosello di Material 3: le prime schede sono grandi, poi una media e una piccola che spunta. Scorrendo
+// ognuna cresce o si stringe attorno alla sua immagine, che resta ferma, e alla fine comandano le ultime.
+export component Carousel inherits Rectangle {
+    in property <[Item]> items;
+    // La scheda grande che si vorrebbe; quella vera riempie la riga.
+    in property <length> want: Look.compact ? 128px : 164px;
+    property <length> gap: 5px;
+    property <int> count: root.items.length;
+    property <bool> fits: root.count * (root.want + root.gap) <= root.width;
+    property <length> small: clamp(root.want / 3, 40px, 56px);
+    // Quante grandi: larghezza = n grandi + (grande + piccola) / 2 + piccola + spazi.
+    property <int> large: max(1, round((root.width - 1.5 * root.small - 2 * root.gap) / (root.want + root.gap) - 0.5));
+    property <length> side: root.fits ? root.want : (root.width - 1.5 * root.small - (root.large + 1) * root.gap) / (root.large + 0.5);
+    property <length> medium: (root.side + root.small) / 2;
+    property <length> step: root.side + root.gap;
+    property <float> end: root.fits ? 0 : max(0, root.count - root.large - 2);
+    property <float> at: root.step > 0px ? clamp(-flick.content-x / root.step, 0, root.end) : 0;
+    // Nell'ultimo passo si gira dalla parte delle ultime.
+    property <float> turned: root.end <= 0 ? 0 : clamp(root.at - root.end + 1, 0, 1);
+    property <length> thin: root.small + root.gap;
+    property <length> mid: root.medium + root.gap;
+    pure function from-start(k: float) -> length {
+        return k < 0 ? k * root.thin : k <= root.large ? k * root.step : k <= root.large + 1 ? root.large * root.step + (k - root.large) * root.mid
+            : root.large * root.step + root.mid + (k - root.large - 1) * root.thin;
+    }
+    pure function from-end(k: float) -> length {
+        return k <= 1 ? k * root.thin : k <= 2 ? root.thin + (k - 1) * root.mid : root.thin + root.mid + (k - 2) * root.step;
+    }
+    pure function spot(k: float) -> length {
+        return root.fits ? k * root.step : root.from-start(k) * (1 - root.turned) + root.from-end(k) * root.turned;
+    }
+    height: root.side + 48px;
+    flick := Flickable {
+        content-width: root.width + root.end * root.step;
+        content-height: root.height;
+        for item[i] in root.items: Rectangle {
+            property <float> k: i - root.at;
+            property <length> place: root.spot(self.k);
+            property <length> wide: max(0px, root.spot(self.k + 1) - self.place - root.gap);
+            property <bool> current: item.kind == Kind.song && item.song.id == Player.song.id;
+            visible: self.place + self.wide > 0px && self.place < root.width;
+            x: self.place - flick.content-x;
+            y: 0;
+            width: self.wide;
+            height: root.height;
+            accessible-role: button;
+            accessible-label: item.song.title;
+            accessible-action-default => { Nav.show(item); }
+            picture := Rectangle {
+                y: 0;
+                height: root.side;
+                width: parent.width;
+                border-radius: item.kind == Kind.artist ? 0px : Theme.cover;
+                clip: true;
+                if item.kind == Kind.artist: ArtistArt { width: min(root.side, max(parent.width, root.small)); height: self.width; song: item.song; }
+                if item.kind != Kind.artist: Art { width: root.side; height: root.side; border-radius: 0px; song: item.song; }
+                if current: Rectangle { background: #00000080; PlayingBars { width: 28px; height: 28px; } }
+                Rectangle { background: white.with-alpha(tap.pressed ? 16% : tap.has-hover ? 8% : 0%); }
+            }
+            VerticalLayout {
+                x: 2px; y: root.side + 6px;
+                width: max(0px, parent.width - 4px);
+                height: 40px;
+                alignment: start;
+                spacing: 1px;
+                opacity: clamp((parent.width / root.side - 0.45) / 0.35, 0, 1);
+                Label { text: item.song.title; font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+                Muted { text: item.song.artist; font-size: 12px; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+            }
+            tap := TouchArea {
+                clicked => { Nav.show(item); }
+                pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at(item, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+            }
+            if tap.has-hover && !Look.compact && parent.width > root.side * 0.8: PlayButton {
+                x: parent.width - self.width - 8px;
+                y: root.side - self.height - 8px;
+                size: 42px;
+                clicked => { Player.start(item); }
+            }
+        }
+    }
+    // Quando ci si ferma le schede si allineano.
+    property <length> seen;
+    property <int> quiet;
+    Timer {
+        interval: 33ms;
+        running: !root.fits && root.quiet < 40;
+        triggered => {
+            if abs((flick.content-x - root.seen) / 1px) > 0.4 { root.quiet = 0; root.seen = flick.content-x; }
+            else {
+                root.quiet += 1;
+                if root.quiet > 6 {
+                    root.gapped = -round(root.at) * root.step - flick.content-x;
+                    if abs(root.gapped / 1px) > 1 { flick.content-x += root.gapped * 0.28; root.seen = flick.content-x; root.quiet = 7; }
+                }
+            }
+        }
+    }
+    property <length> gapped;
+    property <length> moving: flick.content-x;
+    changed moving => { if root.quiet >= 40 { root.quiet = 0; } }
+    function jump(by: int) { root.leap = clamp(round(root.at) + by, 0, root.end); root.leaping = true; }
+    property <float> leap;
+    property <bool> leaping;
+    Timer {
+        interval: 16ms;
+        running: root.leaping;
+        triggered => {
+            flick.content-x += (-root.leap * root.step - flick.content-x) * 0.16;
+            root.quiet = 0;
+            if abs((-root.leap * root.step - flick.content-x) / 1px) < 1 { flick.content-x = -root.leap * root.step; root.leaping = false; }
+        }
+    }
+    if !Look.compact && root.at > 0.2: IconButton { x: 8px; y: root.side / 2 - 20px; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { root.jump(-root.large); } }
+    if !Look.compact && root.at < root.end - 0.2: IconButton { x: root.width - 48px; y: root.side / 2 - 20px; label: "Avanti"; filled: true; icon: @image-url("../assets/icons/forward.svg"); clicked => { root.jump(root.large); } }
+}
+
+// Pagine di quattro brani, che scorrono di lato.
+export component SongPages inherits Flickable {
+    in property <[Item]> items;
+    in property <int> rows: 4;
+    property <length> wide: Look.compact ? clamp(root.width - 66px, 240px, 346px) : min(420px, root.width - 66px);
+    height: min(root.rows, root.items.length) * 67px;
+    content-width: ceil(root.items.length / root.rows) * (root.wide + 18px) - 18px;
+    content-height: self.height;
+    for item[i] in root.items: SongRow {
+        x: floor(i / root.rows) * (root.wide + 18px);
+        y: mod(i, root.rows) * 67px;
+        width: root.wide;
+        grows: false;
+        kind: item.kind;
+        song: item.song;
+        first: mod(i, root.rows) == 0;
+        last: mod(i, root.rows) == root.rows - 1 || i == root.items.length - 1;
+        current: item.kind == Kind.song && item.song.id == Player.song.id;
+        more: true;
+        swipes: false;
+        clicked => { Nav.show(item); }
+        menu(x, y) => { Nav.open-menu-at(item, x, y); }
+    }
+}
+
+// Umori e generi: quattro righe di tasti.
+export component MoodGrid inherits Flickable {
+    in property <[Item]> items;
+    property <length> wide: Look.compact ? 185px : 240px;
+    property <int> rows: min(4, root.items.length);
+    property <int> columns: ceil(root.items.length / 4);
+    height: root.rows * 57px;
+    content-width: root.columns * (root.wide + 5px);
+    content-height: self.height;
+    for item[i] in root.items: Rectangle {
+        property <int> c: floor(i / 4);
+        property <int> r: mod(i, 4);
+        x: self.c * (root.wide + 5px); y: self.r * 57px;
+        width: root.wide; height: 52px;
+        border-top-left-radius: self.c == 0 && self.r == 0 ? 12px : 5px;
+        border-bottom-left-radius: self.c == 0 && self.r == root.rows - 1 ? 12px : 5px;
+        border-top-right-radius: self.c == root.columns - 1 && self.r == 0 ? 12px : 5px;
+        border-bottom-right-radius: self.c == root.columns - 1 && self.r == root.rows - 1 ? 12px : 5px;
+        clip: true;
+        background: Theme.container-high.mix(Theme.on-surface, tap.pressed ? 88% : tap.has-hover ? 94% : 100%);
+        Rectangle { x: 0; width: 6px; background: item.song.tint; }
+        Label { x: 18px; width: parent.width - 26px; height: 100%; text: item.song.title; font-weight: 600; }
+        tap := TouchArea { clicked => { Nav.show(item); } }
+    }
+}
+
+component Pips inherits Rectangle {
+    in property <int> face: 5;
+    in property <color> ink;
+    pure function on(at: int) -> bool {
+        return at == 4 ? mod(root.face, 2) == 1 : at == 0 || at == 8 ? root.face > 1 : at == 2 || at == 6 ? root.face > 3 : at == 3 || at == 5 ? root.face == 6 : false;
+    }
+    for at in 9: Rectangle {
+        x: (0.2 + mod(at, 3) * 0.3) * root.width - self.width / 2; y: (0.2 + floor(at / 3) * 0.3) * root.height - self.height / 2;
+        width: root.width * 20%; height: self.width;
+        border-radius: self.width / 2;
+        background: root.ink;
+        visible: root.on(at);
+    }
+}
+
+// L'accesso rapido: riquadri con la copertina piena, e un dado che sceglie per te.
+export component SpeedDial inherits Rectangle {
+    in property <[Item]> items;
+    property <bool> tall: Look.compact;
+    property <length> gap: 6px;
+    property <int> columns: root.tall ? clamp(floor(root.width / 118px), 3, 6) : ceil((root.items.length + 1) / 3);
+    property <int> rows: !root.tall ? 3 : root.columns >= 6 ? 1 : root.columns >= 4 ? 2 : 3;
+    property <length> side: root.tall ? (root.width - (root.columns - 1) * root.gap) / root.columns : 140px;
+    // Il dado sta in fondo alla prima pagina.
+    property <int> dice: min(root.items.length, root.tall ? root.columns * root.rows - 1 : root.rows - 1);
+    property <int> each: root.columns * root.rows;
+    property <int> pages: root.tall ? ceil((root.items.length + 1) / root.each) : 1;
+    property <length> page-step: root.width + 16px;
+    property <float> seen-page: root.tall ? clamp(-flick.content-x / root.page-step, 0, root.pages - 1) : 0;
+    pure function across(at: int) -> length {
+        return root.tall ? floor(at / root.each) * root.page-step + mod(at, root.columns) * (root.side + root.gap) : floor(at / root.rows) * (root.side + root.gap);
+    }
+    pure function down(at: int) -> length {
+        return (root.tall ? floor(mod(at, root.each) / root.columns) : mod(at, root.rows)) * (root.side + root.gap);
+    }
+    property <length> board: root.rows * (root.side + root.gap) - root.gap;
+    height: root.board + (root.pages > 1 ? 22px : 0px);
+    flick := Flickable {
+        height: root.board;
+        content-width: root.tall ? root.pages * root.page-step - 16px : root.columns * (root.side + root.gap) - root.gap;
+        content-height: self.height;
+        for item[i] in root.items: Rectangle {
+            property <int> at: i < root.dice ? i : i + 1;
+            x: root.across(self.at); y: root.down(self.at);
+            width: root.side; height: root.side;
+            border-radius: item.kind == Kind.artist ? 0px : Theme.cover;
+            clip: true;
+            accessible-role: button;
+            accessible-label: item.song.title;
+            accessible-action-default => { Nav.show(item); }
+            if item.kind == Kind.artist: ArtistArt { width: 100%; height: 100%; song: item.song; }
+            if item.kind != Kind.artist: Art { width: 100%; height: 100%; border-radius: 0px; song: item.song; }
+            if item.kind != Kind.artist: Rectangle { background: @linear-gradient(180deg, transparent 50%, #000000cc 100%); }
+            if item.kind == Kind.artist: Rectangle { y: parent.height - 34px; width: parent.width * 82%; height: 26px; border-radius: 13px; background: #000000a6; }
+            Text { x: 8px; y: parent.height - self.height - (item.kind == Kind.artist ? 12px : 7px); width: parent.width - 16px; text: item.song.title; font-size: 14px; font-weight: 600; color: white; wrap: item.kind == Kind.artist ? no-wrap : word-wrap; overflow: elide; max-height: 36px; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+            if item.kind == Kind.song && item.song.id == Player.song.id: PlayingBars { x: 8px; y: 8px; width: 20px; height: 20px; }
+            Rectangle { background: white.with-alpha(tap.pressed ? 18% : tap.has-hover ? 10% : 0%); }
+            tap := TouchArea {
+                clicked => { Nav.show(item); }
+                pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at(item, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+            }
+        }
+        // Il dado rotola, poi parte un brano a sorpresa.
+        cube := Rectangle {
+            property <int> throws;
+            property <float> roll: self.throws;
+            animate roll { duration: 900ms; easing: cubic-bezier(0.2, 0, 0.1, 1); }
+            property <bool> rolling: self.throws - self.roll > 0.01;
+            property <int> face: self.rolling ? 1 + mod(floor(self.roll * 13), 6) : 1 + mod(self.throws * 5 + 4, 6);
+            x: root.across(root.dice); y: root.down(root.dice);
+            width: root.side; height: root.side;
+            border-radius: Theme.cover;
+            background: Theme.secondary-container;
+            accessible-role: button;
+            accessible-label: "A sorpresa";
+            accessible-action-default => { shake.clicked(); }
+            Rectangle {
+                property <length> size: root.side * (cube.rolling ? 0.5 : 0.44);
+                width: self.size; height: self.size;
+                border-radius: self.size * (cube.rolling ? 0.45 : 0.24);
+                animate size, border-radius { duration: 250ms; easing: ease-out-back; }
+                background: Theme.primary;
+                transform-rotation: (cube.roll - floor(cube.roll)) * 360deg;
+                Pips { width: 100%; height: 100%; ink: Theme.on-primary; face: cube.face; }
+            }
+            shake := TouchArea { clicked => { if !cube.rolling { cube.throws += 1; later.running = true; } } }
+            later := Timer { interval: 850ms; running: false; triggered => { self.running = false; Catalog.surprise(); } }
+        }
+    }
+    for i in root.pages > 1 ? root.pages : 0: Rectangle {
+        property <float> near: clamp(1 - abs(root.seen-page - i), 0, 1);
+        x: root.width / 2 + (i - (root.pages - 1) / 2) * 16px - self.width / 2;
+        y: root.board + 12px;
+        width: 6px + 10px * self.near; height: 6px;
+        border-radius: 3px;
+        background: Theme.on-surface-variant.with-alpha(35%).mix(Theme.primary, (1 - self.near) * 100%);
+    }
+    // Le pagine si fermano sempre intere.
+    property <length> last;
+    property <int> quiet;
+    property <length> moving: flick.content-x;
+    changed moving => { root.quiet = 0; }
+    Timer {
+        interval: 33ms;
+        running: root.tall && root.pages > 1 && root.quiet < 40;
+        triggered => {
+            root.quiet += 1;
+            if root.quiet > 6 {
+                root.last = -round(root.seen-page) * root.page-step - flick.content-x;
+                if abs(root.last / 1px) > 1 { flick.content-x += root.last * 0.3; root.quiet = 7; }
+            }
+        }
+    }
+}
+
+export component Strip inherits VerticalLayout {
+    in property <string> title;
+    in property <[Item]> items;
+    padding-left: 16px; padding-right: 16px;
+    SectionTitle { title: root.title; }
+    Carousel { items: root.items; }
+}

@@ -1,7 +1,9 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Brand, Look, Song, Kind } from "theme.slint";
 import { Nav, Choice, Ranked } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, Switch } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Switch } from "widgets.slint";
+import { Bunny } from "bunny.slint";
+import { LoadingShape } from "shapes.slint";
 
 // Dove si può sentire la musica.
 export struct Device {
@@ -101,6 +103,9 @@ export global Recap {
     in property <int> year;
     // L'invito nella home, a dicembre.
     in property <bool> invited;
+    // Per l'invito: le tre copertine più ascoltate e due numeri dell'anno.
+    in property <[Song]> covers;
+    in property <string> teaser;
     in property <bool> loading;
     in-out property <bool> open;
     in property <[Chapter]> chapters;
@@ -244,28 +249,53 @@ export component ReportDialog inherits VerticalLayout {
 // L'invito al riepilogo, nella home e tra gli ascolti.
 export component RecapCard inherits Rectangle {
     in property <bool> removable;
-    height: 112px;
+    property <bool> narrow: root.width < 560px;
+    height: root.narrow ? 148px : 184px;
     border-radius: Theme.extra-large;
     clip: true;
-    background: @linear-gradient(110deg, Theme.primary-container 0%, Theme.tertiary-container 100%);
+    background: Theme.primary-container;
     accessible-role: button;
     accessible-label: "Apri il riepilogo dell'anno";
     accessible-action-default => { Recap.start(); }
-    Rectangle { x: root.width - 170px; y: -50px; width: 210px; height: 210px; border-radius: 105px; background: Theme.tertiary.with-alpha(18%); }
-    Rectangle { x: root.width - 260px; y: 50px; width: 120px; height: 120px; border-radius: 60px; background: Theme.primary.with-alpha(18%); }
-    TouchArea { mouse-cursor: pointer; clicked => { Recap.start(); } }
-    HorizontalLayout {
-        padding: 24px;
-        spacing: 16px;
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 4px;
-            Label { text: Recap.loading ? "Metto insieme i ricordi…" : "Il tuo " + Recap.year + " in musica"; font-size: Look.compact ? 20px : 26px; font-weight: 700; color: Theme.on-primary-container; }
-            Label { text: "Brani, artisti e serate dell'anno"; color: Theme.on-primary-container; }
-        }
-        if root.removable: VerticalLayout { alignment: center; IconButton { label: "Togli dalla home"; icon: @image-url("../assets/icons/close.svg"); clicked => { Recap.dismiss(); } } }
+    // L'anno, enorme, che esce dal riquadro.
+    Text { x: root.narrow ? 120px : root.width * 34%; y: root.height * 16%; text: Recap.year; font-size: root.height * 1.15; font-weight: 900; letter-spacing: -0.06 * self.font-size; color: Theme.primary.with-alpha(16%); }
+    // Le copertine più ascoltate, nelle forme di Material 3.
+    for song[i] in Recap.covers: Rectangle {
+        property <length> size: root.height * (i == 0 ? 0.94 : i == 1 ? 0.6 : 0.46);
+        x: root.width - (i == 0 ? root.height * 1.02 : i == 1 ? root.height * 1.52 : root.height * 1.86) - (root.narrow ? 0px : 40px);
+        y: i == 0 ? root.height * 0.14 : i == 1 ? -root.height * 0.08 : root.height * 0.56;
+        visible: !root.narrow || i < 2;
+        width: self.size; height: self.size;
+        ArtistArt { width: 100%; height: 100%; song: { id: ["sole!", "terra", "luna"][i], cover: song.cover, tint: song.tint, shade: song.shade }; }
     }
+    // Il coniglio, davanti a tutto.
+    Bunny { x: root.width - self.width - (root.narrow ? 6px : 26px); y: root.height - self.height * 0.86; width: root.height * 0.74; ink: Theme.on-primary-container; visible: Recap.covers.length == 0; }
+    TouchArea { mouse-cursor: pointer; clicked => { Recap.start(); } }
+    VerticalLayout {
+        x: root.narrow ? 20px : 32px;
+        width: root.width * 50%;
+        alignment: center;
+        spacing: root.narrow ? 4px : 6px;
+        Label { text: "Kalulu Wrapped"; font-weight: 700; color: Theme.on-primary-container.with-alpha(75%); }
+        Text { text: "Il tuo " + Recap.year + " in musica"; font-size: root.narrow ? 22px : 34px; font-weight: 850; letter-spacing: -0.5px; wrap: word-wrap; color: Theme.on-primary-container; }
+        if !root.narrow && Recap.teaser != "": Label { text: Recap.teaser; font-size: 15px; color: Theme.on-primary-container; }
+        Rectangle { height: 4px; }
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                height: 36px;
+                border-radius: 18px;
+                background: Theme.primary;
+                HorizontalLayout {
+                    padding-left: 14px; padding-right: 18px;
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; if Recap.loading: LoadingShape { width: 24px; tint: Theme.on-primary; } if !Recap.loading: Icon { source: @image-url("../assets/icons/play.svg"); tint: Theme.on-primary; } }
+                    Label { text: Recap.loading ? "Un attimo…" : "Guarda"; font-weight: 700; color: Theme.on-primary; }
+                }
+            }
+        }
+    }
+    if root.removable: IconButton { x: root.width - 46px; y: 6px; label: "Togli dalla home"; filled: true; width: 36px; height: 36px; icon: @image-url("../assets/icons/close.svg"); clicked => { Recap.dismiss(); } }
 }
 
 // Una riga in classifica nel riepilogo.

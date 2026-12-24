@@ -45,8 +45,31 @@ impl Engine {
             let recap = app.global::<Recap>();
             recap.set_invited(due);
             // Il primo gennaio si racconta ancora l'anno prima.
-            recap.set_year(if (today.month(), today.day()) == (1, 1) { today.year() - 1 } else { today.year() });
+            let year = if (today.month(), today.day()) == (1, 1) { today.year() - 1 } else { today.year() };
+            recap.set_year(year);
         });
+        let data = self.data.clone();
+        work(
+            move || {
+                let now = kalulu_data::now_ms();
+                let year = i64::from(chrono::Local::now().year());
+                let from = data.days_range((year - 1, 12, 31), (year, 1, 1)).map_or(now, |r| r.0);
+                data.stats_with(from, now + 1, kalulu_data::Ranking::Time, &[]).unwrap_or_default()
+            },
+            |e, n| {
+                e.ui(|app| {
+                    let recap = app.global::<Recap>();
+                    let mut seen = HashSet::new();
+                    let songs = n.songs.iter().map(|s| &s.song).filter(|s| s.thumbnail.as_ref().is_some_and(|t| seen.insert(t.clone())));
+                    let covers = songs.take(3).map(|s| {
+                        e.ask(s);
+                        e.song(s)
+                    });
+                    recap.set_covers(list(covers.collect()));
+                    recap.set_teaser(if n.plays < 5 { SharedString::new() } else { format!("{} minuti, {} brani e {} artisti", n.heard_ms / 60_000, n.songs.len(), n.artists.len()).into() });
+                })
+            },
+        );
     }
 
     /// Gli ascolti di Last.fm tra due istanti, se c'è l'account.

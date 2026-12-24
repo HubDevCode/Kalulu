@@ -1,29 +1,30 @@
 import { ScrollView, Palette as Desktop } from "std-widgets.slint";
-import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, DeckInfo } from "theme.slint";
+import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo } from "theme.slint";
 import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Setup } from "settings.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading } from "state.slint";
-import { SearchPage, LibraryPage, CollectionPage, MobileHome, Problem } from "pages.slint";
+import { SearchPage, LibraryPage, CollectionPage } from "pages.slint";
 import { MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
 import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
 import { Sound, Visualizer, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
 import { Accounts } from "accounts.slint";
 import { SidePane } from "side.slint";
+import { HomePage } from "home.slint";
 import { NavSections } from "nav.slint";
 import { Match } from "heard.slint";
 import { HistoryPage, Past, Day, Played } from "past.slint";
 import { CoverSlide } from "slide.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
-import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapCard, RecapStory } from "extra.slint";
+import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapStory } from "extra.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
 import { QueuePage, QueueList, DownloadsPage, StatsPage, Stats, Ranked, PodcastsPage, TogetherPage, Together, Person, Wish } from "more.slint";
 import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton, Art, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, Tab, ChipRow } from "widgets.slint";
 
 export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
-export { Transition, Mix, DeckInfo, Row, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading }
+export { Transition, Mix, DeckInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading }
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
@@ -36,101 +37,6 @@ export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Stats, Ran
 component Sidebar inherits SidePane {
     width: 256px;
     NavSections { }
-}
-
-// Stesso ordine delle righe di Meld (HomeShelfBuilder).
-component Home inherits ScrollView {
-    property <int> cards: max(1, floor((root.visible-width - 48px) / 184px));
-    property <length> card-width: (root.visible-width - 56px - (root.cards - 1) * 8px) / root.cards;
-    content-width: self.visible-width;
-    VerticalLayout {
-        padding: 28px;
-        spacing: 32px;
-        alignment: start;
-        if Catalog.problem != "": Problem { }
-        if Recap.invited: RecapCard { removable: true; }
-        if Catalog.chips.length > 0: ChipRow { options: Catalog.chips; selected: Catalog.chip; picked(i) => { Catalog.choose-chip(i); } }
-        if Catalog.sections.length == 0 && Catalog.quick.length == 0 && Catalog.problem == "": VerticalLayout { spacing: 32px; SkeletonShelf { } SkeletonShelf { } }
-        if Catalog.quick.length > 0: Shelf {
-            title: "Accesso rapido";
-            for r in ceil(min(6, Catalog.quick.length) / 3): HorizontalLayout {
-                spacing: 12px;
-                for c in 3: Rectangle {
-                    property <Item> item: Catalog.quick[r * 3 + c];
-                    property <Song> song: self.item.song;
-                    visible: r * 3 + c < Catalog.quick.length;
-                    height: 72px;
-                    preferred-width: 0;
-                    horizontal-stretch: 1;
-                    border-radius: Theme.small;
-                    background: tap.pressed ? Theme.container-highest : tap.has-hover ? Theme.container-high : Theme.container;
-                    animate background { duration: 150ms; }
-                    HorizontalLayout {
-                        padding: 8px;
-                        spacing: 14px;
-                        Art { width: 56px; border-radius: Theme.cover; song: song; }
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 3px;
-                            Label { text: song.title; font-weight: 600; }
-                            Muted { text: song.artist; }
-                        }
-                    }
-                    tap := TouchArea {
-                        clicked => { Nav.show(item); }
-                        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at(item, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
-                    }
-                }
-            }
-        }
-        if Catalog.recent.length > 0: Shelf {
-            title: "Continua ad ascoltare";
-            HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                for i in min(root.cards, Catalog.recent.length): Card {
-                    width: root.card-width;
-                    item: Catalog.recent[i];
-                    clicked => { Nav.show(self.item); }
-                    start => { Player.start(self.item); }
-                    menu(x, y) => { Nav.open-menu-at(self.item, x, y); }
-                }
-            }
-        }
-        if Catalog.picks.length > 0: Shelf {
-            title: "Scelte rapide";
-            HorizontalLayout {
-                spacing: 16px;
-                for c in 3: VerticalLayout {
-                    preferred-width: 0;
-                    horizontal-stretch: 1;
-                    alignment: start;
-                    for r in 4: SongRow {
-                        property <int> at: c * 4 + r;
-                        visible: self.at < Catalog.picks.length;
-                        song: Catalog.picks[self.at];
-                        current: self.song.id == Player.song.id;
-                        clicked => { Player.start({ kind: Kind.song, song: self.song }); }
-                        menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: self.song }, x, y); }
-                    }
-                }
-            }
-        }
-        for section in Catalog.sections: Shelf {
-            title: section.title;
-            HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                for i in min(root.cards, section.items.length): Card {
-                    width: root.card-width;
-                    item: section.items[i];
-                    clicked => { Nav.show(self.item); }
-                    start => { Player.start(self.item); }
-                    menu(x, y) => { Nav.open-menu-at(self.item, x, y); }
-                }
-            }
-        }
-    }
 }
 
 component DjPage inherits ScrollView {
@@ -469,8 +375,7 @@ export component App inherits Window {
         border-radius: root.compact ? 0px : Theme.large;
         clip: true;
         background: Theme.surface;
-        if Nav.page == Page.home && !root.compact: Home { width: 100%; height: 100%; }
-        if Nav.page == Page.home && root.compact: MobileHome { width: 100%; height: 100%; }
+        if Nav.page == Page.home: HomePage { width: 100%; height: 100%; }
         if Nav.page == Page.search: SearchPage { width: 100%; height: 100%; }
         if Nav.page == Page.library: LibraryPage { width: 100%; height: 100%; }
         if Nav.page == Page.collection: CollectionPage { width: 100%; height: 100%; }

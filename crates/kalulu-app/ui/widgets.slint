@@ -307,6 +307,8 @@ export component SongRow inherits Rectangle {
     callback menu(length, length);
     // I titoli lunghi vanno a capo, dove c'è posto per farli crescere.
     in property <bool> grows: Look.long-titles;
+    // Dentro a una riga che scorre di lato non si trascina.
+    in property <bool> swipes: true;
     height: root.grows ? max(64px, words.preferred-height + 12px) : 64px;
     property <color> back: root.picked ? Theme.secondary-container : root.current ? Theme.primary-container : Theme.container;
     property <color> ink: root.current && !root.picked ? Theme.on-primary-container : Theme.on-surface;
@@ -353,7 +355,7 @@ export component SongRow inherits Rectangle {
         if root.more: Rectangle { width: 40px; }
     }
     swipe := SwipeGestureHandler {
-        enabled: Look.compact && root.more && !root.picking;
+        enabled: root.swipes && Look.compact && root.more && !root.picking;
         handle-swipe-left: true;
         handle-swipe-right: true;
         swiped => {

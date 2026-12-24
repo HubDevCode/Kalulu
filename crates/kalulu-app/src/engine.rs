@@ -35,6 +35,7 @@ use kalulu_core::{Listening, SpotifyDownloads, Votes};
 use kalulu_files::Downloads;
 use kalulu_spotify::library::{Card, CardKind};
 use places::{Place, Reader};
+use kalulu_home::Style as ShelfStyle;
 use kalulu_dj::{Analysis, Edit, Mode, Preset, Style};
 use kalulu_player::cache::AudioCache;
 use kalulu_player::{self as sound, Continuation, Event, Mpris, Online, Output, PipeWire, Preferences, Repeat, Silent, Status};
@@ -242,6 +243,9 @@ pub struct Engine {
     hazed: RefCell<String>,
     prefs: prefs::Prefs,
     trail: RefCell<trail::Trail>,
+    /// Le righe della home e la loro impronta, per cambiare solo quelle nuove.
+    home_rows: Rc<VecModel<HomeShelf>>,
+    home_prints: RefCell<Vec<String>>,
     /// Gli ascolti letti dalla cronologia.
     heard: RefCell<past::Heard>,
     /// Quanto occupano scarichi e copie, contato l'ultima volta.
@@ -515,6 +519,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         settings_timer: Default::default(),
         prefs: Default::default(),
         trail: Default::default(),
+        home_rows: Default::default(),
+        home_prints: Default::default(),
         heard: Default::default(),
         space: Default::default(),
         density: Cell::new(1.0),
@@ -525,6 +531,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     });
     ENGINE.set(Some(engine.clone()));
     app.global::<Sound>().set_levels(engine.levels.clone().into());
+    app.global::<Catalog>().set_shelves(engine.home_rows.clone().into());
     engine.watch_colors();
     engine.fill(app);
     engine.fill_motion(app);
@@ -700,6 +707,14 @@ fn connect(app: &App) {
     catalog.on_move_cell(|from, to| with(|e| e.move_cell(from.max(0) as usize, to.max(0) as usize)));
     catalog.on_retry(|| with(|e| e.load_home(true)));
     catalog.on_search_podcasts(|text| with(|e| e.search_podcasts(text.trim())));
+    catalog.on_shelf_action(|key| with(|e| e.shelf_action(&key)));
+    catalog.on_load_more_home(|| with(|e| e.load_more_home()));
+    catalog.on_surprise(|| {
+        with(|e| match e.home.surprise() {
+            Some(song) => e.deck.play_radio(song),
+            None => e.toast("La home non è ancora pronta"),
+        })
+    });
     catalog.on_choose_chip(|i| with(|e| e.choose_chip(i)));
     catalog.on_open(|item| with(|e| e.open(&item)));
     catalog.on_play(|at| with(|e| e.play_opened(at.max(0) as usize)));
@@ -1253,18 +1268,16 @@ impl Engine {
         self.ui(|app| {
             let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
             let (lists, stats) = (app.global::<Lists>(), app.global::<Stats>());
-            for model in [player.get_songs(), catalog.get_picks(), catalog.get_songs(), lists.get_ready()] {
+            for model in [player.get_songs(), catalog.get_songs(), lists.get_ready(), app.global::<Recap>().get_covers()] {
                 repaint(&model, |song| self.paint(song));
             }
-            let rows = catalog.get_sections().iter().chain(catalog.get_related().iter()).map(|r| r.items).collect::<Vec<_>>();
+            let rows = catalog.get_shelves().iter().map(|r| r.items).chain(catalog.get_related().iter().map(|r| r.items)).collect::<Vec<_>>();
             repaint(&lists.get_loading(), |one| self.paint(&mut one.song));
             for model in [stats.get_songs(), stats.get_artists(), stats.get_albums()] {
                 repaint(&model, |one| self.paint(&mut one.song));
             }
             let lists = [
-                catalog.get_quick(),
-                catalog.get_recent(),
-                catalog.get_library(),
+                                catalog.get_library(),
                 catalog.get_genres(),
                 catalog.get_results(),
                 catalog.get_podcasts(),
@@ -1272,6 +1285,7 @@ impl Engine {
             for model in rows.into_iter().chain(lists) {
                 repaint(&model, |item| self.paint(&mut item.song));
             }
+            repaint(&catalog.get_shelves(), |row| row.pictured && self.paint(&mut row.thumb));
             self.paint_past(app);
             self.paint_matches(app);
             let mut item = nav.get_item();
@@ -1427,27 +1441,105 @@ impl Engine {
                 Some(_) if view.shelves.is_empty() => "Non riesco a collegarmi a YouTube Music".into(),
                 _ => SharedString::new(),
             });
+            catalog.set_more_home(view.more && view.error.is_none());
             let spotify: Vec<_> = view.spotify.iter().map(|s| (spotify_title(s), s.cards.clone())).collect();
-            let mut rows = self.card_rows(&spotify);
-            let (mut quick, mut recent, mut picks) = (ModelRc::default(), ModelRc::default(), ModelRc::default());
+            let mut rows: Vec<HomeShelf> = self.card_rows(&spotify).into_iter()
+                .map(|row| HomeShelf { key: format!("spotify {}", row.title).into(), title: row.title, style: 1, items: row.items, ..Default::default() })
+                .collect();
             for shelf in view.shelves.iter().filter(|s| !s.items.is_empty()) {
-                match shelf.key.as_str() {
-                    "speed_dial" => quick = self.items(&shelf.items),
-                    "keep_listening" => recent = self.items(&shelf.items),
-                    "quick_picks" => {
-                        let mut songs = songs_of(&shelf.items);
-                        songs.truncate(12);
-                        picks = self.songs(&songs);
-                    }
-                    // Umori e generi stanno nella pagina di ricerca.
-                    "moods" => {}
-                    _ => rows.push(Row { title: shelf.title.as_str().into(), items: self.items(&shelf.items) }),
-                }
+                let shown = self.home_shelf(shelf);
+                // L'accesso rapido e le righe di qui vengono prima di Spotify.
+                if shelf.style == ShelfStyle::SpeedDial { rows.insert(0, shown) } else { rows.push(shown) }
             }
-            catalog.set_quick(quick);
-            catalog.set_recent(recent);
-            catalog.set_picks(picks);
-            catalog.set_sections(list(rows));
+            // Si toccano solo le righe cambiate: le altre restano dove si era arrivati a scorrere.
+            let print = |row: &HomeShelf| {
+                let ids: Vec<String> = row.items.iter().map(|i| i.song.id.to_string()).collect();
+                format!("{}|{}|{}|{}", row.key, row.title, row.action, ids.join(","))
+            };
+            let old = std::mem::take(&mut *self.home_prints.borrow_mut());
+            for (i, row) in rows.into_iter().enumerate() {
+                let new = print(&row);
+                if old.get(i) == Some(&new) {
+                } else if i < self.home_rows.row_count() {
+                    self.home_rows.set_row_data(i, row);
+                } else {
+                    self.home_rows.push(row);
+                }
+                self.home_prints.borrow_mut().push(new);
+            }
+            while self.home_rows.row_count() > self.home_prints.borrow().len() {
+                self.home_rows.remove(self.home_rows.row_count() - 1);
+            }
+        });
+    }
+
+    fn home_shelf(&self, shelf: &kalulu_home::Shelf) -> HomeShelf {
+        let songs_only = shelf.items.iter().all(|i| matches!(i, Found::Song(_) | Found::Episode(_)));
+        let style = match shelf.style {
+            ShelfStyle::SpeedDial => 0,
+            ShelfStyle::SongGrid if songs_only => 2,
+            ShelfStyle::Moods => 3,
+            ShelfStyle::SongList => 4,
+            ShelfStyle::Carousel | ShelfStyle::AlbumCarousel | ShelfStyle::Similar | ShelfStyle::SongGrid => 1,
+        };
+        if let Some(url) = &shelf.thumbnail {
+            self.covers.borrow_mut().ask(url, SMALL, false);
+        }
+        let artist = shelf.artist_id.as_deref().unwrap_or(&shelf.key);
+        HomeShelf {
+            key: shelf.key.as_str().into(),
+            // Col nome dell'artista accanto basta quello.
+            title: shelf.header.as_deref().unwrap_or(&shelf.title).into(),
+            label: shelf.label.as_deref().or(shelf.chip.as_deref()).unwrap_or_default().into(),
+            thumb: self.look(artist, &shelf.title, String::new(), shelf.thumbnail.as_deref()),
+            pictured: shelf.thumbnail.is_some(),
+            style,
+            rows: shelf.rows.max(4) as i32,
+            action: match shelf.action {
+                kalulu_home::Action::None => 0,
+                kalulu_home::Action::Browse | kalulu_home::Action::Local | kalulu_home::Action::Library => 1,
+                kalulu_home::Action::PlayAll => 2,
+                kalulu_home::Action::Shuffle => 3,
+            },
+            items: self.items(&shelf.items),
+        }
+    }
+
+    /// Il tasto accanto al titolo di una riga della home.
+    fn shelf_action(self: &Rc<Self>, key: &str) {
+        let view = self.home.view();
+        let Some(shelf) = view.shelves.into_iter().find(|s| s.key == key) else { return };
+        let local = |e: &Self| {
+            let id = format!("{}{key}", places::SHELF);
+            e.show(Found::Playlist(yt::Playlist { id, title: shelf.title.clone(), ..Default::default() }));
+        };
+        match shelf.action {
+            kalulu_home::Action::None => {}
+            kalulu_home::Action::PlayAll => self.deck.play(songs_of(&shelf.items), 0, None),
+            kalulu_home::Action::Shuffle => self.play_shuffled(songs_of(&shelf.items)),
+            kalulu_home::Action::Library => self.ui(|app| app.global::<Nav>().invoke_go(Page::Library)),
+            kalulu_home::Action::Local => local(self),
+            kalulu_home::Action::Browse => match (&shelf.browse_id, &shelf.artist_id) {
+                (_, Some(id)) => {
+                    let title = shelf.header.clone().unwrap_or_default();
+                    self.show(Found::Artist(yt::Artist { id: id.clone(), title, thumbnail: shelf.thumbnail.clone(), ..Default::default() }))
+                }
+                (Some(id), _) if id.starts_with("VL") => {
+                    self.show(Found::Playlist(yt::Playlist { id: id[2..].into(), title: shelf.title.clone(), ..Default::default() }))
+                }
+                (Some(id), _) => self.show(Found::Link(yt::Link { id: id.clone(), title: shelf.title.clone(), params: shelf.params.clone(), ..Default::default() })),
+                _ => local(self),
+            },
+        }
+    }
+
+    fn load_more_home(&self) {
+        if self.home.view().loading_more {
+            return;
+        }
+        let home = self.home.clone();
+        work(move || home.load_more(), |_, result| {
+            log("home", result);
         });
     }
 

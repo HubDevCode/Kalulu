@@ -114,6 +114,22 @@ export struct Row {
     items: [Item],
 }
 
+// Una riga della home.
+export struct HomeShelf {
+    key: string,
+    title: string,
+    // La scritta piccola sopra al titolo e l'immagine accanto.
+    label: string,
+    thumb: Song,
+    pictured: bool,
+    // 0 accesso rapido, 1 carosello, 2 pagine di brani, 3 umori, 4 elenco.
+    style: int,
+    rows: int,
+    // 0 niente, 1 apre, 2 suona tutto, 3 casuale.
+    action: int,
+    items: [Item],
+}
+
 // Ciò che il DJ sa di un brano.
 export struct DeckInfo {
     tempo: string,

@@ -1,4 +1,4 @@
-import { Song, Item, Kind, Row, DeckInfo } from "theme.slint";
+import { Song, Item, Kind, Row, HomeShelf, DeckInfo } from "theme.slint";
 
 export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads, history }
 
@@ -129,14 +129,17 @@ export global Mixing {
 
 // Ciò che si sfoglia.
 export global Catalog {
-    in property <[Item]> quick;
+    in property <[HomeShelf]> shelves;
+    // C'è altro da caricare in fondo.
+    in property <bool> more-home;
+    callback load-more-home();
+    callback shelf-action(string);
+    // Il dado dell'accesso rapido.
+    callback surprise();
     // I filtri in cima alla home: quello scelto, -1 se nessuno.
     in property <[string]> chips;
     in property <int> chip: -1;
     callback choose-chip(int);
-    in property <[Song]> picks;
-    in property <[Item]> recent;
-    in property <[Row]> sections;
     in property <[Item]> library;
     // 0 dal più recente, 1 per titolo, 2 a mano.
     in-out property <int> library-sort;

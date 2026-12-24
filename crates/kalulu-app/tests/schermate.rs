@@ -63,8 +63,8 @@ fn schermate() {
         png.write_header().unwrap().write_image_data(&bytes).unwrap();
     };
     let (player, nav, look) = (app.global::<Player>(), app.global::<Nav>(), app.global::<Look>());
-    let album = app.global::<Catalog>().get_sections().row_data(0).unwrap().items.row_data(1).unwrap();
-    let artist = app.global::<Catalog>().get_recent().row_data(1).unwrap();
+    let album = app.global::<Catalog>().get_shelves().row_data(3).unwrap().items.row_data(1).unwrap();
+    let artist = app.global::<Catalog>().get_shelves().row_data(1).unwrap().items.row_data(1).unwrap();
 
     shot("home");
     // Più alta, per vedere anche le righe in basso.
@@ -93,6 +93,16 @@ fn schermate() {
     nav.set_page(Page::History);
     shot("cronologia");
     nav.set_page(Page::Search);
+    let found = app.global::<kalulu_app::Match>();
+    found.set_song(app.global::<Catalog>().get_songs().row_data(0).unwrap());
+    found.set_album("Mappe".into());
+    found.set_playable(true);
+    found.set_state(1);
+    shot("cerca-trovato");
+    found.set_state(2);
+    found.set_message("Impossibile identificare questo brano.".into());
+    shot("cerca-non-trovato");
+    found.set_state(0);
     for (name, phase, loud) in [("ascolta", 1, 0.7), ("riconosce", 2, 0.0)] {
         app.global::<Catalog>().set_hearing(phase);
         app.global::<Catalog>().set_loudness(loud);
@@ -213,6 +223,10 @@ fn schermate() {
         nav.invoke_go(page);
         shot(&format!("mobile-{name}"));
     }
+    nav.invoke_go(Page::Home);
+    window.set_size(PhysicalSize::new(412, 2000));
+    shot("mobile-home-intera");
+    window.set_size(PhysicalSize::new(412, 915));
     nav.invoke_show(album);
     shot("mobile-album");
     nav.invoke_show(artist);

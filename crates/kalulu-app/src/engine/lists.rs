@@ -102,7 +102,7 @@ fn address(place: &Place) -> Option<String> {
         Place::Spotify(From::Playlist(id), _) => format!("{SPOTIFY}/playlist/{id}"),
         Place::Spotify(From::Album(id), _) => format!("{SPOTIFY}/album/{id}"),
         Place::Spotify(From::Artist(id), _) => format!("{SPOTIFY}/artist/{id}"),
-        Place::Here(Found::Link(_)) | Place::Spotify(..) | Place::Folder(_) => return None,
+        Place::Here(Found::Link(_)) | Place::Spotify(..) | Place::Folder(_) | Place::Shelf(_) => return None,
     })
 }
 
@@ -309,7 +309,7 @@ impl Engine {
         self.ui(|app| app.global::<Nav>().invoke_show(item));
     }
 
-    fn play_shuffled(&self, songs: Vec<yt::Song>) {
+    pub(super) fn play_shuffled(&self, songs: Vec<yt::Song>) {
         // Se il casuale resta acceso da una coda all'altra lo è già.
         let kept = self.saved.borrow().player.keep_shuffle && self.state.borrow().queue.is_shuffled();
         let start = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
