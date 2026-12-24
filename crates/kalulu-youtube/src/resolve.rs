@@ -3,6 +3,7 @@
 use crate::catalog::{Hints, Need, Profile, Request, Transport, find, select};
 use crate::format::{AudioQuality, Format, best_audio};
 use crate::health::{Failure as Fault, Scope};
+use crate::live::{Live, Source};
 use crate::media::{Download, Failure, Origin, Renew};
 use crate::player::{PlayerResponse, Reason, Tracking, sabr_id};
 use crate::sabr::{Bootstrap, PendingToken, checked_url};
@@ -43,6 +44,12 @@ pub struct Audio {
     pub download: Download,
 }
 
+/// Quello che si è trovato: un brano, o una diretta.
+pub enum Opening {
+    Audio(Box<Audio>),
+    Live(Box<Live>),
+}
+
 const FIRST_BYTES: Duration = Duration::from_secs(12);
 
 /// Accetta il base64 di YouTube, con o senza `=` finali.
@@ -55,12 +62,15 @@ enum Attempt {
     /// YouTube ha detto no: vale per il brano, non per il client.
     Refused(Reason, String),
     Failed(Fault, String),
+    /// Funziona, ma non è un brano.
+    Live(Box<Live>),
 }
 
 impl Attempt {
     fn text(&self) -> &str {
         match self {
             Attempt::Refused(_, s) | Attempt::Failed(_, s) => s,
+            Attempt::Live(_) => "è una diretta",
         }
     }
 }
@@ -76,7 +86,16 @@ struct Ready {
 
 impl YouTube {
     /// Trova l'audio di un brano e comincia a scaricarlo. Torna appena arrivano i primi byte.
+    /// Una diretta è un errore: vedi [`YouTube::open_any`].
     pub fn open(&self, video_id: &str, options: &Options) -> Result<Audio, Error> {
+        match self.open_any(video_id, options)? {
+            Opening::Audio(audio) => Ok(*audio),
+            Opening::Live(_) => Err(Error::Unplayable("è una diretta".into())),
+        }
+    }
+
+    /// Come [`YouTube::open`], ma accetta anche le dirette.
+    pub fn open_any(&self, video_id: &str, options: &Options) -> Result<Opening, Error> {
         crate::video_id(video_id)?;
         let visitor = self.session.visitor().ok();
         let authenticated = self.session.authenticated();
@@ -117,7 +136,11 @@ impl YouTube {
             match self.attempt(profile, video_id, options, &request) {
                 Ok(audio) => {
                     self.health.success(profile.id, Some(scope));
-                    return Ok(audio);
+                    return Ok(Opening::Audio(audio.into()));
+                }
+                Err(Attempt::Live(live)) => {
+                    self.health.success(profile.id, Some(scope));
+                    return Ok(Opening::Live(live));
                 }
                 Err(why) => {
                     failures.push(format!("{} ({})", profile.id, why.text()));
@@ -129,6 +152,7 @@ impl YouTube {
                         Attempt::Failed(fault, _) => {
                             self.health.failure(profile.id, fault, Some(scope))
                         }
+                        Attempt::Live(_) => {}
                     }
                 }
             }
@@ -422,12 +446,41 @@ impl YouTube {
             });
         }
         if response.is_live() {
-            return Err(Attempt::Refused(
-                Reason::Unavailable,
-                "le dirette non sono ancora supportate".into(),
-            ));
+            return Err(self.live(profile, id, response, token));
         }
         Ok(response)
+    }
+
+    /// Non tutti i client danno le dirette in HLS: chi non lo fa lascia il posto al prossimo.
+    fn live(
+        &self,
+        profile: &Profile,
+        id: &str,
+        response: PlayerResponse,
+        token: Option<&str>,
+    ) -> Attempt {
+        let url = response
+            .streaming_data
+            .hls_manifest_url
+            .and_then(|url| manifest_url(&url));
+        let Some(url) = url else {
+            return Attempt::Refused(Reason::Unavailable, "la diretta non ha l'audio".into());
+        };
+        let details = response.video_details.unwrap_or_default();
+        let source = Source {
+            agent: self.session.agent.clone(),
+            headers: profile.client.media_headers(),
+            url,
+        };
+        let kind = if token.is_some() { "po" } else { "nopo" };
+        Attempt::Live(Box::new(Live::new(
+            source,
+            id,
+            details.title,
+            details.author,
+            format!("{}__{kind}", profile.id),
+            response.playback_tracking,
+        )))
     }
 
     fn bootstrap(
@@ -609,6 +662,24 @@ fn with_params(url: &str, token: Option<&str>) -> Option<String> {
     Some(url.into())
 }
 
+/// L'elenco di una diretta, solo dai server di Google e con il codice di riproduzione.
+fn manifest_url(url: &str) -> Option<String> {
+    let mut url = Url::parse(url).ok()?;
+    let host = url.host_str()?;
+    let google = ["googlevideo.com", "youtube.com"]
+        .iter()
+        .any(|h| host == *h || host.ends_with(&format!(".{h}")));
+    let path = url.path();
+    let manifest = path.starts_with("/manifest/") || path.starts_with("/api/manifest/");
+    if url.scheme() != "https" || !google || !manifest {
+        return None;
+    }
+    if !url.query_pairs().any(|(k, _)| k == "cpn") {
+        url.query_pairs_mut().append_pair("cpn", &nonce());
+    }
+    Some(url.into())
+}
+
 /// Codice casuale di 16 caratteri con cui YouTube riconosce un singolo ascolto.
 pub fn nonce() -> String {
     use std::hash::{BuildHasher, Hasher, RandomState};
@@ -648,6 +719,15 @@ mod tests {
             replace_n(&url, "Z").unwrap(),
             "https://r1.googlevideo.com/videoplayback?sn=1&n=Z&x=a%2Fb"
         );
+    }
+
+    #[test]
+    fn solo_dirette_di_google() {
+        let url =
+            manifest_url("https://manifest.googlevideo.com/api/manifest/hls_variant/x").unwrap();
+        assert!(url.contains("?cpn="));
+        assert!(manifest_url("https://example.com/api/manifest/x").is_none());
+        assert!(manifest_url("https://r1.googlevideo.com/videoplayback").is_none());
     }
 
     #[test]

@@ -3,7 +3,7 @@
 use crate::cache::{AudioCache, Meta};
 use crate::decoder::Media;
 use kalulu_youtube::pages::Song;
-use kalulu_youtube::{AudioQuality, Failure, Options, Tracking, YouTube};
+use kalulu_youtube::{AudioQuality, Failure, Opening, Options, Tracking, YouTube};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,6 +20,8 @@ pub enum OpenError {
 pub enum Body {
     File(PathBuf),
     Stream(Box<kalulu_youtube::Audio>),
+    /// Una diretta: non ha durata, non si salta e non si tiene.
+    Live(Box<kalulu_youtube::Live>),
 }
 
 /// Un brano pronto da ascoltare, anche se non ancora tutto scaricato.
@@ -33,6 +35,7 @@ impl Opened {
         Ok(match &self.body {
             Body::File(path) => Box::new(std::fs::File::open(path)?),
             Body::Stream(audio) => Box::new(audio.download.reader()),
+            Body::Live(live) => Box::new(live.reader()),
         })
     }
 
@@ -40,13 +43,14 @@ impl Opened {
         match &self.body {
             Body::File(_) => true,
             Body::Stream(audio) => audio.download.is_complete(),
+            Body::Live(_) => false,
         }
     }
 
     /// Parte già pronta, da 0 a 1.
     pub fn progress(&self) -> f64 {
         match &self.body {
-            Body::File(_) => 1.0,
+            Body::File(_) | Body::Live(_) => 1.0,
             Body::Stream(audio) => audio.download.progress(),
         }
     }
@@ -55,6 +59,7 @@ impl Opened {
         match &self.body {
             Body::File(_) => None,
             Body::Stream(audio) => audio.download.failure(),
+            Body::Live(live) => live.failure(),
         }
     }
 
@@ -62,6 +67,7 @@ impl Opened {
         match &self.body {
             Body::File(_) => None,
             Body::Stream(audio) => Some(&audio.profile),
+            Body::Live(live) => Some(&live.profile),
         }
     }
 
@@ -69,7 +75,12 @@ impl Opened {
         match &self.body {
             Body::File(_) => None,
             Body::Stream(audio) => audio.tracking.as_ref(),
+            Body::Live(live) => live.tracking.as_ref(),
         }
+    }
+
+    pub fn is_live(&self) -> bool {
+        matches!(self.body, Body::Live(_))
     }
 }
 
@@ -164,7 +175,25 @@ impl Library for Online {
             excluded: excluded.clone(),
             ..Default::default()
         };
-        let audio = self.youtube.open(&song.id, &options).map_err(refused)?;
+        let audio = match self
+            .youtube
+            .open_any(&song.id, &options)
+            .map_err(refused)?
+        {
+            Opening::Audio(audio) => audio,
+            Opening::Live(live) => {
+                let meta = Meta {
+                    title: live.title.clone(),
+                    author: live.author.clone(),
+                    mime_type: "application/x-mpegURL".into(),
+                    ..Default::default()
+                };
+                return Ok(Opened {
+                    meta,
+                    body: Body::Live(live),
+                });
+            }
+        };
         let format = &audio.format;
         let meta = Meta {
             title: audio.title.clone(),
@@ -178,7 +207,7 @@ impl Library for Online {
         };
         Ok(Opened {
             meta,
-            body: Body::Stream(Box::new(audio)),
+            body: Body::Stream(audio),
         })
     }
 
@@ -246,5 +275,29 @@ impl Library for Online {
             // La prossima volta si riscarica.
             (_, None) => self.cache.remove(&song.id),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decoder::{Decoder, RATE};
+
+    /// `DIRETTA=codice cargo test -p kalulu-player -- --ignored diretta_dal_vivo --nocapture`
+    #[test]
+    #[ignore = "usa la rete"]
+    fn diretta_dal_vivo() {
+        let id = std::env::var("DIRETTA").unwrap_or_else(|_| "4xDzrJKXOOY".into());
+        let youtube = YouTube::new(kalulu_youtube::Locale::system(), None);
+        let Opening::Live(live) = youtube.open_any(&id, &Options::default()).unwrap() else {
+            panic!("non è una diretta");
+        };
+        println!("{} di {}, con {}", live.title, live.author, live.profile);
+        let mut decoder = Decoder::open(Box::new(live.reader())).unwrap();
+        let mut frames = Vec::new();
+        while frames.len() < 20 * RATE as usize && decoder.next(&mut frames).unwrap() {}
+        let loudest = frames.iter().map(|f| f[0].abs()).fold(0.0, f32::max);
+        println!("{} istanti, picco {loudest}", frames.len());
+        assert!(frames.len() >= 20 * RATE as usize && loudest > 0.01);
     }
 }
