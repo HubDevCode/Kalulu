@@ -87,7 +87,7 @@ export component MobileBars inherits Rectangle {
     height: Bars.all;
     // Tirata giù la pastiglia se ne va, e con lei la musica: come in Meld conta metà strada, o il lancio.
     property <length> sink;
-    property <bool> sinking;
+    property <bool> sinking <=> Rise.sinking;
     property <bool> gone;
     property <length> down: root.sinking ? root.sink : root.gone ? Bars.all : 0px;
     animate down { duration: root.sinking ? 0ms : 300ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
@@ -139,7 +139,7 @@ export component MobileBars inherits Rectangle {
                         root.sink = clamp(by, 0px, Bars.all);
                         root.sinking = by > 0px;
                         Rise.at = clamp(-by / root.way, 0.001, 0.999);
-                        Rise.pulling = by <= 0px;
+                        Rise.pulling = by < 0px;
                     }
                     let-go(by, speed) => {
                         if by > 0px && speed > -0.25 && (speed > 0.25 || by > Bars.all / 2) {

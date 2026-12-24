@@ -6,6 +6,8 @@ export global Rise {
     in-out property <bool> pulling;
     // Da 0, mini player, a 1, player grande.
     in-out property <float> at;
+    // Il mini player va giù per chiudersi: quello grande non c'entra.
+    in-out property <bool> sinking;
 }
 
 export component Puller inherits SwipeGestureHandler {

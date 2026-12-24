@@ -347,7 +347,7 @@ fn il_dito() {
     phone.tap(200.0, 130.0);
     phone.rest(500);
     assert!(cinema.get_controls(), "un tocco non li rimostra");
-    phone.tap(48.0, 40.0);
+    phone.tap(48.0, 72.0);
     assert!(!cinema.get_open() && nav.get_expanded(), "non si esce dallo schermo intero");
     phone.window.set_size(PhysicalSize::new(412, 915));
     player.set_video_on(false);
