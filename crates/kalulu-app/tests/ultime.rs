@@ -51,6 +51,7 @@ fn the_last_features_talk_to_the_engine() {
     // Copertina animata.
     let motion = app.global::<Motion>();
     player.invoke_play(0);
+    stage.wait("primo brano", 10, || player.get_current() == 0);
     motion.set_covers(true);
     motion.set_videos(true);
     motion.set_artists(true);
@@ -58,9 +59,11 @@ fn the_last_features_talk_to_the_engine() {
     motion.invoke_changed_options();
     stage.wait("musica", 20, || player.get_playing());
     stage.wait("filmato al posto della copertina", 45, || player.get_film().size().width > 0);
-    let first = player.get_film().to_rgb8().unwrap();
-    stage.rest(700);
-    assert!(player.get_film().to_rgb8().unwrap().as_bytes() != first.as_bytes(), "il filmato è fermo");
+    // Deve cambiare molte volte, non solo una.
+    for turn in 0..60 {
+        let first = player.get_film().to_rgb8().unwrap();
+        stage.wait(&format!("immagine {turn}"), 10, || player.get_film().to_rgb8().is_some_and(|f| f.as_bytes() != first.as_bytes()));
+    }
     nav.set_expanded(true);
     stage.shot("filmato");
     nav.set_expanded(false);
@@ -115,7 +118,8 @@ fn the_last_features_talk_to_the_engine() {
     assert!(post(port, "/mcp", &key, "{}").starts_with("HTTP/1.1 401"));
     outside.set_enabled(false);
     outside.invoke_changed_options();
-    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+    // La porta si libera in un altro thread.
+    stage.wait("server spento", 3, || std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
 
     // Il riepilogo ha bisogno di un ascolto, che conta dopo trenta secondi.
     motion.set_covers(false);

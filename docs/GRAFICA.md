@@ -71,7 +71,7 @@ Stessa finestra e stesso stato del desktop: sotto i 700 px di larghezza l'app pr
 - **Libreria:** con lo stile vinile i dischi si alternano a destra e a sinistra.
 - **Player:** testi, coda e menu del brano sono pannelli che salgono dal basso.
 
-Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Catalog` (ciò che si sfoglia), `Nav` (dove si è), `Lists` e `Imports` (playlist e scarichi) in `state.slint`; `Lyrics`, `Sound`, `Stats`, `Together`, `Accounts` e `Options` nei loro file. Ogni parte ha il suo modulo in `src/engine`.
+Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Catalog` (ciò che si sfoglia), `Nav` (dove si è), `Lists` e `Imports` (playlist e scarichi) in `state.slint`; `Lyrics`, `Sound`, `Stats`, `Together`, `Accounts` e `Options` nei loro file; `Devices`, `Motion`, `Recap`, `Outside`, `Translator` e `Help` in `extra.slint`. Ogni parte ha il suo modulo in `src/engine`.
 
 ## Tocchi presi da Meld
 
@@ -80,8 +80,11 @@ Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Cata
 - **Titoli lunghi:** scorrono tre volte, poi si fermano (`Marquee`). Le attese hanno la sagoma di ciò che arriva (`SkeletonRows`).
 - **Liste:** ricerca, ordine e scelta di più brani. Sul telefono, un brano trascinato a destra suona dopo, a sinistra va in coda.
 - **Coriandoli** quando si segue un artista. **Nero puro** per gli schermi OLED.
+- **Copertine che si muovono:** copertine animate, videoclip e filmati degli artisti prendono il posto dell'immagine, anche al centro del vinile. Spente all'inizio, come in Meld.
+- **Riepilogo dell'anno:** capitoli che vanno avanti da soli, con la loro musica; alla fine torna la coda di prima. Da dicembre c'è l'invito nella home.
+- **Libreria a mano:** le caselle si trascinano dal tasto con le tre righe.
 - **Finestra piccola:** sotto i 300 px di altezza restano solo i comandi.
-- **Tasti:** spazio, frecce, `f` schermo intero, `l` mi piace, `s` casuale, `r` ripeti, `q` coda, Ctrl+F cerca.
+- **Tasti:** gli stessi di Meld; l'elenco si apre con Ctrl+/.
 
 ## Ordine della home (da `HomeShelfBuilder.kt`)
 

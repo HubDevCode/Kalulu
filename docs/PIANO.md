@@ -52,7 +52,7 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [x] Device Connect (`kalulu-connect`): provato solo tra due copie di Kalulu su localhost, mai con un Meld vero. Le versioni di Meld senza codice di abbinamento non si collegano; il riporto della musica non passa lo scrobbling già iniziato
 - [x] Google Cast, DLNA, Sonos, FCast (`kalulu-cast`): provati solo con apparecchi finti su localhost. Si trasmette solo l'audio; velocità, tono, equalizzatore e dissolvenze là non valgono
 - [x] Copertine animate, immagini e filmati degli artisti, Canvas di Spotify, videoclip (`kalulu-visuals`, `YouTube::video`): Apple e YouTube provati dal vivo. Il videoclip usa solo i client con indirizzo diretto, non SABR; il Canvas con l'account è da provare
-- [x] Riepilogo dell'anno (`Recap` in `kalulu-core`), statistiche con periodi, mappa e ascolti di Last.fm, alias degli artisti (`kalulu-data`). Provati con dati finti. Il riepilogo dice quale brano far sentire in ogni capitolo, ma non lo suona da solo; gli ascolti si contano nel fuso di adesso, non in quello in cui sono stati fatti
+- [x] Riepilogo dell'anno (`Recap` in `kalulu-core`), statistiche con periodi, mappa e ascolti di Last.fm, alias degli artisti (`kalulu-data`). Provati con dati finti. Gli ascolti si contano nel fuso di adesso, non in quello in cui sono stati fatti
 - [x] API remota (`kalulu-remote`): ricerca, playlist e riproduzione per script e assistenti, in JSON o come strumenti MCP; una chiave per programma, solo da questo computer se non si apre alla rete
 - [x] Cose da programma del computer (`kalulu-desktop`): link di YouTube, Meld e `kalulu://`, scorciatoie, controllo delle versioni su GitHub, una sola copia aperta, colori di Matugen, resoconti degli errori. I pacchetti si scaricano dalla pagina: su Linux non li installa neanche Meld. I tasti si riconoscono dal carattere che scrivono, non dalla posizione; un arresto fuori da Rust (per esempio in FFmpeg) non lascia resoconto
 - [ ] Testi: Lyprio (vuole una chiave privata di Metrolist), pronuncia del thai senza rete
@@ -61,9 +61,11 @@ Non si portano per ora: Android, iOS e quello che esiste solo lì (widget, Andro
 
 Limiti da sapere:
 
+- Il controllo delle versioni nuove è scritto ma non collegato: serve il nome del progetto su GitHub.
+- `assets/kalulu.desktop` apre i link `kalulu://`, ma va installato a mano finché non c'è un pacchetto.
+- Comandando un altro dispositivo, una lista di Spotify si avvia tutta dal menu e non da un brano a scelta.
 - Trasmissione e Device Connect non sono mai stati provati con dispositivi veri.
 - L'importazione da Amazon e quella dei backup di altre app sono provate solo con dati costruiti a mano.
 - `Conversion` e `send_likes` in `kalulu-core` non hanno una prova dedicata.
-- Le novità delle versioni arrivano in Markdown: a mostrarle pensa la grafica.
 
 Da provare con un account vero, che qui non c'era: tutto l'accesso a Spotify e a Google.

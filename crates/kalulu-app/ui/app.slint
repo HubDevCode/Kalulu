@@ -273,6 +273,8 @@ component SidePanel inherits Rectangle {
         Cover { height: root.tall ? 264px : 200px; song: Player.song; playing: Player.playing; progress: Player.progress; }
         VerticalLayout {
             spacing: 4px;
+            vertical-stretch: 0;
+            alignment: start;
             Marquee { text: Player.song.title; size: 22px; weight: 600; }
             Label { text: Player.song.artist; color: Theme.primary; }
         }

@@ -4,7 +4,7 @@ Client musicale scritto in Rust: la libreria di Spotify e l'audio di YouTube Mus
 
 È la riscrittura in Rust di [Meld](https://github.com/FrancescoGrazioso/Meld), con le stesse funzioni e la stessa logica, ma con una grafica propria.
 
-> **Stato:** si usa. Funzionano ascolto, home, ricerca, libreria, playlist, testi, equalizzatore, DJ Mixer, scarichi, importazione, statistiche e le schermate per Insieme, Spotify, YouTube Music, Last.fm e Discord. Gli accessi con un account vero non sono ancora stati provati. Mancano Device Connect, Cast, copertine animate e la versione Android: l'elenco è in [docs/PIANO.md](docs/PIANO.md).
+> **Stato:** si usa, sul computer. Dentro c'è quasi tutto Meld: ascolto, home, ricerca, libreria, playlist, testi, equalizzatore, DJ Mixer, scarichi, importazione, statistiche, riepilogo dell'anno, copertine animate, TV e casse, altri dispositivi, comandi da altri programmi. Non sono ancora stati provati gli accessi con un account vero e gli apparecchi veri. Mancano la versione Android, i testi di Lyprio, la pronuncia del thai e il controllo delle versioni nuove: l'elenco è in [docs/PIANO.md](docs/PIANO.md).
 
 ## Obiettivi
 

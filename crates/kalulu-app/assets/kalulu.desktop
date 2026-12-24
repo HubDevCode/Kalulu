@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kalulu
+Comment=Musica da YouTube Music e Spotify
+Exec=kalulu %u
+Icon=kalulu
+Categories=AudioVideo;Audio;Player;
+MimeType=x-scheme-handler/kalulu;x-scheme-handler/metrolist;
+StartupWMClass=kalulu

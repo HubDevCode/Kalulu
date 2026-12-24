@@ -136,7 +136,7 @@ fn schermate() {
     shot("dj");
     nav.set_page(Page::Settings);
     shot("impostazioni");
-    window.set_size(PhysicalSize::new(SIZE.0, 3600));
+    window.set_size(PhysicalSize::new(SIZE.0, 5400));
     shot("impostazioni-intere");
     window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
     nav.set_setup(true);

@@ -1,7 +1,7 @@
 //! Copertine animate, videoclip e filmati degli artisti.
 
 use super::*;
-use kalulu_player::film::Film;
+use kalulu_player::film::{Film, Picture};
 use kalulu_visuals::{Clip, Settings, Source};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 
@@ -9,6 +9,8 @@ use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 const SIDE: u32 = 480;
 /// Al massimo venticinque immagini al secondo.
 const FRAME: Duration = Duration::from_millis(38);
+/// Immagini pronte in anticipo: circa mezzo secondo, una ventina di MB.
+const AHEAD: usize = 14;
 /// Dopo una pausa così lunga (la rete, il computer sospeso) l'orologio riparte da qui.
 const LATE: Duration = Duration::from_millis(500);
 
@@ -56,38 +58,66 @@ impl Reel {
     }
 }
 
-fn run(source: &str, clip: &Clip, stop: &Arc<AtomicBool>, paused: &AtomicBool, show: Show) -> Result<(), sound::decoder::Error> {
+/// Legge le immagini in anticipo; ognuna dice da quale pezzo viene.
+fn read(
+    source: &str,
+    clip: &Clip,
+    stop: &AtomicBool,
+    out: &std::sync::mpsc::SyncSender<(usize, Picture)>,
+) -> Result<(), sound::decoder::Error> {
     let mut film = Film::open(source, &clip.headers, SIDE)?;
-    let busy = Arc::new(AtomicBool::new(false));
     let parts = if clip.parts.is_empty() { vec![(0, u64::MAX)] } else { clip.parts.clone() };
     for turn in 0.. {
         let (from, to) = parts[turn % parts.len()];
         if turn > 0 || from > 0 {
             film.seek(from)?;
         }
-        let mut clock: Option<(Instant, u64)> = None;
-        let mut last = None;
+        let mut last: Option<u64> = None;
         while let Some(picture) = film.next()? {
             if picture.at_ms >= to {
                 break;
-            }
-            while paused.load(Relaxed) && !stop.load(Relaxed) {
-                std::thread::sleep(Duration::from_millis(100));
-                clock = None;
-            }
-            if stop.load(Relaxed) {
-                return Ok(());
             }
             if last.is_some_and(|l| picture.at_ms.saturating_sub(l) < FRAME.as_millis() as u64) {
                 continue;
             }
             last = Some(picture.at_ms);
-            let (start, first) = *clock.get_or_insert((Instant::now(), picture.at_ms));
-            let due = start + Duration::from_millis(picture.at_ms.saturating_sub(first));
-            std::thread::sleep(due.saturating_duration_since(Instant::now()));
-            if due.elapsed() > LATE {
+            if stop.load(Relaxed) || out.send((turn, picture)).is_err() {
+                return Ok(());
+            }
+        }
+        // Un filmato di una sola immagine non deve girare a vuoto.
+        if last.is_none_or(|l| l <= from) {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        if stop.load(Relaxed) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn run(source: &str, clip: &Clip, stop: &Arc<AtomicBool>, paused: &AtomicBool, show: Show) -> Result<(), sound::decoder::Error> {
+    let (out, pictures) = std::sync::mpsc::sync_channel(AHEAD);
+    std::thread::scope(|threads| {
+        let reader = threads.spawn(move || read(source, clip, stop, &out));
+        let busy = Arc::new(AtomicBool::new(false));
+        let mut clock: Option<(Instant, usize, u64)> = None;
+        for (turn, picture) in pictures {
+            while paused.load(Relaxed) && !stop.load(Relaxed) {
+                std::thread::sleep(Duration::from_millis(100));
                 clock = None;
             }
+            if stop.load(Relaxed) {
+                break;
+            }
+            let (start, _, first) = match clock {
+                Some(c) if c.1 == turn => c,
+                // Un pezzo nuovo comincia subito dopo quello di prima.
+                _ => (Instant::now() + clock.map_or(Duration::ZERO, |_| FRAME), turn, picture.at_ms),
+            };
+            let due = start + Duration::from_millis(picture.at_ms.saturating_sub(first));
+            std::thread::sleep(due.saturating_duration_since(Instant::now()));
+            clock = (due.elapsed() < LATE).then_some((start, turn, first));
             // Se la grafica è indietro questa immagine si salta.
             if busy.swap(true, Relaxed) {
                 continue;
@@ -101,15 +131,8 @@ fn run(source: &str, clip: &Clip, stop: &Arc<AtomicBool>, paused: &AtomicBool, s
                 }
             });
         }
-        // Un filmato di una sola immagine non deve girare a vuoto.
-        if clock.is_none() || last.is_none_or(|l| l <= from) {
-            std::thread::sleep(Duration::from_secs(1));
-        }
-        if stop.load(Relaxed) {
-            break;
-        }
-    }
-    Ok(())
+        reader.join().unwrap_or(Ok(()))
+    })
 }
 
 pub(super) fn connect(app: &App) {
