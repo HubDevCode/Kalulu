@@ -136,3 +136,26 @@ Il codice di Meld decide i casi particolari: doppioni, sezioni nascoste, riordin
 ## Configurazione iniziale
 
 Benvenuto → lingua e testi → **stile copertina** → riproduzione e **transizioni** → account (facoltativi) → fine.
+
+## Leggerezza
+
+Ogni fotogramma ridisegna tutta la finestra: contano quanti sono e che cosa c'è dentro.
+
+- **Un orologio solo.** Ciò che si muove con la musica legge `Clock.ms` (33 ms quando c'è da vedere, 50 altrimenti) o `Clock.slow` (100 ms). Lo muove `engine/pulse.rs`, che consegna insieme anche scene, Canvas e video. Niente `Timer` né `animation-tick()` sparsi: sfasati, sommano i loro fotogrammi.
+- **Niente `animate` su un valore che cambia di continuo**: non finisce mai e tiene lo schermo alla sua frequenza massima.
+- **Niente `opacity`, né `clip` con angoli tondi, attorno a cose in movimento**: con più figli dentro diventano un foglio a parte rifatto a ogni fotogramma. La trasparenza va nei colori o nella singola immagine.
+- **Ciò che è coperto non si disegna**: `covered` in `app.slint`, `visible` sulle righe del testo fuori vista.
+- Al massimo 60 disegni al secondo, anche su schermi più veloci (`rest_between_frames`).
+
+Si misura con `strumenti/consumi.py` (prova `animazioni`, circa un minuto). La colonna `GHz` conta i cicli veri: la percentuale inganna, perché il processore rallenta quando ha poco da fare.
+
+Schermo a 165 Hz, percentuale di un core su venti, prima → dopo:
+
+| | Prima | Dopo |
+|---|---|---|
+| Home con visualizer e testo | 59 | 32 |
+| Home senza visualizer | 47 | 22 |
+| Player grande, vinile e testo | 64 | 25 |
+| Player grande, solo vinile | 43 | 8 |
+| Equalizzatore | 44 | 27 |
+| Visualizer a tutto schermo | 104 | 37 |

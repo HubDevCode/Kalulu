@@ -159,7 +159,11 @@ export component Vinyl inherits Rectangle {
     in property <bool> arm: true;
     in property <float> progress;
     // Tempo del giro, fermo in pausa.
-    property <angle> turn: mod(Clock.ms * 0.18, 360) * 1deg;
+    property <angle> turn: mod((root.sample ? root.own : Clock.ms) * 0.18, 360) * 1deg;
+    // Un esempio da guardare: gira anche se non suona niente.
+    in property <bool> sample;
+    property <int> own;
+    Timer { interval: 33ms; running: root.sample && root.visible; triggered => { root.own = mod(root.own + 33, 360000); } }
 
     disc := Rectangle {
         width: min(root.width, root.height);
