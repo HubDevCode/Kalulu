@@ -14,6 +14,9 @@ const POLL: Duration = Duration::from_millis(15);
 const MAX_MESSAGE: usize = 256 * 1024;
 
 fn connect(url: &str) -> Result<tungstenite::WebSocket<MaybeTlsStream<TcpStream>>, Error> {
+    // Nel programma ci sono due librerie di cifratura e rustls non sa quale usare: si sceglie qui.
+    // Se qualcuno ha già scelto va bene quella.
+    rustls::crypto::aws_lc_rs::default_provider().install_default().ok();
     let request = url.into_client_request()?;
     let (uri, bad) = (request.uri(), || {
         Error::Io(io::ErrorKind::InvalidInput.into())

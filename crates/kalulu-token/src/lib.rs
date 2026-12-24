@@ -1,7 +1,9 @@
 //! Token per gli ascolti che YouTube concede solo ai browser. Li crea la pagina nascosta di
-//! `main.rs`, che parte quando serve e si chiude dopo un po' che non serve più.
+//! `page.rs`, in un processo a parte, che parte quando serve e si chiude dopo un po' che non serve più.
 
 mod challenge;
+mod login;
+mod page;
 
 use kalulu_youtube::catalog::TokenKind;
 use kalulu_youtube::{TokenProvider, Tokens};
@@ -44,7 +46,7 @@ impl Drop for Page {
 impl Page {
     fn open(program: &PathBuf) -> Made<Self> {
         let command = Command::new(program)
-            .arg(AGENT)
+            .args([HIDDEN, AGENT])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -117,18 +119,39 @@ pub enum Login {
     Unavailable,
 }
 
-/// Se accanto all'app c'è il programma che apre la finestra di accesso.
+const HIDDEN: &str = "--pagina-nascosta";
+const ENTER: &str = "--accedi";
+/// Il programma sa fare da pagina: si può rilanciare lui stesso, senza cercarne un altro.
+static SERVES: AtomicBool = AtomicBool::new(false);
+
+/// Da chiamare per prima cosa in `main`: se questo processo è stato lanciato per una pagina, fa solo quella.
+/// GTK e WebKit restano così fuori dal processo della musica: se cadono, quella va avanti.
+pub fn serve_if_asked() {
+    let mut words = std::env::args().skip(1);
+    match (words.next().as_deref(), words.next()) {
+        (Some(HIDDEN), Some(agent)) => page::open(&agent),
+        (Some(ENTER), Some(site)) => login::open(&site),
+        _ => SERVES.store(true, Relaxed),
+    }
+}
+
+/// Se si può aprire la finestra di accesso.
 pub fn can_login() -> bool {
-    beside_app().is_file()
+    beside_app().exists()
 }
 
 fn beside_app() -> PathBuf {
+    if SERVES.load(Relaxed) {
+        // Vale anche se intanto il file è stato sostituito da una versione nuova.
+        let own = PathBuf::from("/proc/self/exe");
+        return if own.exists() { own } else { std::env::current_exe().unwrap_or_default() };
+    }
     std::env::current_exe().unwrap_or_default().with_file_name("kalulu-token")
 }
 
 /// Apre il sito vero (`google` o `spotify`) e aspetta che si entri. Può durare minuti.
 pub fn login(site: &str) -> Login {
-    let command = Command::new(beside_app()).args(["--accedi", site]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+    let command = Command::new(beside_app()).args([ENTER, site]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let Ok(mut child) = command else { return Login::Unavailable };
     // Tenerlo aperto dice alla finestra che Kalulu c'è ancora.
     let input = child.stdin.take();

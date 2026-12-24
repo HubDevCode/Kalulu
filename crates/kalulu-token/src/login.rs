@@ -1,7 +1,7 @@
 //! La finestra per accedere: mostra il sito vero e, appena si è entrati, ne legge i cookie.
 //! Non tiene niente sul disco: chiusa la finestra, resta solo ciò che si è chiesto.
 
-use crate::{NO_WEBKIT, Pointer, function};
+use crate::page::{NO_WEBKIT, Pointer, function};
 use libloading::Library;
 use serde_json::json;
 use std::cell::{Cell, RefCell};

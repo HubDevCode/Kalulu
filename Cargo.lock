@@ -3077,6 +3077,7 @@ dependencies = [
  "kalulu-data",
  "kalulu-player",
  "kalulu-youtube",
+ "rustls",
  "serde",
  "tungstenite",
 ]

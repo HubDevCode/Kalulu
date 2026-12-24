@@ -1,4 +1,4 @@
-import { Theme, Wave, Brand } from "theme.slint";
+import { Theme, Wave } from "theme.slint";
 import { Catalog } from "state.slint";
 import { LoadingShape } from "shapes.slint";
 
@@ -34,6 +34,8 @@ export component Bunny inherits Rectangle {
 export component BunnyButton inherits Rectangle {
     in property <length> size: 200px;
     property <float> pulse;
+    // I colori vengono dal tema, quindi dalla copertina: il coniglio si legge sempre sul suo fondo.
+    property <color> fill: Theme.primary-container;
     width: root.size * 1.5; height: root.size * 1.4;
     accessible-role: button;
     accessible-label: Catalog.hearing > 0 ? "Smetti di ascoltare" : "Riconosci un brano";
@@ -44,21 +46,21 @@ export component BunnyButton inherits Rectangle {
         property <float> part: mod(root.pulse + i / 3, 1);
         width: root.size * (1 + self.part * (0.18 + Catalog.loudness * 0.3)); height: self.width;
         border-radius: self.width / 2;
-        background: Brand.violet.with-alpha((1 - self.part) * 30%);
+        background: Theme.primary.with-alpha((1 - self.part) * 30%);
     }
     for scale in Catalog.hearing == 0 ? [1.2, 1.1] : []: Rectangle {
         width: root.size * scale; height: self.width;
         border-radius: self.width / 2;
         border-width: 1px;
-        border-color: Brand.violet.with-alpha(40%);
+        border-color: Theme.primary.with-alpha(40%);
     }
     if Catalog.hearing != 2: Rectangle {
         width: root.size * (tap.pressed ? 0.95 : 1); height: self.width;
         animate width { duration: 200ms; easing: ease-out-back; }
         border-radius: self.width / 2;
-        background: @linear-gradient(160deg, Brand.violet.brighter(14%) 0%, Brand.violet 60%, Brand.violet.darker(18%) 100%);
+        background: root.fill;
     }
-    if Catalog.hearing == 2: LoadingShape { width: root.size * 1.42; tint: Brand.violet; }
-    Bunny { width: root.size * 80%; phase: Catalog.hearing; loud: Catalog.loudness; }
+    if Catalog.hearing == 2: LoadingShape { width: root.size * 1.42; tint: root.fill; }
+    Bunny { ink: Theme.on-primary-container; width: root.size * 80%; phase: Catalog.hearing; loud: Catalog.loudness; }
     tap := TouchArea { mouse-cursor: pointer; clicked => { Catalog.recognize(); } }
 }
