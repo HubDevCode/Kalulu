@@ -76,12 +76,17 @@ pub(super) fn connect(app: &App) {
     });
 }
 
-fn day_of(at: i64) -> NaiveDate {
+pub(super) fn day_of(at: i64) -> NaiveDate {
     Local.timestamp_millis_opt(at).single().map(|t| t.date_naive()).unwrap_or_default()
 }
 
+/// L'ora, come 18:05.
+pub(super) fn clock_of(at: i64) -> String {
+    Local.timestamp_millis_opt(at).single().map(|t| t.format("%H:%M").to_string()).unwrap_or_default()
+}
+
 /// Il gruppo di un ascolto: oggi, ieri, questa settimana, la scorsa, poi i mesi.
-fn period(at: NaiveDate, today: NaiveDate) -> String {
+pub(super) fn period(at: NaiveDate, today: NaiveDate) -> String {
     let monday = today - chrono::Duration::days(today.weekday().num_days_from_monday().into());
     match (today - at).num_days() {
         ..=0 => "Oggi".into(),

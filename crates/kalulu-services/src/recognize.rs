@@ -285,18 +285,68 @@ fn parse(body: &Value) -> Option<Recognized> {
     })
 }
 
-fn same(song: &Song, found: &Recognized) -> bool {
-    let bare = |t: &str| {
-        t.to_lowercase()
-            .chars()
-            .filter(|c| c.is_alphanumeric())
-            .collect::<String>()
-    };
-    let (title, artist) = (bare(&found.title), bare(&found.artist));
-    let all: String = song.artists.iter().map(|a| a.name.as_str()).collect();
-    let artist_matches =
-        song.artists.iter().any(|a| bare(&a.name) == artist) || bare(&all) == artist;
-    !title.is_empty() && !artist.is_empty() && bare(&song.title) == title && artist_matches
+/// Solo lettere e numeri, minuscoli.
+fn bare(text: &str) -> String {
+    text.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Il titolo senza ciò che cambia da un servizio all'altro: ospiti, versioni, parentesi.
+fn core(title: &str) -> String {
+    let mut depth = 0;
+    let plain: String = title
+        .chars()
+        .filter(|c| {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => {
+                    depth -= 1;
+                    return false;
+                }
+                _ => {}
+            }
+            depth <= 0
+        })
+        .collect();
+    let mut plain = plain.to_lowercase();
+    for cut in [" - ", " feat", " ft.", " ft "] {
+        if let Some(at) = plain.find(cut).filter(|at| *at > 0) {
+            plain.truncate(at);
+        }
+    }
+    let short = bare(&plain);
+    if short.is_empty() { bare(title) } else { short }
+}
+
+/// I nomi di chi canta, uno per uno.
+fn names(artist: &str) -> Vec<String> {
+    let mut all = artist.to_lowercase();
+    for mark in [" feat. ", " feat ", " ft. ", " ft ", " & ", " x ", " and ", " e ", " with ", " vs. ", " vs ", ";", "/"] {
+        all = all.replace(mark, ",");
+    }
+    all.split(',').map(bare).filter(|n| !n.is_empty()).collect()
+}
+
+/// Quanto un brano di YouTube è quello riconosciuto: 0 per niente, 5 uguale.
+fn likeness(song: &Song, found: &Recognized) -> u8 {
+    let (title, full) = (core(&found.title), bare(&found.title));
+    if title.is_empty() {
+        return 0;
+    }
+    let (theirs, whole) = (core(&song.title), bare(&song.title));
+    let singers: Vec<String> = song.artists.iter().flat_map(|a| names(&a.name)).collect();
+    let near = |a: &str, b: &str| a == b || (a.len().min(b.len()) >= 4 && (a.contains(b) || b.contains(a)));
+    let artist = names(&found.artist).iter().any(|n| {
+        // Nei video il nome è spesso nel titolo.
+        singers.iter().any(|s| near(s, n)) || (n.len() >= 3 && whole.contains(n.as_str()))
+    });
+    match () {
+        _ if whole == full && artist => 5,
+        _ if theirs == title && artist => 4,
+        _ if whole.contains(&title) && artist => 3,
+        // Un nome scritto in un altro alfabeto: basta il titolo, se non è corto.
+        _ if whole == full && title.chars().count() >= 6 => 1,
+        _ => 0,
+    }
 }
 
 pub struct Recognizer {
@@ -319,23 +369,31 @@ impl Recognizer {
     /// Cerca il brano, lo collega a YouTube e lo aggiunge alla cronologia dei riconoscimenti.
     /// `None` se Shazam non lo conosce.
     pub fn recognize(&self, audio: &[i16]) -> Result<Option<Recognized>, Error> {
+        let found = self.identify(audio)?;
+        Ok(found.map(|found| self.locate(found)))
+    }
+
+    /// Chiede solo che brano è, senza cercarlo su YouTube.
+    pub fn identify(&self, audio: &[i16]) -> Result<Option<Recognized>, Error> {
         let signature = signature(audio);
         let mut attempt = 0;
-        let found = loop {
+        loop {
             match self.ask(&signature, audio.len()) {
                 Err(e) if e.kind == Kind::Retry && attempt < 2 => attempt += 1,
-                other => break other?,
+                other => return other,
             }
             std::thread::sleep(Duration::from_secs(attempt));
-        };
-        let Some(mut found) = found else {
-            return Ok(None);
-        };
-        if found.video_id.is_none() {
-            found.video_id = self.on_youtube(&found);
+        }
+    }
+
+    /// Trova il brano su YouTube e lo ricorda.
+    pub fn locate(&self, mut found: Recognized) -> Recognized {
+        // Il video che indica Shazam è spesso il videoclip: si preferisce il brano di YouTube Music.
+        if let Some(id) = self.on_youtube(&found) {
+            found.video_id = Some(id);
         }
         self.data.remember_recognition(&found).ok();
-        Ok(Some(found))
+        found
     }
 
     fn ask(&self, signature: &str, samples: usize) -> Result<Option<Recognized>, Error> {
@@ -403,27 +461,63 @@ impl Recognizer {
     }
 
     fn on_youtube(&self, found: &Recognized) -> Option<String> {
-        let query = format!("{} {}", found.title, found.artist);
-        for filter in [Filter::Songs, Filter::Videos] {
-            let items = self.youtube.search_only(query.trim(), filter).ok()?.items;
-            let song = items.into_iter().find_map(|i| {
-                if let Item::Song(s) = i {
-                    same(&s, found).then_some(s.id)
-                } else {
-                    None
+        let full = format!("{} {}", found.title, found.artist);
+        let title = found.title.split(['(', '[']).next().unwrap_or_default().trim();
+        let short = format!("{} {}", title, found.artist.split([',', '&']).next().unwrap_or_default().trim());
+        let mut searches = Vec::new();
+        if let Some(isrc) = &found.isrc {
+            searches.push((isrc.as_str(), Some(Filter::Songs)));
+        }
+        searches.push((full.trim(), Some(Filter::Songs)));
+        searches.push((full.trim(), Some(Filter::Videos)));
+        if short.trim() != full.trim() {
+            searches.push((short.trim(), Some(Filter::Songs)));
+        }
+        searches.push((full.trim(), None));
+        let mut best: Option<(u8, String)> = None;
+        for (query, filter) in searches {
+            // Una ricerca andata male non ferma le altre.
+            let items: Vec<Item> = match filter {
+                Some(filter) => self.youtube.search_only(query, filter).map(|r| r.items),
+                None => self.youtube.search(query).map(|all| all.into_iter().flat_map(|g| g.items).collect()),
+            }
+            .unwrap_or_default();
+            for item in items {
+                if let Item::Song(song) = item {
+                    let score = likeness(&song, found);
+                    if score > best.as_ref().map_or(0, |b| b.0) {
+                        best = Some((score, song.id));
+                    }
                 }
-            });
-            if song.is_some() {
-                return song;
+            }
+            if best.as_ref().is_some_and(|b| b.0 >= 3) {
+                break;
             }
         }
-        None
+        best.map(|b| b.1)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trova_il_brano_anche_se_e_scritto_diverso() {
+        let song = |title: &str, artists: &[&str]| Song {
+            title: title.into(),
+            artists: artists.iter().map(|a| kalulu_youtube::pages::ArtistRef { id: None, name: (*a).into() }).collect(),
+            ..Default::default()
+        };
+        let found = |title: &str, artist: &str| Recognized { title: title.into(), artist: artist.into(), ..Default::default() };
+        let score = |a: &Song, b: Recognized| likeness(a, &b);
+        assert_eq!(score(&song("Hello", &["Adele"]), found("Hello", "Adele")), 5);
+        assert_eq!(score(&song("Stay", &["The Kid LAROI", "Justin Bieber"]), found("Stay (feat. Justin Bieber)", "The Kid LAROI & Justin Bieber")), 4);
+        assert_eq!(score(&song("Creep (Remastered)", &["Radiohead"]), found("Creep - Radio Edit", "Radiohead")), 4);
+        assert_eq!(score(&song("Adele - Hello (Official Video)", &["AdeleVEVO"]), found("Hello", "Adele")), 3);
+        assert_eq!(score(&song("Hello", &["Lionel Richie"]), found("Hello", "Adele")), 0);
+        assert_eq!(score(&song("Someone Like You", &["Adele"]), found("Hello", "Adele")), 0);
+    }
 
     /// La stessa prova di Meld: rumore fisso, impronta nota.
     #[test]
@@ -476,5 +570,24 @@ mod tests {
             Data::in_memory().unwrap(),
         );
         println!("{:?}", recognizer.recognize(&audio));
+    }
+
+    /// Titoli scritti come li scrive Shazam, da ritrovare su YouTube Music.
+    #[test]
+    #[ignore = "usa la rete"]
+    fn dal_vivo_trova_su_youtube() {
+        let recognizer = Recognizer::new(YouTube::new(Locale::system(), None), Data::in_memory().unwrap());
+        for (title, artist) in [
+            ("Stay (feat. Justin Bieber)", "The Kid LAROI & Justin Bieber"),
+            ("Old Town Road (feat. Billy Ray Cyrus) [Remix]", "Lil Nas X"),
+            ("Blinding Lights", "The Weeknd"),
+            ("Zitti e buoni", "Måneskin"),
+            ("One More Time (Radio Edit)", "Daft Punk"),
+            ("LUNA (feat. ANNA)", "Shiva, Geolier"),
+        ] {
+            let found = recognizer.locate(Recognized { title: title.into(), artist: artist.into(), ..Default::default() });
+            println!("{title} -> {:?}", found.video_id);
+            assert!(found.video_id.is_some(), "{title}");
+        }
     }
 }

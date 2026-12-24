@@ -203,6 +203,8 @@ pub struct Engine {
     together: kalulu_together::Together,
     recognizer: Arc<kalulu_services::Recognizer>,
     hearing: RefCell<Option<Arc<AtomicBool>>>,
+    /// Il brano riconosciuto, finché lo si guarda.
+    matched: RefCell<Option<kalulu_services::Recognized>>,
     access: Access,
     /// I brani scelti nella lista aperta.
     chosen: RefCell<HashSet<String>>,
@@ -478,6 +480,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         together,
         recognizer: Arc::new(kalulu_services::Recognizer::new(youtube.clone(), data.clone())),
         hearing: Default::default(),
+        matched: Default::default(),
         access,
         undo: Default::default(),
         chosen: Default::default(),
@@ -1270,6 +1273,7 @@ impl Engine {
                 repaint(&model, |item| self.paint(&mut item.song));
             }
             self.paint_past(app);
+            self.paint_matches(app);
             let mut item = nav.get_item();
             if self.paint(&mut item.song) {
                 nav.set_item(item);
