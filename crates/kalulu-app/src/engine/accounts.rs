@@ -155,6 +155,11 @@ pub(super) struct Choices {
     pub thickness: f32,
     pub backdrop: i32,
     pub visualizer: i32,
+    pub show_style: i32,
+    pub show_palette: i32,
+    pub show_cover: bool,
+    pub show_dust: bool,
+    pub show_power: f32,
     pub line_on_player: bool,
     pub line_above: bool,
     pub hide_controls: bool,
@@ -230,6 +235,11 @@ impl Default for Choices {
             thickness: 4.0,
             backdrop: 2,
             visualizer: 0,
+            show_style: 0,
+            show_palette: 0,
+            show_cover: true,
+            show_dust: true,
+            show_power: 1.0,
             line_on_player: true,
             line_above: false,
             hide_controls: false,
@@ -433,6 +443,7 @@ impl Engine {
         look.set_line_above(c.line_above);
         look.set_hide_controls(c.hide_controls);
         app.global::<Sound>().set_visualizer(c.visualizer);
+        self.fill_show(app);
         let tone = theme::Tone { mode: c.mode, matugen: c.matugen, material_you: c.material_you, dynamic: c.dynamic, seed: c.seed, palette: c.palette };
         if theme::set_tone(tone) {
             recolor(app, app.global::<Player>().get_song().tint);

@@ -59,6 +59,11 @@ impl Ring {
             as usize
     }
 
+    /// Quanti istanti mancano perché si senta ciò che si scrive adesso.
+    pub fn waiting(&self) -> usize {
+        RING - self.space() + self.delay.load(Relaxed) as usize
+    }
+
     /// Scrive tutto: chi chiama ha controllato [`Ring::space`].
     pub fn write(&self, frames: &[Frame]) {
         let at = self.written.load(Relaxed);

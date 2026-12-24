@@ -26,5 +26,6 @@ pub use output::{Output, PipeWire, Silent};
 pub use player::{Continuation, Event, Player, Position, Repeat, Session, Settings, State, Status};
 pub use queue::{Entry, Queue};
 pub use speaker::{Cue, Speaker, SpeakerEvent};
+pub use decoder::RATE;
 pub use split::{SPLIT_RATE, Splitter};
 pub use tempo::RANGE as SPEED_RANGE;

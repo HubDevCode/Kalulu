@@ -101,7 +101,9 @@ impl Engine {
                 dialog(Dialog::Report);
             }
             Shortcut::Back => {
-                if nav.get_menu() {
+                if app.global::<crate::Show>().get_full() {
+                    self.set_show(false);
+                } else if nav.get_menu() {
                     nav.set_menu(false);
                 } else if nav.get_dialog() != Dialog::None {
                     nav.set_dialog(Dialog::None);
@@ -155,7 +157,7 @@ impl Engine {
             Shortcut::Queue => nav.invoke_go(Page::Queue),
             Shortcut::Devices => dialog(Dialog::Devices),
         }
-        if !nav.get_expanded() && app.window().is_fullscreen() {
+        if !nav.get_expanded() && !app.global::<crate::Show>().get_full() && app.window().is_fullscreen() {
             self.set_full(false);
         }
     }

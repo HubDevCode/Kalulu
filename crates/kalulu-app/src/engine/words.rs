@@ -2,6 +2,7 @@
 
 use super::track::{Slot, Track};
 use super::*;
+use crate::Show;
 use kalulu_lyrics::{Lyrics as Text, Line, Request, Side, Timing, Update, Word as Timed};
 use std::sync::atomic::AtomicU64;
 
@@ -292,13 +293,15 @@ impl Engine {
         self.ui(|app| {
             let (lyrics, sound) = (app.global::<Lyrics>(), app.global::<Sound>());
             let playing = self.state.borrow().playing;
-            let hear = playing && sound.get_watched();
+            let show = app.global::<Show>().get_watched();
+            let hear = playing && (sound.get_watched() || show);
             self.player.spectrum().show(hear);
+            self.pace_show();
             if !hear {
                 self.levels.iter().enumerate().for_each(|(i, _)| self.levels.set_row_data(i, 0.0));
             }
             let read = playing && lyrics.get_watched() && lyrics.get_synced();
-            if !hear && !read {
+            if !(playing && sound.get_watched()) && !read {
                 self.words.frames.stop();
             } else {
                 let words = read && lyrics.get_verses().iter().any(|v| v.words.row_count() > 0);

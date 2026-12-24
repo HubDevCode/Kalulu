@@ -61,6 +61,7 @@ pub fn build(asked: &Asked) -> (Vec<MenuEntry>, Vec<Vec<MenuEntry>>) {
             vec![Some(noted(20, "Ascolta insieme", "La stessa musica con chi vuoi", Action::Together))],
             vec![
                 Some(entry(21, "Equalizzatore", Action::Equalizer)),
+                Some(entry(24, "Visualizer", Action::Visualizer)),
                 Some(entry(22, "Velocità e tonalità", Action::Tempo)),
                 Some(entry(23, "Timer di spegnimento", Action::Sleep)),
             ],
@@ -98,7 +99,7 @@ mod tests {
         assert_eq!(groups[3], [Action::Artist, Action::Album]);
         let (_, player) = acts(Kind::Song, &known, true);
         assert_eq!(player[0], [Action::Artist, Action::Album, Action::Details]);
-        assert_eq!(player.last().unwrap(), &[Action::Equalizer, Action::Tempo, Action::Sleep]);
+        assert_eq!(player.last().unwrap(), &[Action::Equalizer, Action::Visualizer, Action::Tempo, Action::Sleep]);
         assert!(!player.concat().contains(&Action::PlayNext));
 
         let (tiles, artist) = acts(Kind::Artist, &About::default(), false);

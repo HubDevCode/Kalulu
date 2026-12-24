@@ -12,6 +12,7 @@ mod menu;
 mod poster;
 mod shapes;
 mod theme;
+mod visualizer;
 
 use slint::{Color, ComponentHandle, Model};
 

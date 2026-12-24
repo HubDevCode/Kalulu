@@ -505,7 +505,7 @@ impl Worker {
         if let Some(filters) = &mut self.filters {
             filters.process(block);
         }
-        self.spectrum.hear(block);
+        self.spectrum.hear(block, self.ring.waiting() + self.ready.len());
         match &mut self.stretch {
             Some(stretch) => stretch.push(block, &mut self.ready),
             // Un silenzio tenuto da parte può non entrare tutto insieme.

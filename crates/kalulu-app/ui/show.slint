@@ -1,0 +1,153 @@
+import { Theme, Look } from "theme.slint";
+import { Player } from "state.slint";
+import { Icon, Label, Muted, IconButton, ChipRow, Slider, Switch } from "widgets.slint";
+
+// Un tratto del visualizer: pieno se ha lo spessore a zero.
+export struct Trace { path: string, color: color, width: float }
+
+// Il visualizer: le scene le calcola il motore, qui si disegnano.
+export global Show {
+    in property <[Trace]> traces;
+    in property <[string]> styles;
+    in property <[string]> palettes;
+    in property <float> bass;
+    // Diametro della copertina al centro; zero se la scena non la vuole.
+    in property <length> core;
+    in property <color> glow;
+    in-out property <int> style;
+    in-out property <int> palette;
+    in-out property <bool> cover: true;
+    in-out property <bool> dust: true;
+    in-out property <float> power: 1;
+    in-out property <bool> full;
+    // Si sta guardando la scena, e quanto è grande.
+    in-out property <bool> watched;
+    callback room(length, length);
+    callback changed-look();
+    callback set-full(bool);
+}
+
+export component Stage inherits Rectangle {
+    background: #08080c;
+    clip: true;
+    init => { Show.room(root.width, root.height); }
+    property <length> w: root.width;
+    property <length> h: root.height;
+    changed w => { Show.room(root.width, root.height); }
+    changed h => { Show.room(root.width, root.height); }
+    Rectangle {
+        property <length> size: max(root.width, root.height) * (0.9 + 0.35 * Show.bass);
+        x: (root.width - self.size) / 2; y: (root.height - self.size) / 2;
+        width: self.size; height: self.size;
+        background: @radial-gradient(circle, Show.glow.with-alpha(0.16 + 0.4 * Show.bass) 0%, Show.glow.with-alpha(0%) 70%);
+    }
+    for t in Show.traces: Path {
+        width: 100%; height: 100%;
+        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+        commands: t.path;
+        fill: t.width == 0 ? t.color : transparent;
+        stroke: t.width == 0 ? transparent : t.color;
+        stroke-width: t.width * 1px;
+    }
+    if Show.core > 0: Rectangle {
+        width: Show.core; height: self.width;
+        border-radius: self.width / 2;
+        clip: true;
+        background: Theme.primary-container;
+        Image { width: 100%; height: 100%; source: Player.song.cover; image-fit: cover; }
+    }
+}
+
+// Il riquadro sotto la coda.
+export component StageCard inherits Rectangle {
+    border-radius: Theme.medium;
+    clip: true;
+    background: #08080c;
+    Stage { width: 100%; height: 100%; }
+    touch := TouchArea { double-clicked => { Show.set-full(true); } }
+    Rectangle {
+        y: root.height - 44px;
+        height: 44px;
+        opacity: touch.has-hover || next.has-hover || full.has-hover ? 1 : 0;
+        animate opacity { duration: 200ms; }
+        background: @linear-gradient(180deg, transparent 0%, #000000b0 100%);
+        HorizontalLayout {
+            padding-left: 14px; padding-right: 6px;
+            Label { horizontal-stretch: 1; text: Show.styles[Show.style]; color: white; font-weight: 600; }
+            next := IconButton { ink: white; label: "Cambia stile"; icon: @image-url("../assets/icons/next.svg"); clicked => { Show.style = mod(Show.style + 1, Show.styles.length); Show.changed-look(); } }
+            full := IconButton { ink: white; label: "Visualizer a tutto schermo"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { Show.set-full(true); } }
+        }
+    }
+}
+
+component Option inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 16px;
+    Label { width: 90px; text: root.text; color: #ffffffb0; }
+    @children
+}
+
+// La scena a tutto schermo: i comandi spariscono se non si muove il puntatore.
+export component StageFull inherits Rectangle {
+    property <bool> awake: true;
+    property <bool> tuning;
+    function wake() { root.awake = true; rest.running = false; rest.running = true; }
+    background: #08080c;
+    Stage { width: 100%; height: 100%; }
+    rest := Timer { interval: 3s; running: true; triggered => { if !root.tuning { root.awake = false; } self.running = false; } }
+    TouchArea {
+        mouse-cursor: root.awake ? MouseCursor.default : MouseCursor.none;
+        moved => { root.wake(); }
+        property <length> at: self.mouse-x + self.mouse-y;
+        changed at => { root.wake(); }
+        clicked => { root.wake(); root.tuning = false; }
+        double-clicked => { Show.set-full(false); }
+    }
+    Rectangle {
+        opacity: root.awake ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: 350ms; easing: ease-in-out; }
+        Rectangle { y: 0; height: 120px; background: @linear-gradient(180deg, #000000a0 0%, transparent 100%); }
+        Rectangle { y: parent.height - self.height; height: 180px; background: @linear-gradient(180deg, transparent 0%, #000000c0 100%); }
+        IconButton { x: 20px; y: 20px; ink: white; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Show.set-full(false); } }
+        IconButton { x: root.width - self.width - 20px; y: 20px; ink: white; label: "Aspetto del visualizer"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.tuning = !root.tuning; root.wake(); } }
+        VerticalLayout {
+            x: 28px;
+            y: parent.height - self.preferred-height - 24px;
+            width: parent.width - 56px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Label { text: Player.song.title; font-size: Look.compact ? 20px : 28px; font-weight: 800; color: white; }
+                    Label { text: Player.song.artist; font-size: 16px; color: #ffffffb0; }
+                }
+                VerticalLayout { alignment: center; IconButton { ink: white; label: "Precedente"; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } } }
+                VerticalLayout { alignment: center; IconButton { ink: white; label: Player.playing ? "Pausa" : "Riproduci"; icon: Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg"); clicked => { Player.playing = !Player.playing; } } }
+                VerticalLayout { alignment: center; IconButton { ink: white; label: "Successivo"; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
+            }
+        }
+        if root.tuning: Rectangle {
+            x: parent.width - self.width - 20px;
+            y: 72px;
+            width: min(440px, parent.width - 40px);
+            height: options.preferred-height;
+            border-radius: 28px;
+            background: #16161ee8;
+            TouchArea { }
+            options := VerticalLayout {
+                padding: 20px;
+                spacing: 16px;
+                Label { text: "Stile"; color: white; font-weight: 700; }
+                ChipRow { options: Show.styles; selected: Show.style; picked(i) => { Show.style = i; Show.changed-look(); } }
+                Label { text: "Colori"; color: white; font-weight: 700; }
+                ChipRow { options: Show.palettes; selected: Show.palette; picked(i) => { Show.palette = i; Show.changed-look(); } }
+                Option { text: "Intensità"; Slider { value: Show.power - 0.5; changed-to(v) => { Show.power = 0.5 + v; Show.changed-look(); } } }
+                Option { text: "Copertina"; Rectangle { } Switch { label: "Copertina al centro"; on <=> Show.cover; toggled => { Show.changed-look(); } } }
+                Option { text: "Particelle"; Rectangle { } Switch { label: "Particelle"; on <=> Show.dust; toggled => { Show.changed-look(); } } }
+            }
+        }
+    }
+}

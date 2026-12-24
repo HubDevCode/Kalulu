@@ -2809,6 +2809,7 @@ dependencies = [
  "qrcode",
  "resvg",
  "rfd",
+ "rustfft",
  "serde",
  "serde_json",
  "sha2",

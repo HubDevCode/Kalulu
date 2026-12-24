@@ -313,7 +313,7 @@ impl Engine {
             }
             Action::Details => self.show_details(song),
             // Questi li apre la finestra.
-            Action::Add | Action::Rename | Action::Tempo | Action::Sleep | Action::Equalizer | Action::Together => {}
+            Action::Add | Action::Rename | Action::Tempo | Action::Sleep | Action::Equalizer | Action::Together | Action::Visualizer => {}
         }
     }
 

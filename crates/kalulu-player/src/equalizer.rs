@@ -3,9 +3,11 @@
 use crate::decoder::RATE;
 use kalulu_dj::Frame;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::f64::consts::PI;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::Instant;
 
 pub const MAX_BANDS: usize = 20;
 pub const MAX_BAND_DB: f64 = 30.0;
@@ -557,22 +559,50 @@ pub struct Spectrum {
     wanted: AtomicBool,
     frames: Mutex<Vec<Frame>>,
     levels: Mutex<[f32; SPECTRUM.len()]>,
+    recent: Mutex<Recent>,
+}
+
+/// L'ultimo secondo preparato, con quanto ne manca ancora da suonare.
+#[derive(Default)]
+struct Recent {
+    sound: VecDeque<f32>,
+    queued: usize,
+    at: Option<Instant>,
 }
 
 impl Spectrum {
     /// Va acceso solo mentre lo si guarda.
     pub fn show(&self, wanted: bool) {
-        self.wanted.store(wanted, Relaxed);
+        if self.wanted.swap(wanted, Relaxed) == wanted {
+            return;
+        }
         self.frames.lock().unwrap().clear();
+        *self.recent.lock().unwrap() = Recent::default();
         *self.levels.lock().unwrap() = Default::default();
     }
 
-    pub(crate) fn hear(&self, block: &[Frame]) {
+    /// `queued`: quanti campioni aspettano già di essere suonati prima di questi.
+    pub(crate) fn hear(&self, block: &[Frame], queued: usize) {
         if self.wanted.load(Relaxed) {
+            let mut recent = self.recent.lock().unwrap();
+            recent.sound.extend(block.iter().map(|f| (f[0] + f[1]) / 2.0));
+            let extra = recent.sound.len().saturating_sub(RATE as usize);
+            recent.sound.drain(..extra);
+            (recent.queued, recent.at) = (queued + block.len(), Some(Instant::now()));
+            drop(recent);
             let mut frames = self.frames.lock().unwrap();
             let room = FRAME - frames.len();
             frames.extend(block.iter().take(room));
         }
+    }
+
+    /// Gli ultimi `n` campioni già usciti dalle casse, dal più vecchio; meno se non ce ne sono abbastanza.
+    pub fn recent(&self, n: usize) -> Vec<f32> {
+        let recent = self.recent.lock().unwrap();
+        let Some(at) = recent.at else { return Vec::new() };
+        let played = (at.elapsed().as_secs_f64() * f64::from(RATE)) as usize;
+        let end = recent.sound.len().saturating_sub(recent.queued.saturating_sub(played));
+        recent.sound.range(end.saturating_sub(n)..end).copied().collect()
     }
 
     /// Un valore da 0 a 1 per ogni frequenza di [`SPECTRUM`]. Va chiesto a ogni fotogramma.
@@ -619,6 +649,21 @@ mod tests {
 
     fn rms(block: &[Frame]) -> f64 {
         (block.iter().map(|f| f64::from(f[0]).powi(2)).sum::<f64>() / block.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn the_recent_sound_waits_for_the_speakers() {
+        let spectrum = Spectrum::default();
+        spectrum.show(true);
+        spectrum.hear(&[[0.5; 2]; 4000], 0);
+        // Un secondo in coda: di questo non si è ancora sentito niente.
+        spectrum.hear(&[[1.0; 2]; 4000], RATE as usize);
+        assert!(spectrum.recent(100).iter().all(|s| *s != 1.0));
+        spectrum.show(false);
+        spectrum.show(true);
+        spectrum.hear(&[[1.0; 2]; 4000], 0);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!(spectrum.recent(100), vec![1.0; 100]);
     }
 
     #[test]
@@ -707,7 +752,7 @@ mod tests {
         let spectrum = Spectrum::default();
         spectrum.show(true);
         for _ in 0..10 {
-            spectrum.hear(&tone(1000.0, 0.8, FRAME));
+            spectrum.hear(&tone(1000.0, 0.8, FRAME), 0);
             spectrum.levels();
         }
         let levels = spectrum.levels();

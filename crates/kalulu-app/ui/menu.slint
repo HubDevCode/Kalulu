@@ -3,6 +3,7 @@ import { Theme, Look, Kind } from "theme.slint";
 import { Player, Nav, Page, Dialog, Action, Lists, Imports, MenuEntry, MenuGroup } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Slider, Switch, ButtonGroup } from "widgets.slint";
 import { SleepControls, TempoControls } from "sound.slint";
+import { Show } from "show.slint";
 import { Accounts, LoginDialog, AccountCard, TokenCard, ChannelsCard } from "accounts.slint";
 import { DevicesDialog, HelpDialog, ReportDialog } from "extra.slint";
 import { ShareCard } from "poster.slint";
@@ -58,12 +59,14 @@ global MenuIcons {
         @image-url("../assets/icons/equalizer.svg"),
         @image-url("../assets/icons/speed.svg"),
         @image-url("../assets/icons/sleep.svg"),
+        @image-url("../assets/icons/visualizer.svg"),
     ];
     public function choose(action: Action) {
         Nav.menu = false;
         if action == Action.add { Nav.dialog = Dialog.playlist; }
         else if action == Action.rename { Nav.dialog = Dialog.rename; }
         else if action == Action.tempo { Nav.dialog = Dialog.tempo; }
+        else if action == Action.visualizer { Show.set-full(true); }
         else if action == Action.sleep { Nav.dialog = Dialog.sleep; }
         else if action == Action.equalizer { Nav.go(Page.equalizer); Nav.visited(); }
         else if action == Action.together { Nav.go(Page.together); Nav.visited(); }

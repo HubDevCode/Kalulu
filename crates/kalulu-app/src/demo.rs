@@ -344,6 +344,30 @@ fn more(app: &App, songs: &[Song]) {
         font: String::new(),
     };
     app.global::<Player>().set_has_video(true);
+    let show = app.global::<Show>();
+    show.set_styles(list(crate::visualizer::STYLES.map(Into::into)));
+    show.set_palettes(list(crate::visualizer::PALETTES.map(Into::into)));
+    show.on_room({
+        let app = app.as_weak();
+        move |w, h| {
+            // Un accordo coi bassi forti, fermato a metà.
+            let mut scene = crate::visualizer::Scene::default();
+            for n in 0..90 {
+                let sound: Vec<f32> = (0..crate::visualizer::FRAME)
+                    .map(|i| {
+                        let t = (i + n * 800) as f32 / 48_000.0;
+                        (1..60).map(|k| (t * (k * k) as f32 * 9.0 + k as f32 + n as f32 * 0.1).sin() * (0.3 + 0.7 * (k as f32 * 1.7 + n as f32 * 0.09).sin().abs()) / k as f32).sum::<f32>() * 0.3
+                    })
+                    .collect();
+                scene.step(&sound, 0.016);
+            }
+            let traces = std::rc::Rc::new(slint::VecModel::default());
+            if let Some(app) = app.upgrade() {
+                app.global::<Show>().set_traces(traces.clone().into());
+                crate::engine::stage::draw(&app, &scene, &traces, w, h);
+            }
+        }
+    });
     let accounts = app.global::<Accounts>();
     accounts.set_window(true);
     accounts.set_handle("@alba".into());

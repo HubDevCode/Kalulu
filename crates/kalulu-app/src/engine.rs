@@ -18,6 +18,7 @@ mod prefs;
 mod recap;
 mod rooms;
 mod share;
+pub(crate) mod stage;
 mod stats;
 mod tone;
 mod track;
@@ -159,6 +160,7 @@ pub struct Engine {
     visuals: kalulu_visuals::Visuals,
     reel: RefCell<Option<motion::Reel>>,
     sharing: RefCell<share::Sharing>,
+    theatre: stage::Theatre,
     channels: RefCell<Vec<kalulu_youtube::Profile>>,
     /// Si guardano i videoclip al posto delle copertine; di quale brano, e come fermarlo.
     watching: Cell<bool>,
@@ -460,6 +462,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         visuals,
         reel: Default::default(),
         sharing: Default::default(),
+        theatre: Default::default(),
         channels: Default::default(),
         watching: Default::default(),
         watched: Default::default(),
@@ -638,6 +641,7 @@ fn connect(app: &App) {
     recap::connect(app);
     rooms::connect(app);
     share::connect(app);
+    stage::connect(app);
     stats::connect(app);
     tone::connect(app);
     trail::connect(app);

@@ -11,6 +11,7 @@ import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
 import { Sound, Visualizer, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
 import { Accounts, Channel } from "accounts.slint";
+import { Show, Trace, StageCard, StageFull } from "show.slint";
 import { SidePane } from "side.slint";
 import { HomePage } from "home.slint";
 import { NavSections } from "nav.slint";
@@ -34,7 +35,7 @@ export { Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
-export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Stats, Ranked, Together, Person, Wish }
+export { Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Show, Trace, Stats, Ranked, Together, Person, Wish }
 
 component Sidebar inherits SidePane {
     width: 256px;
@@ -109,6 +110,7 @@ component SungLines inherits VerticalLayout {
 
 component SidePanel inherits Rectangle {
     property <bool> tall: root.height > 720px;
+    property <length> stage: root.tall ? 190px : 140px;
     width: 336px;
     border-radius: Theme.large;
     background: @linear-gradient(180deg, Theme.glow 0%, Theme.container 55%);
@@ -125,7 +127,6 @@ component SidePanel inherits Rectangle {
             Marquee { text: Player.song.title; size: 22px; weight: 600; }
             Label { text: Player.song.artist; color: Theme.primary; }
         }
-        if Sound.visualizer == 0: Visualizer { height: 36px; opacity: Player.playing ? 1 : 0.4; animate opacity { duration: 400ms; } }
         if Lyrics.synced && Look.line-shown && !Look.line-above: SungLines { }
         VerticalLayout {
             vertical-stretch: 1;
@@ -135,7 +136,7 @@ component SidePanel inherits Rectangle {
                 Button { height: 32px; text: "Tutta"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.go(Page.queue); } }
             }
             spacing: 3px;
-            for i in min(floor((root.height - (root.tall ? 446px : 382px) - (Lyrics.synced && Look.line-shown ? 130px : 0px)) / 67px), Player.upcoming): SongRow {
+            for i in min(floor((root.height - (root.tall ? 396px : 332px) - (Sound.visualizer == 0 ? root.stage + 14px : 0px) - (Lyrics.synced && Look.line-shown ? 130px : 0px)) / 67px), Player.upcoming): SongRow {
                 grows: false;
                 property <int> at: Player.current + 1 + i;
                 song: Player.songs[at];
@@ -144,6 +145,7 @@ component SidePanel inherits Rectangle {
                 menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: self.song }, x, y); }
             }
         }
+        if Sound.visualizer == 0 && !Show.full: StageCard { height: root.stage; }
     }
 }
 
@@ -233,6 +235,7 @@ component FullPlayer inherits Rectangle {
                 if Player.has-video: HorizontalLayout { alignment: center; ModeSwitch { } }
             }
             Rectangle { horizontal-stretch: 1; }
+            VerticalLayout { alignment: start; IconButton { label: "Visualizer a tutto schermo"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Show.set-full(true); } } }
             VerticalLayout { alignment: start;
             Button { text: Nav.full ? "Esci da schermo intero" : "Schermo intero"; icon: Nav.full ? @image-url("../assets/icons/fullscreen-exit.svg") : @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.set-full(!Nav.full); } } }
         }
@@ -338,7 +341,7 @@ export component App inherits Window {
     // Sotto questa larghezza l'app diventa quella del telefono.
     property <bool> compact: root.width < 700px || Look.bottom-bar;
     changed compact => { Look.compact = root.compact; }
-    init => { Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
+    init => { Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
@@ -362,7 +365,11 @@ export component App inherits Window {
     // Il motore calcola testo e frequenze solo quando si vedono.
     property <bool> sees-lyrics: root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue : root.side-panel;
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
-    property <bool> sees-sound: Nav.page == Page.equalizer || (Sound.visualizer < 2 && !root.compact && (Nav.expanded || root.side-panel));
+    property <bool> sees-sound: Nav.page == Page.equalizer || (Sound.visualizer < 2 && !root.compact && Nav.expanded);
+    property <bool> sees-show: Show.full || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open);
+    changed sees-show => { Show.watched = root.sees-show; Nav.watching(); }
+    property <bool> show-full: Show.full;
+    changed show-full => { Nav.watching(); }
     changed sees-sound => { Sound.watched = root.sees-sound; Nav.watching(); }
     property <bool> sees-cover: !Nav.setup && (root.compact ? Nav.expanded : Nav.expanded || root.side-panel);
     changed sees-cover => { Nav.cover-seen = root.sees-cover; Nav.watching(); }
@@ -437,6 +444,7 @@ export component App inherits Window {
     if Recap.open: RecapStory { width: 100%; height: 100%; }
     if root.mini: MiniWindow { width: 100%; height: 100%; }
     if Prefs.open: PrefsOverlay { width: 100%; height: 100%; }
+    if Show.full: StageFull { width: 100%; height: 100%; }
     if !root.compact: PopupMenu { width: 100%; height: 100%; }
     Dialogs { width: 100%; height: 100%; settings(services) => { Prefs.show(services ? "services" : ""); } }
     Toast { x: 0; y: root.height - self.height - (root.compact ? 156px : 108px); width: 100%; height: 60px; }

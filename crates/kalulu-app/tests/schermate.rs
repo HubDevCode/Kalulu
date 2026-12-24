@@ -1,6 +1,6 @@
 //! Disegna le schermate in PNG senza aprire finestre: `target/schermate/*.png`.
 
-use kalulu_app::{Catalog, CoverStyle, Dialog, Item, Kind, Look, Nav, Page, Player, Prefs};
+use kalulu_app::{Catalog, CoverStyle, Dialog, Item, Kind, Look, Nav, Page, Player, Prefs, Show};
 use slint::{
     ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
     platform::{
@@ -121,6 +121,17 @@ fn schermate() {
     nav.invoke_open_menu_at(song, 700.0, 60.0);
     shot("menu-brano");
     nav.set_menu(false);
+    let show = app.global::<Show>();
+    show.set_full(true);
+    for style in 0..show.get_styles().row_count() as i32 {
+        show.set_style(style);
+        show.set_palette(style % 5);
+        show.invoke_room(1440.0, 900.0);
+        shot(&format!("scena-{style}"));
+    }
+    show.set_full(false);
+    show.set_style(0);
+    show.set_palette(0);
     for (name, dialog) in [
         ("timer", Dialog::Sleep),
         ("velocita", Dialog::Tempo),

@@ -127,7 +127,9 @@ impl Engine {
             ]),
             group("Sfondo", vec![
                 Row::choice("backdrop", "Sfondo", "", &["Gradiente", "Copertina sfocata", "Liquido", "Tinta unita"], c.backdrop, |s, i| s.choices.backdrop = i),
-                Row::choice("visualizer", "Barre che seguono la musica", "", &["Ovunque", "Solo a schermo intero", "Mai"], c.visualizer, |s, i| s.choices.visualizer = i),
+                Row::choice("show-style", "Stile del visualizer", "", &crate::visualizer::STYLES, c.show_style, |s, i| s.choices.show_style = i),
+                Row::choice("show-palette", "Colori del visualizer", "", &crate::visualizer::PALETTES, c.show_palette, |s, i| s.choices.show_palette = i),
+                Row::choice("visualizer", "Visualizer in tempo reale", "", &["Ovunque", "Solo a schermo intero", "Mai"], c.visualizer, |s, i| s.choices.visualizer = i),
             ]),
             group("Barra di avanzamento", vec![
                 Row::choice("slider", "Stile cursore", "", &["Ondulato", "Dritto"], i32::from(!saved.wavy), |s, i| s.wavy = i == 0),

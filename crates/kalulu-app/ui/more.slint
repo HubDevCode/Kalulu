@@ -2,6 +2,7 @@ import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Nav, Page, Lists, Fact, Catalog, Ranked } from "state.slint";
 import { RecapCard } from "extra.slint";
+import { SkeletonRows, SkeletonShelf } from "touches.slint";
 import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, Field, Art, ArtistArt, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars } from "widgets.slint";
 
 // Una riga della coda: si trascina dalla maniglia e si toglie con la croce.
@@ -231,7 +232,8 @@ component Ranking inherits Panel {
             }
             TouchArea { clicked => { if one.song.id != "" { Nav.show({ kind: root.kind, song: one.song }); } } }
         }
-        if root.list.length == 0: Muted { height: 80px; text: "Ancora niente in questo periodo"; }
+        if root.list.length == 0 && Stats.loading: SkeletonRows { count: 4; }
+        if root.list.length == 0 && !Stats.loading: Muted { height: 80px; text: "Ancora niente in questo periodo"; }
     }
 }
 
@@ -308,7 +310,8 @@ export component PodcastsPage inherits ScrollView {
         alignment: start;
         PageTitle { title: "Podcast"; }
         Field { hint: "Cerca un podcast"; edited(text) => { Catalog.search-podcasts(text); } }
-        if Catalog.podcasts.length == 0: Muted { height: 120px; horizontal-alignment: center; text: Catalog.searching-podcasts ? "Cerco…" : "Cerca un podcast e salvalo: lo ritrovi qui"; }
+        if Catalog.podcasts.length == 0 && Catalog.searching-podcasts: SkeletonShelf { side: root.visible-width / root.columns - 24px; }
+        if Catalog.podcasts.length == 0 && !Catalog.searching-podcasts: Muted { height: 120px; horizontal-alignment: center; text: "Cerca un podcast e salvalo: lo ritrovi qui"; }
         FlexboxLayout {
             for item in Catalog.podcasts: Card {
                 width: (root.visible-width - (Look.compact ? 32px : 56px)) / root.columns - 0.5px;
