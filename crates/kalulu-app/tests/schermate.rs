@@ -104,6 +104,9 @@ fn schermate() {
     let artist = app.global::<Catalog>().get_shelves().row_data(1).unwrap().items.row_data(1).unwrap();
 
     shot("home");
+    nav.set_dialog(Dialog::Verses);
+    shot("condividi");
+    nav.set_dialog(Dialog::None);
     // Il saluto all'avvio, in quattro momenti.
     nav.set_starting(true);
     for name in ["avvio-1", "avvio-2", "avvio-3", "avvio-4"] {
@@ -112,6 +115,22 @@ fn schermate() {
             slint::platform::update_timers_and_animations();
         }
         shot(name);
+    }
+    if wanted.is_empty() || wanted.contains("avvio") {
+        for i in 1..=9 {
+            if wanted.contains("avvio") && nav.get_starting() {
+                shot(&format!("avvio-uscita-{i:02}"));
+            }
+        }
+        // La home è pronta: finita la storia se ne va da solo.
+        for _ in 0..400 {
+            if !nav.get_starting() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            slint::platform::update_timers_and_animations();
+        }
+        assert!(!nav.get_starting(), "il saluto non finisce");
     }
     nav.set_starting(false);
     // Più alta, per vedere anche le righe in basso.

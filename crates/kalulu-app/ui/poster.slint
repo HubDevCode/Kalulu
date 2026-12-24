@@ -89,24 +89,26 @@ component Goal inherits VerticalLayout {
     // Il logo è già un cerchio pieno col segno ritagliato.
     in property <bool> whole;
     callback clicked;
-    width: 76px;
+    // Sul computer si vedono tutti in una riga.
+    property <length> disc: Look.compact ? 54px : 44px;
+    width: Look.compact ? 76px : 56px;
     spacing: 6px;
     HorizontalLayout {
         alignment: center;
         Rectangle {
-            width: 54px; height: 54px;
-            border-radius: tap.pressed ? 18px : 27px;
+            width: root.disc; height: self.width;
+            border-radius: tap.pressed ? 16px : self.width / 2;
             animate border-radius { duration: 200ms; easing: ease-out-back; }
             background: root.whole ? white : root.tint;
             clip: true;
             accessible-role: button;
             accessible-label: root.name;
             accessible-action-default => { root.clicked(); }
-            Image { width: root.whole ? 54px : 28px; height: self.width; source: root.icon; colorize: root.whole ? root.tint : root.ink; }
+            Image { width: root.whole ? root.disc : root.disc * 52%; height: self.width; source: root.icon; colorize: root.whole ? root.tint : root.ink; }
             tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
         }
     }
-    Muted { text: root.name; font-size: 12px; horizontal-alignment: center; }
+    Muted { text: root.name; font-size: Look.compact ? 12px : 11px; horizontal-alignment: center; }
 }
 
 component Amount inherits VerticalLayout {
@@ -129,6 +131,8 @@ export component ShareCard inherits VerticalLayout {
     spacing: 12px;
     page := Flickable {
         height: min(root.room, all.preferred-height);
+        // Senza, il riquadro resta largo quanto il più stretto dei suoi pezzi.
+        max-width: 2000px;
         content-height: all.preferred-height;
         all := VerticalLayout {
             width: page.width;
@@ -152,7 +156,7 @@ export component ShareCard inherits VerticalLayout {
                 content-height: 82px;
                 goals := HorizontalLayout {
                     width: self.preferred-width;
-                    spacing: 2px;
+                    spacing: Look.compact ? 2px : 0px;
                     Goal { name: "Storia"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.story = true; Poster.changed(); Poster.to-phone(); } }
                     Goal { name: "Instagram"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/logo-instagram.svg"); clicked => { Poster.send(0); } }
                     Goal { name: "WhatsApp"; tint: #25d366; icon: @image-url("../assets/icons/logo-whatsapp.svg"); clicked => { Poster.send(1); } }
