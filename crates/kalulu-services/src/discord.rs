@@ -1,5 +1,11 @@
-//! Mostra su Discord cosa si ascolta, parlando con il programma aperto sullo stesso computer:
-//! non serve nessun accesso. Serve il codice di un'app registrata su discord.com/developers.
+//! Mostra su Discord cosa si ascolta. Con l'account collegato parla col server, come Meld; senza,
+//! con il programma di Discord aperto sullo stesso computer.
+
+mod account;
+mod login;
+
+pub use account::User;
+pub use login::{Attempt, Problem, RETURN, Tokens};
 
 use kalulu_youtube::pages::Song;
 use serde::{Deserialize, Serialize};
@@ -10,6 +16,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// L'applicazione registrata su discord.com con cui si mostra lo stato: è quella di Meld.
+const APPLICATION: &str = "1577777194028114022";
 /// Discord accetta cinque aggiornamenti ogni venti secondi.
 const PAUSE: Duration = Duration::from_secs(4);
 /// In pausa lo stato resta ancora un po', poi sparisce.
@@ -28,7 +36,6 @@ pub struct Button {
 #[serde(default)]
 pub struct Options {
     pub enabled: bool,
-    pub application_id: String,
     pub artist_icon: bool,
     /// Usa i testi scelti dall'utente invece di quelli normali.
     pub advanced: bool,
@@ -50,7 +57,6 @@ impl Default for Options {
         };
         Self {
             enabled: false,
-            application_id: String::new(),
             artist_icon: true,
             advanced: false,
             kind: 2,
@@ -113,6 +119,11 @@ fn render(template: &str, song: &Song) -> String {
     text
 }
 
+/// Lo stato come si vedrà, per l'anteprima.
+pub fn preview(options: &Options, playing: &Playing) -> Value {
+    activity(options, playing, 0)
+}
+
 /// Discord rifiuta i testi troppo lunghi, e quelli di una lettera sola.
 fn field(text: &str, max: usize) -> Option<String> {
     let text = text.trim();
@@ -130,13 +141,15 @@ fn activity(options: &Options, playing: &Playing, now_ms: u64) -> Value {
     let texts = if options.advanced { options } else { &plain };
     let or = |text: &str, other: &str| render(if text.is_empty() { other } else { text }, song);
     let details = or(&texts.details, &plain.details);
-    let mut out = json!({ "type": options.kind, "instance": false });
+    let kind = if options.advanced { options.kind } else { plain.kind };
+    let mut out = json!({ "type": kind, "instance": false });
     let mut put = |key: &str, value: Option<String>| {
         if let Some(value) = value {
             out[key] = json!(value);
         }
     };
-    put("name", field(&render(&options.name, song), 128));
+    let name = Some(render(&options.name, song)).filter(|n| options.advanced && !n.trim().is_empty());
+    put("name", field(name.as_deref().unwrap_or("Kalulu"), 128));
     put(
         "details",
         field(
@@ -277,127 +290,230 @@ fn connect(application: &str) -> Option<Channel<UnixStream>> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Off,
-    /// Discord non è aperto, o il codice dell'app non è valido.
+    /// Non c'è niente da mostrare, o Discord non risponde ancora.
     Waiting,
     Connected,
 }
 
-enum Message {
-    Options(Box<Options>),
-    Playing(Option<Box<Playing>>),
+pub enum Event {
+    Status(Status),
+    /// Le chiavi sono cambiate: vanno salvate.
+    Tokens(Tokens),
+    User(User),
+    Failed(Problem),
 }
 
-pub struct Discord(Sender<Message>);
+enum Order {
+    Options(Box<Options>),
+    Playing(Option<Box<Playing>>),
+    Account(Option<Tokens>),
+    Watch(bool),
+    Refresh,
+    Close(Sender<()>),
+}
+
+#[derive(Clone)]
+pub struct Discord(Sender<Order>);
 
 impl Discord {
-    /// Il ricevitore dice quando cambia lo stato della connessione.
-    pub fn new() -> (Self, Receiver<Status>) {
-        let (sender, messages) = channel();
-        let (status, changes) = channel();
-        std::thread::spawn(move || run(&messages, &status));
+    /// Il ricevitore dice che cosa succede al collegamento.
+    pub fn new() -> (Self, Receiver<Event>) {
+        let (sender, orders) = channel();
+        let (events, changes) = channel();
+        std::thread::Builder::new()
+            .name("kalulu-discord".into())
+            .spawn(move || run(&orders, events))
+            .expect("impossibile creare un thread");
         (Self(sender), changes)
     }
 
+    fn order(&self, order: Order) {
+        self.0.send(order).ok();
+    }
+
     pub fn set_options(&self, options: Options) {
-        self.0.send(Message::Options(Box::new(options))).ok();
+        self.order(Order::Options(Box::new(options)));
     }
 
     /// Da chiamare quando cambia il brano, si salta, o si mette in pausa.
     pub fn update(&self, playing: Option<Playing>) {
-        self.0.send(Message::Playing(playing.map(Box::new))).ok();
+        self.order(Order::Playing(playing.map(Box::new)));
+    }
+
+    /// Le chiavi dell'account collegato, o `None` per scollegarlo.
+    pub fn set_account(&self, tokens: Option<Tokens>) {
+        self.order(Order::Account(tokens));
+    }
+
+    /// Kalulu è davanti: senza musica si legge «Navigazione», come in Meld. Vale con l'account.
+    pub fn set_watched(&self, watched: bool) {
+        self.order(Order::Watch(watched));
+    }
+
+    /// Manda di nuovo lo stato, ricollegandosi se serve.
+    pub fn refresh(&self) {
+        self.order(Order::Refresh);
+    }
+
+    /// Toglie lo stato prima di chiudere il programma. Aspetta poco: la chiusura non deve notarsi.
+    pub fn close(&self) {
+        let (done, wait) = channel();
+        self.order(Order::Close(done));
+        wait.recv_timeout(Duration::from_millis(750)).ok();
     }
 }
 
-fn run(messages: &Receiver<Message>, status: &Sender<Status>) {
-    let mut options = Options::default();
-    let mut playing: Option<Playing> = None;
-    let mut paused: Option<Instant> = None;
-    let mut channel: Option<Channel<UnixStream>> = None;
-    let (mut shown, mut dirty) = (None::<Value>, false);
-    let (mut last_sent, mut last_try): (Option<Instant>, Option<Instant>) = (None, None);
-    let (mut said, mut number) = (Status::Off, 0);
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
+struct Session {
+    options: Options,
+    /// Il brano e quando se n'è saputo: la posizione vale per quel momento.
+    playing: Option<(Playing, u64)>,
+    paused: Option<Instant>,
+    watched: bool,
+    account: account::Account,
+    local: Local,
+    events: Sender<Event>,
+    said: Status,
+}
+
+fn run(orders: &Receiver<Order>, events: Sender<Event>) {
+    let mut session = Session {
+        options: Options::default(),
+        playing: None,
+        paused: None,
+        watched: false,
+        account: Default::default(),
+        local: Default::default(),
+        events,
+        said: Status::Off,
+    };
     loop {
-        let on = options.enabled && !options.application_id.is_empty();
-        let now = if !on {
-            Status::Off
-        } else if channel.is_some() {
-            Status::Connected
-        } else {
-            Status::Waiting
-        };
-        if now != said {
-            said = now;
-            status.send(now).ok();
-        }
-        let left = |since: Option<Instant>, length: Duration| {
-            since.map_or(Duration::ZERO, |s| length.saturating_sub(s.elapsed()))
-        };
-        let mut wait = Duration::from_secs(3600);
-        if on && dirty {
-            let pause = if channel.is_some() {
-                left(last_sent, PAUSE)
-            } else {
-                left(last_try, Duration::from_secs(15))
-            };
-            wait = wait.min(pause);
-        }
-        if paused.is_some() {
-            wait = wait.min(left(paused, PAUSED));
-        }
-        match messages.recv_timeout(wait) {
-            Ok(Message::Options(new)) => {
-                if new.application_id != options.application_id || !new.enabled {
-                    channel = None;
-                    shown = None;
-                }
-                options = *new;
-                (dirty, last_try) = (true, None);
-                continue;
-            }
-            Ok(Message::Playing(new)) => {
-                let stopped = new.as_ref().is_some_and(|p| !p.playing && !p.loading);
-                let same = new.as_ref().map(|p| &p.song.id) == playing.as_ref().map(|p| &p.song.id);
-                paused = stopped.then(|| paused.filter(|_| same).unwrap_or_else(Instant::now));
-                playing = new.map(|p| *p);
-                dirty = true;
-                continue;
-            }
+        let wait = session.step();
+        match orders.recv_timeout(wait) {
+            Ok(order) => session.take(order),
             Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Disconnected) => return session.account.close(),
         }
-        if paused.is_some_and(|p| p.elapsed() >= PAUSED) {
-            (playing, paused, dirty) = (None, None, true);
+        // Se ne arrivano tanti insieme conta come si finisce.
+        while let Ok(order) = orders.try_recv() {
+            session.take(order);
         }
-        if !on || !dirty {
-            continue;
-        }
-        if channel.is_none() {
-            if left(last_try, Duration::from_secs(15)) > Duration::ZERO {
-                continue;
+    }
+}
+
+impl Session {
+    fn take(&mut self, order: Order) {
+        match order {
+            Order::Options(new) => {
+                if !new.enabled {
+                    self.account.close();
+                    self.local = Local::default();
+                }
+                self.options = *new;
+                self.local.tried = None;
             }
-            last_try = Some(Instant::now());
-            channel = connect(&options.application_id);
+            Order::Playing(new) => {
+                let stopped = new.as_ref().is_some_and(|p| !p.playing && !p.loading);
+                let same = new.as_ref().map(|p| &p.song.id) == self.playing.as_ref().map(|(p, _)| &p.song.id);
+                self.paused = stopped.then(|| self.paused.filter(|_| same).unwrap_or_else(Instant::now));
+                self.playing = new.map(|p| (*p, now_ms()));
+                self.local.tried = None;
+            }
+            Order::Account(tokens) => {
+                self.local = Local::default();
+                self.account.sign_in(tokens);
+            }
+            Order::Watch(watched) => self.watched = watched,
+            Order::Refresh => {
+                self.account.start_over();
+                self.local.shown = None;
+                self.local.tried = None;
+            }
+            Order::Close(done) => {
+                self.options.enabled = false;
+                self.account.close();
+                self.local = Local::default();
+                done.send(()).ok();
+            }
         }
-        let Some(open) = &mut channel else { continue };
-        if left(last_sent, PAUSE) > Duration::ZERO {
-            continue;
+    }
+
+    /// Porta avanti il collegamento e dice quanto si può dormire.
+    fn step(&mut self) -> Duration {
+        let mut wait = LONG;
+        let mut status = Status::Off;
+        if self.options.enabled {
+            let left = self.paused.map(|p| PAUSED.saturating_sub(p.elapsed()));
+            let expired = left == Some(Duration::ZERO);
+            let next = self.playing.as_ref().filter(|_| !expired).map(|(p, at)| activity(&self.options, p, *at));
+            wait = left.filter(|_| !expired).unwrap_or(LONG);
+            let own = if self.account.signed_in() {
+                let browsing = (self.watched && self.playing.is_none()).then(|| json!({ "type": 0, "name": "Kalulu", "state": "Navigazione" }));
+                let own = self.account.step(next.or(browsing).as_ref(), self.watched, &self.events);
+                status = self.account.status();
+                own
+            } else {
+                let own = self.local.step(next);
+                status = if self.local.channel.is_some() { Status::Connected } else { Status::Waiting };
+                own
+            };
+            wait = wait.min(own);
         }
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
-        let next = playing.as_ref().map(|p| activity(&options, p, now_ms));
-        dirty = false;
-        if similar(shown.as_ref(), next.as_ref()) {
-            continue;
+        if status != self.said {
+            self.said = status;
+            self.events.send(Event::Status(status)).ok();
         }
-        number += 1;
-        last_sent = Some(Instant::now());
-        match open.show(next.as_ref(), number) {
-            Ok(()) => shown = next,
-            Err(e) if e.kind() == io::ErrorKind::InvalidData => shown = next,
-            Err(_) => (channel, shown, dirty) = (None, None, true),
+        wait
+    }
+}
+
+const LONG: Duration = Duration::from_secs(3600);
+/// Ogni quanto si cerca il programma di Discord.
+const SEARCH: Duration = Duration::from_secs(15);
+
+/// Il programma di Discord su questo computer.
+#[derive(Default)]
+struct Local {
+    channel: Option<Channel<UnixStream>>,
+    shown: Option<Value>,
+    sent: Option<Instant>,
+    tried: Option<Instant>,
+    number: u64,
+}
+
+impl Local {
+    fn step(&mut self, next: Option<Value>) -> Duration {
+        let left = |since: Option<Instant>, length: Duration| since.map_or(Duration::ZERO, |s| length.saturating_sub(s.elapsed()));
+        if similar(self.shown.as_ref(), next.as_ref()) {
+            return LONG;
         }
+        if self.channel.is_none() {
+            let wait = left(self.tried, SEARCH);
+            if wait > Duration::ZERO {
+                return wait;
+            }
+            self.tried = Some(Instant::now());
+            self.channel = connect(APPLICATION);
+        }
+        let Some(open) = &mut self.channel else { return SEARCH };
+        let wait = left(self.sent, PAUSE);
+        if wait > Duration::ZERO {
+            return wait;
+        }
+        self.number += 1;
+        self.sent = Some(Instant::now());
+        match open.show(next.as_ref(), self.number) {
+            Ok(()) => self.shown = next,
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => self.shown = next,
+            Err(_) => {
+                (self.channel, self.shown) = (None, None);
+                return left(self.tried, SEARCH);
+            }
+        }
+        LONG
     }
 }
 

@@ -137,7 +137,7 @@ impl Engine {
         }
     }
 
-    fn show_site(&self, address: &str, title: &str, who: Option<Dialog>) {
+    pub(super) fn show_site(&self, address: &str, title: &str, who: Option<Dialog>) {
         self.close_site();
         let turn = self.sites.turn.get();
         self.sites.who.set(who);
@@ -193,19 +193,26 @@ impl Engine {
                     self.sites.address.replace(address);
                 }
             }
+            Seen::Returned(address) => {
+                self.close_site();
+                self.back_from_discord(address);
+            }
             Seen::Copied(text) => self.copy(&text, "Copiato"),
             Seen::Cookie(cookie) => {
                 let who = self.sites.who.get();
                 self.close_site();
                 match who {
                     Some(Dialog::Spotify) => self.login_spotify(cookie),
-                    Some(_) => self.login_google(cookie),
-                    None => {}
+                    Some(Dialog::Google) => self.login_google(cookie),
+                    _ => {}
                 }
             }
             Seen::Closed => {
                 self.close_site();
                 self.waiting(false, "La pagina si è chiusa da sola: riprova");
+                if self.sites.who.get() == Some(Dialog::Discord) {
+                    self.toast("La pagina si è chiusa da sola: riprova");
+                }
             }
             Seen::Unavailable => {
                 let (who, address) = (self.sites.who.get(), self.sites.address.borrow().clone());
@@ -221,6 +228,9 @@ impl Engine {
     fn no_site(&self) {
         self.close_site();
         self.ui(|app| app.global::<Accounts>().set_window(false));
+        if self.sites.who.get() == Some(Dialog::Discord) {
+            self.toast("Qui la pagina non si apre: serve WebKitGTK 4.1");
+        }
         self.waiting(false, "Qui la pagina non si apre: serve WebKitGTK 4.1. Intanto puoi incollare il cookie");
     }
 

@@ -116,6 +116,8 @@ pub enum Seen {
     Frame { width: u32, height: u32, pixels: Vec<u8> },
     /// L'indirizzo dove si è adesso.
     Place(String),
+    /// Il sito rimanda a Kalulu con la sua risposta (`meld-auth://…`).
+    Returned(String),
     /// Ciò che si è copiato nella pagina.
     Copied(String),
     /// Si è entrati: la riga dei cookie del sito. Dopo la pagina si chiude.
@@ -264,6 +266,7 @@ fn next_seen(from: &mut impl Read) -> Option<Seen> {
             Seen::Frame { width, height, pixels }
         }
         login::PLACE_AT => Seen::Place(text(&body)),
+        login::RETURNED => Seen::Returned(text(&body)),
         login::COPIED => Seen::Copied(text(&body)),
         login::COOKIE => Seen::Cookie(text(&body)),
         _ => return None,

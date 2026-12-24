@@ -11,8 +11,6 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::Mutex;
 
-/// L'applicazione con cui Discord mostra lo stato: è quella di Meld.
-const DISCORD_APP: &str = "1577777194028114022";
 
 /// Tutto ciò che permette di entrare in un account. Sta in un file suo, fuori dalle copie di sicurezza.
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -30,6 +28,7 @@ pub(super) struct Secrets {
     hashes: Option<String>,
     lastfm: Keys,
     scrobble: Vec<Scrobble>,
+    discord: Option<presence::DiscordAccount>,
     /// Chi traduce i testi, con la sua chiave.
     translator: kalulu_lyrics::Engine,
 }
@@ -53,6 +52,14 @@ impl Access {
 
     fn get(&self) -> Secrets {
         self.0.1.lock().unwrap().clone()
+    }
+
+    pub fn discord(&self) -> Option<presence::DiscordAccount> {
+        self.get().discord
+    }
+
+    pub fn set_discord(&self, account: Option<presence::DiscordAccount>) {
+        self.change(|s| s.discord = account);
     }
 
     /// Cambia e salva subito. Solo l'utente può leggere il file.
@@ -341,11 +348,7 @@ impl Choices {
             sponsor_music: self.sponsor && self.sponsor_music,
             accounts,
             rules: self.rules,
-            discord: kalulu_services::discord::Options {
-                application_id: DISCORD_APP.into(),
-                name: if self.discord.advanced && !self.discord.name.is_empty() { self.discord.name.clone() } else { "Kalulu".into() },
-                ..self.discord.clone()
-            },
+            discord: self.discord.clone(),
         }
     }
 
@@ -795,6 +798,7 @@ impl Engine {
                 self.access.change(|s| (s.google, s.google_name, s.google_photo, s.google_handle) = Default::default());
                 self.load_home(true);
             }
+            Dialog::Discord => self.leave_discord(),
             _ => {
                 self.access.change(|s| {
                     s.scrobble.retain(|a| matches!(a.service, Service::LastFm { .. }) != (which == Dialog::Lastfm));

@@ -402,6 +402,7 @@ impl Engine {
         if !prefs.get_open() {
             return;
         }
+        self.show_presence();
         let now = self.prefs.page.borrow().clone();
         let mut groups: Vec<(SharedString, SharedString, Vec<Row>)> = Vec::new();
         let (mut title, mut nested, mut services) = ("", false, false);

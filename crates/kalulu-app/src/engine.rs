@@ -17,6 +17,7 @@ mod past;
 mod places;
 mod podcasts;
 mod prefs;
+mod presence;
 mod recap;
 mod rooms;
 mod share;
@@ -171,6 +172,7 @@ pub struct Engine {
     sharing: RefCell<share::Sharing>,
     theatre: stage::Theatre,
     sites: site::Sites,
+    discords: presence::Discords,
     rooms: rooms::Rooms,
     channels: RefCell<Vec<kalulu_youtube::Profile>>,
     /// Si guardano i videoclip al posto delle copertine; di quale brano, e come fermarlo.
@@ -427,13 +429,14 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     spotify_downloads.start();
     let (scrobbler, expired) = kalulu_services::Scrobbler::new(data.clone(), access.keys());
     let scrobbler = Arc::new(scrobbler);
-    let (discord, _) = kalulu_services::Discord::new();
+    let (discord, discord_news) = kalulu_services::Discord::new();
+    discord.set_account(access.discord().map(|a| a.tokens));
     let listening = Listening::new(
         player.clone(),
         youtube.clone(),
         data.clone(),
         scrobbler.clone(),
-        discord,
+        discord.clone(),
         Default::default(),
         saved.choices.listening(access.scrobble()),
     );
@@ -492,6 +495,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         sharing: Default::default(),
         theatre: Default::default(),
         sites: Default::default(),
+        discords: presence::Discords::new(discord),
         rooms: Default::default(),
         channels: Default::default(),
         watching: Default::default(),
@@ -611,6 +615,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     });
     engine.follow_room(room);
     engine.follow_downloads();
+    presence::follow(discord_news);
     engine.follow(expired, |e, _| e.toast("L'accesso al profilo degli ascolti è scaduto: rifallo dalle impostazioni"));
     engine.follow(engine.likes.subscribe(), |e, _| e.show_accounts());
     engine.follow(engine.home.subscribe(), |e, ()| e.show_home());
@@ -654,6 +659,7 @@ pub fn stop() {
         e.save_session();
         e.save_settings();
         e.player.stop();
+        e.discords.link.close();
         e.tray.take();
     });
     ENGINE.set(None);
@@ -673,6 +679,7 @@ fn connect(app: &App) {
     past::connect(app);
     podcasts::connect(app);
     prefs::connect(app);
+    presence::connect(app);
     outside::connect(app);
     recap::connect(app);
     rooms::connect(app);
@@ -905,7 +912,8 @@ impl Engine {
                 e.ui(|app| {
                     let shown = app.window().is_visible();
                     log("finestra", if shown { app.hide() } else { app.show() });
-                })
+                });
+                e.watch_window();
             })
         });
         log("icona di sistema", tray.show());
@@ -933,6 +941,7 @@ impl Engine {
             e.rest_portrait();
         });
         every(15_000, |e| {
+            e.watch_window();
             if e.state.borrow().playing {
                 e.save_session();
             }
@@ -1398,6 +1407,7 @@ impl Engine {
         });
         self.portrait_arrived();
         self.show_photo();
+        self.show_presence();
     }
 
     /// Vero se è cambiato qualcosa.

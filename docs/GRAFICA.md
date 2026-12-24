@@ -97,6 +97,7 @@ Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Cata
 - **Player grande:** tutti i tasti stanno sotto ai comandi; Testi e In coda scelgono la colonna a destra e, ritoccati, la chiudono. I comandi del testo si aprono dalla loro icona.
 - **Schede dal basso** (telefono): staccate 10 px dai lati, si chiudono trascinando. La striscia Lyrics sale seguendo il dito.
 - **Accessi:** il sito vero di Google, Spotify e degli altri servizi si apre dentro Kalulu (`site.slint`): a tutto schermo sul telefono, in un foglio sul computer. In alto si legge sempre su che sito si è.
+- **Discord:** nelle impostazioni account con foto e stato, e l'anteprima di ciò che si vede sul profilo: con «Modifica» le righe si toccano per cambiarle.
 - **Podcast:** pagina con raccolte, canali, episodi a metà e scaricati; la pagina di un podcast ha descrizione, ricerca, avanzamento e dettagli degli episodi. Gli episodi riprendono da dove erano.
 - **Libreria a mano:** le caselle si trascinano dal tasto con le tre righe.
 - **Finestra piccola:** sotto i 300 px di altezza restano solo i comandi.

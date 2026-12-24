@@ -127,6 +127,9 @@ pub(crate) const FRAME: u8 = b'F';
 pub(crate) const PLACE_AT: u8 = b'P';
 pub(crate) const COOKIE: u8 = b'C';
 pub(crate) const COPIED: u8 = b'T';
+pub(crate) const RETURNED: u8 = b'R';
+/// L'indirizzo a cui Discord rimanda: nessun sito lo apre, è un messaggio per Kalulu.
+const RETURN: &str = "meld-auth://";
 
 /// Un messaggio per Kalulu: che cos'è, quanto è lungo, i suoi pezzi.
 fn tell(kind: u8, parts: &[&[u8]]) {
@@ -136,6 +139,29 @@ fn tell(kind: u8, parts: &[&[u8]]) {
     if sent.and_then(|()| parts.iter().try_for_each(|p| out.write_all(p))).and_then(|()| out.flush()).is_err() {
         std::process::exit(0);
     }
+}
+
+/// Prima di andare a un indirizzo WebKit chiede: quello del ritorno non si apre, si consegna.
+extern "C" fn on_way(_: Pointer, decision: Pointer, kind: c_int, _: Pointer) -> c_int {
+    // Solo le navigazioni e le finestre nuove hanno un'azione.
+    if kind > 1 {
+        return 0;
+    }
+    LIBRARY.with_borrow(|library| {
+        let Some(library) = library.as_ref() else { return 0 };
+        // SAFETY: firme di WebKitGTK 4.1; gli oggetti restano di WebKit.
+        unsafe {
+            let get = |name: &str, from: Pointer| function::<unsafe extern "C" fn(Pointer) -> Pointer>(library, name)(from);
+            let action = get("webkit_navigation_policy_decision_get_navigation_action", decision);
+            let address = get("webkit_uri_request_get_uri", get("webkit_navigation_action_get_request", action)).cast::<c_char>();
+            if address.is_null() || !CStr::from_ptr(address).to_bytes().starts_with(RETURN.as_bytes()) {
+                return 0;
+            }
+            tell(RETURNED, &[CStr::from_ptr(address).to_bytes()]);
+            function::<unsafe extern "C" fn(Pointer)>(library, "webkit_policy_decision_ignore")(decision);
+        }
+        1
+    })
 }
 
 extern "C" fn on_copy(_: Pointer, result: Pointer, _: Pointer) {
@@ -396,7 +422,8 @@ pub fn open(name: &str) -> ! {
         "spotify" => &SPOTIFY,
         // Una pagina da guardare e basta, per esempio dove si crea una password per le app.
         _ => match CString::new(name) {
-            Ok(address) if name.starts_with("https://") => {
+            // Senza cifratura solo da questo computer, per le prove.
+            Ok(address) if name.starts_with("https://") || name.starts_with("http://127.0.0.1:") => {
                 let address: &'static CStr = Box::leak(address.into_boxed_c_str());
                 Box::leak(Box::new(Site { start: address, agent: None, home: address, proof: &[] }))
             }
@@ -427,6 +454,7 @@ pub fn open(name: &str) -> ! {
         type Connect = unsafe extern "C" fn(Pointer, *const c_char, Pointer, Pointer, Pointer, c_int) -> c_ulong;
         let connect = function::<Connect>(&library, "g_signal_connect_data");
         connect(window, c"damage-event".as_ptr(), on_damage as *const () as Pointer, ptr::null_mut(), ptr::null_mut(), 0);
+        connect(view, c"decide-policy".as_ptr(), on_way as *const () as Pointer, ptr::null_mut(), ptr::null_mut(), 0);
         connect(view, c"context-menu".as_ptr(), no_menu as *const () as Pointer, ptr::null_mut(), ptr::null_mut(), 0);
         connect(content, c"script-message-received::kalulu".as_ptr(), on_copy as *const () as Pointer, ptr::null_mut(), ptr::null_mut(), 0);
         function::<unsafe extern "C" fn(Pointer, *const c_char) -> c_int>(&library, "webkit_user_content_manager_register_script_message_handler")(content, c"kalulu".as_ptr());
@@ -460,7 +488,7 @@ type GetLoad = unsafe extern "C" fn(Pointer, *const c_char);
 
 /// I nomi delle funzioni che servono: così una prova dice subito se ne manca una.
 #[cfg(test)]
-const NEEDED: [&str; 54] = [
+const NEEDED: [&str; 58] = [
     "gtk_init_check", "gtk_offscreen_window_new", "gtk_offscreen_window_get_pixbuf", "gtk_window_resize", "gtk_container_add", "gtk_widget_show_all",
     "gtk_widget_set_size_request", "gtk_widget_get_window", "gtk_widget_grab_focus", "gtk_main", "gtk_main_do_event", "gdk_event_new", "gdk_event_free",
     "gdk_event_set_device", "gdk_display_get_default", "gdk_display_get_default_seat", "gdk_seat_get_keyboard", "gdk_seat_get_pointer",
@@ -472,7 +500,8 @@ const NEEDED: [&str; 54] = [
     "webkit_web_view_set_zoom_level", "webkit_web_view_go_back", "webkit_web_view_reload", "webkit_web_view_execute_editing_command_with_argument",
     "webkit_web_context_get_cookie_manager", "webkit_cookie_manager_get_cookies", "webkit_cookie_manager_get_cookies_finish",
     "webkit_user_content_manager_register_script_message_handler", "webkit_javascript_result_get_js_value", "jsc_value_to_string", "g_free",
-    "gdk_keymap_get_for_display", "gdk_keymap_get_entries_for_keyval",
+    "webkit_navigation_policy_decision_get_navigation_action", "webkit_navigation_action_get_request", "webkit_uri_request_get_uri",
+    "webkit_policy_decision_ignore", "gdk_keymap_get_for_display", "gdk_keymap_get_entries_for_keyval",
 ];
 
 #[cfg(test)]

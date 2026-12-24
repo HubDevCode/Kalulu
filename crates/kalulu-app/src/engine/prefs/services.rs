@@ -42,7 +42,7 @@ impl Engine {
         let near = devices.peers.iter().find(|p| p.state == PeerState::Connected);
         let root = page(SERVICES, "Servizi collegati", "", vec![group("", vec![
             Row::link("s:spotify", "Spotify", &if spotify.is_empty() { "Non connesso".into() } else { state(true, &spotify) }).icon(24),
-            Row::link("s:discord", "Discord", &state(c.discord.enabled, "")).icon(25),
+            Row::link("s:discord", "Discord", &state(c.discord.enabled, &self.discord_note())).icon(25),
             Row::link("s:scrobble", "Scrobbling", &state(!names.is_empty(), &names.join(", "))).icon(21),
             Row::link("s:connect", "Device Connect", &state(devices.enabled, near.map_or("Non connesso", |p| &p.name))).icon(16),
             Row::link("s:remote", "API remota", &state(saved.remote.enabled, "")).icon(14),
@@ -51,7 +51,7 @@ impl Engine {
         let mut pages = vec![
             root,
             self.spotify_page(c, &spotify),
-            discord_page(c),
+            discord_page(c, self.access.discord().is_some()),
             scrobble_page(c, &accounts),
             connect_page(&devices, c),
             self.remote_page(&saved.remote),
@@ -133,7 +133,7 @@ impl Engine {
     }
 }
 
-fn discord_page(c: &Choices) -> Page {
+fn discord_page(c: &Choices, signed: bool) -> Page {
     let d = &c.discord;
     let own = d.enabled && d.advanced;
     let text = |id: &str, title: &str, now: &str, set: fn(&mut kalulu_services::discord::Options, String)| {
@@ -160,8 +160,16 @@ fn discord_page(c: &Choices) -> Page {
         }
     }
     page("s:discord", "Discord", SERVICES, vec![
-        noted("", "Funziona con Discord aperto su questo computer: non serve l'accesso.", vec![
-            Row::toggle("discord-on", "Discord Rich Presence", "Mostra agli amici che cosa stai ascoltando", d.enabled, |s, on| s.choices.discord.enabled = on),
+        noted("", if signed { "" } else { "Senza account funziona solo con Discord aperto su questo computer." }, vec![
+            Row::toggle("discord-on", "Discord Rich Presence", "Mostra la musica che ascolti sul tuo profilo Discord", d.enabled, |s, on| s.choices.discord.enabled = on),
+        ]),
+        noted("Account", "Se gli altri non vedono la tua musica, controlla Privacy attività nelle impostazioni di questo account Discord.", vec![Row::widget("w:discord", "Account Discord", "Accedi, esci, stato del collegamento")]),
+        noted("Impostazioni", "Con l'account collegato Discord riceve lo stato Online: può sostituire Invisibile o Non disturbare, anche a musica ferma.", vec![
+            Row::widget("w:discord-preview", "Anteprima di Discord", "Come si vede sul profilo"),
+            Row::action("discord-again", "Aggiorna RPC", "Invia nuovamente l'attività attuale a Discord", |e| {
+                e.discords.link.refresh();
+                e.toast("Aggiornamento in coda");
+            }).when(d.enabled),
             Row::toggle("discord-artist", "Foto dell'artista", "Piccola, accanto alla copertina", d.artist_icon, |s, on| s.choices.discord.artist_icon = on).when(d.enabled),
         ]),
         group("Personalizza", advanced),

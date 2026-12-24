@@ -4,6 +4,7 @@ import { Player } from "state.slint";
 import { Lyrics } from "lyrics.slint";
 import { AccountList } from "accounts.slint";
 import { Outside, Translator } from "extra.slint";
+import { DiscordAccount, DiscordPreview } from "discord.slint";
 import { CoverChoice, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Mix, Transition } from "settings.slint";
 import { Icon, Label, Muted, IconButton, Button, Slider, Field } from "widgets.slint";
 
@@ -359,6 +360,8 @@ component Row inherits Rectangle {
         if setting.id == "w:lyrics": LyricsPreview { }
         if setting.id == "w:translator": TranslatorModels { }
         if setting.id == "w:clients": Clients { }
+        if setting.id == "w:discord": DiscordAccount { }
+        if setting.id == "w:discord-preview": DiscordPreview { }
         if setting.id == "w:accounts": VerticalLayout { padding: 16px; AccountList { } }
         if setting.id == "w:brand": VerticalLayout {
             padding: 24px;

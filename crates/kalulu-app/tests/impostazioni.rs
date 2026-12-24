@@ -150,6 +150,33 @@ fn every_setting_does_what_it_says() {
     prefs.invoke_search("qwertyzx".into());
     assert!(found().is_empty());
     prefs.invoke_search("".into());
+    // Discord: l'anteprima segue i testi, e toccarla accende la modalità avanzata.
+    let presence = app.global::<kalulu_app::Presence>();
+    prefs.invoke_show("s:discord".into());
+    assert!(!presence.get_signed() && presence.get_title() == "Kalulu" && presence.get_details() == "Titolo del brano");
+    look.set_compact(true);
+    stage.window.set_size(slint::PhysicalSize::new(412, 1500));
+    stage.shot("discord");
+    stage.rest(500);
+    stage.shot("discord-senza-account");
+    presence.invoke_edit(true);
+    presence.set_target("state".into());
+    assert_eq!(presence.invoke_template("state".into()), "{artist.name}");
+    presence.invoke_save("state".into(), "di {artist.name}".into());
+    presence.invoke_save("name".into(), "La mia musica".into());
+    assert!(presence.get_state() == "di Artista" && presence.get_title() == "La mia musica");
+    presence.set_signed(true);
+    presence.set_name("Alba".into());
+    presence.set_note("@alba · Connesso".into());
+    stage.shot("discord");
+    stage.rest(500);
+    stage.shot("discord-modifica");
+    presence.set_target("".into());
+    presence.invoke_save("name".into(), "".into());
+    assert_eq!(presence.get_title(), "Kalulu");
+    presence.invoke_edit(false);
+    look.set_compact(false);
+    stage.window.set_size(slint::PhysicalSize::new(1280, 900));
     // Le voci del menu e le icone in alto si scelgono.
     let spots = app.global::<kalulu_app::Spots>();
     let listed = || spots.get_groups().iter().flat_map(|g| g.rows.iter().map(|r| r.id.to_string()).collect::<Vec<_>>()).collect::<Vec<_>>();

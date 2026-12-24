@@ -68,6 +68,23 @@ fn the_login_page_lives_inside_the_window() {
     stage.shot("sito-chiuso");
     nav.set_dialog(Dialog::None);
 
+    // Discord si apre dalle impostazioni, senza riquadri in mezzo.
+    size(412, 860);
+    app.global::<kalulu_app::Presence>().invoke_login();
+    stage.shot("sito");
+    stage.wait("pagina di Discord", 25, || site.get_ready() && site.get_place() == "discord.com");
+    stage.rest(10_000);
+    tap(200.0, 64.0 + 200.0);
+    for c in "prova".chars() {
+        write(c.to_string().into());
+    }
+    write(Key::Backspace.into());
+    stage.rest(1000);
+    stage.shot("sito-discord");
+    site.invoke_leave();
+    stage.rest(500);
+    stage.shot("sito");
+
     // Le altre pagine dei servizi: si scorre col dito.
     size(412, 860);
     accounts.invoke_visit("https://sonosphere.fm/join".into());

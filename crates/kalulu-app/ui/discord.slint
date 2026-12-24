@@ -1,0 +1,167 @@
+import { Theme } from "theme.slint";
+import { Player } from "state.slint";
+import { Icon, Label, Muted, Button, Field, Art, IconButton } from "widgets.slint";
+import { LoadingShape } from "shapes.slint";
+
+export global Presence {
+    // L'account collegato, com'è messo il collegamento e che cosa non è andato.
+    in property <bool> signed;
+    in property <string> name;
+    in property <string> note;
+    in property <image> photo;
+    in property <string> error;
+    in property <bool> busy;
+    callback login();
+    callback logout();
+    // L'anteprima: ciò che si leggerà sul profilo.
+    in property <string> verb;
+    in property <string> title;
+    in property <string> details;
+    in property <string> state;
+    in property <string> album;
+    in property <[string]> buttons;
+    in property <bool> song;
+    // Si toccano le righe per cambiarle.
+    in-out property <bool> editing;
+    in-out property <string> target;
+    callback edit(bool);
+    callback template(string) -> string;
+    callback save(string, string);
+}
+
+export component DiscordAccount inherits VerticalLayout {
+    property <bool> asks;
+    padding: 16px;
+    spacing: 14px;
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 52px; height: 52px;
+                border-radius: 26px;
+                background: Theme.primary-container;
+                clip: true;
+                if Presence.busy: LoadingShape { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 32px; }
+                if !Presence.busy && Presence.photo.width == 0: Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 28px; height: 28px; source: @image-url("../assets/icons/discord.svg"); tint: Theme.on-primary-container; }
+                if !Presence.busy && Presence.photo.width > 0: Image { width: 100%; height: 100%; source: Presence.photo; image-fit: cover; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Label { text: Presence.signed ? Presence.name : "Collega account"; font-size: 16px; font-weight: 600; }
+            Muted { text: Presence.note; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: Presence.signed ? "Disconnetti" : "Accedi";
+                tonal: !Presence.signed;
+                enabled: !Presence.busy;
+                icon: Presence.signed ? @image-url("../assets/icons/logout.svg") : @image-url("../assets/icons/link.svg");
+                clicked => { if Presence.signed { root.asks = true; } else { Presence.login(); } }
+            }
+        }
+    }
+    if Presence.error != "": Label { text: Presence.error; wrap: word-wrap; font-weight: 600; color: Theme.primary; }
+    if root.asks && Presence.signed: VerticalLayout {
+        spacing: 12px;
+        Label { text: "Verrai disconnesso da Discord e gli amici non vedranno più che cosa ascolti."; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.asks = false; } }
+            Button { text: "Disconnetti"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { root.asks = false; Presence.logout(); } }
+        }
+    }
+}
+
+// Una riga dell'anteprima: in modifica si tocca.
+component Line inherits Rectangle {
+    in property <string> id;
+    in property <string> text;
+    in property <length> size: 14px;
+    in property <int> weight: 400;
+    in property <color> ink: Theme.on-surface-variant;
+    height: words.preferred-height + (Presence.editing ? 12px : 0px);
+    border-radius: 8px;
+    border-width: Presence.editing && Presence.target == root.id ? 2px : 0px;
+    border-color: Theme.primary;
+    background: Presence.editing ? Theme.primary.with-alpha(tap.has-hover ? 18% : 9%) : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if Presence.editing { Presence.target = root.id; } }
+    words := Label { x: Presence.editing ? 8px : 0px; width: parent.width - 2 * self.x; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
+    tap := TouchArea { enabled: Presence.editing; mouse-cursor: self.enabled ? MouseCursor.pointer : MouseCursor.default; clicked => { Presence.target = root.id; } }
+}
+
+// Come si vede sul profilo di Discord, con lo stesso ordine di Meld.
+export component DiscordPreview inherits VerticalLayout {
+    padding: 16px;
+    spacing: 14px;
+    pure function clock(t: int) -> string { return floor(t / 60) + ":" + (mod(t, 60) < 10 ? "0" : "") + mod(t, 60); }
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Muted { text: Presence.verb; font-size: 12px; }
+            Line { id: "name"; text: Presence.title; size: 17px; weight: 700; ink: Theme.on-surface; }
+        }
+        VerticalLayout { alignment: center; Button { text: Presence.editing ? "Fatto" : "Modifica"; tonal: Presence.editing; icon: Presence.editing ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/edit.svg"); clicked => { Presence.edit(!Presence.editing); } } }
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 96px; height: 96px;
+                if Presence.song: Art { width: 100%; height: 100%; border-radius: 12px; song: Player.song; }
+                if !Presence.song: Rectangle { border-radius: 12px; background: Theme.container-highest; Icon { width: 40px; height: 40px; source: @image-url("../assets/icons/note.svg"); tint: Theme.on-surface-variant; } }
+                Rectangle {
+                    x: parent.width - 26px; y: parent.height - 26px;
+                    width: 32px; height: 32px;
+                    border-radius: 16px;
+                    background: Theme.container;
+                    Rectangle { width: 26px; height: 26px; border-radius: 13px; background: #5865f2; Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/discord.svg"); tint: white; } }
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Line { id: "details"; text: Presence.details; size: 16px; weight: 600; ink: Theme.on-surface; }
+            Line { id: "state"; text: Presence.state; }
+            if Presence.album != "" || Presence.editing: Line { id: "album"; text: Presence.album; }
+            Muted { font-size: 12px; text: Presence.song ? root.clock(floor(Player.progress * Player.seconds)) + " / " + root.clock(Player.seconds) : "1:02 / 3:20"; }
+        }
+    }
+    for text[i] in Presence.buttons: Rectangle {
+        height: 40px;
+        border-radius: 12px;
+        border-width: Presence.editing && Presence.target == "button" + (i + 1) ? 2px : 0px;
+        border-color: Theme.primary;
+        background: Theme.container-highest;
+        Label { width: parent.width - 24px; horizontal-alignment: center; text: text; font-weight: 600; }
+        TouchArea { enabled: Presence.editing; clicked => { Presence.target = "button" + (i + 1); } }
+    }
+    if Presence.editing && Presence.target == "": Muted { text: "Tocca una riga nell'anteprima per modificarla"; wrap: word-wrap; }
+    // Una casella nuova per ogni riga scelta, così parte dal testo giusto.
+    for id in Presence.editing && Presence.target != "" ? [Presence.target] : []: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            words := Field {
+                hint: id == "name" ? "Kalulu" : "";
+                init => { self.text = Presence.template(id); }
+                accepted => { Presence.save(id, self.text); Presence.target = ""; }
+            }
+            VerticalLayout { alignment: center; Button { text: "Salva"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Presence.save(id, words.text); Presence.target = ""; } } }
+        }
+        Muted { text: "Puoi usare {song.name}, {artist.name}, {album.name} e i loro .url. Vuoto torna com'era."; wrap: word-wrap; }
+    }
+}

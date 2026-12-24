@@ -28,7 +28,7 @@ fn visit(site: &str, text: &str, seconds: u64) -> (String, u32, u32, Vec<u8>) {
     }
     let (width, height, pixels) = last.expect("nessuna immagine");
     if let Ok(folder) = std::env::var("PAGINE") {
-        let name = site.trim_start_matches("https://").replace('/', "-");
+        let name: String = site.trim_start_matches("https://").replace('/', "-").chars().take(60).collect();
         std::fs::write(format!("{folder}/{name}.ppm"), [format!("P6 {width} {height} 255\n").as_bytes(), &pixels].concat()).unwrap();
     }
     (place, width, height, pixels)
@@ -66,7 +66,7 @@ fn any_page() {
 #[ignore = "vuole un indirizzo"]
 fn look_at() {
     if let Ok(site) = std::env::var("PAGINA") {
-        println!("{site} → {}", visit(&site, "", 45).0);
+        println!("{site} → {}", visit(&site, "", std::env::var("SECONDI").ok().and_then(|s| s.parse().ok()).unwrap_or(45)).0);
     }
 }
 
@@ -128,4 +128,34 @@ fn editing_keys_work() {
         _ => None,
     });
     assert_eq!(copied.as_deref(), Some("roa"));
+}
+
+/// Un sito che rimanda a `meld-auth://`, come fa Discord dopo il consenso: dal server e dalla pagina.
+#[test]
+#[ignore = "vuole WebKit"]
+fn the_way_back_reaches_us() {
+    use std::io::{Read, Write};
+    const BACK: &str = "meld-auth://discord/callback?code=a%2Bb&state=c";
+    let body = format!("<script>setTimeout(function() {{ window.location = '{BACK}' }}, 300)</script>");
+    let page = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    let moved = format!("HTTP/1.1 302 Found\r\nLocation: {BACK}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    for answer in [page, moved] {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}/", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                stream.read(&mut [0; 4096]).ok();
+                stream.write_all(answer.as_bytes()).ok();
+            }
+        });
+        let (sender, seen) = channel();
+        let _page = Browser::open_with(env!("CARGO_BIN_EXE_kalulu-token").into(), &site, move |what| drop(sender.send(what))).unwrap();
+        let end = Instant::now() + Duration::from_secs(8);
+        let returned = std::iter::from_fn(|| seen.recv_timeout(end.saturating_duration_since(Instant::now())).ok()).find_map(|what| match what {
+            Seen::Returned(address) => Some(address),
+            _ => None,
+        });
+        assert_eq!(returned.as_deref(), Some(BACK));
+    }
 }
