@@ -254,9 +254,9 @@ component Row inherits Rectangle {
                 clicked => { root.press(); }
             }
             if setting.movable: HorizontalLayout {
-                x: parent.width - self.width - (setting.kind == SettingKind.toggle ? 84px : 8px);
+                x: parent.width - self.width - 14px;
                 width: 80px;
-                VerticalLayout { alignment: center; IconButton { width: 36px; label: "Più in alto"; icon: @image-url("../assets/icons/down.svg"); transform-rotation: 180deg; clicked => { Prefs.shifted(setting.id, -1); } } }
+                VerticalLayout { alignment: center; IconButton { width: 36px; label: "Più in alto"; icon: @image-url("../assets/icons/up.svg"); clicked => { Prefs.shifted(setting.id, -1); } } }
                 VerticalLayout { alignment: center; IconButton { width: 36px; label: "Più in basso"; icon: @image-url("../assets/icons/down.svg"); clicked => { Prefs.shifted(setting.id, 1); } } }
             }
         }

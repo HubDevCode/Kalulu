@@ -55,23 +55,29 @@ Foto tonda e sfumatura dal suo colore; Riproduci, Casuale, Avvia radio; poi bran
 
 ## Desktop
 
-- **Sinistra:** logo e saluto; *Scopri* (Home, Cerca, Radio, Podcast), *La tua musica* (Coda, DJ Mixer, Equalizzatore, Cronologia, Insieme), *Libreria*; in basso Novità e Impostazioni.
+- **Sinistra:** logo e saluto; *Scopri* (Home, Cerca, Radio, Podcast), *La tua musica* (Coda, DJ Mixer, Equalizzatore, Cronologia, Insieme), *Libreria*; in basso I tuoi ascolti, Impostazioni e Servizi collegati.
 - **Centro:** la schermata aperta.
 - **Destra, richiudibile:** copertina, brano, testo sincronizzato, coda, visualizzatore.
 - **Sotto:** barra del player su tutta la larghezza.
 - **Schermo intero:** copertina o vinile a sinistra, Testi / In coda a destra.
+
+## Impostazioni
+
+Un pannello sopra alla pagina aperta: a sinistra ricerca ed elenco nell'ordine di Meld, a destra la pagina scelta. Sotto gli 860 px si vede prima l'elenco, poi la pagina. *Servizi collegati* usa lo stesso pannello senza elenco.
+
+Le pagine sono descritte in Rust (`src/engine/prefs`): ogni riga dice il suo tipo, il valore e che cosa cambia. `ui/prefs.slint` disegna qualsiasi riga, quindi per una scelta nuova basta aggiungerla in Rust.
 
 ## Mobile
 
 Stessa finestra e stesso stato del desktop: sotto i 700 px di larghezza l'app prende la forma del telefono (`Look.compact`). Regge fino a 360x640.
 
 - **In basso:** mini player (trascina su per aprirlo, di lato per cambiare brano) e barra con Home, Cerca, Libreria.
-- **Menu laterale:** DJ Mixer, impostazioni e le altre voci.
+- **Menu laterale:** foto dell'account, DJ Mixer, Impostazioni, Servizi collegati e le altre voci.
 - **Cerca:** il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
 - **Libreria:** con lo stile vinile i dischi si alternano a destra e a sinistra.
 - **Player:** testi, coda e menu del brano sono pannelli che salgono dal basso.
 
-Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Catalog` (ciò che si sfoglia), `Nav` (dove si è), `Lists` e `Imports` (playlist e scarichi) in `state.slint`; `Lyrics`, `Sound`, `Stats`, `Together`, `Accounts` e `Options` nei loro file; `Devices`, `Motion`, `Recap`, `Outside`, `Translator` e `Help` in `extra.slint`. Ogni parte ha il suo modulo in `src/engine`.
+Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Catalog` (ciò che si sfoglia), `Nav` (dove si è), `Lists` e `Imports` (playlist e scarichi) in `state.slint`; `Lyrics`, `Sound`, `Stats`, `Together`, `Accounts` e `Prefs` nei loro file; `Devices`, `Motion`, `Recap`, `Outside`, `Translator` e `Help` in `extra.slint`. Ogni parte ha il suo modulo in `src/engine`.
 
 ## Tocchi presi da Meld
 
