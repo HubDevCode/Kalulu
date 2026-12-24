@@ -1,9 +1,12 @@
 //! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
 
-use kalulu_app::{App, Look, Lyrics, Nav, Page, Player, Prefs, Start};
+use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start};
+use i_slint_core::input::TouchPhase;
+use i_slint_core::lengths::LogicalPoint;
+use i_slint_core::platform::InternalEvent;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
+use slint::platform::{Platform, WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, Model, PhysicalSize, Rgb8Pixel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -26,8 +29,6 @@ struct Phone {
     at: RefCell<(f32, f32)>,
 }
 
-const LEFT: PointerEventButton = PointerEventButton::Left;
-
 impl Phone {
     fn frame(&self) {
         slint::platform::update_timers_and_animations();
@@ -46,16 +47,17 @@ impl Phone {
         }
     }
 
-    fn position(&self) -> LogicalPosition {
+    /// Un dito, non il mouse: le pagine si trascinano solo con quello.
+    fn touch(&self, phase: TouchPhase) {
         let (x, y) = *self.at.borrow();
-        LogicalPosition::new(x, y)
+        let position = LogicalPoint::new(x, y);
+        self.window.dispatch_event(WindowEvent::internal(InternalEvent::Touch { id: 0, position, phase, event_time: None, history: Default::default() }));
     }
 
     fn down(&self, x: f32, y: f32) {
         self.at.replace((x, y));
         self.frame();
-        self.window.dispatch_event(WindowEvent::PointerMoved { position: self.position() });
-        self.window.dispatch_event(WindowEvent::PointerPressed { position: self.position(), button: LEFT });
+        self.touch(TouchPhase::Started);
     }
 
     /// Porta il dito in un punto, a passi, in `ms` millesimi.
@@ -64,15 +66,14 @@ impl Phone {
         for i in 1..=12 {
             let part = i as f32 / 12.0;
             self.at.replace((from.0 + (x - from.0) * part, from.1 + (y - from.1) * part));
-            self.window.dispatch_event(WindowEvent::PointerMoved { position: self.position() });
+            self.touch(TouchPhase::Moved);
             self.frame();
             std::thread::sleep(Duration::from_millis(ms / 12));
         }
     }
 
     fn up(&self) {
-        self.window.dispatch_event(WindowEvent::PointerReleased { position: self.position(), button: LEFT });
-        self.window.dispatch_event(WindowEvent::PointerExited);
+        self.touch(TouchPhase::Ended);
         self.frame();
     }
 
@@ -132,9 +133,9 @@ fn il_dito() {
     nav.invoke_go(Page::Home);
     phone.rest(200);
     let before = phone.pixels();
-    phone.down(330.0, 300.0);
-    phone.slide(230.0, 306.0, 120);
-    phone.slide(225.0, 420.0, 120);
+    phone.down(330.0, 400.0);
+    phone.slide(230.0, 406.0, 120);
+    phone.slide(225.0, 520.0, 120);
     let during = phone.pixels();
     phone.up();
     assert!(before != during, "la riga non si è mossa");
@@ -167,6 +168,34 @@ fn il_dito() {
     phone.up();
     phone.rest(60);
     assert!(same(&first, &swipe(150.0, 330.0, 90), 320, 720), "presa al volo non torna indietro");
+
+    // Dall'alto si trascina giù e la pagina si ricarica; un tratto corto non basta, e più in basso si scorre.
+    let fresh = app.global::<Fresh>();
+    phone.down(200.0, 300.0);
+    phone.slide(205.0, 380.0, 200);
+    phone.up();
+    assert!(!fresh.get_busy(), "ricarica con un tratto troppo corto");
+    phone.rest(400);
+    phone.down(200.0, 300.0);
+    phone.slide(205.0, 520.0, 250);
+    phone.shot("ricarica-tirata");
+    phone.up();
+    assert!(fresh.get_busy(), "trascinando giù non si ricarica");
+    phone.rest(500);
+    phone.shot("ricarica");
+    fresh.set_busy(false);
+    phone.rest(500);
+    phone.down(200.0, 600.0);
+    phone.slide(200.0, 300.0, 200);
+    phone.rest(200);
+    phone.up();
+    phone.rest(900);
+    phone.shot("ricarica-sotto");
+    phone.down(200.0, 300.0);
+    phone.slide(200.0, 500.0, 200);
+    phone.up();
+    assert!(!fresh.get_busy(), "ricarica anche a metà pagina");
+    phone.rest(900);
 
     // Tenuto premuto un brano si apre il menu, e quello non parte.
     nav.invoke_go(Page::History);

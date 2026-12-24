@@ -1,0 +1,55 @@
+import { Theme, Look, Wave } from "theme.slint";
+import { Puller } from "pull.slint";
+import { LoadingShape } from "shapes.slint";
+
+export global Fresh {
+    // La pagina aperta si sta ricaricando.
+    in-out property <bool> busy;
+    callback again();
+}
+
+// Una pagina che si ricarica trascinandola giù dall'alto, come in Meld: l'indicatore di Material 3 scende col
+// dito cambiando forma, e oltre la soglia resta lì a girare finché non è arrivato tutto.
+export component Refresher inherits Rectangle {
+    in property <bool> at-top;
+    // Da dove spunta: sotto alla testata.
+    in property <length> top: Look.over;
+    property <length> reach: 80px;
+    property <length> drawn;
+    // Il dito tira il doppio, e oltre la soglia sempre meno.
+    property <float> part: root.drawn / 2 / root.reach;
+    property <float> over: clamp(root.part - 1, 0, 2);
+    property <float> far: root.part <= 1 ? root.part : 1 + root.over - root.over * root.over / 4;
+    property <float> at: puller.axis == 2 ? root.far : Fresh.busy ? 1 : 0;
+    animate at { duration: puller.axis == 2 ? 0ms : 300ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    puller := Puller {
+        width: 100%; height: 100%;
+        handle-swipe-down: Look.compact && root.at-top && !Fresh.busy;
+        dragged => { root.drawn = max(0px, self.by-y); }
+        let-go => {
+            if self.speed > -root.back && root.part >= 1 { Fresh.busy = true; Fresh.again(); }
+            root.drawn = 0px;
+        }
+        @children
+    }
+    // Lanciato in su all'ultimo momento, ci si è ripensato.
+    property <float> back: 0.6;
+    if root.at > 0.01: Rectangle {
+        y: root.top - 8px; height: root.reach * 2.2;
+        clip: true;
+        Rectangle {
+            width: 48px; height: 48px;
+            y: root.reach * root.at - 52px;
+            border-radius: 24px;
+            background: Theme.primary-container;
+            transform-scale: clamp(0.5 + root.at / 2, 0.5, 1);
+            if Fresh.busy: LoadingShape { width: 38px; tint: Theme.on-primary-container; }
+            if !Fresh.busy: Path {
+                width: 38px; height: 38px;
+                viewbox-width: 48; viewbox-height: 48;
+                commands: Wave.loading(root.at * 640);
+                fill: Theme.on-primary-container.with-alpha(clamp(root.at, 0.3, 1));
+            }
+        }
+    }
+}

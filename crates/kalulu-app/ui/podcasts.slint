@@ -206,6 +206,7 @@ component Section inherits HorizontalLayout {
 }
 
 export component PodcastsPage inherits Rectangle {
+    out property <bool> at-top: scroll.content-y > -1px;
     property <bool> searching: search.text != "";
     property <int> columns: max(2, floor((scroll.visible-width - 40px) / 190px));
     property <length> edge: Look.compact ? 16px : 28px;
@@ -359,6 +360,7 @@ component PodcastHead inherits VerticalLayout {
 }
 
 export component PodcastPage inherits Rectangle {
+    out property <bool> at-top: scroll.content-y > -1px;
     property <int> count: Podcasts.episodes.length;
     property <bool> looking;
     property <bool> reading;

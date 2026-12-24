@@ -360,6 +360,7 @@ impl Engine {
             let cached = c.show_cached.then(|| self.online.cache.ids().len());
             Wanted { liked: c.show_liked, downloaded: c.show_downloaded, top: c.show_top, cached, uploaded: c.show_uploaded }
         };
+        self.again.reading.set(self.again.reading.get() + 1);
         work(
             move || {
                 let shelves = read(&data, &shown);
@@ -383,6 +384,7 @@ impl Engine {
                 shelves
             },
             |e, shelves| {
+                e.again.reading.set(e.again.reading.get().saturating_sub(1));
                 e.shelves.replace(shelves);
                 e.show_cells();
                 e.show_podcasts();

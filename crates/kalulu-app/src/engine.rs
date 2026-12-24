@@ -6,6 +6,7 @@ mod chosen;
 mod covered;
 mod desktop;
 mod devices;
+mod fresh;
 mod genres;
 mod hearing;
 mod imports;
@@ -281,6 +282,7 @@ pub struct Engine {
     settings_timer: Timer,
     podcast_timer: Timer,
     shows: podcasts::Shows,
+    again: fresh::Again,
     /// Di chi è lo sfondo sfocato.
     hazed: RefCell<String>,
     prefs: prefs::Prefs,
@@ -578,6 +580,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         tracks: Default::default(),
         podcast_timer: Default::default(),
         shows: Default::default(),
+        again: Default::default(),
         hazed: Default::default(),
         app: app.as_weak(),
         player,
@@ -728,6 +731,7 @@ fn connect(app: &App) {
     stats::connect(app);
     tone::connect(app);
     trail::connect(app);
+    fresh::connect(app);
     words::connect(app);
     let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
     player.on_toggle(|| with(|e| e.deck.toggle()));

@@ -55,4 +55,6 @@ slint = { version = "1.19", features = ["backend-android-activity-06"] }
 slint-build = "1.19"
 
 [dev-dependencies]
+# Per far arrivare ai test un dito vero e non un mouse.
+i-slint-core = "=1.19.1"
 png = "0.18"

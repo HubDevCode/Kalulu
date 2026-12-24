@@ -17,6 +17,7 @@ import { Site, SitePage } from "site.slint";
 import { Presence } from "discord.slint";
 import { Show, StageCard, StageFull } from "show.slint";
 import { SidePane } from "side.slint";
+import { Refresher, Fresh } from "refresh.slint";
 import { Greeting } from "bunny.slint";
 import { HomePage } from "home.slint";
 import { NavSections, NavFoot } from "nav.slint";
@@ -39,7 +40,7 @@ export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing,
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
-export { Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Swatch, Library, Match, Past, Day, Played }
+export { Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
@@ -503,18 +504,18 @@ export component App inherits Window {
         border-radius: root.compact ? 0px : Theme.large;
         clip: true;
         background: Theme.surface;
-        if Nav.page == Page.home: HomePage { width: 100%; height: 100%; }
+        if Nav.page == Page.home: Refresher { at-top: home.at-top; top: 64px + Look.over; home := HomePage { width: 100%; height: 100%; } }
         if Nav.page == Page.search: SearchPage { width: 100%; height: 100%; }
-        if Nav.page == Page.library: LibraryPage { width: 100%; height: 100%; }
-        if Nav.page == Page.collection && !Podcasts.inside: CollectionPage { width: 100%; height: 100%; }
-        if Nav.page == Page.collection && Podcasts.inside: PodcastPage { width: 100%; height: 100%; }
+        if Nav.page == Page.library: Refresher { at-top: library.at-top; top: 64px + Look.over; library := LibraryPage { width: 100%; height: 100%; } }
+        if Nav.page == Page.collection && !Podcasts.inside: Refresher { at-top: collection.at-top; collection := CollectionPage { width: 100%; height: 100%; } }
+        if Nav.page == Page.collection && Podcasts.inside: Refresher { at-top: podcast.at-top; podcast := PodcastPage { width: 100%; height: 100%; } }
         if Nav.page == Page.dj: DjPage { width: 100%; height: 100%; }
         if Nav.page == Page.queue: QueuePage { width: 100%; height: 100%; }
         if Nav.page == Page.equalizer: EqualizerPage { width: 100%; height: 100%; }
-        if Nav.page == Page.podcasts: PodcastsPage { width: 100%; height: 100%; }
+        if Nav.page == Page.podcasts: Refresher { at-top: podcasts.at-top; podcasts := PodcastsPage { width: 100%; height: 100%; } }
         if Nav.page == Page.downloads: DownloadsPage { width: 100%; height: 100%; }
-        if Nav.page == Page.stats: StatsPage { width: 100%; height: 100%; }
-        if Nav.page == Page.history: HistoryPage { width: 100%; height: 100%; }
+        if Nav.page == Page.stats: Refresher { at-top: stats.content-y > -1px; stats := StatsPage { width: 100%; height: 100%; } }
+        if Nav.page == Page.history: Refresher { at-top: history.at-top; history := HistoryPage { width: 100%; height: 100%; } }
         if Nav.page == Page.together: TogetherPage { width: 100%; height: 100%; }
     }
     // Le icone di sistema si leggono sempre; dove in cima c'è un'immagine ci pensa la pagina.

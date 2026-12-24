@@ -1847,6 +1847,20 @@ pub fn process_mouse_input(
         }
         // Keep the delayed event but transfer the just-attempted dispatch's cursor.
         mouse_input_state.cursor = result.cursor;
+        // Kalulu: the finger already went far and the delaying item doesn't want it. Hand the press over now
+        // instead of waiting for the timer, or a quick flick on what's inside is lost.
+        let went_far = mouse_input_state.delayed.as_ref().is_some_and(|d| {
+            d._timer.is_some()
+                && Option::zip(d.original_event.position(), mouse_event.position())
+                    .is_some_and(|(a, b)| (b - a).square_length() as f32 > 64.)
+        });
+        if is_move && !result.grabbed && went_far {
+            let mut state = process_delayed_event(window_adapter, mouse_input_state);
+            if state.grabbed {
+                handle_mouse_grab(mouse_event, window_adapter, &mut state);
+            }
+            return MouseInputResult { state, accepted };
+        }
         return MouseInputResult { state: mouse_input_state, accepted };
     }
     send_exit_events(&mouse_input_state, &mut result, mouse_event.position(), window_adapter);

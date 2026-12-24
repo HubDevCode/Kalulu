@@ -2931,6 +2931,7 @@ version = "3.0.0"
 dependencies = [
  "chrono",
  "i-slint-backend-android-activity",
+ "i-slint-core",
  "image",
  "kalulu-cast",
  "kalulu-connect",

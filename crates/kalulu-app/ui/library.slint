@@ -133,6 +133,9 @@ component Line inherits Rectangle {
 }
 
 export component LibraryPage inherits Rectangle {
+    // Senza elenco si può sempre tirare.
+    property <length> gone;
+    out property <bool> at-top: root.count == 0 || root.gone > -1px;
     property <length> edge: Look.compact ? 12px : 24px;
     property <int> columns: !Library.grid ? 1 : Look.columns > 0 ? Look.columns : max(2, floor((root.width - root.edge * 2) / (Look.compact ? 170px : 190px)));
     property <length> cell: (root.width - root.edge * 2) / root.columns;
@@ -210,6 +213,9 @@ export component LibraryPage inherits Rectangle {
             Muted { text: Library.query != "" ? "Prova con altre parole." : "Quello che salvi, scarichi o segni con Mi piace compare qui."; horizontal-alignment: center; }
         }
         if root.count > 0 && root.songs: ListView {
+            property <length> now: self.content-y;
+            init => { root.gone = self.now; }
+            changed now => { root.gone = self.now; }
             vertical-stretch: 1;
             for song[i] in Library.songs: Rectangle {
                 height: 67px + (i == Library.songs.length - 1 ? 12px + Look.under : 0px);
@@ -229,6 +235,9 @@ export component LibraryPage inherits Rectangle {
             }
         }
         if root.count > 0 && !root.songs: ListView {
+            property <length> now: self.content-y;
+            init => { root.gone = self.now; }
+            changed now => { root.gone = self.now; }
             vertical-stretch: 1;
             for r in ceil(Library.items.length / root.columns): Rectangle {
                 // Sotto all'ultima resta il posto del tasto.

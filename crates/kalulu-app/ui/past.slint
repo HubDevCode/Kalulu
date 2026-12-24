@@ -37,6 +37,7 @@ export global Past {
 
 // Ciò che si è ascoltato, giorno per giorno.
 export component HistoryPage inherits Rectangle {
+    out property <bool> at-top: scroll.content-y > -1px;
     property <bool> wide: root.width >= 700px;
     property <length> tall: (root.wide ? 300px : 230px) + Look.over;
     property <length> scrolled: max(0px, -scroll.content-y);

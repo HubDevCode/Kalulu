@@ -362,6 +362,7 @@ component Pill inherits Rectangle {
 
 // Album, playlist, artista e genere, con la testata di Meld, i comandi e i brani.
 export component CollectionPage inherits Rectangle {
+    out property <bool> at-top: scroll.content-y > -1px;
     property <Item> item: Nav.item;
     property <bool> artist: item.kind == Kind.artist;
     // Un genere non ha brani da far partire: niente tasti spenti.

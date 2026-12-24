@@ -27,6 +27,7 @@ pub(super) struct Shows {
     /// Le righe da scoprire, e quando sono arrivate.
     shelves: RefCell<Vec<yt::Section>>,
     asked: Cell<Option<Instant>>,
+    seeking: Cell<bool>,
     marked: Cell<Option<Instant>>,
     /// L'episodio che è già nell'archivio.
     known: RefCell<String>,
@@ -234,6 +235,10 @@ impl Engine {
         );
     }
 
+    pub(super) fn finding_podcasts(&self) -> bool {
+        self.shows.seeking.get()
+    }
+
     /// Cambiata la lingua si ricomincia.
     pub(super) fn forget_podcasts(&self) {
         self.shows.asked.set(None);
@@ -245,12 +250,14 @@ impl Engine {
             return;
         }
         self.shows.asked.set(Some(Instant::now()));
+        self.shows.seeking.set(true);
         let empty = self.shows.shelves.borrow().is_empty();
         self.ui(|app| app.global::<Podcasts>().set_finding(empty));
         let home = self.home.clone();
         work(
             move || home.podcasts(),
             |e, found| {
+                e.shows.seeking.set(false);
                 e.ui(|app| app.global::<Podcasts>().set_finding(false));
                 let Some(found) = log("podcast", found) else { return e.shows.asked.set(None) };
                 let shelves = found.iter().map(|s| PodcastShelf {

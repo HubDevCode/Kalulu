@@ -11,6 +11,7 @@ import { Muted, IconButton, SongRow } from "widgets.slint";
 
 // Le righe di Meld, nel suo ordine (HomeShelfBuilder). Le stesse sul computer e sul telefono.
 export component HomePage inherits Rectangle {
+    out property <bool> at-top: page.content-y > -1px;
     property <length> edge: Look.compact ? 16px : 24px;
     property <length> room: min(1400px, root.width) - root.edge * 2;
     background: Theme.surface;
