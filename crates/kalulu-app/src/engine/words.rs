@@ -15,9 +15,6 @@ const LINE_MS: u64 = 4_000;
 /// Le parole tenute almeno così, e corte, si animano una lettera alla volta.
 const HELD_MS: u64 = 1_000;
 const HELD_LETTERS: usize = 7;
-const FRAME: Duration = Duration::from_millis(33);
-/// Le parole che si colorano si vedono scattare se vanno più piano dello schermo.
-const WORD_FRAME: Duration = Duration::from_millis(16);
 const NOTHING: &str = "Nessun testo per questo brano";
 
 #[derive(Default)]
@@ -29,7 +26,6 @@ pub(super) struct Words {
     offset: Cell<i64>,
     /// Cresce a ogni ricerca: chi cercava per il brano di prima smette.
     turn: Arc<AtomicU64>,
-    frames: Timer,
 }
 
 /// Come si vede il testo: i nomi e i valori di partenza sono quelli di Meld.
@@ -291,7 +287,7 @@ impl Engine {
     pub(super) fn pace(&self) {
         self.show_line();
         self.ui(|app| {
-            let (lyrics, sound) = (app.global::<Lyrics>(), app.global::<Sound>());
+            let sound = app.global::<Sound>();
             let playing = self.state.borrow().playing;
             let show = app.global::<Show>().get_watched();
             let hear = playing && (sound.get_watched() || show);
@@ -300,20 +296,11 @@ impl Engine {
             if !hear {
                 self.levels.iter().enumerate().for_each(|(i, _)| self.levels.set_row_data(i, 0.0));
             }
-            let read = playing && lyrics.get_watched() && lyrics.get_synced();
-            if !(playing && sound.get_watched()) && !read {
-                self.words.frames.stop();
-            } else {
-                let words = read && lyrics.get_verses().iter().any(|v| v.words.row_count() > 0);
-                let every = if words { WORD_FRAME } else { FRAME };
-                if !self.words.frames.running() || self.words.frames.interval() != every {
-                    self.words.frames.start(TimerMode::Repeated, every, || with(|e| e.show_frame()));
-                }
-            }
         });
+        self.pace_pulse();
     }
 
-    fn show_frame(&self) {
+    pub(super) fn show_frame(&self) {
         self.show_line();
         self.ui(|app| {
             if app.global::<Sound>().get_watched() {

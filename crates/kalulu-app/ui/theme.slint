@@ -72,6 +72,13 @@ export global Brand {
     out property <color> violet: #8b5cf6;
 }
 
+// Il tempo passato ad ascoltare, in millisecondi: fermo in pausa. Chi si muove con la musica segue questo,
+// così la finestra si ridisegna una volta sola per tutti. `slow` va a scatti, per i giri lenti.
+export global Clock {
+    in property <int> ms;
+    in property <int> slow;
+}
+
 export global Wave {
     // Comandi SVG di un'onda larga `width`, spostata di `phase`.
     pure callback path(width: length, wavelength: length, amplitude: length, phase: length) -> string;

@@ -41,6 +41,19 @@ fn blank() -> Result<App, slint::PlatformError> {
     Ok(app)
 }
 
+/// Sugli schermi veloci (120, 165 Hz) ogni animazione ridisegnerebbe la finestra a ogni scatto dello schermo:
+/// sessanta volte al secondo bastano. Va chiamata a ogni passo del disegno.
+pub fn rest_between_frames(state: &slint::RenderingState) {
+    const LEAST: std::time::Duration = std::time::Duration::from_millis(15);
+    thread_local!(static LAST: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
+    if matches!(state, slint::RenderingState::BeforeRendering) {
+        if let Some(last) = LAST.get() {
+            std::thread::sleep(LEAST.saturating_sub(last.elapsed()));
+        }
+        LAST.set(Some(std::time::Instant::now()));
+    }
+}
+
 /// Prepara la finestra col motore acceso. Alla fine va chiamata [`close`].
 pub fn open() -> Result<App, Box<dyn std::error::Error>> {
     let app = blank()?;
@@ -82,6 +95,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         instance.listen(engine::called);
     }
     engine::called(link);
+    // Senza scheda grafica non si può sapere quando si disegna: lì il ritmo resta quello dello schermo.
+    let _ = app.window().set_rendering_notifier(|state, _| rest_between_frames(&state));
     // Il nome con cui il desktop riconosce la finestra.
     slint::set_xdg_app_id("kalulu")?;
     let result = app.run();

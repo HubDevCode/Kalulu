@@ -314,6 +314,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.global::<Nav>().set_setup(false);
     app.global::<Player>().invoke_set_volume(0.0);
     let counted = app.window().set_rendering_notifier(|state, graphics| {
+        rest_between_frames(&state);
         if let (RenderingState::RenderingSetup, slint::GraphicsAPI::NativeOpenGL { get_proc_address }) = (&state, graphics) {
             let find = get_proc_address(c"glGetString");
             if !find.is_null() {

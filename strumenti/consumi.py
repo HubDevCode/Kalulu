@@ -4,7 +4,7 @@
 consumi.py PROVA [PROVA…]     le prove sono in fondo al file
 Variabili: BINARIO, LAVORO (cartella di prova), SERRATURA (file di lucchetto), GRAFICA (software|femtovg), MISURA (secondi)
 """
-import collections, fcntl, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import collections, ctypes, fcntl, json, os, re, shutil, signal, struct, subprocess, sys, tempfile, threading, time
 
 QUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BINARIO = os.environ.get("BINARIO", f"{QUI}/target/debug/examples/consumi")
@@ -111,6 +111,34 @@ class Lucchetto:
             time.sleep(0.5)
 
 
+class Cicli:
+    """Cicli del processore usati da tutti i thread, senza il sistema. A differenza della percentuale non dipende
+    dalla velocità del momento: col risparmio energetico, chi lavora meno va più piano e la percentuale resta uguale."""
+    libc = ctypes.CDLL(None, use_errno=True)
+
+    def __init__(self, pid):
+        self.fd = []
+        pmu = [leggi(f"/sys/bus/event_source/devices/{p}/type").strip() for p in ("cpu_core", "cpu_atom")]
+        for t in os.listdir(f"/proc/{pid}/task"):
+            for tipo in [int(p) for p in pmu if p] or [0]:
+                attr = struct.pack("IIQQQQQ", 0, 112, tipo << 32, 0, 0, 3, 1 << 5 | 1 << 6 | 1 << 1).ljust(112, b"\0")
+                fd = self.libc.syscall(298, attr, int(t), -1, -1, 0)
+                if fd >= 0:
+                    self.fd.append(fd)
+
+    def __call__(self):
+        """Miliardi, già corretti se il contatore è stato acceso solo in parte."""
+        totale = 0
+        for fd in self.fd:
+            v, acceso, attivo = struct.unpack("QQQ", os.read(fd, 24))
+            totale += v * acceso / attivo if attivo else 0
+        return totale / 1e9
+
+    def chiudi(self):
+        for fd in self.fd:
+            os.close(fd)
+
+
 class App:
     def __init__(self, casa=None, grafica=None, altro=None):
         self.grafica = grafica or os.environ.get("GRAFICA", "")
@@ -180,8 +208,12 @@ class App:
             for _ in range(2):
                 a, prima, t0, g0 = self.di("stato"), tempi(self.pid), time.time(), scheda(self.pid)
                 f0 = {p: tempi(p)[0] for p in figli(self.pid)}
+                cicli = Cicli(self.pid)
+                c0 = cicli()
                 time.sleep(secondi / 2)
                 b, dopo, t1, g1 = self.di("stato"), tempi(self.pid), time.time(), scheda(self.pid)
+                c1 = cicli()
+                cicli.chiudi()
                 fili = collections.Counter()
                 for t, (n, v) in dopo[1].items():
                     fili["grafica" if t == self.pid else n] += v - prima[1].get(t, (n, 0))[1]
@@ -190,6 +222,7 @@ class App:
                     "cpu": 100 * (dopo[0] - prima[0]) / dt,
                     "figli": 100 * sum(max(0, tempi(p)[0] - v) for p, v in f0.items()) / dt,
                     "gpu": (g1 - g0) / 1e7 / dt,
+                    "cicli": (c1 - c0) / dt,
                     "fps": (int(b["immagini"]) - int(a["immagini"])) / dt,
                     "fili": {n: round(100 * v / dt, 1) for n, v in fili.most_common(6) if v / dt > 0.004},
                 })
@@ -199,10 +232,10 @@ class App:
             "prova": nome, "grafica": self.grafica or "scelta da Slint", "rss": round(m["Rss"]), "pss": round(m["Pss"]), "swap": round(m["SwapPss"]),
             "anon": round(m["Pss_Anon"]), "picco": round(m["picco"]), "figli_mb": round(per_figli), "scheda_mb": round(tessere(self.pid)),
             "cpu": [round(g["cpu"], 1) for g in giri], "cpu_figli": [round(g["figli"], 1) for g in giri],
-            "gpu": [round(g["gpu"], 1) for g in giri], "fps": [round(g["fps"]) for g in giri], "fili": giri[1]["fili"],
+            "gpu": [round(g["gpu"], 1) for g in giri], "ghz": [round(g["cicli"], 2) for g in giri], "fps": [round(g["fps"]) for g in giri], "fili": giri[1]["fili"],
             "heap": b["heap"], "finestra": b["finestra"], "carico": round(os.getloadavg()[0], 1), "stato": {k: b[k] for k in ("titolo", "a", "canvas", "film", "testo", "scena", "nota")},
         }
-        print(f"{nome:<44} RSS {riga['rss']:>5} PSS {riga['pss']:>5} (picco {riga['picco']:>5}, figli {riga['figli_mb']:>4}, scheda {riga['scheda_mb']:>4})  CPU {riga['cpu']} figli {riga['cpu_figli']} GPU {riga['gpu']} img/s {riga['fps']} heap {riga['heap']}  {riga['fili']}", flush=True)
+        print(f"{nome:<44} RSS {riga['rss']:>5} PSS {riga['pss']:>5} (picco {riga['picco']:>5}, figli {riga['figli_mb']:>4}, scheda {riga['scheda_mb']:>4})  CPU {riga['cpu']} GHz {riga['ghz']} figli {riga['cpu_figli']} GPU {riga['gpu']} img/s {riga['fps']} heap {riga['heap']}  {riga['fili']}", flush=True)
         with open(f"{LAVORO}/righe.jsonl", "a") as f:
             f.write(json.dumps(riga, ensure_ascii=False) + "\n")
         return riga
@@ -323,6 +356,37 @@ def avvio():
     a.misura("home ferma, dopo malloc_trim")
     a.di("nascondi")
     a.misura("finestra nascosta, niente in ascolto")
+    a.chiudi()
+
+
+@prova
+def animazioni():
+    """In poco più di un minuto, tutto ciò che si muove con la musica."""
+    a = pronta()
+    a.di("passaggio 0")
+    a.di("vinile 1")
+    a.suona(1, "daft punk get lucky")
+    a.aspetta("testo", lambda s: s["testo"].startswith("true"), 40)
+    a.di("pagina 0")
+    a.di("salta 0.25")
+    a.misura("home, visualizer e testo", riposo=6)
+    a.di("scenaccesa 0")
+    a.misura("home, senza visualizer")
+    a.profilo("casa", 4)
+    a.di("grande 1")
+    a.misura("grande, vinile e testo", riposo=4)
+    a.profilo("grande", 4)
+    a.di("solo 1")
+    a.misura("grande, solo vinile")
+    a.di("solo 0")
+    a.di("grande 0")
+    a.di("pagina 6")
+    a.misura("equalizzatore")
+    a.profilo("equalizza", 3)
+    a.di("pagina 0")
+    a.di("scenaccesa 1")
+    a.di("scenapiena 1")
+    a.misura("visualizer a tutto schermo")
     a.chiudi()
 
 

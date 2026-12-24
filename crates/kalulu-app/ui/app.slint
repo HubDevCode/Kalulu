@@ -1,5 +1,5 @@
 import { ScrollView, Palette as Desktop } from "std-widgets.slint";
-import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo } from "theme.slint";
+import { Clock, Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo } from "theme.slint";
 import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Setup } from "settings.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
@@ -31,7 +31,7 @@ import { Podcasts, Episode, PodcastsPage, PodcastPage } from "podcasts.slint";
 import { TogetherPage, Together, Person, Wish } from "together.slint";
 import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton, Art, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, ChipRow } from "widgets.slint";
 
-export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
+export { Clock, Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
 export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup }
 
@@ -113,41 +113,44 @@ component SidePanel inherits Rectangle {
     width: 336px;
     border-radius: Theme.large;
     background: @linear-gradient(180deg, Theme.glow 0%, Theme.container 55%);
-    clip: true;
-    VerticalLayout {
-        padding: 20px;
-        spacing: 14px;
-        if Lyrics.synced && Look.line-shown && Look.line-above: SungLines { }
-        CoverSlide { height: root.cover; tapped => { Nav.expanded = true; } }
+    // Il taglio è dritto: tondo farebbe ridisegnare tutto il pannello a parte a ogni movimento.
+    Rectangle {
+        clip: true;
         VerticalLayout {
-            spacing: 4px;
-            vertical-stretch: 0;
-            alignment: start;
-            Marquee { text: Player.song.title; size: 22px; weight: 600; }
-            Label { text: Player.song.artist; color: Theme.primary; }
-        }
-        if Lyrics.synced && Look.line-shown && !Look.line-above: SungLines { }
-        VerticalLayout {
-            vertical-stretch: 1;
-            alignment: start;
-            HorizontalLayout {
-                Label { text: "In coda"; font-size: 16px; font-weight: 600; height: 32px; horizontal-stretch: 1; }
-                Button { height: 32px; text: "Tutta"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.go(Page.queue); } }
+            padding: 20px;
+            spacing: 14px;
+            if Lyrics.synced && Look.line-shown && Look.line-above: SungLines { }
+            CoverSlide { height: root.cover; tapped => { Nav.expanded = true; } }
+            VerticalLayout {
+                spacing: 4px;
+                vertical-stretch: 0;
+                alignment: start;
+                Marquee { text: Player.song.title; size: 22px; weight: 600; }
+                Label { text: Player.song.artist; color: Theme.primary; }
             }
-            spacing: 3px;
-            for i in min(root.fits, Player.upcoming): SongRow {
-                grows: false;
-                property <int> at: Player.current + 1 + i;
-                song: Player.songs[at];
-                first: i == 0;
-                last: i == min(root.fits, Player.upcoming) - 1;
-                // Il pannello è già del colore delle righe: qui salgono di un gradino.
-                tone: Theme.container-highest;
-                clicked => { Player.play(at); }
-                menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: self.song }, x, y); }
+            if Lyrics.synced && Look.line-shown && !Look.line-above: SungLines { }
+            VerticalLayout {
+                vertical-stretch: 1;
+                alignment: start;
+                HorizontalLayout {
+                    Label { text: "In coda"; font-size: 16px; font-weight: 600; height: 32px; horizontal-stretch: 1; }
+                    Button { height: 32px; text: "Tutta"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.go(Page.queue); } }
+                }
+                spacing: 3px;
+                for i in min(root.fits, Player.upcoming): SongRow {
+                    grows: false;
+                    property <int> at: Player.current + 1 + i;
+                    song: Player.songs[at];
+                    first: i == 0;
+                    last: i == min(root.fits, Player.upcoming) - 1;
+                    // Il pannello è già del colore delle righe: qui salgono di un gradino.
+                    tone: Theme.container-highest;
+                    clicked => { Player.play(at); }
+                    menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: self.song }, x, y); }
+                }
             }
+            if Sound.visualizer == 0 && !Show.full: StageCard { height: root.stage; }
         }
-        if Sound.visualizer == 0 && !Show.full: StageCard { height: root.stage; }
     }
 }
 

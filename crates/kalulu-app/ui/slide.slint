@@ -1,5 +1,5 @@
 // Il cambio di brano: trascinando si vede arrivare l'altra copertina, e lo stesso quando cambia da solo.
-import { Theme, Song, Look, CoverStyle, Wave } from "theme.slint";
+import { Clock, Theme, Song, Look, CoverStyle, Wave } from "theme.slint";
 import { Player } from "state.slint";
 import { Cover, Icon, Label, Muted } from "widgets.slint";
 import { Marquee } from "touches.slint";
@@ -231,10 +231,8 @@ export component CoverSlide inherits Slide {
 component MiniFace inherits Rectangle {
     in property <Song> song;
     in property <bool> live;
-    property <angle> turn;
-    Timer { interval: 66ms; running: root.live && Player.playing && !Player.waiting; triggered => { root.turn = mod((root.turn + 1.6deg) / 1deg, 360) * 1deg; } }
-    property <float> time;
-    Timer { interval: 50ms; running: root.live && Player.playing && !Player.waiting; triggered => { root.time = root.time > 600000 ? 0 : root.time + 50; } }
+    property <angle> turn: root.live ? mod(Clock.slow * 0.024, 360) * 1deg : 0deg;
+    property <float> time: root.live ? Clock.ms : 0;
     HorizontalLayout {
         padding-left: 10px;
         spacing: 12px;

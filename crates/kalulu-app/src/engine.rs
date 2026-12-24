@@ -18,6 +18,7 @@ mod places;
 mod podcasts;
 mod prefs;
 mod presence;
+mod pulse;
 mod recap;
 mod rooms;
 mod share;
@@ -169,6 +170,7 @@ pub struct Engine {
     seen_devices: RefCell<Option<(Arc<kalulu_connect::State>, Arc<kalulu_cast::State>)>>,
     visuals: kalulu_visuals::Visuals,
     reel: RefCell<Option<motion::Reel>>,
+    pulse: pulse::Pulse,
     sharing: RefCell<share::Sharing>,
     theatre: stage::Theatre,
     sites: site::Sites,
@@ -492,6 +494,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         seen_devices: Default::default(),
         visuals,
         reel: Default::default(),
+        pulse: Default::default(),
         sharing: Default::default(),
         theatre: Default::default(),
         sites: Default::default(),
@@ -935,7 +938,12 @@ impl Engine {
             timer.start(TimerMode::Repeated, Duration::from_millis(ms), move || with(job));
             self.timers.borrow_mut().push(timer);
         };
-        every(200, |e| e.show_position());
+        // Mentre suona ci pensa l'orologio della musica.
+        every(200, |e| {
+            if !e.beating() {
+                e.show_position();
+            }
+        });
         every(300, |e| {
             e.show_devices();
             e.rest_portrait();

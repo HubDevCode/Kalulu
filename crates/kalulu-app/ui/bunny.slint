@@ -7,11 +7,13 @@ export component Bunny inherits Rectangle {
     in property <int> phase;
     in property <float> loud;
     in property <color> ink: white;
+    // Da solo in un angolo resta fermo: muoverlo costa quanto muovere tutta la finestra.
+    in property <bool> still;
     property <float> time;
     property <float> search: root.phase == 2 ? 1 : 0;
     animate search { duration: 600ms; easing: ease-in-out; }
     property <length> thick: root.width * 17 / 560;
-    Timer { interval: 33ms; running: root.visible; triggered => { root.time = root.time > 3000 ? 0 : root.time + 0.033; } }
+    Timer { interval: root.phase == 0 ? 66ms : 33ms; running: root.visible && !root.still; triggered => { root.time = root.time > 3000 ? 0 : root.time + (root.phase == 0 ? 0.066 : 0.033); } }
     height: self.width;
     // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.
     Path {
