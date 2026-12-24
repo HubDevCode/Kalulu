@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 kalulu-youtube.workspace = true
+roxmltree = "0.21"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -47,8 +47,8 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 
 ### Mancava al confronto
 
-- [ ] Importazione di playlist: CSV, M3U, testo, Spotify, Apple Music, Deezer, Tidal, Amazon; esportazione CSV e M3U
-- [ ] Librerie di altre app, backup automatico
+- [x] Importazione di playlist: CSV, M3U, testo, Spotify, Apple Music, Deezer, Tidal, Amazon; esportazione CSV e M3U (`kalulu-import`; Amazon solo con pagina finta)
+- [x] Librerie di altre app: InnerTune, ViMusic, Kreate, SimpMusic, Prism, BitChord; backup automatico (`kalulu-data`)
 - [ ] Device Connect
 - [ ] Cast: Google Cast, DLNA, FCast
 - [ ] Copertine animate e videoclip

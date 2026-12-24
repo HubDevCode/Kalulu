@@ -1,13 +1,17 @@
 //! Tutto quello che Kalulu ricorda. Un solo file SQLite, usabile da più thread.
 
+mod auto;
 mod backup;
+mod foreign;
 mod history;
 mod library;
 mod meld;
 mod playlists;
 mod store;
 
+pub use auto::{AutoBackup, Frequency, backup_name};
 pub use backup::{BackupError, Restored};
+pub use foreign::{ForeignApp, ForeignSummary};
 pub use history::{HistoryEntry, PlayValues, SongStat, Stat, Stats};
 pub use library::{LocalAudio, Saved, SavedItem, Sort, StoredSong};
 pub use playlists::{Playlist, PlaylistEntry};

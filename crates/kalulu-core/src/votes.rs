@@ -150,6 +150,17 @@ impl Votes {
     }
 
     /// Un brano che non piace non si mostra più e non si suona da solo.
+    /// "Mi piace" già salvati da un'altra parte, come una libreria importata: resta da dirli a YouTube.
+    pub fn send_likes(&self, songs: &[Song]) -> Result<()> {
+        for song in songs.iter().rev() {
+            unblock_song(&self.0.data, &song.id)?;
+            (self.0.on_vote)(&song.id, true);
+            self.remember(song, Choice::Like)?;
+        }
+        self.flush_later();
+        Ok(())
+    }
+
     pub fn set_disliked(&self, song: &Song, disliked: bool) -> Result<()> {
         let data = &self.0.data;
         if disliked {

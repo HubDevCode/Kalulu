@@ -30,7 +30,7 @@ pub struct PlaylistEntry {
     pub song: Song,
 }
 
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     // Lo stesso inizio che usa Meld per le playlist locali.
     format!(
         "LP{}",
