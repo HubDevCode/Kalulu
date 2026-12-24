@@ -100,11 +100,15 @@ const Musica = {
   async mix(a, b) { await accendi(); ferma(); const uno = piatto(a), due = piatto(b); due.ora = uno.ora; uno.tuttoPieno = due.tuttoPieno = true; piatti = [uno, due]; via(); },
   parti(volumi, bpm) { if (piatti.length < 2) return; piatti.forEach((p, i) => { p.bpm = bpm; p.parti.forEach((g, n) => g.gain.setTargetAtTime(volumi[i][n], c.currentTime, 0.06)); }); },
   ferma() { if (c) ferma(); },
-  volume(v) { volume = v; if (uscita) uscita.gain.setTargetAtTime(v * 0.9, c.currentTime, 0.02); },
+  volume(v) { volume = v; if (Musica.diretto) Musica.diretto.volume = v; if (uscita) uscita.gain.setTargetAtTime(v * 0.9, c.currentTime, 0.02); },
   /** Collega un elemento audio, così anche i suoi suoni muovono le barre. */
-  async collega(el) { await accendi(); if (!el.nodo) { el.nodo = c.createMediaElementSource(el); el.nodo.connect(uscita); } },
+  async collega(el) {
+    // Aperta come file, senza server, la pagina non può leggere i brani: passando dalle barre uscirebbe silenzio.
+    if (location.protocol === "file:") { Musica.diretto = el; el.volume = volume; return; }
+    await accendi(); if (!el.nodo) { el.nodo = c.createMediaElementSource(el); el.nodo.connect(uscita); }
+  },
   livelli(quanti) {
-    if (!analisi) return null;
+    if (!analisi || (Musica.diretto && !piatti.length)) return null;
     const d = Musica.d ||= new Uint8Array(128); analisi.getByteFrequencyData(d);
     return Array.from({ length: quanti }, (_, i) => d[Math.floor(1 + (i / quanti) ** 1.6 * 80)] / 255);
   },
