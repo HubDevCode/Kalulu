@@ -8,6 +8,7 @@ mod devices;
 mod genres;
 mod hearing;
 mod imports;
+mod library;
 mod lists;
 mod motion;
 mod outside;
@@ -89,8 +90,7 @@ struct Saved {
     choices: Choices,
     motion: kalulu_visuals::Settings,
     remote: kalulu_remote::Settings,
-    /// 0 dal più recente, 1 per titolo, 2 a mano.
-    library_sort: i32,
+    library: library::View,
 }
 
 impl Default for Saved {
@@ -110,7 +110,7 @@ impl Default for Saved {
             choices: Default::default(),
             motion: Default::default(),
             remote: Default::default(),
-            library_sort: 0,
+            library: Default::default(),
         }
     }
 }
@@ -171,7 +171,7 @@ pub struct Engine {
     /// I nomi degli artisti cambiati a mano.
     aliases: RefCell<Aliases>,
     /// La libreria com'è mostrata.
-    cells: RefCell<Vec<kalulu_home::library::Cell>>,
+    shelves: RefCell<library::Shelves>,
     youtube: YouTube,
     data: Data,
     settings_file: SettingsFile<Saved>,
@@ -460,7 +460,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         before_recap: Default::default(),
         recap_song: Default::default(),
         aliases: RefCell::new(log("nomi degli artisti", data.aliases()).unwrap_or_default()),
-        cells: Default::default(),
+        shelves: Default::default(),
         playlists,
         importer,
         incoming: Default::default(),
@@ -613,6 +613,7 @@ fn connect(app: &App) {
     hearing::connect(app);
     chosen::connect(app);
     imports::connect(app);
+    library::connect(app);
     lists::connect(app);
     motion::connect(app);
     past::connect(app);
@@ -697,14 +698,6 @@ fn connect(app: &App) {
             None => e.search(text.trim()),
         })
     });
-    catalog.on_sort_library(|| {
-        with(|e| {
-            e.ui(|app| e.saved.borrow_mut().library_sort = app.global::<Catalog>().get_library_sort());
-            e.save_settings();
-            e.show_cells();
-        })
-    });
-    catalog.on_move_cell(|from, to| with(|e| e.move_cell(from.max(0) as usize, to.max(0) as usize)));
     catalog.on_retry(|| with(|e| e.load_home(true)));
     catalog.on_search_podcasts(|text| with(|e| e.search_podcasts(text.trim())));
     catalog.on_shelf_action(|key| with(|e| e.shelf_action(&key)));
@@ -787,7 +780,7 @@ impl Engine {
         mix.set_parts(saved.parts);
         show_tuning(&mix, transition);
         app.global::<Player>().set_volume(saved.volume);
-        app.global::<Catalog>().set_library_sort(saved.library_sort);
+        self.apply_library(app);
         nav.set_setup(!saved.setup_done);
         nav.set_greeting(
             match chrono::Local::now().hour() {
@@ -1268,7 +1261,7 @@ impl Engine {
         self.ui(|app| {
             let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
             let (lists, stats) = (app.global::<Lists>(), app.global::<Stats>());
-            for model in [player.get_songs(), catalog.get_songs(), lists.get_ready(), app.global::<Recap>().get_covers()] {
+            for model in [player.get_songs(), catalog.get_songs(), lists.get_ready(), app.global::<Library>().get_songs(), app.global::<Recap>().get_covers()] {
                 repaint(&model, |song| self.paint(song));
             }
             let rows = catalog.get_shelves().iter().map(|r| r.items).chain(catalog.get_related().iter().map(|r| r.items)).collect::<Vec<_>>();
@@ -1277,7 +1270,7 @@ impl Engine {
                 repaint(&model, |one| self.paint(&mut one.song));
             }
             let lists = [
-                                catalog.get_library(),
+                                app.global::<Library>().get_items(),
                 catalog.get_genres(),
                 catalog.get_results(),
                 catalog.get_podcasts(),
@@ -1541,125 +1534,6 @@ impl Engine {
         work(move || home.load_more(), |_, result| {
             log("home", result);
         });
-    }
-
-    fn load_library(&self) {
-        let (data, spotify) = (self.data.clone(), self.spotify.is_logged_in().then(|| self.reader.library.clone()));
-        let (liked, kept, top) = {
-            let c = &self.saved.borrow().choices;
-            (c.show_liked, c.show_downloaded, c.show_top)
-        };
-        work(
-            move || {
-                let special = |id: &str, title: &str, songs: Vec<StoredSong>| {
-                    Found::Playlist(yt::Playlist {
-                        id: id.into(),
-                        title: title.into(),
-                        thumbnail: songs.iter().find_map(|s| s.song.thumbnail.clone()),
-                        subtitle: Some(count(songs.len())),
-                        ..Default::default()
-                    })
-                };
-                let mut all = Vec::new();
-                if liked {
-                    all.push(special(LIKED, "Brani che ti piacciono", data.liked_songs(Sort::Added).unwrap_or_default()));
-                }
-                let downloaded = data.downloaded_songs(Sort::Added).unwrap_or_default();
-                if kept && !downloaded.is_empty() {
-                    all.push(special(DOWNLOADED, "Scaricati", downloaded));
-                }
-                if top {
-                    let songs = data.top_of_days(TOP_DAYS).unwrap_or_default();
-                    all.push(Found::Playlist(yt::Playlist {
-                        id: TOP.into(),
-                        title: "I più ascoltati".into(),
-                        thumbnail: songs.iter().find_map(|s| s.thumbnail.clone()),
-                        subtitle: Some(count(songs.len())),
-                        ..Default::default()
-                    }));
-                }
-                for p in data.playlists(false).unwrap_or_default() {
-                    all.push(Found::Playlist(yt::Playlist {
-                        id: p.id,
-                        title: p.name,
-                        thumbnail: p.cover.or_else(|| p.previews.into_iter().next()),
-                        subtitle: Some(count(p.song_count as usize)),
-                        ..Default::default()
-                    }));
-                }
-                let mut kept = data.saved_albums(false).unwrap_or_default();
-                kept.extend(data.saved_artists(false).unwrap_or_default());
-                kept.extend(data.saved_podcasts(false).unwrap_or_default());
-                kept.sort_by_key(|s| std::cmp::Reverse(s.at));
-                all.extend(kept.into_iter().map(|s| match s.item {
-                    SavedItem::Album(a) => Found::Album(a),
-                    SavedItem::Artist(a) => Found::Artist(a),
-                    SavedItem::Podcast(p) => Found::Podcast(p),
-                }));
-                // Spotify ci può mettere un po': intanto si vede il resto.
-                if let Some(library) = spotify {
-                    let own = all.clone();
-                    on_screen(move |e| e.show_library(own, Vec::new()));
-                    let cards = kalulu_home::library::cards(
-                        Some(Card { kind: CardKind::Liked, ..Default::default() }),
-                        library.playlists(None).load_all().unwrap_or_default().iter().map(Card::from),
-                        library.albums().load_all().unwrap_or_default().iter().map(Card::from),
-                        library.artists().load_all().unwrap_or_default().iter().map(Card::from),
-                        "",
-                    );
-                    return (all, cards);
-                }
-                (all, Vec::new())
-            },
-            |e, (own, cards)| e.show_library(own, cards),
-        );
-    }
-
-    fn show_library(&self, mut own: Vec<Found>, cards: Vec<Card>) {
-        use kalulu_home::library::Cell;
-        // I brani che piacciono restano primi, poi Spotify, poi il resto.
-        let first = own.drain(..own.len().min(1)).collect::<Vec<_>>();
-        let mut cells: Vec<Cell> = first.into_iter().map(Cell::Own).collect();
-        cells.extend(cards.into_iter().map(Cell::Spotify));
-        cells.extend(own.into_iter().map(Cell::Own));
-        self.cells.replace(cells);
-        self.show_cells();
-    }
-
-    /// Le caselle della libreria nell'ordine scelto.
-    fn ordered_cells(&self) -> Vec<kalulu_home::library::Cell> {
-        use kalulu_home::library::Cell;
-        let mut cells = self.cells.borrow().clone();
-        match self.saved.borrow().library_sort {
-            1 => cells.sort_by_key(|c| match c {
-                Cell::Own(item) => item.title().to_lowercase(),
-                Cell::Spotify(card) => card.name.to_lowercase(),
-            }),
-            2 => cells = log("libreria", kalulu_home::library::in_manual_order(&self.data, cells.clone())).unwrap_or(cells),
-            _ => {}
-        }
-        cells
-    }
-
-    fn show_cells(&self) {
-        use kalulu_home::library::Cell;
-        let cells = self.ordered_cells();
-        let shown = cells.iter().map(|c| match c {
-            Cell::Own(item) => self.item(item),
-            Cell::Spotify(card) => self.card(card),
-        });
-        let shown = list(shown.collect());
-        self.ui(|app| app.global::<Catalog>().set_library(shown));
-    }
-
-    fn move_cell(&self, from: usize, to: usize) {
-        let cells = self.ordered_cells();
-        if let (Some(a), Some(b)) = (cells.get(from), cells.get(to))
-            && from != to
-        {
-            log("libreria", kalulu_home::library::move_cell(&self.data, &cells, &cells, &a.key(), &b.key()));
-            self.show_cells();
-        }
     }
 
     fn search_podcasts(&self, text: &str) {

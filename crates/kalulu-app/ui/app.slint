@@ -4,7 +4,8 @@ import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBas
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading } from "state.slint";
-import { SearchPage, LibraryPage, CollectionPage } from "pages.slint";
+import { Library, LibraryPage } from "library.slint";
+import { SearchPage, CollectionPage } from "pages.slint";
 import { MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
 import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
@@ -28,7 +29,7 @@ export { Transition, Mix, DeckInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
-export { Match, Past, Day, Played }
+export { Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 

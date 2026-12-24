@@ -107,6 +107,7 @@ impl Engine {
                 Row::pick("content-country", "Paese predefinito", "", &COUNTRIES.map(|l| l.1), place(&COUNTRIES, &c.country), |e, i| e.relocate(|c| c.country = COUNTRIES[i.min(COUNTRIES.len() - 1)].0.into())),
             ]),
             group("Filtri dei contenuti", vec![
+                Row::action("library-hidden", "Mostra di nuovo ciò che hai nascosto dalla libreria", "", |e| e.show_hidden_cells()),
                 Row::toggle("hide-explicit", "Nascondi contenuti espliciti", "Nascondi i brani espliciti da navigazione, ricerca e riproduzione", f.hide_explicit, |s, on| s.choices.filter.hide_explicit = on).when(!f.explicit_only),
                 Row::toggle("explicit-only", "Solo brani espliciti", "Nascondi i brani non contrassegnati come espliciti", f.explicit_only, |s, on| s.choices.filter.explicit_only = on).when(!f.hide_explicit),
                 Row::toggle("hide-ai", "Nascondi la musica generata dall'IA", "Usa un elenco pubblico di artisti riconosciuti", f.hide_ai_music, |s, on| s.choices.filter.hide_ai_music = on),

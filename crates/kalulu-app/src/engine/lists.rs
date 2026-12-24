@@ -251,6 +251,7 @@ impl Engine {
                 }
                 None => self.toast("Le cose di Spotify non si possono fissare"),
             },
+            Action::Hide if self.app.upgrade().is_some_and(|app| app.global::<Nav>().get_page() == Page::Library) => self.hide_from_library(&item),
             Action::Hide => {
                 let hidden = found.is_some_and(|f| filter::hide_from_home(&self.data, &f).unwrap_or(false));
                 self.home.contents_changed();
@@ -389,7 +390,7 @@ impl Engine {
         });
     }
 
-    fn create_playlist(&self, name: String, songs: Vec<yt::Song>) {
+    pub(super) fn create_playlist(&self, name: String, songs: Vec<yt::Song>) {
         let online = self.youtube.is_authenticated()
             && self.app.upgrade().is_some_and(|app| app.global::<Lists>().get_online());
         let text = format!("{name}: {}", quantity(songs.len()));

@@ -61,7 +61,7 @@ export component MenuEntries inherits VerticalLayout {
     if root.song: MenuRow { text: "Dettagli"; icon: @image-url("../assets/icons/info.svg"); clicked => { root.act(Action.details); } }
     if root.song: MenuRow { text: "Non consigliare più il brano"; icon: @image-url("../assets/icons/remove.svg"); clicked => { root.act(Action.block-song); } }
     if Nav.about.has-artist || root.artist: MenuRow { text: "Non consigliare più l'artista"; icon: @image-url("../assets/icons/remove.svg"); clicked => { root.act(Action.block-artist); } }
-    if !root.song: MenuRow { text: "Nascondi dalla home"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.act(Action.hide); } }
+    if !root.song: MenuRow { text: Nav.page == Page.library ? "Nascondi dalla libreria" : "Nascondi dalla home"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.act(Action.hide); } }
 }
 
 // Menu del tasto destro sul computer: si apre dove si è cliccato.

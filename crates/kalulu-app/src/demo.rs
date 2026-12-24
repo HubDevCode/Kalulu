@@ -84,7 +84,12 @@ pub fn fill(app: &App) {
         (Kind::Album, 6, "Agosto", "Marea"),
         (Kind::Album, 8, "Mappe", "Vera Nova"),
     ]);
-    catalog.set_library(items(&[
+    let library = app.global::<Library>();
+    library.set_loading(false);
+    library.set_sorts(list(["Aggiunti di recente", "Nome", "Ultimo aggiornamento", "Numero di brani", "Tempo di ascolto", "Ordine manuale"].map(slint::SharedString::from).to_vec()));
+    library.set_fixed(2);
+    library.set_songs(list(songs.clone()));
+    library.set_items(items(&[
         (Kind::Playlist, 5, "Brani che ti piacciono", "Playlist · 264 brani"),
         (Kind::Album, 4, "Orbite", "Album · I Satelliti"),
         (Kind::Playlist, 6, "Viaggio di notte", "Playlist · 42 brani"),
@@ -137,7 +142,7 @@ pub fn fill(app: &App) {
     let moods = catalog.get_genres();
     let mut similar = shelf("similar", "Vera Nova", 1, 1, news.clone());
     (similar.label, similar.thumb, similar.pictured) = ("Simile a".into(), songs[0].clone(), true);
-    let mut dial: Vec<Item> = catalog.get_library().iter().collect();
+    let mut dial: Vec<Item> = library.get_items().iter().collect();
     dial.extend(recent.iter());
     catalog.set_shelves(list(vec![
         shelf("speed_dial", "Accesso rapido", 0, 0, list(dial)),
@@ -316,7 +321,7 @@ fn more(app: &App, songs: &[Song]) {
     app.global::<Motion>().set_space("12 MB di filmati salvati".into());
     let catalog = app.global::<Catalog>();
     catalog.set_chips(list(["Energia", "Relax", "Allenamento", "Concentrazione"].map(Into::into)));
-    catalog.set_podcasts(catalog.get_library());
+    catalog.set_podcasts(app.global::<Library>().get_items());
     app.global::<Nav>().set_about(About { liked: true, has_artist: true, has_album: true, ..Default::default() });
 }
 

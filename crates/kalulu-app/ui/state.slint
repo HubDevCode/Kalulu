@@ -140,11 +140,6 @@ export global Catalog {
     in property <[string]> chips;
     in property <int> chip: -1;
     callback choose-chip(int);
-    in property <[Item]> library;
-    // 0 dal più recente, 1 per titolo, 2 a mano.
-    in-out property <int> library-sort;
-    callback sort-library();
-    callback move-cell(int, int);
     // Immagine e filmato grandi in cima alla pagina: intera, coi lati che svaniscono, e sfocata.
     in property <image> portrait;
     in property <image> portrait-veil;

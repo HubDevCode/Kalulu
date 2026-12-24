@@ -163,11 +163,16 @@ fn schermate() {
         shot(&format!("riepilogo-{}", i + 1));
     }
     recap.set_open(false);
-    let catalog = app.global::<Catalog>();
-    catalog.set_library_sort(2);
+    let library = app.global::<kalulu_app::Library>();
+    library.set_grid(true);
+    library.set_manual(true);
     nav.set_page(Page::Library);
     shot("libreria-a-mano");
-    catalog.set_library_sort(0);
+    library.set_manual(false);
+    library.set_filter(5);
+    shot("libreria-brani");
+    library.set_filter(-1);
+    library.set_grid(false);
     nav.set_page(Page::Dj);
     shot("dj");
     let prefs = app.global::<Prefs>();

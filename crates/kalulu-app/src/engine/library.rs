@@ -1,0 +1,576 @@
+//! La libreria: filtri, ordini e viste di Meld. Playlist, album, artisti e podcast di qui, più quelli di Spotify.
+
+use super::*;
+use kalulu_data::{PlayValues, Playlist};
+use kalulu_home::library::{Cell as Spot, cells, in_manual_order, move_cell};
+use std::cmp::Ordering;
+
+/// Come si ordina, con i nomi di Meld nelle impostazioni.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum By {
+    Downloaded,
+    Added,
+    Name,
+    Updated,
+    Artist,
+    Year,
+    Count,
+    Length,
+    PlayTime,
+    Manual,
+    MostPlayed,
+    LastUsed,
+    LastPlayed,
+}
+
+const ALL: [By; 13] = [
+    By::Downloaded, By::Added, By::Name, By::Updated, By::Artist, By::Year, By::Count, By::Length, By::PlayTime, By::Manual, By::MostPlayed,
+    By::LastUsed, By::LastPlayed,
+];
+
+/// I filtri come li conta la pagina.
+const PLAYLISTS: i32 = 0;
+const ARTISTS: i32 = 1;
+const ALBUMS: i32 = 2;
+const PODCASTS: i32 = 3;
+const KEPT: i32 = 4;
+const LOVED: i32 = 5;
+const TRACKS: i32 = 6;
+
+impl By {
+    fn title(self) -> &'static str {
+        match self {
+            By::Downloaded => "Data di download",
+            By::Added => "Aggiunti di recente",
+            By::Name => "Nome",
+            By::Updated => "Ultimo aggiornamento",
+            By::Artist => "Artista",
+            By::Year => "Anno",
+            By::Count => "Numero di brani",
+            By::Length => "Durata",
+            By::PlayTime => "Tempo di ascolto",
+            By::Manual => "Ordine manuale",
+            By::MostPlayed => "Più ascoltati",
+            By::LastUsed => "Ultimo utilizzo",
+            By::LastPlayed => "Ascoltati di recente",
+        }
+    }
+
+    fn fits(self, filter: i32) -> bool {
+        match self {
+            By::Downloaded => filter >= KEPT,
+            By::Length => filter == ALBUMS || filter == KEPT,
+            By::Artist | By::Year => filter == ALBUMS,
+            By::Count => (-1..=ALBUMS).contains(&filter),
+            By::PlayTime => (-1..=ALBUMS).contains(&filter) || filter == TRACKS,
+            By::MostPlayed => filter == TRACKS || filter == LOVED,
+            By::LastUsed => filter == LOVED,
+            By::LastPlayed => filter == ALBUMS || filter == PLAYLISTS,
+            // I brani non si spostano a mano.
+            By::Manual => filter < KEPT,
+            By::Added | By::Name | By::Updated => true,
+        }
+    }
+
+    /// Le date e gli ascolti partono dai più alti.
+    fn ascending(self) -> bool {
+        !matches!(self, By::Added | By::Updated | By::Downloaded | By::MostPlayed | By::LastUsed | By::LastPlayed)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub(super) struct Sorting {
+    by: By,
+    up: bool,
+}
+
+impl Default for Sorting {
+    fn default() -> Self {
+        Self { by: By::Added, up: false }
+    }
+}
+
+/// Le scelte che restano da una volta all'altra.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct View {
+    grid: bool,
+    from_songs: bool,
+    sorts: HashMap<i32, Sorting>,
+    /// Ciò che non si vuole vedere qui.
+    pub hidden: HashSet<String>,
+}
+
+/// Un elemento della libreria e ciò che serve per metterlo in ordine.
+#[derive(Clone, Default)]
+struct Own {
+    item: Option<Found>,
+    added: i64,
+    updated: i64,
+    count: Option<i64>,
+    length: Option<i64>,
+    heard: Option<i64>,
+    last: Option<i64>,
+}
+
+#[derive(Default)]
+pub(super) struct Shelves {
+    /// Le raccolte che si fanno da sole, sempre in cima.
+    fixed: Vec<Found>,
+    own: Vec<Own>,
+    from_songs: Vec<Own>,
+    cards: Vec<Card>,
+    songs: Vec<(StoredSong, PlayValues)>,
+    ready: bool,
+}
+
+fn ordered<T, K: Ord>(items: &mut [T], up: bool, value: impl Fn(&T) -> Option<K>) {
+    // Chi non ha il dato va in fondo, da qualunque parte si guardi.
+    items.sort_by(|a, b| match (value(a), value(b)) {
+        (None, None) => Ordering::Equal,
+        (None, _) => Ordering::Greater,
+        (_, None) => Ordering::Less,
+        (Some(a), Some(b)) if up => a.cmp(&b),
+        (Some(a), Some(b)) => b.cmp(&a),
+    });
+}
+
+fn sort_own(items: &mut [Own], sorting: Sorting) {
+    let album = |o: &Own| if let Some(Found::Album(a)) = &o.item { Some(a.clone()) } else { None };
+    let up = sorting.up;
+    match sorting.by {
+        By::Name => ordered(items, up, |o| o.item.as_ref().map(|i| i.title().to_lowercase())),
+        By::Updated => ordered(items, up, |o| Some(o.updated)),
+        By::Artist => ordered(items, up, |o| album(o)?.artists.first().map(|a| a.name.to_lowercase())),
+        By::Year => ordered(items, up, |o| album(o)?.year?.parse::<i64>().ok()),
+        By::Count => ordered(items, up, |o| o.count),
+        By::Length => ordered(items, up, |o| o.length),
+        By::PlayTime => ordered(items, up, |o| o.heard),
+        By::LastPlayed => ordered(items, up, |o| o.last),
+        _ => ordered(items, up, |o| Some(o.added)),
+    }
+}
+
+fn sort_songs(items: &mut [&(StoredSong, PlayValues)], filter: i32, sorting: Sorting) {
+    let up = sorting.up;
+    match sorting.by {
+        By::Downloaded => ordered(items, up, |s| s.0.downloaded_at),
+        By::Name => ordered(items, up, |s| Some(s.0.song.title.to_lowercase())),
+        By::Length => ordered(items, up, |s| s.0.song.duration),
+        By::PlayTime => ordered(items, up, |s| Some(s.0.play_ms.max(s.1.heard_ms))),
+        By::MostPlayed => ordered(items, up, |s| Some(s.1.plays)),
+        By::LastUsed => ordered(items, up, |s| Some(s.1.last_at).filter(|at| *at > 0)),
+        _ => ordered(items, up, |s| match filter {
+            KEPT => s.0.downloaded_at,
+            LOVED => s.0.liked_at,
+            _ => s.0.library_at.or(s.0.liked_at).or(s.0.downloaded_at),
+        }),
+    }
+}
+
+/// Ascolti e durata di un gruppo di brani.
+fn weigh(own: &mut Own, songs: &[yt::Song], plays: &HashMap<String, PlayValues>) {
+    if songs.is_empty() {
+        return;
+    }
+    let heard = songs.iter().filter_map(|s| plays.get(&s.id));
+    own.heard = Some(heard.clone().map(|p| p.heard_ms).sum());
+    own.last = heard.map(|p| p.last_at).max().filter(|at| *at > 0);
+    own.length = Some(songs.iter().filter_map(|s| s.duration).map(i64::from).sum());
+}
+
+fn special(id: &str, title: &str, songs: &[&yt::Song]) -> Found {
+    Found::Playlist(yt::Playlist {
+        id: id.into(),
+        title: title.into(),
+        thumbnail: songs.iter().find_map(|s| s.thumbnail.clone()),
+        subtitle: Some(count(songs.len())),
+        ..Default::default()
+    })
+}
+
+fn read(data: &Data, (liked, kept, top): (bool, bool, bool)) -> Shelves {
+    let plays = data.play_values().unwrap_or_default();
+    let mut shelves = Shelves { ready: true, ..Default::default() };
+    // Lo stesso brano può piacere ed essere scaricato: si tiene una volta.
+    let mut seen = HashSet::new();
+    let lists = [data.library_songs(Sort::Added), data.liked_songs(Sort::Added), data.downloaded_songs(Sort::Added)];
+    for song in lists.into_iter().flat_map(|l| log("libreria", l).unwrap_or_default()) {
+        if seen.insert(song.song.id.clone()) {
+            let values = plays.get(&song.song.id).copied().unwrap_or_default();
+            shelves.songs.push((song, values));
+        }
+    }
+    let pick = |wanted: &dyn Fn(&StoredSong) -> Option<i64>| {
+        let mut found: Vec<_> = shelves.songs.iter().filter_map(|s| Some((wanted(&s.0)?, &s.0.song))).collect();
+        found.sort_by_key(|s| std::cmp::Reverse(s.0));
+        found.into_iter().map(|s| s.1).collect::<Vec<_>>()
+    };
+    let mut fixed = Vec::new();
+    if liked {
+        fixed.push(special(LIKED, "Brani che ti piacciono", &pick(&|s| s.liked_at)));
+    }
+    let downloaded = pick(&|s| s.downloaded_at);
+    if kept && !downloaded.is_empty() {
+        fixed.push(special(DOWNLOADED, "Scaricati", &downloaded));
+    }
+    if top {
+        let songs = data.top_of_days(TOP_DAYS).unwrap_or_default();
+        fixed.push(special(TOP, "I più ascoltati", &songs.iter().collect::<Vec<_>>()));
+    }
+
+    for p in data.playlists(false).unwrap_or_default() {
+        let Playlist { id, name, cover, previews, song_count, created_at, updated_at, .. } = p;
+        let songs: Vec<_> = data.playlist_songs(&id).unwrap_or_default().into_iter().map(|e| e.song).collect();
+        let mut own = Own { added: created_at, updated: updated_at.max(created_at), count: Some(song_count.into()), ..Default::default() };
+        weigh(&mut own, &songs, &plays);
+        own.item = Some(Found::Playlist(yt::Playlist {
+            id,
+            title: name,
+            thumbnail: cover.or_else(|| previews.into_iter().next()),
+            subtitle: Some(count(song_count as usize)),
+            ..Default::default()
+        }));
+        shelves.own.push(own);
+    }
+    let mut saved = data.saved_albums(false).unwrap_or_default();
+    saved.extend(data.saved_artists(false).unwrap_or_default());
+    saved.extend(data.saved_podcasts(false).unwrap_or_default());
+    for s in saved {
+        let mut own = Own { added: s.at, updated: s.at, ..Default::default() };
+        own.item = Some(match s.item {
+            SavedItem::Album(a) => {
+                let songs = data.album_songs(&a.id).unwrap_or_default();
+                weigh(&mut own, &songs, &plays);
+                own.count = a.song_count.map(i64::from).or(Some(songs.len() as i64).filter(|n| *n > 0));
+                Found::Album(a)
+            }
+            SavedItem::Artist(a) => {
+                let songs: Vec<_> =
+                    shelves.songs.iter().map(|s| &s.0.song).filter(|s| s.artists.iter().any(|b| b.id.as_ref() == Some(&a.id))).cloned().collect();
+                weigh(&mut own, &songs, &plays);
+                own.count = Some(songs.len() as i64);
+                Found::Artist(a)
+            }
+            SavedItem::Podcast(p) => Found::Podcast(p),
+        });
+        shelves.own.push(own);
+    }
+
+    // Gli album dei brani che si hanno, anche se non salvati.
+    let mut albums: Vec<(yt::Album, Vec<yt::Song>, i64)> = Vec::new();
+    let mut places: HashMap<String, usize> = HashMap::new();
+    for (s, _) in &shelves.songs {
+        let Some(album) = &s.song.album else { continue };
+        let Some(id) = &album.id else { continue };
+        let at = s.library_at.or(s.liked_at).or(s.downloaded_at).unwrap_or(0);
+        let place = *places.entry(id.clone()).or_insert_with(|| {
+            let found = yt::Album {
+                id: id.clone(),
+                title: album.name.clone(),
+                thumbnail: s.song.thumbnail.clone(),
+                artists: s.song.artists.iter().take(1).cloned().collect(),
+                ..Default::default()
+            };
+            albums.push((found, Vec::new(), at));
+            albums.len() - 1
+        });
+        albums[place].1.push(s.song.clone());
+        albums[place].2 = albums[place].2.max(at);
+    }
+    shelves.from_songs = albums
+        .into_iter()
+        .map(|(album, songs, at)| {
+            let mut own = Own { added: at, updated: at, count: Some(songs.len() as i64), ..Default::default() };
+            weigh(&mut own, &songs, &plays);
+            own.item = Some(Found::Album(album));
+            own
+        })
+        .collect();
+    shelves.fixed = fixed;
+    shelves
+}
+
+pub(super) fn connect(app: &App) {
+    let library = app.global::<Library>();
+    library.on_changed(|| {
+        with(|e| {
+            e.ui(|app| {
+                let page = app.global::<Library>();
+                let view = &mut e.saved.borrow_mut().library;
+                (view.grid, view.from_songs) = (page.get_grid(), page.get_from_songs());
+            });
+            e.save_settings();
+            e.show_cells();
+        })
+    });
+    library.on_sort_by(|at| {
+        with(|e| {
+            let filter = e.library_filter();
+            let Some(by) = ALL.into_iter().filter(|b| b.fits(filter)).nth(at.max(0) as usize) else { return };
+            e.saved.borrow_mut().library.sorts.insert(filter, Sorting { by, up: by.ascending() });
+            e.save_settings();
+            e.show_cells();
+        })
+    });
+    library.on_flip(|| {
+        with(|e| {
+            let filter = e.library_filter();
+            let sorting = e.library_sorting(filter);
+            e.saved.borrow_mut().library.sorts.insert(filter, Sorting { up: !sorting.up, ..sorting });
+            e.save_settings();
+            e.show_cells();
+        })
+    });
+    library.on_move(|from, to| with(|e| e.move_cell(from.max(0) as usize, to.max(0) as usize)));
+    library.on_play(|at| {
+        with(|e| {
+            let songs = e.shown_songs();
+            e.deck.play(songs, at.max(0) as usize, None);
+        })
+    });
+    library.on_create(|name| {
+        with(|e| {
+            if !name.trim().is_empty() {
+                e.create_playlist(name.trim().to_owned(), Vec::new());
+            }
+        })
+    });
+}
+
+impl Engine {
+    pub(super) fn load_library(&self) {
+        let (data, spotify) = (self.data.clone(), self.spotify.is_logged_in().then(|| self.reader.library.clone()));
+        let shown = {
+            let c = &self.saved.borrow().choices;
+            (c.show_liked, c.show_downloaded, c.show_top)
+        };
+        work(
+            move || {
+                let shelves = read(&data, shown);
+                // Spotify ci può mettere un po': intanto si vede il resto.
+                if let Some(library) = spotify {
+                    let own = read(&data, shown);
+                    on_screen(move |e| {
+                        let cards = std::mem::take(&mut e.shelves.borrow_mut().cards);
+                        e.shelves.replace(Shelves { cards, ..own });
+                        e.show_cells();
+                    });
+                    let cards = kalulu_home::library::cards(
+                        Some(Card { kind: CardKind::Liked, ..Default::default() }),
+                        library.playlists(None).load_all().unwrap_or_default().iter().map(Card::from),
+                        library.albums().load_all().unwrap_or_default().iter().map(Card::from),
+                        library.artists().load_all().unwrap_or_default().iter().map(Card::from),
+                        "",
+                    );
+                    return Shelves { cards, ..shelves };
+                }
+                shelves
+            },
+            |e, shelves| {
+                e.shelves.replace(shelves);
+                e.show_cells();
+            },
+        );
+    }
+
+    fn library_filter(&self) -> i32 {
+        self.app.upgrade().map_or(-1, |app| app.global::<Library>().get_filter())
+    }
+
+    fn library_query(&self) -> String {
+        self.app.upgrade().map_or(String::new(), |app| app.global::<Library>().get_query().trim().to_lowercase())
+    }
+
+    fn library_sorting(&self, filter: i32) -> Sorting {
+        self.saved.borrow().library.sorts.get(&filter).copied().filter(|s| s.by.fits(filter)).unwrap_or_default()
+    }
+
+    /// I brani del filtro scelto, nell'ordine in cui si vedono.
+    fn shown_songs(&self) -> Vec<yt::Song> {
+        let (filter, query) = (self.library_filter(), self.library_query());
+        let shelves = self.shelves.borrow();
+        let has = |s: &yt::Song| query.is_empty() || s.title.to_lowercase().contains(&query) || s.artists.iter().any(|a| a.name.to_lowercase().contains(&query));
+        let mut songs: Vec<_> = shelves
+            .songs
+            .iter()
+            .filter(|s| match filter {
+                KEPT => s.0.downloaded_at.is_some(),
+                LOVED => s.0.liked_at.is_some(),
+                _ => true,
+            })
+            .filter(|s| has(&s.0.song))
+            .collect();
+        sort_songs(&mut songs, filter, self.library_sorting(filter));
+        songs.into_iter().map(|s| s.0.song.clone()).collect()
+    }
+
+    /// Quante raccolte fisse ci sono in cima, e tutte le caselle.
+    fn shown_cells(&self) -> (usize, Vec<Spot>) {
+        let (filter, query) = (self.library_filter(), self.library_query());
+        let sorting = self.library_sorting(filter);
+        let saved = self.saved.borrow();
+        let shelves = self.shelves.borrow();
+        let has = |name: &str| query.is_empty() || name.to_lowercase().contains(&query);
+        let seen = |cell: &Spot| !saved.library.hidden.contains(&cell.key());
+        let fixed: Vec<Spot> = shelves
+            .fixed
+            .iter()
+            .filter(|f| filter <= PLAYLISTS && has(f.title()))
+            .cloned()
+            .map(Spot::Own)
+            .filter(seen)
+            .collect();
+        let source = if filter == ALBUMS && saved.library.from_songs { &shelves.from_songs } else { &shelves.own };
+        let mut own: Vec<Own> = source
+            .iter()
+            .filter(|o| o.item.as_ref().is_some_and(|i| has(i.title())))
+            .filter(|o| match (filter, &o.item) {
+                (PLAYLISTS, i) => matches!(i, Some(Found::Playlist(_))),
+                (ARTISTS, i) => matches!(i, Some(Found::Artist(_))),
+                (ALBUMS, i) => matches!(i, Some(Found::Album(_))),
+                (PODCASTS, i) => matches!(i, Some(Found::Podcast(_))),
+                _ => true,
+            })
+            .cloned()
+            .collect();
+        sort_own(&mut own, sorting);
+        let cards = shelves.cards.iter().filter(|c| match filter {
+            PLAYLISTS => !matches!(c.kind, CardKind::Album | CardKind::Artist),
+            ARTISTS => c.kind == CardKind::Artist,
+            ALBUMS => c.kind == CardKind::Album && !saved.library.from_songs,
+            PODCASTS => false,
+            _ => true,
+        });
+        let cards = cards.filter(|c| has(&c.name)).cloned().collect();
+        let mut rest = cells(own.into_iter().filter_map(|o| o.item).collect(), cards, sorting.by == By::Name, !sorting.up);
+        rest.retain(seen);
+        if sorting.by == By::Manual {
+            rest = log("libreria", in_manual_order(&self.data, rest.clone())).unwrap_or(rest);
+        }
+        let first = fixed.len();
+        (first, fixed.into_iter().chain(rest).collect())
+    }
+
+    pub(super) fn show_cells(&self) {
+        let filter = self.library_filter();
+        let sorting = self.library_sorting(filter);
+        let sorts: Vec<By> = ALL.into_iter().filter(|b| b.fits(filter)).collect();
+        let (songs, (fixed, shown)) = if filter >= KEPT { (self.shown_songs(), (0, Vec::new())) } else { (Vec::new(), self.shown_cells()) };
+        let shown = shown.iter().map(|c| match c {
+            Spot::Own(item) => self.item(item),
+            Spot::Spotify(card) => self.card(card),
+        });
+        let shown = list(shown.collect());
+        let songs = songs.iter().map(|s| {
+            self.ask(s);
+            self.song(s)
+        });
+        let songs = list(songs.collect());
+        self.ui(|app| {
+            let page = app.global::<Library>();
+            page.set_sorts(list(sorts.iter().map(|b| b.title().into()).collect()));
+            page.set_sort(sorts.iter().position(|b| *b == sorting.by).unwrap_or(0) as i32);
+            page.set_ascending(sorting.up);
+            page.set_manual(sorting.by == By::Manual);
+            page.set_loading(!self.shelves.borrow().ready);
+            page.set_fixed(fixed as i32);
+            page.set_songs(songs);
+            page.set_items(shown);
+        });
+    }
+
+    pub(super) fn apply_library(&self, app: &App) {
+        let saved = self.saved.borrow();
+        let page = app.global::<Library>();
+        page.set_grid(saved.library.grid);
+        page.set_from_songs(saved.library.from_songs);
+    }
+
+    fn move_cell(&self, from: usize, to: usize) {
+        let (_, all) = self.shown_cells();
+        if let (Some(a), Some(b)) = (all.get(from), all.get(to))
+            && from != to
+        {
+            log("libreria", move_cell(&self.data, &all, &all, &a.key(), &b.key()));
+            self.show_cells();
+        }
+    }
+
+    /// Toglie una casella dalla libreria senza cancellare niente.
+    pub(super) fn hide_from_library(&self, item: &Item) {
+        let (_, all) = self.shown_cells();
+        let Some(key) = all
+            .iter()
+            .find(|c| match c {
+                Spot::Own(own) => self.item(own).song.id == item.song.id,
+                Spot::Spotify(card) => self.card(card).song.id == item.song.id,
+            })
+            .map(Spot::key)
+        else {
+            return;
+        };
+        self.saved.borrow_mut().library.hidden.insert(key.clone());
+        self.save_settings();
+        self.show_cells();
+        self.toast_with("Nascosto dalla libreria", "Annulla", move |e| {
+            e.saved.borrow_mut().library.hidden.remove(&key);
+            e.save_settings();
+            e.show_cells();
+        });
+    }
+
+    pub(super) fn show_hidden_cells(&self) {
+        self.saved.borrow_mut().library.hidden.clear();
+        self.save_settings();
+        self.show_cells();
+        self.toast("Nella libreria si vede di nuovo tutto");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn album(name: &str, year: Option<&str>, added: i64) -> Own {
+        let item = Found::Album(yt::Album { id: name.into(), title: name.into(), year: year.map(Into::into), ..Default::default() });
+        Own { item: Some(item), added, updated: added, ..Default::default() }
+    }
+
+    #[test]
+    fn what_is_unknown_goes_last_both_ways() {
+        let names = |all: &[Own]| all.iter().map(|o| o.item.as_ref().unwrap().title().to_owned()).collect::<String>();
+        let mut all = vec![album("a", None, 1), album("b", Some("1999"), 3), album("c", Some("2020"), 2)];
+        sort_own(&mut all, Sorting { by: By::Year, up: true });
+        assert_eq!(names(&all), "bca");
+        sort_own(&mut all, Sorting { by: By::Year, up: false });
+        assert_eq!(names(&all), "cba");
+        sort_own(&mut all, Sorting::default());
+        assert_eq!(names(&all), "bca");
+    }
+
+    #[test]
+    fn reads_everything_that_was_kept() {
+        let data = Data::in_memory().unwrap();
+        let song = |id: &str, album: &str| yt::Song {
+            id: id.into(),
+            title: id.into(),
+            duration: Some(100),
+            album: Some(yt::AlbumRef { id: Some(album.into()), name: album.into() }),
+            ..Default::default()
+        };
+        let (a, b, c) = (song("a", "x"), song("b", "x"), song("c", "y"));
+        data.set_liked(&a, true).unwrap();
+        data.set_in_library(&a, true).unwrap();
+        data.set_in_library(&b, true).unwrap();
+        data.set_liked(&c, true).unwrap();
+        data.create_playlist("Prova", &[a, c]).unwrap();
+        let shelves = read(&data, (true, true, true));
+        assert_eq!(shelves.songs.len(), 3);
+        // Mi piace e I più ascoltati: senza scarichi la loro raccolta non c'è.
+        assert_eq!(shelves.fixed.len(), 2);
+        assert_eq!((shelves.own.len(), shelves.own[0].count, shelves.own[0].length), (1, Some(2), Some(200)));
+        assert_eq!(shelves.from_songs.iter().map(|a| a.count.unwrap()).max(), Some(2));
+        assert!(By::Year.fits(ALBUMS) && !By::Year.fits(TRACKS) && !By::Manual.fits(LOVED));
+    }
+}

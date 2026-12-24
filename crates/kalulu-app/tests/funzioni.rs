@@ -1,7 +1,7 @@
 //! Testi, equalizzatore, playlist, scarichi e menu col motore vero, senza account.
 //! Come `dal_vero`, ma serve anche `HOME` in una cartella di prova: gli scarichi vanno in Musica.
 
-use kalulu_app::{Action, Catalog, Dialog, Imports, Kind, Lists, Lyrics, Nav, Page, Player, Sound, Stats};
+use kalulu_app::{Action, Catalog, Dialog, Imports, Kind, Library, Lists, Lyrics, Nav, Page, Player, Sound, Stats};
 use palco::open;
 use slint::{ComponentHandle, Model};
 
@@ -74,8 +74,8 @@ fn every_page_talks_to_the_engine() {
     stage.shot("menu");
     nav.set_menu(false);
     lists.invoke_create("Prova".into());
-    stage.wait("playlist in libreria", 5, || catalog.get_library().iter().any(|i| i.song.title == "Prova"));
-    let playlist = catalog.get_library().iter().find(|i| i.song.title == "Prova").unwrap();
+    stage.wait("playlist in libreria", 5, || app.global::<Library>().get_items().iter().any(|i| i.song.title == "Prova"));
+    let playlist = app.global::<Library>().get_items().iter().find(|i| i.song.title == "Prova").unwrap();
     nav.invoke_show(playlist.clone());
     stage.wait("playlist aperta", 5, || catalog.get_songs().row_count() == 1);
     nav.invoke_open_menu_at(song.clone(), 500.0, 300.0);
@@ -114,7 +114,7 @@ fn every_page_talks_to_the_engine() {
     catalog.invoke_picked_to_playlist();
     assert!(nav.get_dialog() == Dialog::Playlist);
     lists.invoke_create("Scelti".into());
-    stage.wait("playlist dai brani scelti", 5, || catalog.get_library().iter().any(|i| i.song.title == "Scelti"));
+    stage.wait("playlist dai brani scelti", 5, || app.global::<Library>().get_items().iter().any(|i| i.song.title == "Scelti"));
     nav.set_dialog(Dialog::None);
     catalog.invoke_act_picked(Action::Enqueue);
     stage.wait("scelti in coda", 5, || player.get_songs().row_count() >= total * 2 || catalog.get_picked() == 0);
@@ -146,7 +146,7 @@ fn every_page_talks_to_the_engine() {
     stage.wait("fine dell'importazione", 40, || nav.get_toast().starts_with("Incollata"));
     // Meld vuole il titolo preciso: un brano può mancare se su YouTube Music si chiama in un altro modo.
     assert!(nav.get_toast().contains(" su 2") && !nav.get_toast().contains(" 0 su"), "{}", nav.get_toast());
-    stage.wait("importata", 5, || catalog.get_library().iter().any(|i| i.song.title == "Incollata"));
+    stage.wait("importata", 5, || app.global::<Library>().get_items().iter().any(|i| i.song.title == "Incollata"));
     imports.invoke_read("https://example.com/niente".into());
     stage.wait("link sbagliato", 20, || !imports.get_error().is_empty() || imports.get_ready());
     imports.invoke_forget();

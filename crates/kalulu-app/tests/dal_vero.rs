@@ -1,7 +1,7 @@
 //! L'app col motore vero, senza finestra: rete, audio a volume zero e immagini in `target/dal-vero`.
 //! `XDG_CONFIG_HOME=… XDG_DATA_HOME=… XDG_CACHE_HOME=… cargo test --test dal_vero -- --ignored --nocapture`
 
-use kalulu_app::{Catalog, Kind, Mix, Mixing, Nav, Page, Player};
+use kalulu_app::{Catalog, Kind, Library, Mix, Mixing, Nav, Page, Player};
 use palco::open;
 use slint::{ComponentHandle, Model, PhysicalSize};
 use std::time::{Duration, Instant};
@@ -110,7 +110,7 @@ fn plays_searches_and_browses() {
     stage.wait("pausa", 3, || !player.get_playing());
     player.invoke_like();
     stage.wait("mi piace in libreria", 5, || {
-        player.get_liked() && catalog.get_library().row_data(0).is_some_and(|i| i.song.artist.contains("1 brano"))
+        player.get_liked() && app.global::<Library>().get_items().row_data(0).is_some_and(|i| i.song.artist.contains("1 brano"))
     });
 
     nav.invoke_show(album);

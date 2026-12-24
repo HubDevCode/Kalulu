@@ -1,7 +1,7 @@
 //! Link, scorciatoie, comandi da fuori, filmati, nomi e riepilogo col motore vero, senza account.
 //! Come `funzioni`: vuole `HOME` e le cartelle XDG di prova.
 
-use kalulu_app::{Catalog, Choice, Dialog, Kind, Lists, Motion, Nav, Outside, Page, Player, Recap};
+use kalulu_app::{Catalog, Choice, Dialog, Kind, Library, Lists, Motion, Nav, Outside, Page, Player, Recap};
 use palco::open;
 use slint::{ComponentHandle, Model};
 use std::io::{Read, Write};
@@ -91,14 +91,16 @@ fn the_last_features_talk_to_the_engine() {
     nav.set_subject(kalulu_app::Item { kind: Kind::Song, song: player.get_song() });
     for name in ["Prima", "Seconda"] {
         lists.invoke_create(name.into());
-        stage.wait(name, 5, || catalog.get_library().iter().any(|i| i.song.title == name));
+        stage.wait(name, 5, || app.global::<Library>().get_items().iter().any(|i| i.song.title == name));
     }
-    let titles = || catalog.get_library().iter().map(|i| i.song.title.to_string()).collect::<Vec<_>>();
-    catalog.set_library_sort(2);
-    catalog.invoke_sort_library();
-    let before = titles();
-    catalog.invoke_move_cell(1, 0);
-    assert_eq!((&titles()[0], &titles()[1]), (&before[1], &before[0]));
+    let titles = || app.global::<Library>().get_items().iter().map(|i| i.song.title.to_string()).collect::<Vec<_>>();
+    let library = app.global::<Library>();
+    let by_hand = library.get_sorts().iter().position(|s| s == "Ordine manuale").unwrap();
+    library.invoke_sort_by(by_hand as i32);
+    let (before, first) = (titles(), library.get_fixed());
+    library.invoke_move(first + 1, first);
+    let first = first as usize;
+    assert_eq!((&titles()[first], &titles()[first + 1]), (&before[first + 1], &before[first]));
 
     // Un altro programma comanda Kalulu.
     let outside = app.global::<Outside>();
