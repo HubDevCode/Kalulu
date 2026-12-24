@@ -3062,8 +3062,10 @@ version = "0.1.0"
 dependencies = [
  "kalulu-dj",
  "kalulu-player",
+ "kalulu-youtube",
  "ort",
  "sha2",
+ "tempfile",
  "ureq",
 ]
 

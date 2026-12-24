@@ -11,3 +11,8 @@ kalulu-player = { path = "../kalulu-player" }
 ort = "=2.0.0-rc.15"
 sha2 = "0.10"
 ureq = "3"
+
+[dev-dependencies]
+kalulu-dj = { path = "../kalulu-dj" }
+kalulu-youtube = { path = "../kalulu-youtube" }
+tempfile = "3"
