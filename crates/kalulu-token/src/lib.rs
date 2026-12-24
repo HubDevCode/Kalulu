@@ -9,7 +9,7 @@ use kalulu_youtube::catalog::TokenKind;
 use kalulu_youtube::{TokenProvider, Tokens};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -109,13 +109,19 @@ impl Page {
     }
 }
 
+/// Quello che arriva da una pagina aperta con [`Browser`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Login {
-    /// La riga dei cookie del sito.
+pub enum Seen {
+    /// Tre byte per punto, senza spazi tra le righe.
+    Frame { width: u32, height: u32, pixels: Vec<u8> },
+    /// L'indirizzo dove si è adesso.
+    Place(String),
+    /// Ciò che si è copiato nella pagina.
+    Copied(String),
+    /// Si è entrati: la riga dei cookie del sito. Dopo la pagina si chiude.
     Cookie(String),
-    /// La finestra è stata chiusa.
     Closed,
-    /// Su questo computer la finestra non si può aprire.
+    /// Su questo computer non si può: manca WebKitGTK.
     Unavailable,
 }
 
@@ -135,7 +141,7 @@ pub fn serve_if_asked() {
     }
 }
 
-/// Se si può aprire la finestra di accesso.
+/// Se si può aprire il sito dentro Kalulu.
 pub fn can_login() -> bool {
     beside_app().exists()
 }
@@ -149,22 +155,135 @@ fn beside_app() -> PathBuf {
     std::env::current_exe().unwrap_or_default().with_file_name("kalulu-token")
 }
 
-/// Apre il sito vero (`google` o `spotify`) e aspetta che si entri. Può durare minuti.
-pub fn login(site: &str) -> Login {
-    let command = Command::new(beside_app()).args([ENTER, site]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
-    let Ok(mut child) = command else { return Login::Unavailable };
-    // Tenerlo aperto dice alla finestra che Kalulu c'è ancora.
-    let input = child.stdin.take();
-    let mut line = String::new();
-    if let Some(output) = child.stdout.take() {
-        BufReader::new(output).read_line(&mut line).ok();
+/// Un sito vero in un processo a parte, senza finestra: chi lo apre ne mostra le immagini e gli manda
+/// clic e tasti. Buttandolo via si chiude.
+pub struct Browser {
+    child: Arc<Mutex<Child>>,
+    input: Mutex<ChildStdin>,
+}
+
+impl Browser {
+    /// Apre `google`, `spotify` o un indirizzo https. `seen` viene chiamata da un altro thread.
+    pub fn open(site: &str, seen: impl Fn(Seen) + Send + 'static) -> Option<Self> {
+        Self::open_with(beside_app(), site, seen)
     }
-    let code = child.wait().ok().and_then(|s| s.code());
-    drop(input);
-    match serde_json::from_str::<Value>(&line).ok().and_then(|v| v["cookie"].as_str().map(String::from)) {
-        Some(cookie) => Login::Cookie(cookie),
-        None if code == Some(0) => Login::Closed,
-        None => Login::Unavailable,
+
+    pub fn open_with(program: PathBuf, site: &str, seen: impl Fn(Seen) + Send + 'static) -> Option<Self> {
+        let mut child = Command::new(program).args([ENTER, site]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+        let (input, output) = (child.stdin.take()?, child.stdout.take()?);
+        let child = Arc::new(Mutex::new(child));
+        let mine = child.clone();
+        std::thread::spawn(move || {
+            let mut output = BufReader::new(output);
+            let mut entered = false;
+            while let Some(what) = next_seen(&mut output) {
+                entered |= matches!(what, Seen::Cookie(_));
+                seen(what);
+            }
+            let code = mine.lock().unwrap().wait().ok().and_then(|s| s.code());
+            if !entered {
+                seen(if code == Some(page::NO_WEBKIT) { Seen::Unavailable } else { Seen::Closed });
+            }
+        });
+        Some(Self { child, input: Mutex::new(input) })
+    }
+
+    fn order(&self, order: Value) {
+        // Se non risponde più lo dice già la fine delle immagini.
+        writeln!(self.input.lock().unwrap(), "{order}").ok();
+    }
+
+    /// Punti veri dello schermo, e quanti ce n'è per ogni punto della pagina.
+    pub fn resize(&self, width: f32, height: f32, zoom: f32) {
+        self.order(json!({ "size": [width, height, zoom] }));
+    }
+
+    pub fn focus(&self) {
+        self.order(json!({ "focus": [] }));
+    }
+
+    pub fn moved(&self, x: f32, y: f32, held: bool) {
+        self.order(json!({ "move": [x, y, i32::from(held)] }));
+    }
+
+    pub fn pressed(&self, x: f32, y: f32) {
+        self.order(json!({ "down": [x, y] }));
+    }
+
+    pub fn released(&self, x: f32, y: f32) {
+        self.order(json!({ "up": [x, y] }));
+    }
+
+    /// Scatti di rotella, positivi verso il basso e verso destra.
+    pub fn wheel(&self, x: f32, y: f32, right: f32, down: f32) {
+        self.order(json!({ "wheel": [x, y, right, down] }));
+    }
+
+    /// Un tasto col suo codice di X11; `state`: 1 Maiusc, 4 Ctrl, 8 Alt.
+    pub fn key(&self, value: u32, state: u32, down: bool) {
+        self.order(json!({ "key": [value, state, i32::from(down)] }));
+    }
+
+    pub fn paste(&self, text: &str) {
+        self.order(json!({ "paste": text }));
+    }
+
+    pub fn back(&self) {
+        self.order(json!({ "back": [] }));
+    }
+
+    pub fn reload(&self) {
+        self.order(json!({ "reload": [] }));
+    }
+}
+
+impl Drop for Browser {
+    fn drop(&mut self) {
+        // Se è già finito, chi legge le immagini lo sta raccogliendo.
+        if let Ok(mut child) = self.child.try_lock() {
+            child.kill().ok();
+        }
+    }
+}
+
+fn next_seen(from: &mut impl Read) -> Option<Seen> {
+    let mut head = [0; 5];
+    from.read_exact(&mut head).ok()?;
+    let length = u32::from_le_bytes(head[1..].try_into().ok()?) as usize;
+    let mut body = vec![0; length];
+    from.read_exact(&mut body).ok()?;
+    let text = |body: &[u8]| String::from_utf8_lossy(body).into_owned();
+    Some(match head[0] {
+        login::FRAME => {
+            let number = |at: usize| Some(u32::from_le_bytes(body.get(at..at + 4)?.try_into().ok()?));
+            let (width, height) = (number(0)?, number(4)?);
+            let pixels = body.split_off(8);
+            if pixels.len() != width as usize * height as usize * 3 {
+                return None;
+            }
+            Seen::Frame { width, height, pixels }
+        }
+        login::PLACE_AT => Seen::Place(text(&body)),
+        login::COPIED => Seen::Copied(text(&body)),
+        login::COOKIE => Seen::Cookie(text(&body)),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod browser_tests {
+    use super::*;
+
+    #[test]
+    fn messages_come_back_whole() {
+        let mut sent = vec![login::PLACE_AT, 3, 0, 0, 0, b'a', b'b', b'c', login::FRAME, 14, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 4, 5, 6];
+        let mut read = sent.as_slice();
+        assert_eq!(next_seen(&mut read), Some(Seen::Place("abc".into())));
+        assert_eq!(next_seen(&mut read), Some(Seen::Frame { width: 2, height: 1, pixels: vec![1, 2, 3, 4, 5, 6] }));
+        assert_eq!(next_seen(&mut read), None);
+        // Un'immagine più corta di quanto dice non passa.
+        sent[13] = 9;
+        assert_eq!(next_seen(&mut &sent[8..]), None);
     }
 }
 

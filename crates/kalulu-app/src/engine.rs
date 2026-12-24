@@ -20,6 +20,7 @@ mod prefs;
 mod recap;
 mod rooms;
 mod share;
+mod site;
 mod spots;
 pub(crate) mod stage;
 mod stats;
@@ -169,6 +170,7 @@ pub struct Engine {
     reel: RefCell<Option<motion::Reel>>,
     sharing: RefCell<share::Sharing>,
     theatre: stage::Theatre,
+    sites: site::Sites,
     rooms: rooms::Rooms,
     channels: RefCell<Vec<kalulu_youtube::Profile>>,
     /// Si guardano i videoclip al posto delle copertine; di quale brano, e come fermarlo.
@@ -489,6 +491,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         reel: Default::default(),
         sharing: Default::default(),
         theatre: Default::default(),
+        sites: Default::default(),
         rooms: Default::default(),
         channels: Default::default(),
         watching: Default::default(),
@@ -658,6 +661,7 @@ pub fn stop() {
 
 fn connect(app: &App) {
     accounts::connect(app);
+    site::connect(app);
     desktop::connect(app);
     devices::connect(app);
     hearing::connect(app);

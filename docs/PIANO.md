@@ -65,7 +65,7 @@ Limiti da sapere:
 
 - Discord passa dal programma aperto sul computer: manca l'accesso dal sito che c'è in Meld.
 - Nelle stanze un server senza cifratura si avvisa con un messaggio, senza la finestra di conferma di Meld.
-- La finestra di accesso col sito vero vuole WebKitGTK; senza, resta il cookie incollato. Non è mai stata provata con un account.
+- Il sito di accesso si apre dentro Kalulu e vuole WebKitGTK; senza, resta il cookie incollato. Provato fino alla pagina di Google e Spotify, mai con un account. Le passkey non vanno: serve la password.
 - I passaggi del DJ a metà canzone sono provati su analisi vere e su suoni finti, non a orecchio.
 - Il controllo delle versioni nuove è scritto ma non collegato: serve il nome del progetto su GitHub.
 - `assets/kalulu.desktop` apre i link `kalulu://`, ma va installato a mano finché non c'è un pacchetto.

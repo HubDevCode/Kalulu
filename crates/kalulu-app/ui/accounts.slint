@@ -22,7 +22,7 @@ export global Accounts {
     // Si sta aspettando una risposta, e che cosa non è andato.
     in property <bool> busy;
     in-out property <string> error;
-    // Si può accedere da una finestra col sito vero.
+    // Si può accedere dal sito vero, aperto dentro Kalulu.
     in property <bool> window;
     callback open-window(Dialog);
     // Il cookie copiato dal browser.
@@ -104,8 +104,8 @@ export component LoginDialog inherits VerticalLayout {
                 if Accounts.busy: LoadingShape { width: 36px; }
                 if !Accounts.busy: Icon { width: 28px; height: 28px; source: Nav.dialog == Dialog.spotify ? @image-url("../assets/icons/spotify.svg") : @image-url("../assets/icons/artist.svg"); tint: Theme.on-secondary-container; }
             }
-            Label { horizontal-stretch: 1; text: Accounts.busy ? "Accedi nella finestra che si è aperta: poi si chiude da sola" : "La finestra di accesso si è chiusa"; font-weight: 600; wrap: word-wrap; color: Theme.on-secondary-container; }
-            if !Accounts.busy: VerticalLayout { alignment: center; Button { text: "Riapri"; tonal: true; icon: @image-url("../assets/icons/open.svg"); clicked => { Accounts.open-window(Nav.dialog); } } }
+            Label { horizontal-stretch: 1; text: Accounts.busy ? "Un attimo, controllo l'accesso…" : "La pagina di accesso è chiusa"; font-weight: 600; wrap: word-wrap; color: Theme.on-secondary-container; }
+            if !Accounts.busy: VerticalLayout { alignment: center; Button { text: "Riapri"; tonal: true; icon: @image-url("../assets/icons/globe.svg"); clicked => { Accounts.open-window(Nav.dialog); } } }
         }
     }
     if root.site && !root.by-hand: HorizontalLayout { alignment: start; Button { text: "Altri modi per accedere"; icon: @image-url("../assets/icons/token.svg"); clicked => { root.by-hand = true; } } }

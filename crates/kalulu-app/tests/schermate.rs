@@ -371,6 +371,16 @@ fn schermate() {
     nav.invoke_open_player_menu(0.0, 0.0);
     shot("mobile-menu-player");
     nav.set_menu(false);
+    let site = app.global::<kalulu_app::Site>();
+    site.set_title("Accedi a YouTube Music".into());
+    site.set_place("accounts.google.com".into());
+    site.set_open(true);
+    app.window().dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));
+    shot("mobile-sito-attesa");
+    site.set_picture(player.get_song().cover);
+    site.set_ready(true);
+    shot("mobile-sito");
+    site.set_open(false);
     nav.set_dialog(Dialog::Account);
     shot("mobile-account");
     nav.set_dialog(Dialog::Sleep);

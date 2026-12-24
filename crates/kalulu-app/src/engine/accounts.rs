@@ -398,16 +398,9 @@ pub(super) fn connect(app: &App) {
             _ => {}
         })
     });
-    let beside = kalulu_token::can_login();
-    accounts.set_window(beside);
+    accounts.set_window(kalulu_token::can_login());
     accounts.on_open_window(|which| with(|e| e.open_site(which)));
-    accounts.on_visit(|url| {
-        with(|e| {
-            if !share::open_outside(&url) {
-                e.copy(&url, "Non riesco ad aprire il browser: indirizzo copiato");
-            }
-        })
-    });
+    accounts.on_visit(|url| with(|e| e.visit(&url)));
     accounts.on_show_token(|| with(|e| e.show_token()));
     accounts.on_save_token(|text| with(|e| e.save_token(&text)));
     accounts.on_copy_token(|| with(|e| e.copy(&e.token_text(), "Token copiato: non darlo a nessuno")));
@@ -577,7 +570,7 @@ impl Engine {
         }
     }
 
-    fn waiting(&self, busy: bool, error: &str) {
+    pub(super) fn waiting(&self, busy: bool, error: &str) {
         self.ui(|app| {
             let accounts = app.global::<Accounts>();
             accounts.set_busy(busy);
@@ -671,33 +664,6 @@ impl Engine {
                     e.load_home(true);
                 }
                 Err(error) => e.waiting(false, &format!("Non riesco a entrare: {error}")),
-            },
-        );
-    }
-
-    /// La finestra col sito vero: quando si è entrati si legge il cookie e si va avanti da soli.
-    fn open_site(&self, which: Dialog) {
-        let site = if which == Dialog::Spotify { "spotify" } else { "google" };
-        self.waiting(true, "");
-        // Una finestra alla volta: se è già aperta si aspetta quella.
-        static OPEN: AtomicBool = AtomicBool::new(false);
-        if OPEN.swap(true, Relaxed) {
-            return;
-        }
-        work(
-            move || {
-                let login = kalulu_token::login(site);
-                OPEN.store(false, Relaxed);
-                login
-            },
-            move |e, login| match login {
-                kalulu_token::Login::Cookie(cookie) if which == Dialog::Spotify => e.login_spotify(cookie),
-                kalulu_token::Login::Cookie(cookie) => e.login_google(cookie),
-                kalulu_token::Login::Closed => e.waiting(false, ""),
-                kalulu_token::Login::Unavailable => {
-                    e.ui(|app| app.global::<Accounts>().set_window(false));
-                    e.waiting(false, "La finestra non si apre: serve WebKitGTK 4.1. Intanto puoi incollare il cookie");
-                }
             },
         );
     }

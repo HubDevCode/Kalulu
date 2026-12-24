@@ -1,0 +1,127 @@
+import { Theme, Look } from "theme.slint";
+import { Icon, IconButton, Label, Muted } from "widgets.slint";
+import { LoadingShape } from "shapes.slint";
+
+// Un sito vero dentro Kalulu: lo disegna un processo a parte e qui se ne vede l'immagine.
+export global Site {
+    in property <bool> open;
+    in property <string> title;
+    // Solo il nome del sito, per sapere sempre dove si sta scrivendo.
+    in property <string> place;
+    in property <image> picture;
+    in property <bool> ready;
+    // Una pagina da guardare si può aprire anche nel browser del computer.
+    in property <bool> outside;
+    callback room(length, length);
+    // 0 passa sopra, 1 preme, 2 lascia, 3 passa tenendo premuto.
+    callback pointer(int, length, length);
+    // Di quanto scorre, positivo verso destra e verso il basso.
+    callback wheel(length, length, length, length);
+    callback key(string, /* 1 Ctrl, 2 Alt, 4 Maiusc */ int, bool);
+    callback paste(string);
+    callback back();
+    callback reload();
+    callback leave();
+    callback browser();
+}
+
+// Sul telefono prende tutto lo schermo, come in Meld; sul computer è un foglio al centro.
+export component SitePage inherits Rectangle {
+    property <float> shown: Site.open ? 1 : 0;
+    animate shown { duration: 320ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    visible: root.shown > 0;
+    Rectangle { background: black.with-alpha(56% * root.shown); }
+    TouchArea { scroll-event(e) => { return accept; } }
+    if Site.open || root.shown > 0: Rectangle {
+        width: Look.compact ? parent.width : min(parent.width - 48px, 560px);
+        height: Look.compact ? parent.height : min(parent.height - 48px, 860px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + (1 - root.shown) * (Look.compact ? parent.height : 32px);
+        opacity: Look.compact ? 1 : root.shown;
+        border-radius: Look.compact ? 0px : Theme.extra-large;
+        background: Theme.container-high;
+        clip: true;
+        VerticalLayout {
+            Rectangle {
+                height: 64px;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; IconButton { filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { Site.leave(); } } }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        padding-left: 4px;
+                        Label { text: Site.title; font-size: 16px; font-weight: 700; }
+                        Muted { text: Site.place; }
+                    }
+                    VerticalLayout { alignment: center; IconButton { filled: true; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Site.back(); } } }
+                    VerticalLayout { alignment: center; IconButton { filled: true; label: "Ricarica"; icon: @image-url("../assets/icons/repeat.svg"); clicked => { Site.reload(); } } }
+                    if Site.outside: VerticalLayout { alignment: center; IconButton { filled: true; label: "Apri nel browser"; icon: @image-url("../assets/icons/open.svg"); clicked => { Site.browser(); } } }
+                }
+            }
+            sheet := Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                background: Site.ready ? white : Theme.container-high;
+                property <length> across: self.width;
+                property <length> down: self.height;
+                changed across => { Site.room(self.across, self.down); }
+                changed down => { Site.room(self.across, self.down); }
+                init => { Site.room(self.across, self.down); keys.focus(); }
+                // Gli appunti si leggono solo da un campo di testo.
+                clip := TextInput { visible: false; width: 0px; height: 0px; single-line: true; }
+                keys := FocusScope {
+                    pure function held(m: KeyboardModifiers) -> int { return (m.control ? 1 : 0) + (m.alt ? 2 : 0) + (m.shift ? 4 : 0); }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape { Site.leave(); return accept; }
+                        if e.modifiers.control && (e.text == "v" || e.text == "V") {
+                            clip.text = "";
+                            clip.paste();
+                            Site.paste(clip.text);
+                            clip.text = "";
+                            return accept;
+                        }
+                        Site.key(e.text, self.held(e.modifiers), true);
+                        return accept;
+                    }
+                    key-released(e) => { Site.key(e.text, self.held(e.modifiers), false); return accept; }
+                }
+                if Site.ready: Image { width: 100%; height: 100%; source: Site.picture; image-fit: fill; }
+                if !Site.ready: LoadingShape { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 56px; }
+                touch := TouchArea {
+                    // Col dito si scorre: il tocco arriva alla pagina solo se non ci si è mossi.
+                    property <bool> sliding;
+                    property <length> last-x;
+                    property <length> last-y;
+                    pointer-event(e) => {
+                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                            keys.focus();
+                            self.sliding = false;
+                            self.last-x = self.mouse-x;
+                            self.last-y = self.mouse-y;
+                            if !Look.compact { Site.pointer(1, self.mouse-x, self.mouse-y); }
+                        } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                            if !Look.compact { Site.pointer(2, self.mouse-x, self.mouse-y); }
+                            else if !self.sliding {
+                                Site.pointer(0, self.mouse-x, self.mouse-y);
+                                Site.pointer(1, self.mouse-x, self.mouse-y);
+                                Site.pointer(2, self.mouse-x, self.mouse-y);
+                            }
+                        } else if e.kind == PointerEventKind.move {
+                            if !self.pressed { Site.pointer(0, self.mouse-x, self.mouse-y); }
+                            else if !Look.compact { Site.pointer(3, self.mouse-x, self.mouse-y); }
+                            else if self.sliding || abs(self.mouse-x - self.last-x) > 8px || abs(self.mouse-y - self.last-y) > 8px {
+                                self.sliding = true;
+                                Site.wheel(self.mouse-x, self.mouse-y, self.last-x - self.mouse-x, self.last-y - self.mouse-y);
+                                self.last-x = self.mouse-x;
+                                self.last-y = self.mouse-y;
+                            }
+                        }
+                    }
+                    scroll-event(e) => { Site.wheel(self.mouse-x, self.mouse-y, -e.delta-x, -e.delta-y); return accept; }
+                }
+            }
+        }
+    }
+}

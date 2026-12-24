@@ -11,6 +11,7 @@ import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
 import { Sound, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
 import { Accounts, Channel } from "accounts.slint";
+import { Site, SitePage } from "site.slint";
 import { Show, StageCard, StageFull } from "show.slint";
 import { SidePane } from "side.slint";
 import { HomePage } from "home.slint";
@@ -38,7 +39,7 @@ export { Podcasts, Episode, Poster, Swatch, Library, Match, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
-export { Spots, Spot, SpotGroup, Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Show, Stats, Ranked, Together, Person, Wish }
+export { Spots, Spot, SpotGroup, Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Site, Show, Stats, Ranked, Together, Person, Wish }
 
 component Sidebar inherits SidePane {
     width: 256px;
@@ -446,6 +447,9 @@ export component App inherits Window {
     changed big => { Nav.text-tools = false; Nav.watching(); }
     property <bool> filmed: Player.canvas-on && Nav.expanded;
     changed filmed => { if !root.filmed { Player.canvas-bare = false; } Nav.watching(); }
+    // Chiuso il sito, i tasti tornano a Kalulu.
+    property <bool> site: Site.open;
+    changed site => { if !root.site { keys.focus(); } }
     property <bool> reads: root.compact && Nav.lyrics;
     changed reads => { Nav.watching(); }
 
@@ -522,5 +526,6 @@ export component App inherits Window {
     if Show.full: StageFull { width: 100%; height: 100%; }
     if !root.compact: PopupMenu { width: 100%; height: 100%; }
     Dialogs { width: 100%; height: 100%; settings(services) => { Prefs.show(services ? "services" : ""); } }
+    SitePage { width: 100%; height: 100%; }
     Toast { x: 0; y: root.height - self.height - (root.compact ? 156px : 108px); width: 100%; height: 60px; }
 }

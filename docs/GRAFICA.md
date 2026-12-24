@@ -72,7 +72,7 @@ Le pagine sono descritte in Rust (`src/engine/prefs`): ogni riga dice il suo tip
 Stessa finestra e stesso stato del desktop: sotto i 700 px di larghezza l'app prende la forma del telefono (`Look.compact`). Regge fino a 360x640.
 
 - **In basso:** mini player (trascina su per aprirlo, di lato per cambiare brano) e barra con Home, Cerca, Libreria.
-- **Menu laterale:** le stesse sezioni del desktop. Quali voci ci sono, e fino a tre icone in alto accanto al logo, si sceglie in Aspetto › Menu laterale e icone in alto. La foto apre l'account, da cui si arriva sempre alle impostazioni.
+- **Menu laterale:** le stesse sezioni del desktop. Quali voci ci sono, e fino a tre icone in alto accanto al logo, si sceglie in Impostazioni › Menu laterale e icone in alto, o dalla matita in fondo al menu. La foto apre l'account, da cui si arriva sempre alle impostazioni.
 - **Cerca:** il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
 - **Libreria:** con lo stile vinile i dischi si alternano a destra e a sinistra.
 - **Player:** testi, coda e menu del brano sono pannelli che salgono dal basso.
@@ -93,9 +93,10 @@ Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Cata
 - **Riepilogo dell'anno:** capitoli che vanno avanti da soli, con la loro musica; alla fine torna la coda di prima. Da dicembre c'è l'invito nella home.
 - **Raccolte:** Brani che ti piacciono, Scaricati, La mia top 100, Cache, Caricati, Nuovi episodi ed Episodi per dopo hanno le copertine di Meld; Radio, Cronologia e Musica sul computer ne hanno di disegnate qui nello stesso stile (`assets/covers`). Si cambiano dal menu o da Aspetto → Copertine delle raccolte. Le playlist con almeno quattro copertine le mostrano insieme.
 - **Brano e Video:** con «Video» si guarda il videoclip a tempo con la musica; se manca lo dice un avviso.
-- **Canvas** (Aspetto › Copertina): acceso, il filmato di Spotify o quattro pezzi del videoclip riempiono lo sfondo del player aperto, anche in pausa, e la copertina diventa piccola accanto al titolo. La animata di Apple Music resta nella copertina. Toccandolo rimangono solo titolo, comandi e riga del testo. Sul computer quello largo riempie la finestra, quello stretto sta intero al posto della copertina con una sua copia sfocata dietro.
+- **Canvas** (Aspetto › Copertina): acceso, il filmato di Spotify o quattro pezzi del videoclip riempiono lo sfondo del player aperto, anche in pausa, e la copertina diventa piccola accanto al titolo. La animata di Apple Music resta nella copertina. Sul telefono, toccandolo restano solo copertina piccola, titolo, barra e riga del testo, come in Meld; trascinandolo di lato si cambia brano e lo sfondo segue il dito. Sul computer il Canvas si accende e si spegne a parte e si combina con Copertina, Vinile e Video; ritoccando quello scelto resta solo il Canvas. Sul computer quello largo riempie la finestra, quello stretto sta intero al posto della copertina con una sua copia sfocata dietro.
 - **Player grande:** tutti i tasti stanno sotto ai comandi; Testi e In coda scelgono la colonna a destra e, ritoccati, la chiudono. I comandi del testo si aprono dalla loro icona.
-- **Schede dal basso** (telefono): staccate 10 px dai lati, si chiudono trascinando.
+- **Schede dal basso** (telefono): staccate 10 px dai lati, si chiudono trascinando. La striscia Lyrics sale seguendo il dito.
+- **Accessi:** il sito vero di Google, Spotify e degli altri servizi si apre dentro Kalulu (`site.slint`): a tutto schermo sul telefono, in un foglio sul computer. In alto si legge sempre su che sito si è.
 - **Podcast:** pagina con raccolte, canali, episodi a metà e scaricati; la pagina di un podcast ha descrizione, ricerca, avanzamento e dettagli degli episodi. Gli episodi riprendono da dove erano.
 - **Libreria a mano:** le caselle si trascinano dal tasto con le tre righe.
 - **Finestra piccola:** sotto i 300 px di altezza restano solo i comandi.
