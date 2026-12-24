@@ -2,16 +2,27 @@
    calcolate una volta dai colori delle copertine: prima quella scura, poi quella chiara. */
 (() => {
 const RUOLI = "primary on-primary primary-container on-primary-container secondary-container on-secondary-container tertiary tertiary-container on-tertiary-container on-surface on-surface-variant outline-variant surface low container high highest".split(" ");
-const SCHEMI = {"scimmie": ["ffa853 572f00 ff9306 492600 845400 fff6f0 ffeaa4 ffdb42 5d4d00 ffe0bf d0a36c 624113 130d09 19120c 201811 271e16 2f241a", "894c00 fff0e6 ff9306 492600 ffc883 653f00 6d5a00 ffdb42 5d4d00 442900 785525 d2a56e fff8f5 fff1e8 fcebde f7e5d8 f3dfd0"],
-  "zitto": ["be9dff 3d0088 b28bff 2e006b 612b8f e6c3ff ff97b1 fe81a3 5a0026 f3deff bba1ce 553f66 0f0d12 151218 1b181f 211e26 28242d", "7033d5 f8efff b28bff 2e006b e6c5ff 622b90 9e3657 ff8eab 64042d 3a264b 69537b bea3d1 fef7fe f8f1fa f3ebf5 ede6f0 e7e0ec"],
-  "leggero": ["a8cbe7 1f445b 33566e cae7ff 2d3d4a b0c1d1 dcddff cbcefe 40446c e0e6ee a5acb3 42494f 0b0f11 0f1418 151a1e 1b2025 20272c", "336484 f5f9ff 9dccf1 084463 d3e5f5 435461 585c85 cbcefe 40446c 2c3339 596066 acb3ba f8f9fd f0f4f9 eaeef4 e3e9ef dde3eb"],
-  "ascensore": ["9cd1c9 0f4842 265b55 b8eee5 27403c a9c5c0 d8f2ff b6e7fe 235669 dce8e5 a2adab 3f4a48 0a0f0e 0e1514 131b1a 192120 1d2826", "1e6a62 e2fff9 a9f0e5 055c55 cce8e3 3d5653 346579 b6e7fe 235669 2a3433 56615f a9b4b2 f6faf8 eef5f3 e7f0ed e1eae7 d9e5e2"],
-  "papera": ["ffe07f 635000 fdd000 594700 695f00 fff8da f1ff96 e0f368 505a00 fdf2ac b5ac6d 4f4913 100e08 16130b 1d1910 231f15 2a2519", "6e5900 fff2d2 fdd000 594700 f7e54f 5b5300 566100 e0f368 505a00 342f00 635c26 b8af6f fff8f0 fbf3e4 f6eddd f0e7d6 ebe2ce"],
-  "cifra": ["6dfc80 005d1e 18b947 002a09 006d3e e2ffe7 8beeff 07e6ff 004f59 ccfcd8 88b695 265036 0c0f0b 10150f 161b15 1b211a 212820", "006b24 d0ffcc 6dfc80 005d1e 75efa6 005731 006571 07e6ff 004f59 08361e 3a6449 8ab897 f8faf3 f1f5ec eaf0e5 e4eadf dde5d8"],
-  "indagini": ["f9b7a3 613426 764637 ffdcd1 50352c dfb6aa ffebcc ffdb98 644c18 f9e0d9 bca6a0 55443f 130d0b 1a110f 221714 291d19 30231e", "8c4f3b fff7f5 fdae95 622d1c ffdbd0 694a41 755b25 ffdb98 644c18 3e2f2b 6d5b56 c3ada7 fff8f6 fff1ed fee9e4 fae3dd f6ddd6"],
-  "carta": ["ff88b7 600035 ff6eac 4b0028 7b2165 ffbde5 9b9cff 8c8df9 080068 ffdcef d09cbb 643b56 130d0e 191114 20171a 271d20 2f2226", "ac1c66 ffeff2 ff6eac 4b0028 ffbfe6 7c2266 4e4fb7 a7a8ff 201d8a 47223b 794e6a d29ebd fff8f8 fff0f3 fce9ed f7e3e8 f3dde2"],
-  "gufo": ["99a9ff 002087 869aff 00176a 3d37a0 cecbff ffa3e7 f890df 600655 e6e2ff a9a6d5 45446c 0d0e12 121318 181920 1e1f26 24252e", "2048e5 f2f1ff 869aff 00176a d0cdff 3e37a0 923881 f890df 600655 2c2a51 595781 aba8d7 fbf8fe f5f2fb efedf6 e9e7f1 e2e1ed"],
-  "caruso": ["e9c088 563b0f 6a4d20 ffdeb4 4a3820 d5bb9a ffccb6 feba9b 643620 f3e3d1 b7a998 514639 120d08 18120b 1f1810 261e15 2d2419", "7d581d fff8f2 fecc85 644206 fadebc 624f34 86523a feba9b 643620 3a3125 695d4f beb09f fff8f4 fff1e4 faecdd f5e6d6 f0e0ce"],
+const SCHEMI = {
+  "scimmie": ["88522c fff7f4 fbb486 61320f ffdbc7 674c3a 6a5f27 f8e9a3 60551e 3d3028 6c5c52 c2aea3 fff8f5 fff1ea feeae0 f9e4d9 f5ded2", "
+"],
+  "zitto": ["62588a fdf7ff cbbff8 433969 e7dff8 544f64 7a5273 f7c5eb 623d5c 34313a 615d68 b5b0bb fdf8fe f7f2fa f1ecf6 ece6f1 e6e0ec", "
+"],
+  "leggero": ["376386 f6f9ff a8d3fb 19496b d4e4f6 445362 5b5b85 cccafb 42426a 2d3339 596067 acb2ba f8f9fd f1f4f9 eaeef5 e4e8f0 dde3eb", "
+"],
+  "ascensore": ["9b4000 fff0ea ff7a2b 401600 ffc69e 713800 7a5500 f7b21f 4f3600 4a2506 7f512e dba177 fff8f6 fff1eb feeae1 f9e4db f5ded4", "
+"],
+  "papera": ["a01e95 ffeef7 fd74e9 52004c f5bfff 6d2783 1059b6 89b0ff 002f68 3f2446 705176 c6a1cb fff7f9 fef0f6 f9eaf1 f4e4ec efdee7", "
+"],
+  "cifra": ["1d6874 edfcff a4e8f5 005762 cde7ed 3e565a 436181 b8d7fd 2d4b6a 2a3436 576163 a9b4b6 f6fafb eff5f6 e8eff1 e1eaec dae4e7", "
+"],
+  "indagini": ["1a696c e2feff a8eff1 005b5e cce8e8 3d5657 3c637e b1d9f8 244d67 2a3435 566161 a9b4b4 f6fafa eef5f5 e7efef e1eaea d9e5e5", "
+"],
+  "carta": ["814f70 fff7f8 fcbce2 653655 fbdaeb 634b59 6c567f e9cdfd 57426a 3a2f35 695b62 beadb5 fff8f9 fff0f5 faeaf0 f5e4eb f0dee6", "
+"],
+  "gufo": ["705900 fff2d4 fdcc00 584500 fae44d 5c5200 586100 ecfb6d 575f00 352f00 645c25 b9ae6e fff8f0 fbf3e4 f6eddd f0e7d6 ebe1ce", "
+"],
+  "caruso": ["7d581d fff8f2 fecc85 644206 fadebc 624f34 86523a feba9b 643620 3a3125 695d4f beb09f fff8f4 fff1e4 faecdd f5e6d6 f0e0ce", "
+"],
   "luci": ["ff8f75 5f0f00 ff7858 4a0900 84222b ffc1c0 e8aaff e097fd 520c71 ffdedd dd9a9a 6c393a 130d0b 1a110f 221715 291d1a 30231f", "ad2a0a ffefec ff7858 4a0900 ffc3c2 85232c 803f9d e097fd 520c71 4e2122 834c4d df9c9c fff8f6 fff0ed ffe9e5 fae3de f6ddd8"],
   "onde": ["a3cce3 194557 2e576b c1e9ff 2a3e48 adc2cf ced9ff bdcbf8 354368 dee7ed a4acb2 41494e 0b0f11 0f1417 141a1e 1a2124 1f272b", "2a657f f3faff a4dcfa 074f68 d0e6f3 41545f 515e85 bdcbf8 354368 2b3438 586065 abb3b9 f7fafd f0f4f8 e9eff3 e2e9ee dbe4ea"],
   "neon": ["ce96ff 48007a c483ff 370060 6b2784 f2bfff ff959e fe7e8c 570016 fadcff c29fca 5a3e62 100d11 151218 1c181f 221e25 29242c", "812bc8 fbefff c483ff 370060 f3c0ff 6c2885 a03645 ff909a 65071e 3f2447 6f5177 c4a1cc fff7fd faf1f9 f4ebf5 efe5ef e9dfeb"],
@@ -35,18 +46,33 @@ const SCHEMI = {"scimmie": ["ffa853 572f00 ff9306 492600 845400 fff6f0 ffeaa4 ff
   "s8": ["ff8f6f 5c1400 ff7851 470d00 842327 ffc1be edacff e699fd 570e70 ffdedc dd9a97 6c3938 130d0b 1a110f 221714 291d1a 30231f", "ab2d00 ffefec ff7851 470d00 ffc3c0 852327 833e9a e699fd 570e70 4e2120 834c4b e09c99 fff8f6 fff1ed ffe9e4 fae3de f6ddd7"],
   "s9": ["ff8e83 650006 ff766b 4f0004 842138 ffc0c7 d29dff c68df7 3e006a ffdde0 db9aa2 6b3941 130c0c 1a1110 221716 291d1b 302221", "af2623 ffefed ff766b 4f0004 ffc2c9 852139 7742a6 d19aff 490c77 4d2128 824c54 de9ca4 fff8f7 fff0ee fee9e7 f9e3e1 f6ddda"],
   "s10": ["ff8aa7 620029 ff7198 4c001e 7f2059 ffbedb ad9fff 9f8ffd 1f006f ffdcea d49bb5 663a50 130c0e 1a1113 211719 281d1f 2f2225", "ae1d53 ffeff0 ff7198 4c001e ffc0dc 7f2159 5c4bb4 b2a5ff 301887 492136 7c4d64 d69db7 fff8f7 fff0f1 fde9ec f8e3e6 f4dde0"],
-  "s11": ["d8c2bb 4c3d38 53433e e2ccc4 413a37 c9bdb9 ffe7d2 ffd5af 65492c eee3e0 b2a9a6 4d4644 130d0a 1a110e 221714 281d19 30231e", "6b5b55 fff6f3 f5ded6 5e4e49 ede0dc 58504d 77593b ffd5af 65492c 37312f 655d5b b9b0ad fff8f6 fff1ec feeae3 fae4dd f6ddd5"]};
+  "s11": ["d8c2bb 4c3d38 53433e e2ccc4 413a37 c9bdb9 ffe7d2 ffd5af 65492c eee3e0 b2a9a6 4d4644 130d0a 1a110e 221714 281d19 30231e", "6b5b55 fff6f3 f5ded6 5e4e49 ede0dc 58504d 77593b ffd5af 65492c 37312f 655d5b b9b0ad fff8f6 fff1ec feeae3 fae4dd f6ddd5"],
+  "elementi": ["ad2911 ffefec ff775d 4c0600 ffc3c4 85222f 7e3f9f da96fc 4f0970 4d2124 834c4f df9c9e fff8f6 fff0ee ffe9e5 fae3df f6ddd8", "
+"],
+  "insieme": ["1d6874 edfcff aaedfb 025a66 cde7ed 3e565a 436181 b6d4fa 2b4a68 2a3436 576163 a9b4b6 f6fafb eff5f6 e8eff1 e1eaec dae4e7", "
+"],
+  "lobacevski": ["ae2815 ffefec ff775f 4d0400 ffc2c5 852230 7d40a1 d996fe 4e0972 4d2124 824c4f df9c9f fff8f6 fff0ee fee9e5 fae3df f6ddd9", "
+"],
+  "nuovamath": ["ae2620 ffefed ff7668 4f0002 ffc2c8 852237 7941a4 d399ff 4a0b76 4d2127 824c53 de9ca2 fff8f7 fff0ee fee9e6 fae3e0 f6ddda", "
+"],
+  "vaticano": ["7f5074 fff7f9 f8bde8 623759 f8daed 614b5b 695781 e4ceff 54436b 3a2f36 685c63 bdaeb6 fff7f9 fef0f6 f9eaf1 f4e4ec efdee7", "
+"];
 const BRANI = {
-  scimmie: { titolo: "Monkeys Spinning Monkeys", artista: "Kevin MacLeod", tinta: "#e8923a", ombra: "#4a2208" },
-  zitto: { titolo: "Sneaky Snitch", artista: "Kevin MacLeod", tinta: "#7b52c9", ombra: "#1c1238" },
-  leggero: { titolo: "Carefree", artista: "Kevin MacLeod", tinta: "#3f9fd8", ombra: "#0f2c44" },
-  ascensore: { titolo: "Local Forecast - Elevator", artista: "Kevin MacLeod", tinta: "#2fa69a", ombra: "#0c2f2f" },
-  papera: { titolo: "Fluffing a Duck", artista: "Kevin MacLeod", tinta: "#d9b52f", ombra: "#463608" },
-  cifra: { titolo: "Cipher", artista: "Kevin MacLeod", tinta: "#4fae5a", ombra: "#0f2e18" },
-  indagini: { titolo: "Investigations", artista: "Kevin MacLeod", tinta: "#c8694a", ombra: "#3a160e" },
-  carta: { titolo: "Wallpaper", artista: "Kevin MacLeod", tinta: "#d8578f", ombra: "#3b1029" },
-  gufo: { titolo: "Night Owl", artista: "Broke For Free", tinta: "#5a6fd8", ombra: "#141a48" },
-  caruso: { titolo: "La donna è mobile", artista: "Enrico Caruso", tinta: "#c8923e", ombra: "#2e1c0c" },
+  scimmie: { titolo: "Monkeys Spinning Monkeys", artista: "Kevin MacLeod", tinta: "#d89970", ombra: "#2b1e16" },
+  zitto: { titolo: "Sneaky Snitch", artista: "Kevin MacLeod", tinta: "#6b5ca5", ombra: "#151221" },
+  leggero: { titolo: "Carefree", artista: "Kevin MacLeod", tinta: "#39709a", ombra: "#0b161e" },
+  ascensore: { titolo: "Local Forecast - Elevator", artista: "Kevin MacLeod", tinta: "#be5001", ombra: "#261000" },
+  papera: { titolo: "Fluffing a Duck", artista: "Kevin MacLeod", tinta: "#96158c", ombra: "#1e041c" },
+  cifra: { titolo: "Cipher", artista: "Kevin MacLeod", tinta: "#29707c", ombra: "#081618" },
+  indagini: { titolo: "Investigations", artista: "Kevin MacLeod", tinta: "#3db3b7", ombra: "#0c2324" },
+  carta: { titolo: "Wallpaper", artista: "Kevin MacLeod", tinta: "#6a3f5b", ombra: "#150c12" },
+  gufo: { titolo: "Night Owl", artista: "Broke For Free", tinta: "#f1c41d", ombra: "#302705" },
+  elementi: { titolo: "The Elements", artista: "Tom Lehrer", tinta: "#d5381c", ombra: "#2a0b05" },
+  insieme: { titolo: "We Will All Go Together When We Go", artista: "Tom Lehrer", tinta: "#108e9f", ombra: "#031c1f" },
+  lobacevski: { titolo: "Lobachevsky", artista: "Tom Lehrer", tinta: "#ed6952", ombra: "#2f1510" },
+  nuovamath: { titolo: "New Math", artista: "Tom Lehrer", tinta: "#b73d33", ombra: "#240c0a" },
+  vaticano: { titolo: "The Vatican Rag", artista: "Tom Lehrer", tinta: "#793b6e", ombra: "#180b16" },
+  caruso: { titolo: "La donna è mobile", artista: "Enrico Caruso", tinta: "#c8923e", ombra: "#281d0c" },
   luci: { titolo: "Luci di mezzanotte", en: "Midnight Lights", artista: "Vera Nova", tinta: "#d9583a", ombra: "#3a1420" },
   onde: { titolo: "Onde lente", en: "Slow Waves", artista: "Marea", tinta: "#2f8fb5", ombra: "#10263f" },
   neon: { titolo: "Neon", artista: "Quartiere 9", tinta: "#9b4de0", ombra: "#1d1040" },

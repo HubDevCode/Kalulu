@@ -1,6 +1,7 @@
-Immagini e audio di artisti veri / Real artists: pictures and audio
-Tutto di pubblico dominio, da Wikimedia Commons. / All public domain, from Wikimedia Commons.
+Immagini e audio di artisti veri / Real artists: pictures, covers and audio
+Tutto di pubblico dominio, se non indicato diversamente. / All public domain unless noted.
 
+Foto / Photographs (Wikimedia Commons)
 foto-caruso.webp, caruso.webp   Enrico Caruso, 1910, Laveccha Studio, Chicago
     https://commons.wikimedia.org/wiki/File:Enrico_Caruso_tenor.jpg
 foto-billie.webp   Billie Holiday, Downbeat, New York, 1947 ca., William P. Gottlieb, Library of Congress
@@ -12,10 +13,33 @@ foto-ella.webp     Ella Fitzgerald, 1940, Carl Van Vechten
 foto-louis.webp    Louis Armstrong, 1938-1948, William P. Gottlieb
     https://commons.wikimedia.org/wiki/File:Louis_Armstrong,_between_1938_and_1948_(William_P._Gottlieb_09601)_cropped.jpg
 
+Copertine vere dei brani / Real album and single covers (ritagliate in quadrato, 480x480 WebP)
+gufo.webp          Broke For Free, "Directionless EP", CC BY 3.0
+    https://archive.org/details/Directionless_EP-8295
+scimmie.webp       Kevin MacLeod, "Monkeys Spinning Monkeys - Single"
+zitto.webp         Kevin MacLeod, "Mystery"
+leggero.webp       Kevin MacLeod, "Calming"
+ascensore.webp     Kevin MacLeod, "Disco Ultralounge"
+papera.webp        Kevin MacLeod, "Fluffing a Duck - Single"
+cifra.webp         Kevin MacLeod, "Light Electronic"
+indagini.webp      Kevin MacLeod, "Missing Hits F to J"
+carta.webp         Kevin MacLeod, "Light Electronic"
+    Copertine ufficiali pubblicate da Kevin MacLeod (Incompetech), CC BY 4.0;
+    immagini prese dal catalogo Apple Music / iTunes.
+    Official cover art released by Kevin MacLeod (Incompetech), CC BY 4.0;
+    artwork retrieved from the Apple Music / iTunes catalogue.
+elementi.webp, insieme.webp         Tom Lehrer, "More of Tom Lehrer", pubblico dominio
+    https://commons.wikimedia.org/wiki/File:More_of_Tom_Lehrer,_Front_Cover.jpg
+lobacevski.webp                      Tom Lehrer, "Songs by Tom Lehrer", pubblico dominio
+    https://commons.wikimedia.org/wiki/File:Songs_by_Tom_Lehrer,_Front_Cover.jpg
+nuovamath.webp, vaticano.webp        Tom Lehrer, "That Was the Year That Was", pubblico dominio
+    https://commons.wikimedia.org/wiki/File:That_Was_the_Year_That_Was_(Mono),_Front_Cover.jpg
+
 ../audio/caruso.mp3   Enrico Caruso, "La donna è mobile" (Rigoletto), 1908 ca.
     Musica di Giuseppe Verdi (1813-1901), parole di Francesco Maria Piave (1810-1876)
     https://commons.wikimedia.org/wiki/File:La_Donna_E_Mobile_Rigoletto.ogg
-    I tempi delle parole vengono dai sottotitoli della stessa pagina.
+    I tempi delle parole in ../js/parole.js vengono dai sottotitoli della stessa pagina.
 
 La musica del mix del DJ è originale: la compone js/musica.js al momento, nel browser. Per gli altri brani: ../audio/CREDITI.txt
 The music in the DJ mix is original: js/musica.js composes it live, in the browser. For the other songs: ../audio/CREDITI.txt
+I filmati Canvas sono in ../video/CREDITI.txt / The Canvas videos are credited in ../video/CREDITI.txt

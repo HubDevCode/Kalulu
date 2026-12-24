@@ -1,4 +1,6 @@
 Musica della home di prova / Music in the demo home
+Brani interi, ricodificati (96 kbps stereo; 80 kbps mono per Tom Lehrer).
+Full-length recordings, re-encoded (96 kbps stereo; 80 kbps mono for Tom Lehrer).
 
 Kevin MacLeod (incompetech.com)
 Licensed under Creative Commons: By Attribution 4.0 License
@@ -11,6 +13,7 @@ http://creativecommons.org/licenses/by/4.0/
   cifra.mp3       "Cipher"
   indagini.mp3    "Investigations"
   carta.mp3       "Wallpaper"
+  https://incompetech.com/music/royalty-free/
 
 Broke For Free
 Licensed under Creative Commons: By Attribution 3.0
@@ -18,10 +21,17 @@ http://creativecommons.org/licenses/by/3.0/
   gufo.mp3        "Night Owl", da / from "Directionless EP"
                   https://archive.org/details/Directionless_EP-8295
 
-Modifiche / Changes: estratti di 90 secondi al massimo, volume uniformato, dissolvenza finale, ricodifica.
-Excerpts of up to 90 seconds, volume matched, fade-out added, re-encoded.
-Le copertine sono disegnate per questa pagina. / The covers were drawn for this page.
-Gli autori non sono legati a Kalulu e non lo approvano. / The artists are not connected to Kalulu and do not endorse it.
+Tom Lehrer, pubblico dominio / public domain (donato dall'autore / released by the author)
+  elementi.mp3    "The Elements" (More of Tom Lehrer)
+  insieme.mp3     "We Will All Go Together When We Go" (More of Tom Lehrer)
+  lobacevski.mp3  "Lobachevsky" (Songs by Tom Lehrer)
+  nuovamath.mp3   "New Math" (That Was the Year That Was)
+  vaticano.mp3    "The Vatican Rag" (That Was the Year That Was)
+  https://commons.wikimedia.org/wiki/Category:Songs_by_Tom_Lehrer
+  I tempi delle parole / Lyric timings: sottotitoli sincronizzati di Wikimedia Commons.
 
 caruso.mp3        Enrico Caruso, "La donna è mobile", 1908 ca., pubblico dominio / public domain
+                  Musica di Giuseppe Verdi (1813-1901), parole di Francesco Maria Piave (1810-1876)
                   https://commons.wikimedia.org/wiki/File:La_Donna_E_Mobile_Rigoletto.ogg
+
+Gli autori non sono legati a Kalulu e non lo approvano. / The artists are not connected to Kalulu and do not endorse it.
