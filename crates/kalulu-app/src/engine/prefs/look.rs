@@ -106,7 +106,6 @@ impl Engine {
             group("Schede di navigazione", vec![
                 Row::choice("first-page", "Scheda iniziale predefinita", "Scegli la scheda da aprire all'avvio dell'app", &["Home", "Cerca", "Libreria"], c.first_page, |s, i| s.choices.first_page = i),
                 Row::toggle("bottom-bar", "Forza la barra di navigazione inferiore", "", c.bottom_bar, |s, on| s.choices.bottom_bar = on),
-                Row::link("spots", "Menu laterale e icone in alto", "Scegli quali pagine ci sono nel menu e accanto al logo sul telefono"),
             ]),
             group("Layout", vec![Row::switch(
                 "tray",
@@ -244,17 +243,19 @@ impl Engine {
             })
         });
         let menu = spots::ALL.iter().map(|(id, title, _)| {
-            let on = !c.hidden_spots.iter().any(|h| h == id);
-            Row::toggle(&format!("spot:{id}"), title, "", on, move |s, on| spots::show(&mut s.choices.hidden_spots, id, on))
+            let on = spots::shown(&c.spots, id);
+            Row::toggle(&format!("spot:{id}"), title, "", on, move |s, on| {
+                s.choices.spots.insert((*id).into(), on);
+            })
         });
-        let spots = page("spots", "Menu laterale e icone in alto", "appearance", vec![
+        let spots = page("spots", "Menu laterale e icone in alto", "", vec![
             noted("Icone in alto sul telefono", "Stanno a destra del logo, nella Home.", icons.collect()),
             noted("Menu laterale", "Impostazioni e Servizi collegati si aprono sempre anche toccando il profilo in cima al menu.", menu.collect()),
         ]);
         vec![appearance, style, artwork, covers, spots, fonts_page]
     }
 
-    fn film(self: &Rc<Self>, change: impl FnOnce(&mut Films)) {
+    pub(crate) fn film(self: &Rc<Self>, change: impl FnOnce(&mut Films)) {
         change(&mut self.saved.borrow_mut().motion);
         self.ui(|app| self.fill_motion(app));
         self.save_settings();

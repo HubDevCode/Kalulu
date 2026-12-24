@@ -49,6 +49,7 @@ fn show_canvas(app: &App, picture: SharedPixelBuffer<Rgb8Pixel>) {
         player.set_canvas_soft(Image::from_rgb8(soften(&picture)));
     }
     player.set_canvas(Image::from_rgb8(picture));
+    player.set_canvas_hold(false);
 }
 
 /// Pochi punti molto sfumati: ingranditi sembrano una sfocatura e non costano niente.
@@ -190,11 +191,14 @@ pub(super) fn connect(app: &App) {
                 settings.artist_images = motion.get_artists();
                 settings.artist_videos = motion.get_artist_videos();
             });
-            e.visuals.set_settings(e.saved.borrow().motion.clone());
+            let motion = e.saved.borrow().motion.clone();
+            e.ui(|app| app.global::<Player>().set_canvas_wanted(motion.canvas));
+            e.visuals.set_settings(motion);
             e.save_settings();
             e.show_motion();
         })
     });
+    app.global::<Player>().on_toggle_canvas(|| with(|e| e.toggle_canvas()));
     app.global::<Player>().on_show_video(|on| with(|e| e.set_video(on)));
     motion.on_clear(|| {
         with(|e| {
@@ -288,6 +292,18 @@ impl Engine {
         self.show_motion();
     }
 
+    fn toggle_canvas(self: &Rc<Self>) {
+        let on = !self.saved.borrow().motion.canvas;
+        self.asked_canvas.set(on);
+        self.film(|f| {
+            f.canvas = on;
+            // Acceso senza nessuna fonte non farebbe niente.
+            if on && f.sources().iter().all(|s| *s == Source::AppleMusic) {
+                f.off.retain(|s| *s == Source::AppleMusic);
+            }
+        });
+    }
+
     /// Fa partire il videoclip del brano in ascolto, se si sta guardando.
     fn show_video(&self, asked: bool) {
         let state = self.state.borrow().clone();
@@ -359,6 +375,7 @@ impl Engine {
         let (motion, saved) = (app.global::<Motion>(), self.saved.borrow().motion.clone());
         motion.set_covers(saved.covers);
         motion.set_videos(saved.canvas);
+        app.global::<Player>().set_canvas_wanted(saved.canvas);
         motion.set_artists(saved.artist_images);
         motion.set_artist_videos(saved.artist_videos);
         self.visuals.set_settings(saved);
@@ -375,7 +392,7 @@ impl Engine {
         self.show_video(false);
         let Some(app) = self.app.upgrade() else { return };
         let state = self.state.borrow().clone();
-        let seen = app.global::<Nav>().get_cover_seen() && !app.global::<Player>().get_video_on();
+        let seen = app.global::<Nav>().get_cover_seen() && !(app.global::<Player>().get_video_on() && app.global::<Look>().get_compact());
         self.visuals.show(state.song.as_ref().filter(|_| seen));
         self.show_clip();
         self.pace_reel(&app, state.playing);
@@ -399,13 +416,34 @@ impl Engine {
         // Il Canvas è lo sfondo del player aperto; nel pannello di lato c'è solo la copertina.
         let wide = app.global::<Nav>().get_expanded();
         let state = self.visuals.state();
-        let clip = if wide { state.clip() } else { state.cover() }.cloned();
+        // Guardando un videoclip la copertina non c'è, ma sul computer lo sfondo sì.
+        let clip = match (wide, app.global::<Player>().get_video_on()) {
+            (true, false) => state.clip(),
+            (true, true) => state.backdrop(),
+            (false, _) => state.cover(),
+        }
+        .cloned();
+        if state.pending.is_empty() && state.song.is_some() && self.asked_canvas.take() && state.backdrop().is_none() {
+            self.toast("Nessun Canvas disponibile per questo brano");
+        }
+        let player = app.global::<Player>();
+        // Il posto si tiene solo finché un Canvas può ancora arrivare.
+        let had = player.get_canvas_hold() || self.reel.borrow().as_ref().is_some_and(|r| r.canvas);
+        let coming = match &clip {
+            Some(clip) => clip.source != Source::AppleMusic,
+            None => !state.pending.is_empty(),
+        };
+        let hold = wide && had && coming && player.get_canvas().size().width == 0;
         if clip.as_ref().map(|c| &c.url) == self.reel.borrow().as_ref().map(|r| &r.url) {
+            player.set_canvas_hold(hold);
             return;
         }
         self.reel.take();
-        let player = app.global::<Player>();
         player.set_film(Default::default());
+        if player.get_canvas().size().width > 0 || !wide {
+            player.set_canvas_left(if wide { player.get_canvas() } else { Default::default() });
+        }
+        player.set_canvas_hold(wide && had && coming);
         player.set_canvas(Default::default());
         player.set_canvas_soft(Default::default());
         let Some(clip) = clip else { return };

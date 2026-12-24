@@ -163,8 +163,8 @@ pub(super) struct Choices {
     pub line_on_player: bool,
     pub line_above: bool,
     pub hide_controls: bool,
-    /// Le voci tolte dal menu laterale e le icone in alto sul telefono.
-    pub hidden_spots: Vec<String>,
+    /// Le voci messe o tolte nel menu laterale e le icone in alto sul telefono.
+    pub spots: spots::Chosen,
     pub top_icons: Vec<String>,
 
     // Coda
@@ -250,7 +250,7 @@ impl Default for Choices {
             line_on_player: true,
             line_above: false,
             hide_controls: false,
-            hidden_spots: spots::hidden(),
+            spots: Default::default(),
             top_icons: spots::icons(),
             seek_seconds: 5,
             restore_queue: true,
@@ -454,7 +454,7 @@ impl Engine {
         look.set_line_shown(c.line_on_player);
         look.set_line_above(c.line_above);
         look.set_hide_controls(c.hide_controls);
-        spots::fill(app, &c.hidden_spots, &c.top_icons);
+        spots::fill(app, &c.spots, &c.top_icons);
         app.global::<Sound>().set_visualizer(c.visualizer);
         self.fill_show(app);
         let tone = theme::Tone { mode: c.mode, matugen: c.matugen, material_you: c.material_you, dynamic: c.dynamic, seed: c.seed, palette: c.palette };

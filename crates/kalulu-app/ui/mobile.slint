@@ -9,7 +9,7 @@ import { MenuEntries } from "menu.slint";
 import { QueueList } from "more.slint";
 import { Accounts } from "accounts.slint";
 import { SidePane } from "side.slint";
-import { NavSections } from "nav.slint";
+import { NavSections, NavFoot } from "nav.slint";
 import { Prefs } from "prefs.slint";
 import { CoverSlide, MiniSlide, ModeSwitch, CanvasBack } from "slide.slint";
 import { LoadingShape } from "shapes.slint";
@@ -104,7 +104,16 @@ export component MobileBars inherits Rectangle {
     }
 }
 
-// Pannello che sale dal basso; si chiude toccando fuori o trascinando giù.
+// Il testo chiuso, in fondo al player: si tira su e diventa la scheda.
+component LyricsStrip inherits Rectangle {
+    in property <bool> pulled;
+    background: Theme.secondary-container.with-alpha(Player.canvas-on ? 88% : 100%);
+    Rectangle { y: 8px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(root.pulled ? 80% : 40%); animate width, background { duration: 200ms; easing: ease-out-back; } }
+    Label { x: 24px; y: 20px; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; }
+    Label { x: 24px; y: 44px; width: parent.width - 48px; text: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "♪" : Lyrics.verses[max(0, Lyrics.line)].text; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
+}
+
+// Pannello che sale dal basso e segue il dito; si chiude toccando fuori o trascinando giù.
 component Sheet inherits Rectangle {
     in-out property <bool> open;
     in property <length> tall: root.height * 78%;
@@ -117,16 +126,22 @@ component Sheet inherits Rectangle {
     in property <string> tool;
     in property <image> tool-icon;
     callback tool-clicked;
-    property <float> shown: root.open ? 1 : 0;
-    animate shown { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    // Quanto ne spunta da chiusa, e di quanto la sta tirando su un dito da fuori.
+    in property <length> peek;
+    in property <bool> lifting;
+    in property <length> lift;
+    property <length> trip: max(1px, root.tall - root.peek);
+    property <length> drop: swipe.swiping ? clamp(swipe.current-position.y - swipe.pressed-position.y, 0px, root.trip) : 0px;
+    out property <float> shown: root.open ? 1 - root.drop / root.trip : root.lifting ? clamp(root.lift / root.trip, 0, 1) : 0;
+    animate shown { duration: swipe.swiping || root.lifting ? 0ms : 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
     visible: root.shown > 0;
     background: #000000.with-alpha(root.shown * 50%);
     TouchArea { enabled: root.open; clicked => { root.open = false; } }
-    Rectangle {
+    card := Rectangle {
         // Un po' staccato dai bordi.
         x: 10px;
         width: root.width - 20px;
-        y: root.height - self.height * root.shown;
+        y: root.height - root.peek - root.trip * root.shown;
         height: root.tall;
         border-top-left-radius: Theme.large;
         border-top-right-radius: Theme.large;
@@ -134,21 +149,26 @@ component Sheet inherits Rectangle {
         clip: true;
         TouchArea { }
         VerticalLayout {
-            SwipeGestureHandler {
-                handle-swipe-down: true;
-                swiped => { root.open = false; }
-                VerticalLayout {
-                    Rectangle {
-                        height: root.bare ? 32px : 64px;
-                        Rectangle { y: 10px; width: 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(50%); }
-                        Heading { x: 20px; y: 24px; text: root.title; }
-                        if root.tool != "": IconButton { x: parent.width - 52px; y: 18px; filled: true; label: root.tool; icon: root.tool-icon; clicked => { root.tool-clicked(); } }
-                        if root.closes && !root.bare: IconButton { x: parent.width - 52px; y: 18px; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { root.open = false; } }
-                    }
-                }
+            opacity: root.peek > 0px ? clamp(root.shown * 3 - 0.4, 0, 1) : 1;
+            Rectangle {
+                height: root.bare ? 32px : 64px;
+                Rectangle { y: 10px; width: swipe.swiping ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(swipe.swiping ? 90% : 50%); animate width, background { duration: 200ms; easing: ease-out-back; } }
+                Heading { x: 20px; y: 24px; text: root.title; }
             }
             @children
         }
+        // Salendo, la striscia sfuma nella scheda.
+        if root.peek > 0px && root.shown < 0.4: LyricsStrip { x: 0; y: 0; width: 100%; height: root.peek; pulled: true; opacity: clamp(1 - root.shown * 3, 0, 1); }
+    }
+    // Sta fermo mentre la scheda si muove, altrimenti il dito misurerebbe male.
+    swipe := SwipeGestureHandler {
+        x: card.x; y: root.height - root.tall;
+        width: card.width; height: root.bare ? 32px : 64px;
+        enabled: root.open;
+        handle-swipe-down: true;
+        swiped => { if self.current-position.y - self.pressed-position.y > min(110px, root.tall * 20%) { root.open = false; } }
+        if root.tool != "": IconButton { x: parent.width - 52px; y: 18px + card.y - swipe.y; filled: true; label: root.tool; icon: root.tool-icon; clicked => { root.tool-clicked(); } }
+        if root.closes && !root.bare: IconButton { x: parent.width - 52px; y: 18px + card.y - swipe.y; filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { root.open = false; } }
     }
 }
 
@@ -156,28 +176,37 @@ export component MobilePlayer inherits Rectangle {
     property <float> shown: Nav.expanded ? 1 : 0;
     animate shown { duration: 400ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
+    property <length> strip: 88px;
+    // Toccando il Canvas i comandi si chiudono verso il basso e il titolo scende con loro, come in Meld.
+    property <float> full: root.bare ? 0 : 1;
+    animate full { duration: 420ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     page := Rectangle {
         y: root.height * (1 - root.shown);
         height: root.height;
         visible: root.shown > 0;
         Backdrop { width: 100%; height: 100%; visible: !film.covers; }
-        film := CanvasBack { width: 100%; height: 100%; }
+        film := CanvasBack { width: 100%; height: 100%; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
         TouchArea { }
         SwipeGestureHandler {
             y: 0;
-            height: top.height;
+            height: 64px;
             handle-swipe-down: true;
             swiped => { Nav.expanded = false; }
         }
         VerticalLayout {
-            top := HorizontalLayout {
+            // Col Canvas a tutto schermo restano solo copertina, titolo e barra.
+            Rectangle {
                 height: 64px;
-                padding: 12px;
-                IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
-                Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
-                IconButton { label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
+                visible: root.full > 0;
+                opacity: root.full;
+                HorizontalLayout {
+                    padding: 12px;
+                    IconButton { filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
+                    Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
+                    IconButton { filled: true; label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
+                }
             }
-            if Player.has-video: HorizontalLayout { alignment: center; ModeSwitch { } }
+            if Player.has-video: Rectangle { height: 40px * root.full; opacity: root.full; visible: root.full > 0; HorizontalLayout { alignment: center; ModeSwitch { } } }
             if Look.line-shown && Look.line-above && !root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: HorizontalLayout {
                 padding-left: 24px; padding-right: 24px;
                 Label { height: 32px; text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
@@ -185,7 +214,7 @@ export component MobilePlayer inherits Rectangle {
             Rectangle {
                 vertical-stretch: 1;
                 min-height: 120px;
-                CoverSlide {
+                slide := CoverSlide {
                     width: 100%; height: 100%;
                     // Il braccio sporge a destra: il vinile è un po' più piccolo della copertina.
                     size: min(parent.height - 16px, root.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
@@ -194,7 +223,7 @@ export component MobilePlayer inherits Rectangle {
                     tapped => { if Player.canvas-on { Player.canvas-bare = !Player.canvas-bare; } }
                 }
             }
-            if root.bare && Look.line-shown && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: HorizontalLayout {
+            if root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: HorizontalLayout {
                 padding-left: 24px; padding-right: 24px;
                 Label { height: 40px; text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
             }
@@ -202,52 +231,70 @@ export component MobilePlayer inherits Rectangle {
                 padding-left: 20px; padding-right: 20px;
                 padding-top: 8px;
                 spacing: 12px;
+                vertical-stretch: 0;
                 HorizontalLayout {
                     if Player.canvas-on: HorizontalLayout { padding-right: 12px; VerticalLayout { alignment: center; Art { width: 56px; height: 56px; border-radius: Theme.cover; song: Player.song; } } }
                     VerticalLayout {
                         horizontal-stretch: 1;
+                        alignment: center;
                         spacing: 4px;
                         Marquee { text: Player.song.title; size: 24px; }
                         Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 16px; color: Theme.primary; }
                     }
-                    VerticalLayout { alignment: center; IconButton { label: "Condividi"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } } }
-                    VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
+                    if !root.bare: VerticalLayout { alignment: center; IconButton { filled: true; label: "Condividi"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } } }
+                    if !root.bare: HorizontalLayout { padding-left: 6px; VerticalLayout { alignment: center; IconButton { filled: true; label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } } }
                 }
                 Timeline { progress <=> Player.progress; seconds: Player.seconds; playing: Player.playing; }
+            }
+            Rectangle {
+                height: 140px * root.full;
+                opacity: root.full;
+                visible: root.full > 0;
+                clip: root.full < 1;
+                VerticalLayout {
+                    y: 0; height: 140px;
+                    padding-left: 20px; padding-right: 20px; padding-top: 12px;
+                    spacing: 12px;
                 Transport { size: 76px; side: 56px; playing: Player.playing; skip(n) => { Player.skip(n); } }
-                if !root.bare: HorizontalLayout {
+                HorizontalLayout {
                     alignment: space-between;
                     Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
                     HorizontalLayout {
-                        spacing: 4px;
-                        if Look.cast-button || Devices.elsewhere != "": IconButton { label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
-                        IconButton { label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
-                        IconButton { label: "Coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
+                        spacing: 6px;
+                        if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
+                        IconButton { filled: true; label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
+                        IconButton { filled: true; label: "Coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
                     }
                 }
-            }
-            Rectangle { height: 12px; }
-            // Testi: la riga che si sta cantando, da tirare su.
-            if !root.bare: Rectangle {
-                height: 88px;
-                border-top-left-radius: Theme.large;
-                border-top-right-radius: Theme.large;
-                background: Player.canvas-on ? #00000040 : Theme.secondary-container;
-                Rectangle { y: 8px; width: 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(40%); }
-                Label { x: 24px; y: 20px; text: "Testi"; font-weight: 600; color: Theme.on-secondary-container; }
-                Label { x: 24px; y: 44px; width: parent.width - 48px; text: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "♪" : Lyrics.verses[max(0, Lyrics.line)].text; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
-                SwipeGestureHandler {
-                    handle-swipe-up: true;
-                    swiped => { Nav.lyrics = true; }
-                    TouchArea { clicked => { Nav.lyrics = true; } }
                 }
             }
+            Rectangle { height: 32px - 20px * root.full; }
+            Rectangle { height: root.strip * root.full; }
+        }
+        LyricsStrip {
+            x: 10px; y: parent.height - self.height * root.full;
+            opacity: root.full;
+            width: parent.width - 20px; height: root.strip;
+            border-top-left-radius: Theme.large;
+            border-top-right-radius: Theme.large;
+            visible: verses.shown == 0 && root.full > 0;
+        }
+        pull := SwipeGestureHandler {
+            y: parent.height - self.height;
+            height: root.strip;
+            enabled: !root.bare;
+            handle-swipe-up: true;
+            swiped => { if self.pressed-position.y - self.current-position.y > 60px { Nav.lyrics = true; } }
+            TouchArea { enabled: !root.bare; clicked => { Nav.lyrics = true; } }
         }
     }
 
-    Sheet {
+    verses := Sheet {
         width: 100%; height: 100%;
-        title: "Testi";
+        peek: root.strip;
+        lifting: pull.swiping;
+        lift: pull.swiping ? max(0px, pull.pressed-position.y - pull.current-position.y) : 0px;
+        title: "Lyrics";
         closes: false;
         tool: Look.hide-controls ? "" : "Impostazioni del testo";
         tool-icon: @image-url("../assets/icons/text.svg");
@@ -308,12 +355,13 @@ export component Drawer inherits Rectangle {
         head: 128px;
         curve: 52px;
         SwipeGestureHandler {
-        handle-swipe-left: true;
-        swiped => { Nav.drawer = false; }
-        VerticalLayout {
-            NavSections { vertical-stretch: 1; }
-            HorizontalLayout { padding-left: 24px; padding-bottom: 10px; Muted { text: "Kalulu 0.1.0 · gratis e open source"; } }
+            vertical-stretch: 1;
+            handle-swipe-left: true;
+            swiped => { Nav.drawer = false; }
+            NavSections { }
         }
-        }
+        // Tutto lo spazio che avanza sta sopra alla versione, che resta in fondo.
+        Rectangle { vertical-stretch: 1; preferred-height: 0px; }
+        NavFoot { }
     }
 }

@@ -45,6 +45,7 @@ struct Page {
 const ROOT: [(&str, &[(&str, i32, &str, &str)]); 5] = [
     ("Interfaccia", &[
         ("appearance", 2, "Aspetto", "Tema, font e aspetto del lettore"),
+        ("spots", 22, "Menu laterale e icone in alto", "Scegli le voci del menu e fino a 3 icone nella Home"),
         ("content", 3, "Contenuti", "Lingua, feed, esplorazione"),
     ]),
     ("Riproduzione", &[

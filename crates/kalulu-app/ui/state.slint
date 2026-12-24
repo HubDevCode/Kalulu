@@ -1,4 +1,4 @@
-import { Song, Item, Kind, Row, HomeShelf, DeckInfo } from "theme.slint";
+import { Song, Item, Kind, Row, HomeShelf, DeckInfo, Look } from "theme.slint";
 
 export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads, history }
 
@@ -66,7 +66,15 @@ export global Player {
     // Il Canvas: riempie lo sfondo del player aperto. La copia sfocata sta dietro a quelli stretti sul computer.
     in property <image> canvas;
     in property <image> canvas-soft;
-    out property <bool> canvas-on: root.canvas.width > 0 && !root.video-on;
+    // Cambiando brano la copertina nuova tiene il posto finché non arriva il suo Canvas; di quello vecchio resta l'ultima immagine.
+    in property <bool> canvas-hold;
+    in property <image> canvas-left;
+    out property <bool> canvas-on: (root.canvas.width > 0 || root.canvas-hold) && (!root.video-on || !Look.compact);
+    // Al posto della copertina non c'è niente: sul telefono sempre, sul computer se si vuole solo il Canvas.
+    out property <bool> canvas-alone: root.canvas-on && !root.video-on && (Look.compact || Look.canvas-only);
+    // La scelta, anche se questo brano non ne ha uno.
+    in property <bool> canvas-wanted;
+    callback toggle-canvas();
     out property <bool> canvas-tall: root.canvas.height > root.canvas.width;
     // Toccando il Canvas restano solo titolo e riga del testo.
     in-out property <bool> canvas-bare;

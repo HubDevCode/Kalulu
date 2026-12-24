@@ -87,6 +87,8 @@ struct Saved {
     player: sound::Settings,
     volume: f32,
     vinyl: bool,
+    /// Col Canvas acceso, sul computer, niente copertina né vinile.
+    canvas_only: bool,
     wavy: bool,
     setup_done: bool,
     /// Voce e base separate nei mix.
@@ -109,6 +111,7 @@ impl Default for Saved {
             player,
             volume: 1.0,
             vinyl: true,
+            canvas_only: false,
             wavy: true,
             setup_done: false,
             parts: false,
@@ -172,6 +175,8 @@ pub struct Engine {
     watching: Cell<bool>,
     /// Il video lo ha chiesto chi ascolta, non il cambio di brano.
     asked_video: Cell<bool>,
+    /// Il Canvas è stato appena acceso: se il brano non ne ha uno va detto.
+    asked_canvas: Cell<bool>,
     watched: RefCell<String>,
     video: RefCell<Option<Arc<AtomicBool>>>,
     beat: motion::Beat,
@@ -321,7 +326,7 @@ pub(crate) fn data_folder() -> PathBuf {
 
 /// Menu e icone di partenza, per le schermate.
 pub fn sample_spots(app: &App) {
-    spots::fill(app, &spots::hidden(), &spots::icons());
+    spots::fill(app, &Default::default(), &spots::icons());
 }
 
 /// Una raccolta d'esempio, per le schermate.
@@ -488,6 +493,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         channels: Default::default(),
         watching: Default::default(),
         asked_video: Default::default(),
+        asked_canvas: Default::default(),
         watched: Default::default(),
         video: Default::default(),
         beat: Arc::new(Mutex::new((0, Instant::now(), false))),
@@ -817,6 +823,7 @@ impl Engine {
         let saved = self.saved.borrow().clone();
         let (look, mix, nav) = (app.global::<Look>(), app.global::<Mix>(), app.global::<Nav>());
         let transition = &saved.player.transition;
+        look.set_canvas_only(saved.canvas_only);
         look.set_cover(if saved.vinyl { CoverStyle::Vinyl } else { CoverStyle::Rounded });
         mix.set_mode(match transition.mode {
             Mode::Off => Transition::None,
@@ -933,6 +940,7 @@ impl Engine {
             let (look, mix) = (app.global::<Look>(), app.global::<Mix>());
             let mut saved = self.saved.borrow_mut();
             saved.vinyl = look.get_cover() == CoverStyle::Vinyl;
+            saved.canvas_only = look.get_canvas_only();
             let transition = &mut saved.player.transition;
             transition.mode = match mix.get_mode() {
                 Transition::None => Mode::Off,

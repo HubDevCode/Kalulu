@@ -1,10 +1,11 @@
 //! Le voci del menu laterale e le icone in alto sul telefono: quali ci sono le sceglie chi usa l'app.
 
 use super::*;
+use std::collections::BTreeMap;
 use crate::{Spot, SpotGroup, Spots};
 
 /// Id, nome e gruppo, nell'ordine in cui si vedono. Che icona hanno e dove portano sta in `spots.slint`.
-pub(super) const ALL: [(&str, &str, &str); 15] = [
+pub(super) const ALL: [(&str, &str, &str); 19] = [
     ("home", "Home", "Scopri"),
     ("search", "Cerca", "Scopri"),
     ("radio", "Radio", "Scopri"),
@@ -18,17 +19,24 @@ pub(super) const ALL: [(&str, &str, &str); 15] = [
     ("library", "Playlist e album", "Libreria"),
     ("downloads", "Scaricati", "Libreria"),
     ("local", "Sul computer", "Libreria"),
+    ("sleep", "Timer di spegnimento", "Strumenti"),
+    ("devices", "Dispositivi", "Strumenti"),
+    ("visualizer", "Visualizer", "Strumenti"),
+    ("import", "Importa playlist", "Strumenti"),
     ("settings", "Impostazioni", "Kalulu"),
     ("services", "Servizi collegati", "Kalulu"),
 ];
-/// Queste si raggiungono toccando il profilo: nel menu ci sono solo se le si vuole.
-const OUT: [&str; 3] = ["stats", "settings", "services"];
+/// Nel menu ci sono solo se le si vuole.
+const OUT: [&str; 7] = ["stats", "sleep", "devices", "visualizer", "import", "settings", "services"];
+/// Le scelte di chi usa l'app; per le voci che mancano vale `OUT`.
+pub(super) type Chosen = BTreeMap<String, bool>;
+
+pub(super) fn shown(chosen: &Chosen, id: &str) -> bool {
+    chosen.get(id).copied().unwrap_or(!OUT.contains(&id))
+}
+
 /// Quante icone stanno in alto accanto al logo.
 pub(super) const ICONS: usize = 3;
-
-pub(super) fn hidden() -> Vec<String> {
-    OUT.map(Into::into).into()
-}
 
 pub(super) fn icons() -> Vec<String> {
     ["stats", "history"].map(Into::into).into()
@@ -36,14 +44,6 @@ pub(super) fn icons() -> Vec<String> {
 
 fn spot(id: &str) -> Option<Spot> {
     ALL.iter().find(|s| s.0 == id).map(|(id, text, _)| Spot { id: (*id).into(), text: (*text).into() })
-}
-
-/// Mette o toglie una voce del menu.
-pub(super) fn show(hidden: &mut Vec<String>, id: &str, on: bool) {
-    hidden.retain(|h| h != id);
-    if !on {
-        hidden.push(id.into());
-    }
 }
 
 /// Sceglie l'icona di un posto; `None` lo lascia vuoto. La stessa icona non sta in due posti.
@@ -58,9 +58,9 @@ pub(super) fn place(icons: &mut Vec<String>, at: usize, id: Option<&str>) {
     }
 }
 
-pub(super) fn fill(app: &App, hidden: &[String], icons: &[String]) {
+pub(super) fn fill(app: &App, chosen: &Chosen, icons: &[String]) {
     let mut groups: Vec<(&str, Vec<Spot>)> = Vec::new();
-    for (id, _, group) in ALL.iter().filter(|s| !hidden.iter().any(|h| h == s.0)) {
+    for (id, _, group) in ALL.iter().filter(|s| shown(chosen, s.0)) {
         let Some(spot) = spot(id) else { continue };
         match groups.iter_mut().find(|g| g.0 == *group) {
             Some(g) => g.1.push(spot),
@@ -90,12 +90,12 @@ mod tests {
     }
 
     #[test]
-    fn entries_come_and_go() {
-        let mut gone = hidden();
-        assert!(gone.iter().all(|id| spot(id).is_some()));
-        show(&mut gone, "stats", true);
-        show(&mut gone, "radio", false);
-        show(&mut gone, "radio", false);
-        assert_eq!(gone, ["settings", "services", "radio"]);
+    fn only_what_was_chosen_changes() {
+        assert!(OUT.iter().all(|id| spot(id).is_some()));
+        let mut chosen = Chosen::new();
+        assert!(shown(&chosen, "radio") && !shown(&chosen, "stats"));
+        chosen.insert("radio".into(), false);
+        chosen.insert("stats".into(), true);
+        assert!(!shown(&chosen, "radio") && shown(&chosen, "stats") && !shown(&chosen, "sleep"));
     }
 }

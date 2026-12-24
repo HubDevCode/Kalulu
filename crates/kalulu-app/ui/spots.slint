@@ -1,6 +1,7 @@
 import { Kind } from "theme.slint";
-import { Nav, Page } from "state.slint";
+import { Nav, Page, Dialog } from "state.slint";
 import { Prefs } from "prefs.slint";
+import { Show } from "show.slint";
 
 export struct Spot { id: string, text: string }
 export struct SpotGroup { title: string, rows: [Spot] }
@@ -23,6 +24,10 @@ export global Spots {
         if id == "library" { return @image-url("../assets/icons/library.svg"); }
         if id == "downloads" { return @image-url("../assets/icons/download.svg"); }
         if id == "local" { return @image-url("../assets/icons/computer.svg"); }
+        if id == "sleep" { return @image-url("../assets/icons/sleep.svg"); }
+        if id == "devices" { return @image-url("../assets/icons/cast.svg"); }
+        if id == "visualizer" { return @image-url("../assets/icons/video.svg"); }
+        if id == "import" { return @image-url("../assets/icons/import.svg"); }
         if id == "services" { return @image-url("../assets/icons/link.svg"); }
         return @image-url("../assets/icons/settings.svg");
     }
@@ -49,6 +54,10 @@ export global Spots {
         if id == "downloads" { Nav.go(Page.downloads); }
         if id == "radio" { Nav.show({ kind: Kind.playlist, song: { id: "radio", title: "Radio", artist: "Una stazione per ogni momento", tint: #7a5af0, shade: #1d1040 } }); }
         if id == "local" { Nav.show({ kind: Kind.playlist, song: { id: "local", title: "Musica sul computer", tint: #7a5af0, shade: #1d1040 } }); }
+        if id == "sleep" { Nav.drawer = false; Nav.dialog = Dialog.sleep; }
+        if id == "devices" { Nav.drawer = false; Nav.dialog = Dialog.devices; }
+        if id == "import" { Nav.drawer = false; Nav.dialog = Dialog.import; }
+        if id == "visualizer" { Nav.drawer = false; Show.set-full(true); }
         if id == "settings" { Nav.drawer = false; Prefs.show(""); }
         if id == "services" { Nav.drawer = false; Prefs.show("services"); }
     }

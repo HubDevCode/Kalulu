@@ -76,8 +76,8 @@ fn the_last_features_talk_to_the_engine() {
     stage.shot("solo-copertina");
     assert!(player.get_canvas().size().width == 0);
     // Acceso, il filmato fa da sfondo al player aperto e gira anche in pausa.
-    motion.set_videos(true);
-    motion.invoke_changed_options();
+    player.invoke_toggle_canvas();
+    assert!(player.get_canvas_wanted() && motion.get_videos());
     stage.wait("canvas", 60, || player.get_canvas().size().width > 0);
     player.invoke_toggle();
     stage.wait("pausa", 5, || !player.get_playing());
@@ -85,12 +85,30 @@ fn the_last_features_talk_to_the_engine() {
     stage.wait("canvas in pausa", 10, || player.get_canvas().to_rgb8().is_some_and(|f| f.as_bytes() != still.as_bytes()));
     stage.rest(600);
     stage.shot("canvas");
+    // Davanti allo sfondo ci può stare anche il videoclip.
+    player.invoke_toggle();
+    player.invoke_show_video(true);
+    stage.wait("video sul canvas", 45, || player.get_video().size().width > 0 && player.get_canvas_on());
+    stage.rest(600);
+    stage.shot("canvas-video");
+    player.invoke_show_video(false);
+    stage.wait("canvas senza video", 45, || !player.get_video_on() && player.get_canvas().size().width > 0);
+    player.invoke_toggle();
     player.set_canvas_bare(true);
     stage.rest(300);
     stage.shot("canvas-solo");
     player.invoke_toggle();
+    // Cambiando brano lo sfondo non sparisce: tiene il posto la copertina nuova.
+    if player.get_songs().row_count() > 1 {
+        player.invoke_change(1);
+        stage.wait("altro brano", 10, || player.get_current() == 1);
+        assert!(player.get_canvas_on() && player.get_canvas_left().size().width > 0);
+        stage.wait("il suo canvas o niente", 60, || !player.get_canvas_hold());
+        player.invoke_play(0);
+        stage.wait("si torna al primo", 10, || player.get_current() == 0);
+    }
     nav.set_expanded(false);
-    stage.wait("senza canvas", 5, || player.get_canvas().size().width == 0 && !player.get_canvas_bare());
+    stage.wait("senza canvas", 5, || !player.get_canvas_on() && !player.get_canvas_bare());
 
     // Pagina di un artista, e il suo nome cambiato.
     catalog.set_kind(4);

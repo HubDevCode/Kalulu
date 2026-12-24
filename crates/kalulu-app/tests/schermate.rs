@@ -47,7 +47,7 @@ fn schermate() {
         let size = window.size();
         let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
         // Il primo giro fa partire le animazioni, il secondo le trova finite.
-        for wait in [0, 450] {
+        for wait in [0, 500] {
             std::thread::sleep(Duration::from_millis(wait));
             slint::platform::update_timers_and_animations();
             window.request_redraw();
@@ -69,6 +69,24 @@ fn schermate() {
         window.draw_if_needed(|_| {});
         let position = slint::LogicalPosition::new(size.width as f32 * 0.5, size.height as f32 * 0.5);
         window.dispatch_event(WindowEvent::PointerScrolled { position, delta_x: 0.0, delta_y: -50_000.0 });
+        window.dispatch_event(WindowEvent::PointerExited);
+    };
+    // Un dito che trascina, senza lasciare e poi lasciando.
+    let at = |(x, y): (f32, f32)| slint::LogicalPosition::new(x, y);
+    let button = slint::platform::PointerEventButton::Left;
+    let drag = |from: (f32, f32), to: (f32, f32)| {
+        slint::platform::update_timers_and_animations();
+        window.draw_if_needed(|_| {});
+        window.dispatch_event(WindowEvent::PointerMoved { position: at(from) });
+        window.dispatch_event(WindowEvent::PointerPressed { position: at(from), button });
+        for i in 1..=10 {
+            let part = i as f32 / 10.0;
+            window.dispatch_event(WindowEvent::PointerMoved { position: at((from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part)) });
+        }
+    };
+    let release = |to: (f32, f32)| {
+        window.dispatch_event(WindowEvent::PointerMoved { position: at(to) });
+        window.dispatch_event(WindowEvent::PointerReleased { position: at(to), button });
         window.dispatch_event(WindowEvent::PointerExited);
     };
     // Un Canvas finto: strisce di colore, così si vede com'è tagliato.
@@ -263,12 +281,23 @@ fn schermate() {
     nav.set_alone(false);
     player.set_canvas_soft(clip(36, 64));
     player.set_canvas(clip(360, 640));
+    shot("player-canvas-copertina");
+    look.set_cover(CoverStyle::Vinyl);
+    shot("player-canvas-vinile");
+    look.set_canvas_only(true);
     shot("player-canvas-stretto");
     player.set_canvas_bare(true);
     shot("player-canvas-solo");
     player.set_canvas_bare(false);
     player.set_canvas(clip(854, 480));
     shot("player-canvas-largo");
+    look.set_canvas_only(false);
+    shot("player-canvas-largo-vinile");
+    player.set_video(clip(854, 480));
+    player.set_video_on(true);
+    shot("player-canvas-video");
+    player.set_video_on(false);
+    look.set_cover(CoverStyle::Rounded);
     player.set_canvas(Default::default());
     window.set_size(PhysicalSize::new(860, 700));
     shot("player-piccolo");
@@ -325,6 +354,9 @@ fn schermate() {
     shot("mobile-artista");
     nav.set_drawer(true);
     shot("mobile-menu-laterale");
+    window.set_size(PhysicalSize::new(412, 1300));
+    shot("mobile-menu-laterale-alto");
+    window.set_size(PhysicalSize::new(412, 915));
     nav.set_drawer(false);
     prefs.set_open(true);
     shot("mobile-impostazioni-pagina");
@@ -363,6 +395,16 @@ fn schermate() {
     shot("mobile-canvas");
     player.set_canvas_bare(true);
     shot("mobile-canvas-solo");
+    drag((300.0, 400.0), (140.0, 405.0));
+    shot("mobile-canvas-trascinato");
+    release((300.0, 400.0));
+    player.set_canvas_bare(false);
+    shot("mobile-canvas-di-nuovo");
+    drag((200.0, 870.0), (200.0, 450.0));
+    shot("mobile-testi-tirati");
+    release((200.0, 868.0));
+    shot("mobile-testi-lasciati");
+    nav.set_lyrics(false);
     player.set_canvas_bare(false);
     player.set_canvas(Default::default());
     nav.set_lyrics(false);

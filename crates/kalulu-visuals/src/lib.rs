@@ -151,6 +151,11 @@ impl State {
         self.best(|s| s == Source::AppleMusic)
     }
 
+    /// Solo quello che fa da sfondo.
+    pub fn backdrop(&self) -> Option<&Clip> {
+        self.best(|s| s != Source::AppleMusic)
+    }
+
     fn best(&self, wanted: impl Fn(Source) -> bool) -> Option<&Clip> {
         for source in self.order.iter().filter(|s| wanted(**s)) {
             let found = self.clips.iter().find(|c| c.source == *source);
@@ -654,6 +659,7 @@ mod tests {
         assert_eq!(state.clip().unwrap().url, "a");
         state.clips.push(clip(Source::MusicVideo, "v".into()));
         assert_eq!(state.cover().unwrap().url, "a");
+        assert_eq!(state.backdrop().unwrap().url, "v");
         state.pending.push(Source::SpotifyCanvas);
         assert_eq!(state.clip().unwrap().url, "v");
     }

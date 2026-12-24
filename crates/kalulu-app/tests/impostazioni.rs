@@ -153,11 +153,13 @@ fn every_setting_does_what_it_says() {
     // Le voci del menu e le icone in alto si scelgono.
     let spots = app.global::<kalulu_app::Spots>();
     let listed = || spots.get_groups().iter().flat_map(|g| g.rows.iter().map(|r| r.id.to_string()).collect::<Vec<_>>()).collect::<Vec<_>>();
-    assert!(!listed().iter().any(|id| ["settings", "services", "stats"].contains(&id.as_str())));
+    assert!(!listed().iter().any(|id| ["settings", "services", "stats", "sleep"].contains(&id.as_str())));
     prefs.invoke_show("spots".into());
     prefs.invoke_toggled("spot:stats".into(), true);
     assert!(listed().contains(&"stats".into()));
-    prefs.invoke_picked("icon:2".into(), 14);
+    prefs.invoke_toggled("spot:stats".into(), false);
+    assert!(!listed().contains(&"stats".into()));
+    prefs.invoke_picked("icon:2".into(), 18);
     assert_eq!(spots.get_icons().iter().map(|s| s.id.to_string()).collect::<Vec<_>>(), ["stats", "history", "settings"]);
     prefs.invoke_show("fonts".into());
     prefs.invoke_back();

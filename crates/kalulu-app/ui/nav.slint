@@ -1,6 +1,8 @@
 import { Theme, Look } from "theme.slint";
 import { Spots } from "spots.slint";
-import { Icon, Label, Muted } from "widgets.slint";
+import { Prefs } from "prefs.slint";
+import { Nav } from "state.slint";
+import { Icon, Label, Muted, IconButton } from "widgets.slint";
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -55,4 +57,13 @@ export component NavSections inherits VerticalLayout {
             }
         }
     }
+}
+
+// In fondo al menu: la versione e il tasto per scegliere le voci.
+export component NavFoot inherits HorizontalLayout {
+    height: 44px;
+    vertical-stretch: 0;
+    padding-left: 22px; padding-right: Look.compact ? 34px : 28px;
+    Muted { text: "Kalulu 0.1.0 · open source"; font-size: 12px; horizontal-stretch: 1; }
+    VerticalLayout { alignment: center; IconButton { filled: true; label: "Scegli le voci del menu"; icon: @image-url("../assets/icons/edit.svg"); clicked => { Nav.drawer = false; Prefs.show("spots"); } } }
 }

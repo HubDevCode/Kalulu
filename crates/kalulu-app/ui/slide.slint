@@ -34,6 +34,7 @@ component Slide inherits Rectangle {
     out property <int> side: root.rest > 0.001 ? (root.changed-song ? -root.way : root.way > 0 ? -1 : 1) : root.drag < 0px ? 1 : -1;
     out property <Song> other: root.rest > 0.001 && root.changed-song ? root.left-behind
         : root.side > 0 ? Player.after : Player.before;
+    out property <bool> leaving: root.rest > 0.001 && root.changed-song;
     out property <bool> has-other: root.moving && (root.other.title != "" || (root.rest > 0.001 && root.changed-song));
     clip: true;
     init => { self.last = self.song; self.last-at = Player.current; }
@@ -96,11 +97,13 @@ component ModeButton inherits Rectangle {
     in property <string> label;
     in property <bool> on;
     in property <bool> first;
+    in property <bool> last;
+    in property <bool> busy;
     callback clicked;
     width: 46px; height: 40px;
     border-top-left-radius: root.first || root.on ? 20px : 8px;
     border-bottom-left-radius: self.border-top-left-radius;
-    border-top-right-radius: !root.first || root.on ? 20px : 8px;
+    border-top-right-radius: root.last || root.on ? 20px : 8px;
     border-bottom-right-radius: self.border-top-right-radius;
     animate border-top-left-radius, border-top-right-radius, background { duration: 200ms; easing: ease-out; }
     background: root.on ? Theme.primary : Theme.container-highest;
@@ -109,8 +112,7 @@ component ModeButton inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: root.on;
     accessible-action-default => { root.clicked(); }
-    property <bool> busy: root.on && Player.video-busy && !root.first;
-    if root.busy: LoadingShape { width: 26px; tint: Theme.on-primary; }
+    if root.busy: LoadingShape { width: 26px; tint: root.on ? Theme.on-primary : Theme.primary; }
     if !root.busy: Icon { width: 20px; height: 20px; source: root.icon; tint: root.on ? Theme.on-primary : Theme.on-surface-variant; }
     TouchArea { clicked => { root.clicked(); } }
 }
@@ -119,13 +121,42 @@ component ModeButton inherits Rectangle {
 export component ModeSwitch inherits HorizontalLayout {
     spacing: 2px;
     ModeButton { label: "Brano"; first: true; on: !Player.video-on; icon: @image-url("../assets/icons/note.svg"); clicked => { if Player.video-on { Player.show-video(false); } } }
-    ModeButton { label: "Video"; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { if !Player.video-on { Player.show-video(true); } } }
+    ModeButton { label: "Video"; last: true; busy: Player.video-on && Player.video-busy; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { if !Player.video-on { Player.show-video(true); } } }
+}
+
+// Sul computer: lo sfondo si accende da solo, davanti ci sta una cosa tra copertina, vinile e video.
+// Col Canvas acceso, ritoccando quella scelta resta solo lui.
+export component StageKeys inherits HorizontalLayout {
+    function put(style: CoverStyle) {
+        if Player.canvas-on && !Player.video-on && !Look.canvas-only && Look.cover == style {
+            Look.canvas-only = true;
+        } else {
+            Look.canvas-only = false;
+            Look.cover = style;
+            if Player.video-on { Player.show-video(false); }
+        }
+    }
+    property <bool> still: !Player.video-on && !Player.canvas-alone;
+    spacing: 6px;
+    ModeButton { label: "Canvas"; first: true; last: true; on: Player.canvas-wanted; icon: @image-url("../assets/icons/image.svg"); clicked => { Player.toggle-canvas(); } }
+    HorizontalLayout {
+        spacing: 2px;
+        ModeButton { label: "Copertina"; first: true; on: root.still && Look.cover == CoverStyle.rounded; icon: @image-url("../assets/icons/note.svg"); clicked => { root.put(CoverStyle.rounded); } }
+        ModeButton { label: "Vinile"; last: !Player.has-video; on: root.still && Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { root.put(CoverStyle.vinyl); } }
+        if Player.has-video: ModeButton { label: "Video"; last: true; busy: Player.video-on && Player.video-busy; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { Player.show-video(!Player.video-on); } }
+    }
 }
 
 // Il Canvas dietro al player, con l'ombra di Meld che tiene leggibili le scritte.
 export component CanvasBack inherits Rectangle {
     // A destra ci sono testo o coda.
     in property <bool> busy;
+    // Il trascinamento, in larghezze: lo sfondo segue il dito e accanto arriva quello dell'altro brano.
+    in property <float> shift;
+    in property <int> side;
+    in property <bool> moving;
+    in property <bool> leaving;
+    in property <Song> other;
     property <float> shown: Player.canvas-on ? 1 : 0;
     animate shown { duration: 300ms; }
     out property <bool> covers: root.shown == 1;
@@ -133,15 +164,21 @@ export component CanvasBack inherits Rectangle {
     opacity: root.shown;
     background: black;
     clip: true;
-    Image { width: 100%; height: 100%; source: Player.canvas-tall && !Look.compact ? Player.canvas-soft : Player.canvas; image-fit: cover; image-rendering: smooth; }
+    if root.moving: Image {
+        x: root.width * (root.shift + root.side);
+        width: 100%; height: 100%;
+        source: root.leaving && Player.canvas-left.width > 0 ? Player.canvas-left : root.other.cover;
+        image-fit: cover;
+    }
+    Image { x: root.width * root.shift; width: 100%; height: 100%; source: Player.canvas.width == 0 ? Player.song.cover : Player.canvas-tall && Player.canvas-alone && !Look.compact ? Player.canvas-soft : Player.canvas; image-fit: cover; image-rendering: smooth; }
     Rectangle { background: @linear-gradient(180deg, #000000a6 0%, #00000073 12%, #00000033 30%, #00000033 48%, #000000a6 64%, #000000cc 100%); }
     if root.busy: Rectangle { background: @linear-gradient(90deg, transparent 38%, #00000080 58%, #00000099 100%); }
 }
 
 export component CoverSlide inherits Slide {
-    // Col Canvas acceso la copertina non c'è; sul computer quello stretto sta qui, intero.
-    property <bool> hollow: Player.canvas-on;
-    property <bool> framed: root.hollow && Player.canvas-tall && !Look.compact;
+    // Col solo Canvas la copertina non c'è; sul computer quello stretto sta qui, intero.
+    property <bool> hollow: Player.canvas-alone;
+    property <bool> framed: root.hollow && Player.canvas.width > 0 && Player.canvas-tall && !Look.compact;
     property <bool> filming: Player.video-on && Player.video.width > 0;
     in property <bool> arm: true;
     in property <length> size: min(root.width, root.height);
