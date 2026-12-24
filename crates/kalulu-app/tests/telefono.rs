@@ -31,7 +31,11 @@ const LEFT: PointerEventButton = PointerEventButton::Left;
 impl Phone {
     fn frame(&self) {
         slint::platform::update_timers_and_animations();
-        self.window.draw_if_needed(|_| {});
+        // Si disegna davvero: chi non disegna non si accorge se la finestra smette di aggiornarsi.
+        self.window.draw_if_needed(|r| {
+            let size = self.window.size();
+            r.render(&mut vec![Rgb8Pixel::default(); (size.width * size.height) as usize], size.width as usize);
+        });
     }
 
     fn rest(&self, ms: u64) {
@@ -306,9 +310,18 @@ fn il_dito() {
     phone.rest(500);
 
     // La configurazione iniziale, un passo alla volta col suo pulsante.
+    // Come alla prima apertura: prima il saluto, poi i pulsanti devono rispondere.
     nav.set_setup_step(0);
     nav.set_setup(true);
-    phone.rest(400);
+    nav.set_drawn(true);
+    nav.set_starting(true);
+    phone.rest(8000);
+    assert!(!nav.get_starting(), "il saluto non finisce");
+    // Senza ridisegnare apposta: il saluto finito non deve prendersi i tocchi.
+    phone.tap(340.0, 850.0);
+    assert_eq!(nav.get_setup_step(), 1, "finito il saluto i pulsanti non rispondono");
+    nav.set_setup_step(0);
+    phone.rest(600);
     let steps = app.global::<Start>().get_steps().row_count() as i32;
     assert!(steps > 9);
     for step in 0..steps {

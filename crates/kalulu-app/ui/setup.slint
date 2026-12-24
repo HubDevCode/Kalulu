@@ -223,7 +223,7 @@ component StepPage inherits Rectangle {
             }
         }
         if root.kind == "theme": ThemeSample { song: root.song; }
-        if root.kind == "player" || root.kind == "canvas": HorizontalLayout { alignment: center; PlayerSample { song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: root.step.rows[1].on; } }
+        if root.kind == "player" || root.kind == "canvas": HorizontalLayout { alignment: center; PlayerSample { song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; } }
         if root.kind == "visualizer": Rectangle { height: Look.compact ? 220px : 240px; border-radius: 24px; clip: true; Stage { width: 100%; height: 100%; } }
         if root.kind == "lyrics": Rectangle { height: 176px; border-radius: 24px; clip: true; background: Theme.container-low; WordsSample { x: 18px; width: parent.width - 36px; height: 100%; } }
         if root.kind != "rabbit": scroll := ScrollView {
@@ -299,6 +299,8 @@ export component Setup inherits Rectangle {
             if root.step > 0: Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.step -= 1; } }
             Rectangle { horizontal-stretch: 1; }
             Button {
+                // Il testo cambia: con la misura del primo gli altri non ci starebbero.
+                min-width: 136px;
                 text: root.step == 0 ? "Inizia" : root.step == root.last ? "Ascolta" : "Continua";
                 tonal: true;
                 icon: root.step == root.last ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/forward.svg");
