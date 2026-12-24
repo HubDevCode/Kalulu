@@ -5,6 +5,7 @@
 //! 3. [`Mixer`] esegue la transizione campione per campione.
 
 mod analysis;
+mod cues;
 mod edit;
 mod limit;
 mod mix;
@@ -13,7 +14,8 @@ mod plan;
 mod stretch;
 
 pub use analysis::{ANALYSIS_RATE, Analysis, WAVE_RATE, analyze, camelot_distance};
+pub use cues::{Kind, Section, affinity, sections};
 pub use edit::{Curves, Edit, Effect, EqCurve, Look, VolumeCurve};
 pub use mix::{Frame, Lane, Mixer, Source, VecSource, automation};
 pub use parts::{PARTS, Part, Parted, Parts};
-pub use plan::{Mode, Preset, Settings, Style, Transition, plan, plan_edited};
+pub use plan::{Mode, Pick, Preset, Settings, Style, Transition, plan, plan_edited};

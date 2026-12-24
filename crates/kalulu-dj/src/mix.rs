@@ -470,8 +470,20 @@ pub(crate) fn part_levels(plan: &Transition, t: f64) -> [[f64; PARTS]; 2] {
         }
         // Mai due cantanti insieme: la voce nuova aspetta che finisca la vecchia.
         Style::Blend => {
-            let voice = swap(0.5, 2.0);
-            [[1.0, 1.0, 1.0, 1.0 - voice], [1.0, 1.0, 1.0, voice]]
+            let (bass, voice) = (swap(0.5, 1.0), swap(0.5, 2.0));
+            let rises = |from, to| smooth(ramp(t, from, to));
+            // Se le tonalità stonano gli strumenti si danno il cambio: insieme restano solo le batterie.
+            let (old, new) = if plan.clash { (rises(0.38, 0.5), rises(0.5, 0.62)) } else { (rises(0.6, 0.95), rises(0.0, 0.35)) };
+            [[1.0 - rises(0.55, 0.8), 1.0 - bass, 1.0 - old, 1.0 - voice], [rises(0.12, 0.45), bass, new, voice]]
+        }
+        // La salita è di tutti e due; batteria piena, basso e voce nuovi arrivano insieme sul colpo.
+        Style::Swap => {
+            let hit = ramp(t, 1.0 - (beat / 8.0).clamp(0.0005, 0.02), 1.0);
+            let stop = ramp(t, 1.0 - beat, 1.0 - beat * 0.9);
+            let (bass, old) = (swap(0.5, 1.0), smooth(ramp(t, 0.5, 0.85)));
+            let new = if plan.clash { smooth(ramp(t, 0.7, 0.95)) } else { smooth(ramp(t, 0.1, 0.6)) };
+            let drums = 0.6 * smooth(ramp(t, 0.45, 0.9));
+            [[1.0 - stop, 1.0 - bass, 1.0 - old, 1.0 - stop], [drums.max(hit), hit, new.max(hit), hit]]
         }
         _ => [[1.0; PARTS]; 2],
     }
@@ -488,6 +500,24 @@ fn params(plan: &Transition, in_gain: f64, t: f64) -> (Params, Params) {
         return (out, inc);
     }
     match plan.style {
+        Style::Blend if plan.parts => {
+            // Il cambio lo fanno le parti, una alla volta: qui si smussano solo i bordi.
+            inc.gain = rise(ramp(t, 0.0, 0.08));
+            out.gain = fall(smooth(ramp(t, 0.9, 1.0)));
+            out.high_pass = 20.0 + 280.0 * ramp(t, 0.6, 1.0) * k;
+        }
+        Style::Swap => {
+            let blink = (beat / 8.0).clamp(0.0005, 0.02);
+            let hit = ramp(t, 1.0 - blink, 1.0);
+            // Un battito di vuoto prima del colpo: è quello che lo fa sembrare enorme.
+            out.gain = 1.0 - ramp(t, 1.0 - beat, 1.0 - beat + blink);
+            out.high_pass = 20.0 * 30f64.powf(ramp(t, 0.35, 1.0) * k);
+            inc.gain = (0.85 * rise(smooth(ramp(t, 0.0, 0.6)))).max(hit);
+            if !plan.parts {
+                out.bass_db = SWAP_DB * smooth(ramp(t, 0.5 - beat / 2.0, 0.5 + beat / 2.0));
+                inc.bass_db = SWAP_DB * (1.0 - hit);
+            }
+        }
         Style::Blend => {
             // Il nuovo sale senza bassi, a metà i bassi si scambiano, poi il vecchio esce.
             inc.gain = rise(smooth(ramp(t, 0.0, 0.45)));
@@ -552,7 +582,7 @@ mod tests {
     fn plan(style: Style) -> Transition {
         Transition {
             style, out_start: None, length: 4.0, in_offset: 0.0, in_rate: 1.0, ramp: 1.0,
-            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0, curves: None, in_delay: 0.0, parts: false,
+            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0, curves: None, in_delay: 0.0, parts: false, clash: false,
         }
     }
 
@@ -579,7 +609,7 @@ mod tests {
 
     #[test]
     fn la_durata_totale_torna_e_non_ci_sono_scatti() {
-        for style in [Style::Fade, Style::Blend, Style::Filter, Style::Echo] {
+        for style in [Style::Fade, Style::Blend, Style::Filter, Style::Echo, Style::Swap] {
             let out = render(Mixer::new(plan(style), tone(300.0, 10.0), tone(440.0, 12.0), SR, 6 * SR as usize), 500);
             assert_eq!(out.len(), 18 * SR as usize, "{style:?}");
             assert!(out.iter().flatten().all(|v| v.is_finite() && v.abs() < 1.0), "{style:?}");
@@ -606,7 +636,7 @@ mod tests {
 
     #[test]
     fn le_parti_si_muovono_da_sole_e_senza_scatti() {
-        for style in [Style::Drop, Style::Mashup, Style::Blend] {
+        for style in [Style::Drop, Style::Mashup, Style::Blend, Style::Swap] {
             let (out, p) = with_parts(style, true);
             let (whole, _) = with_parts(style, false);
             let sr = SR as usize;
@@ -624,6 +654,19 @@ mod tests {
         assert!((0..=100).all(|i| part_levels(&p, f64::from(i) / 100.0).iter().map(|d| d[VOICE]).sum::<f64>() < 1.01));
         let half = part_levels(&p, 0.5);
         assert_eq!((half[0], half[1]), ([0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0, 0.0]));
+    }
+
+    #[test]
+    fn mai_due_bassi_ne_due_strumenti_che_stonano() {
+        for style in [Style::Blend, Style::Swap] {
+            let p = Transition { parts: true, clash: true, ..plan(style) };
+            for i in 0..=200 {
+                let [a, b] = part_levels(&p, f64::from(i) / 200.0);
+                assert!(a[1] + b[1] < 1.01, "{style:?} {i}: bassi");
+                assert!(a[VOICE] + b[VOICE] < 1.01, "{style:?} {i}: voci");
+                assert!(a[2].min(b[2]) < 0.2, "{style:?} {i}: strumenti");
+            }
+        }
     }
 
     #[test]

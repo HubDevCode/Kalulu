@@ -212,6 +212,15 @@ impl Queue {
         songs
     }
 
+    /// Sposta un brano senza che diventi una scelta di chi ascolta.
+    pub fn bring(&mut self, from: usize, to: usize) {
+        let suggested = self.get(from).is_some_and(|e| e.suggested);
+        self.move_to(from, to);
+        if let Some(entry) = self.entries.get_mut(to) {
+            entry.suggested = suggested;
+        }
+    }
+
     pub fn move_to(&mut self, from: usize, to: usize) {
         if from >= self.entries.len() || to >= self.entries.len() || from == to {
             return;

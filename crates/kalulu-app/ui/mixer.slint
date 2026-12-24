@@ -57,7 +57,37 @@ component Overview inherits Rectangle {
         border-radius: 1px;
         background: (root.from-mark ? self.at >= info.mark : self.at <= info.mark) ? Theme.primary : Theme.on-surface-variant.with-alpha(35%);
     }
+    // Intro e pause sottili, strofe a metà, ritornelli e drop pieni.
+    for part in info.sections: Rectangle {
+        x: root.width * part.from + 1px;
+        y: root.height + 3px;
+        width: max(2px, root.width * (part.to - part.from) - 2px);
+        height: 4px;
+        border-radius: 2px;
+        background: part.kind == 2 ? Theme.primary : Theme.on-surface-variant.with-alpha(part.kind == 1 ? 55% : 22%);
+    }
     if info.wave.length > 0: Rectangle { x: root.width * info.mark; width: 2px; border-radius: 1px; background: Theme.on-surface; }
+}
+
+// Perché questi due brani, in quale punto e che cosa fa il modello.
+component Facts inherits Flickable {
+    height: 28px;
+    content-width: max(self.width, chips.preferred-width);
+    content-height: 28px;
+    chips := HorizontalLayout {
+        width: self.preferred-width;
+        height: 28px;
+        spacing: 8px;
+        for fact[i] in Player.mix-facts: Rectangle {
+            border-radius: 14px;
+            background: i == 0 ? Theme.secondary-container : Theme.container-highest;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                Text { text: fact; font-size: 12px; font-weight: 600; vertical-alignment: center; color: i == 0 ? Theme.on-secondary-container : Theme.on-surface; }
+            }
+        }
+    }
 }
 
 component Line inherits Path {
@@ -269,7 +299,7 @@ export component MixEditor inherits Panel {
         if Mixing.ready: VerticalLayout {
             spacing: 14px;
             Choices {
-                options: ["Automatica", "Fade", "Rise", "Blend", "Wave", "Melt", "Slam", "Eco", "Drop", "Mashup"];
+                options: ["Automatica", "Fade", "Rise", "Blend", "Wave", "Melt", "Slam", "Eco", "Drop", "Mashup", "Scambio di drop"];
                 selected: Mixing.look;
                 chosen(i) => { Mixing.choose-look(i); }
             }
@@ -288,6 +318,7 @@ export component MixEditor inherits Panel {
                 selected: Mixing.look == 0 || Mixing.look > 7 ? -1 : root.chosen;
                 chosen(i) => { Mixing.choose(root.lane, i); }
             }
+            if !Mixing.live && Player.mix-facts.length > 0: Facts { }
             Muted { wrap: word-wrap; text: Mixing.live ? "Si stanno mescolando adesso" : Mixing.look == 0 || Mixing.look > 7 ? Player.mix-title + ". " + Player.mix-note : "Salvata per questi due brani. Trascina un'onda per spostarla di un battito alla volta"; }
         }
     }

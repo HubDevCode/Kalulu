@@ -25,6 +25,17 @@ pub enum Preset {
     Manual,
 }
 
+/// Chi decide l'ordine dei prossimi brani.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Pick {
+    Never,
+    /// Il DJ, solo dove l'ordine non l'ha scelto nessuno: consigli e casuale.
+    #[default]
+    Loose,
+    /// Sempre il DJ, anche nelle playlist.
+    Always,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -43,6 +54,10 @@ pub struct Settings {
     /// Permette filtri ed eco.
     pub effects: bool,
     pub skip_silence: bool,
+    /// Si può cambiare brano anche a metà, se i due hanno un punto che funziona davvero.
+    pub mid: bool,
+    /// Quando si può far passare avanti il brano della coda che sta meglio dopo.
+    pub pick: Pick,
     pub mix_outros: bool,
     pub loudness_match: bool,
     /// Forza di bassi, filtri ed eco, 0..1.
@@ -53,6 +68,12 @@ pub struct Settings {
     /// Falso se si è già visto che il brano che esce non canta: niente voce sulla base dell'altro.
     #[serde(skip, default = "yes")]
     pub voice: bool,
+    /// Il secondo da cui si è cominciato ad ascoltare il brano che esce.
+    #[serde(skip)]
+    pub entered: f64,
+    /// Prima di questo secondo è tardi per cominciare.
+    #[serde(skip)]
+    pub after: f64,
 }
 
 fn yes() -> bool {
@@ -72,11 +93,15 @@ impl Default for Settings {
             harmonic: true,
             effects: true,
             skip_silence: true,
+            mid: true,
+            pick: Pick::Loose,
             mix_outros: true,
             loudness_match: true,
             intensity: 0.9,
             parts: false,
             voice: true,
+            entered: 0.0,
+            after: 0.0,
         };
         s.apply_preset(Preset::LongMix);
         s
@@ -129,6 +154,8 @@ pub enum Style {
     Drop,
     /// La voce del primo canta sulla base del secondo.
     Mashup,
+    /// Il primo sale verso il suo momento forte, ma a esplodere è il secondo.
+    Swap,
 }
 
 /// Una transizione pronta da eseguire. I tempi sono in secondi.
@@ -155,6 +182,8 @@ pub struct Transition {
     pub curves: Option<Curves>,
     /// Voce e base si muovono separate; vero solo se le parti sono pronte.
     pub parts: bool,
+    /// Le due tonalità stonano: con le parti separate si sovrappongono solo le batterie.
+    pub clash: bool,
 }
 
 impl Transition {
@@ -206,6 +235,7 @@ pub fn plan_edited(a: Option<&Analysis>, b: Option<&Analysis>, settings: &Settin
         Some(Style::Mashup) if s.parts && mixable(a, b, &s) => {
             return Some(mashup(a, b, &s, beats.max(16), edit.start, edit.entry));
         }
+        Some(Style::Swap) if mixable(a, b, &s) => return Some(swap(a, b, &s, beats, edit.start, edit.entry)),
         _ => {}
     }
     let in_rate = if clear && (ratio - 1.0).abs() <= s.max_tempo_change + 1e-9 { ratio } else { 1.0 };
@@ -225,6 +255,7 @@ pub fn plan_edited(a: Option<&Analysis>, b: Option<&Analysis>, settings: &Settin
         curves: Some(edit.curves),
         in_delay: 0.0,
         parts: false,
+        clash: false,
     })
 }
 
@@ -243,6 +274,7 @@ fn crossfade(a: Option<&Analysis>, b: Option<&Analysis>, s: &Settings) -> Transi
         curves: None,
         in_delay: 0.0,
         parts: false,
+        clash: false,
     };
     if s.skip_silence {
         t.out_start = a.map(|a| a.last_sound - s.crossfade).filter(|&start| start > 1.0);
@@ -263,7 +295,7 @@ fn loudness_gain(a: &Analysis, b: &Analysis) -> f64 {
 }
 
 /// Velocità che porta `b` al tempo di `a`, provando anche il doppio e la metà.
-fn tempo_ratio(a: &Analysis, b: &Analysis) -> f64 {
+pub(crate) fn tempo_ratio(a: &Analysis, b: &Analysis) -> f64 {
     [1.0, 2.0, 0.5]
         .map(|f| a.bpm / (b.bpm * f))
         .into_iter()
@@ -316,14 +348,14 @@ fn exit(a: &Analysis, length: f64, aligned: bool, s: &Settings) -> f64 {
 }
 
 /// Stanno a tempo l'uno con l'altro.
-fn mixable(a: &Analysis, b: &Analysis, s: &Settings) -> bool {
+pub(crate) fn mixable(a: &Analysis, b: &Analysis, s: &Settings) -> bool {
     (tempo_ratio(a, b) - 1.0).abs() <= s.max_tempo_change + 1e-9 && a.beat_confidence >= 0.25 && b.beat_confidence >= 0.25
 }
 
 /// Il momento forte su cui lasciare il brano: presto dal vivo, altrimenti solo verso la fine.
 fn peak(a: &Analysis, s: &Settings) -> Option<f64> {
     if s.preset == Preset::Club {
-        let from = (a.first_sound + 45.0).max(a.duration * 0.25);
+        let from = (a.first_sound.max(s.entered) + 45.0).max(a.duration * 0.25).max(s.after + 4.0 * a.beat_period());
         a.drops.iter().copied().find(|&t| t >= from)
     } else {
         a.drops.iter().copied().rfind(|&t| t >= a.duration * 0.75)
@@ -352,6 +384,7 @@ fn drop_mix(a: &Analysis, b: &Analysis, s: &Settings, start: Option<f64>, entry:
         intensity: s.intensity,
         curves: None,
         parts: s.parts,
+        clash: false,
     }
 }
 
@@ -400,13 +433,61 @@ fn mashup(a: &Analysis, b: &Analysis, s: &Settings, beats: u32, start: Option<f6
         beat: a.beat_period(),
         beats,
         in_gain_db: if s.loudness_match { loudness_gain(a, b) } else { 0.0 },
-        intensity: s.intensity,
+        intensity: if s.effects { s.intensity } else { 0.0 },
         curves: None,
         parts: true,
+        clash: false,
     }
 }
 
+/// Una salita sola per tutti e due i brani: comincia nel primo e finisce sul momento forte del secondo.
+fn swap(a: &Analysis, b: &Analysis, s: &Settings, beats: u32, start: Option<f64>, entry: Option<f64>) -> Transition {
+    let length = (f64::from(beats) * a.beat_period()).min(a.duration / 3.0);
+    let in_rate = tempo_ratio(a, b);
+    let start = start.unwrap_or_else(|| peak(a, s).map_or_else(|| exit(a, length, true, s), |t| t - length));
+    let entry = entry.unwrap_or_else(|| {
+        let first = first_downbeat(b, b.first_sound);
+        early_drop(b).map(|d| d - length * in_rate).filter(|&t| t >= first - 0.1).unwrap_or(first)
+    });
+    Transition {
+        style: Style::Swap,
+        out_start: Some(start.clamp(0.0, (a.duration - length).max(0.0))),
+        length,
+        in_offset: entry.clamp(0.0, (b.duration - length * in_rate).max(0.0)),
+        in_delay: 0.0,
+        in_rate,
+        ramp: (16.0 * b.beat_period()).max(6.0),
+        beat: a.beat_period(),
+        beats,
+        in_gain_db: if s.loudness_match { loudness_gain(a, b) } else { 0.0 },
+        intensity: if s.effects { s.intensity } else { 0.0 },
+        curves: None,
+        parts: s.parts,
+        clash: camelot_distance(a, b) > 1,
+    }
+}
+
+/// Il passaggio a metà brano, se ce n'è uno buono.
+fn midway(a: &Analysis, b: &Analysis, s: &Settings) -> Option<Transition> {
+    let cue = crate::cues::middle(a, b, s).filter(|_| s.mid)?;
+    let (start, entry) = (Some(cue.start), Some(cue.entry));
+    Some(match cue.style {
+        Style::Swap => swap(a, b, s, cue.beats, start, entry),
+        Style::Mashup => mashup(a, b, s, cue.beats, start, entry),
+        Style::Drop => Transition { intensity: if s.effects { s.intensity } else { 0.0 }, ..drop_mix(a, b, s, start, None) },
+        _ => Transition {
+            style: Style::Blend,
+            intensity: s.intensity,
+            parts: s.parts,
+            ..swap(a, b, s, cue.beats, start, entry)
+        },
+    })
+}
+
 fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
+    if let Some(middle) = midway(a, b, s) {
+        return middle;
+    }
     let beat = a.beat_period();
     let ratio = tempo_ratio(a, b);
     let reachable = (ratio - 1.0).abs() <= s.max_tempo_change + 1e-9;
@@ -423,12 +504,16 @@ fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
         Style::Fade => true,
         Style::Drop => a.beat_confidence >= 0.25,
         Style::Mashup => s.parts && s.voice && reachable && clear,
+        Style::Swap => reachable && clear && early_drop(b).is_some(),
     });
     let use_it = |style, otherwise| wanted.map_or(otherwise, |w| w == style);
 
-    if use_it(Style::Mashup, s.parts && s.voice && s.beat_match && s.effects && reachable && clear && key_distance <= 1) {
+    if use_it(Style::Mashup, s.parts && s.voice && s.beat_match && reachable && clear && key_distance <= 1) {
         let beats = (beats_for(s.mix_length, a.bpm) / 16 * 16).max(16);
         return mashup(a, b, s, beats, None, None);
+    }
+    if wanted == Some(Style::Swap) {
+        return swap(a, b, s, (beats_for(s.mix_length, a.bpm) / 16 * 16).clamp(16, 64), None, None);
     }
     // Dal vivo si cerca sempre il momento forte; altrimenti lo stacco serve quando i tempi non vanno insieme.
     let strong = early_drop(b).is_some() && (s.preset == Preset::Club || !(s.beat_match && reachable && clear));
@@ -440,7 +525,7 @@ fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
     let (style, beats) = if use_it(Style::Blend, s.beat_match && reachable && clear) {
         in_rate = ratio;
         let mut beats = beats_for(s.mix_length, a.bpm);
-        if s.harmonic && key_distance > 1 {
+        if s.harmonic && key_distance > 1 && !s.parts {
             // Tonalità che stonano: metà sovrapposizione, il resto lo fa lo scambio dei bassi.
             beats = (beats / 16 * 8).max(8);
         }
@@ -494,6 +579,7 @@ fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
         curves: None,
         in_delay: (-entry).max(0.0) / in_rate,
         parts: s.parts && style == Style::Blend,
+        clash: key_distance > 1,
     }
 }
 

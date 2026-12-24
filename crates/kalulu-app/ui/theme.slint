@@ -131,6 +131,9 @@ export struct HomeShelf {
 }
 
 // Ciò che il DJ sa di un brano.
+// Una parte del brano: 0 vuota, 1 strofa, 2 ritornello o drop.
+export struct SectionInfo { from: float, to: float, kind: int }
+
 export struct DeckInfo {
     tempo: string,
     key: string,
@@ -141,6 +144,7 @@ export struct DeckInfo {
     chip: color,
     // Minuto della transizione.
     clock: string,
+    sections: [SectionInfo],
 }
 
 export enum CoverStyle { rounded, vinyl }

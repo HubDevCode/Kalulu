@@ -12,7 +12,7 @@ use crate::sleep::{SleepTimer, Until};
 use crate::speaker::{Cue, Speaker, SpeakerEvent};
 use crate::split::{self, Splitter};
 use crate::track::Track;
-use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode, Parts, Style, Transition};
+use kalulu_dj::{ANALYSIS_RATE, Analysis, Mode, Parts, Pick, Style, Transition};
 use kalulu_youtube::pages::Song;
 use kalulu_youtube::{Failure, Tracking};
 use serde::{Deserialize, Serialize};
@@ -223,6 +223,27 @@ struct Room {
 
 type Job = Box<dyn FnOnce(&mut Core) + Send>;
 
+/// A che punto sono voce e base separate per il prossimo mix.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Separation {
+    /// Spente, o questo mix non le usa.
+    #[default]
+    Unused,
+    Working,
+    Ready,
+    Failed(String),
+}
+
+/// Che cosa sta facendo il DJ dietro le quinte.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DjStatus {
+    pub separation: Separation,
+    /// Ascolta i prossimi brani per trovare quello che sta meglio.
+    pub choosing: bool,
+    /// Brano che il DJ ha fatto passare avanti.
+    pub brought: Option<String>,
+}
+
 /// Copiarlo costa poco: tutte le copie comandano lo stesso player.
 #[derive(Clone)]
 pub struct Player {
@@ -237,6 +258,7 @@ struct Shared {
     library: Arc<dyn Library>,
     analyses: Mutex<HashMap<String, Arc<Analysis>>>,
     transition: Mutex<Option<Transition>>,
+    dj: Mutex<DjStatus>,
     state: Mutex<Arc<State>>,
     /// Posizione quando il motore non sta suonando il brano attuale.
     resume_ms: AtomicU64,
@@ -317,6 +339,17 @@ impl Shared {
         }
     }
 
+    fn set_dj(&self, change: impl FnOnce(&mut DjStatus)) {
+        let mut status = self.dj.lock().unwrap();
+        let before = status.clone();
+        change(&mut status);
+        let changed = *status != before;
+        drop(status);
+        if changed {
+            self.emit(&Event::Dj);
+        }
+    }
+
     fn emit(&self, event: &Event) {
         self.listeners
             .lock()
@@ -334,6 +367,7 @@ impl Player {
             library: library.clone(),
             analyses: Mutex::default(),
             transition: Mutex::default(),
+            dj: Mutex::default(),
             state: Mutex::new(Arc::new(State {
                 volume: 1.0,
                 ..Default::default()
@@ -372,6 +406,7 @@ impl Player {
             edits: HashMap::new(),
             splitter: None,
             split: None,
+            scouted: None,
             silent: HashSet::new(),
             recommended: VecDeque::new(),
             sleep: None,
@@ -438,6 +473,10 @@ impl Player {
     /// Come si passerà al prossimo brano. `None` se non è pronto o se si attacca senza mix.
     pub fn next_transition(&self) -> Option<Transition> {
         self.shared.transition.lock().unwrap().clone()
+    }
+
+    pub fn dj_status(&self) -> DjStatus {
+        self.shared.dj.lock().unwrap().clone()
     }
 
     /// Le transizioni scelte a mano: brano che esce, brano che entra e che cosa fare.
@@ -1013,6 +1052,8 @@ struct Slot {
     /// Numero dell'apertura: una risposta vecchia non ne trova uno uguale.
     deck: u64,
     start_ms: u64,
+    /// Il secondo da cui si sente da solo, se è entrato con un mix.
+    entered: f64,
     loaded: Option<Loaded>,
 }
 
@@ -1027,6 +1068,8 @@ struct Loaded {
 struct Split {
     /// I due brani, i loro punti e la durata, in millesimi.
     key: (String, String, [i64; 3]),
+    /// Prima di questo secondo non ci sarebbe stato il tempo di separarle.
+    after: f64,
     cancelled: Arc<AtomicBool>,
     /// `None` finché ci si lavora, poi le parti o l'errore.
     result: Option<Result<[Arc<Parts>; 2], String>>,
@@ -1107,6 +1150,8 @@ struct Core {
     /// Chi separa voce e base, se la funzione è accesa.
     splitter: Option<Arc<dyn Splitter>>,
     split: Option<Split>,
+    /// Posto per cui si sono già ascoltati i prossimi brani.
+    scouted: Option<u64>,
     /// Brani in cui nel punto del mix non canta nessuno.
     silent: HashSet<String>,
     /// Ultimi consigli dati, per non ripetersi.
@@ -1287,6 +1332,7 @@ impl Core {
             entry,
             deck,
             start_ms,
+            entered: 0.0,
             loaded: None,
         }
     }
@@ -1456,6 +1502,8 @@ impl Core {
         if let Some(listening) = &mut self.listening {
             listening.last_ms = ms;
         }
+        // Un passaggio a metà brano potrebbe essere già alle spalle, o di nuovo possibile.
+        self.plan();
     }
 
     fn skip_next(&mut self) {
@@ -1592,7 +1640,11 @@ impl Core {
             engine::Event::Started(deck) => {
                 if self.next.as_ref().is_some_and(|s| s.deck == deck) {
                     self.finish_listening();
+                    let from = self.shared.transition.lock().unwrap().as_ref().map(Transition::in_end);
                     self.current = self.next.take();
+                    if let Some(slot) = &mut self.current {
+                        slot.entered = from.unwrap_or(0.0);
+                    }
                     self.recovery.new_song();
                     let key = self.current.as_ref().map(|s| s.entry.key);
                     match key.and_then(|k| self.queue.index_of(k)) {
@@ -1750,7 +1802,12 @@ impl Core {
         let (a, b) = (&current.entry, &next.entry);
         let album = self.settings.gapless_albums && same_album(&a.song, &b.song);
         let edit = self.edits.get(&(a.song.id.clone(), b.song.id.clone()));
-        let decide = |parts: bool| {
+        let same_pair = |s: &&Split| s.key.0 == a.song.id && s.key.1 == b.song.id;
+        // Separare le parti prende tempo: il punto scelto non si anticipa mentre ci si lavora.
+        let known = self.split.as_ref().filter(same_pair).map(|s| s.after);
+        let floor = known.unwrap_or(0.0);
+        let now = self.shared.position_ms() as f64 / 1000.0;
+        let decide = |parts: bool, after: f64| {
             if album && edit.is_none() || a.key == b.key {
                 return None;
             }
@@ -1759,6 +1816,8 @@ impl Core {
             // Il volume è già pareggiato.
             settings.loudness_match &= self.settings.loudness.is_none();
             settings.parts = parts;
+            settings.entered = current.entered;
+            settings.after = after;
             settings.voice = !self.silent.contains(&a.song.id);
             let shortest = current.duration_ms().min(next.duration_ms()) as f64 / 1000.0;
             let (from, to) = (analysis(a), analysis(b));
@@ -1774,8 +1833,21 @@ impl Core {
             })
             .filter(|t| t.length > 0.0)
         };
+        let soon = now + 2.0;
         let (mut transition, mut parts, mut wanted) =
-            (decide(self.splitter.is_some() && complete), None, None);
+            (decide(self.splitter.is_some() && complete, soon.max(floor)), None, None);
+        let mut separation = Separation::Unused;
+        // Il tempo per separare i due pezzi, con un po' di margine.
+        let needed = |t: &Transition| now + 12.0 + 2.2 * t.length;
+        let mut after = floor;
+        if let Some(t) = &transition
+            && t.parts
+            && known.is_none()
+            && t.out_start.is_some_and(|at| at < needed(t))
+        {
+            after = needed(t);
+            transition = decide(true, after);
+        }
         if let Some(t) = transition.clone().filter(|t| t.parts) {
             let ms = |s: f64| (s * 1000.0).round() as i64;
             let at = [
@@ -1787,10 +1859,15 @@ impl Core {
             let same = self.split.as_ref().filter(|s| s.key == key);
             if let Some(Ok(ready)) = same.and_then(|s| s.result.as_ref()) {
                 parts = Some(ready.clone());
+                separation = Separation::Ready;
             } else {
-                // Finché le parti non ci sono si suona il mix che ne fa a meno.
-                transition = decide(false);
-                if same.is_none() {
+                let failed = same.and_then(|s| s.result.as_ref()).and_then(|r| r.as_ref().err());
+                separation = failed.map_or(Separation::Working, |e| Separation::Failed(e.clone()));
+                // Finché le parti non ci sono si suona il mix che ne fa a meno, ma non prima dell'altro.
+                let hold = t.out_start.filter(|_| failed.is_none()).unwrap_or(0.0) - t.length / 2.0;
+                transition = decide(false, soon.max(hold));
+                // Se sta per cambiare il prossimo brano il lavoro sarebbe sprecato.
+                if same.is_none() && !self.shared.dj.lock().unwrap().choosing {
                     wanted = Some((key, t, playing.opened.clone(), loaded.opened.clone()));
                 }
             }
@@ -1800,13 +1877,14 @@ impl Core {
             track: loaded.track.clone(),
         };
         self.shared.set_transition(transition.clone());
+        self.shared.set_dj(|d| d.separation = separation);
         self.shared.engine.set_next(Some(Next {
             deck,
             transition,
             parts,
         }));
         if let Some((key, plan, out, incoming)) = wanted {
-            self.start_split(key, plan, out, incoming);
+            self.start_split(key, after, plan, out, incoming);
         }
     }
 
@@ -1814,6 +1892,7 @@ impl Core {
     fn start_split(
         &mut self,
         key: (String, String, [i64; 3]),
+        after: f64,
         plan: Transition,
         out: Arc<Opened>,
         incoming: Arc<Opened>,
@@ -1825,6 +1904,7 @@ impl Core {
         // Il lavoro di prima, se c'era, si ferma.
         self.split = Some(Split {
             key: key.clone(),
+            after,
             cancelled: cancelled.clone(),
             result: None,
         });
@@ -1854,6 +1934,134 @@ impl Core {
             c.plan();
             c.shared.emit(&Event::Dj);
         });
+    }
+
+    /// Ascolta i prossimi brani e fa passare avanti quello che va più d'accordo con questo.
+    fn scout(&mut self) {
+        /// Quanti posti si guardano e quanti brani nuovi si scaricano per farlo.
+        const WINDOW: usize = 8;
+        const NEW: usize = 4;
+        let dj = &self.settings.transition;
+        let free = dj.mode == Mode::Dj
+            && dj.pick != Pick::Never
+            && self.playing
+            && self.room.is_none()
+            && self.repeat != Repeat::One
+            && self.shared.speaker().is_none();
+        let (Some(slot), true) = (&self.current, free) else {
+            return;
+        };
+        let key = slot.entry.key;
+        if self.scouted == Some(key)
+            || self.next.as_ref().is_none_or(|n| n.loaded.is_none())
+            || self.shared.analysis(&slot.entry.song.id).is_none()
+        {
+            return;
+        }
+        self.scouted = Some(key);
+        let upcoming = self.queue.upcoming();
+        let edited = upcoming.first().is_some_and(|e| {
+            self.edits.contains_key(&(slot.entry.song.id.clone(), e.song.id.clone()))
+        });
+        let album = self.settings.gapless_albums
+            && upcoming.first().is_some_and(|e| same_album(&slot.entry.song, &e.song));
+        let shuffled = self.queue.is_shuffled();
+        let all = dj.pick == Pick::Always;
+        let songs: Vec<Song> = upcoming
+            .iter()
+            .take(WINDOW)
+            .take_while(|e| all || shuffled || e.suggested)
+            .filter(|e| !e.song.unavailable)
+            .map(|e| e.song.clone())
+            .collect();
+        if edited || album && !shuffled || songs.len() < 2 {
+            return;
+        }
+        let mut missing: Vec<Song> =
+            songs.into_iter().filter(|s| self.shared.analysis(&s.id).is_none()).collect();
+        // Il prossimo si sta già scaricando per conto suo.
+        missing.retain(|s| self.next.as_ref().is_none_or(|n| n.entry.song.id != s.id));
+        missing.truncate(NEW);
+        self.shared.set_dj(|d| d.choosing = true);
+        let (library, shared, deck) = (self.library.clone(), self.shared.clone(), slot.deck);
+        let work = move || {
+            let until = Instant::now() + Duration::from_secs(75);
+            let go = || shared.deck.load(Relaxed) == deck && Instant::now() < until;
+            for song in missing {
+                if !go() {
+                    break;
+                }
+                let Ok(opened) = library.open(&song, &HashSet::new()) else {
+                    continue;
+                };
+                if opened.is_live() {
+                    continue;
+                }
+                while !opened.is_complete() && opened.failure().is_none() && go() {
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                if !opened.is_complete() {
+                    continue;
+                }
+                library.keep(&song, &opened);
+                let samples = opened
+                    .media()
+                    .ok()
+                    .and_then(|m| crate::decoder::decode_mono(m, ANALYSIS_RATE as u32, &go).ok());
+                // Un ascolto interrotto a metà non vale come analisi.
+                if let Some(samples) = samples.filter(|_| go()) {
+                    let analysis = kalulu_dj::analyze(&samples);
+                    library.keep_analysis(&song.id, &analysis);
+                    shared.remember(&song.id, Arc::new(analysis));
+                }
+            }
+        };
+        self.background(work, move |c, ()| {
+            c.shared.set_dj(|d| d.choosing = false);
+            c.bring_best(key);
+            c.plan();
+        });
+    }
+
+    fn bring_best(&mut self, key: u64) {
+        /// Per scavalcare chi viene prima bisogna andare d'accordo parecchio di più.
+        const BETTER: f64 = 0.08;
+        let dj = &self.settings.transition;
+        let Some(slot) = self.current.as_ref().filter(|s| s.entry.key == key) else {
+            return;
+        };
+        let Some(playing) = self.shared.analysis(&slot.entry.song.id) else {
+            return;
+        };
+        let position = self.shared.position_ms() as f64 / 1000.0;
+        let mix_at = self.shared.transition.lock().unwrap().as_ref().and_then(|t| t.out_start);
+        if mix_at.unwrap_or(playing.duration) < position + 20.0 {
+            return;
+        }
+        let (all, shuffled) = (dj.pick == Pick::Always, self.queue.is_shuffled());
+        let scores: Vec<Option<f64>> = self
+            .queue
+            .upcoming()
+            .iter()
+            .take(8)
+            .take_while(|e| all || shuffled || e.suggested)
+            .map(|e| {
+                let other = self.shared.analysis(&e.song.id)?;
+                Some(kalulu_dj::affinity(&playing, &other, dj))
+            })
+            .collect();
+        let best = (0..scores.len())
+            .filter(|&i| scores[i].is_some())
+            .max_by(|&x, &y| scores[x].partial_cmp(&scores[y]).unwrap().then(y.cmp(&x)));
+        let Some(best) = best.filter(|&i| i > 0 && scores[i] > Some(scores[0].unwrap_or(0.4) + BETTER))
+        else {
+            return;
+        };
+        let first = self.queue.current_index().map_or(0, |i| i + 1);
+        let id = self.queue.get(first + best).map(|e| e.song.id.clone());
+        self.edit(|q| q.bring(first + best, first));
+        self.shared.set_dj(|d| d.brought = id);
+        self.prepare();
     }
 
     /// Mette in cache e analizza i brani finiti di scaricare.
@@ -2067,6 +2275,7 @@ impl Core {
         }
         self.process_complete();
         self.prepare();
+        self.scout();
         if self.playing {
             self.refill();
         }
@@ -2259,6 +2468,18 @@ mod tests {
             })
         }
 
+        fn analysis(&self, id: &str) -> Option<Analysis> {
+            // "m60" e "o60" vanno d'accordo, "n60" no.
+            let (bpm, key) = match &id[..1] {
+                "m" => (120.0, 0),
+                "o" => (121.0, 0),
+                "n" => (95.0, 6),
+                _ => return None,
+            };
+            let duration = id[1..].parse().ok()?;
+            Some(Analysis { duration, last_sound: duration, bpm, key, beat_confidence: 0.9, mean_energy: 0.8, ..Default::default() })
+        }
+
         fn radio(&self, _: &Song) -> Result<More, OpenError> {
             Ok(More {
                 songs: songs("a2 r2 s2"),
@@ -2444,6 +2665,29 @@ mod tests {
         }
         assert!((s.player.analysis("a9").unwrap().duration - 9.0).abs() < 0.2);
         assert!(s.player.analysis("zz").is_none());
+    }
+
+    #[test]
+    fn il_dj_fa_passare_avanti_il_brano_affine() {
+        let next = |pick, wait: bool| {
+            let transition = kalulu_dj::Settings { mode: Mode::Dj, pick, ..Default::default() };
+            let s = scene(Settings { transition, ..quiet() });
+            s.player.play(songs("m60 n60 o60"), 0, None);
+            let first = |state: &State| state.queue.upcoming()[0].song.id.clone();
+            if wait {
+                s.wait("nessuno scambio", |state| state.queue.upcoming().len() == 2 && first(state) == "o60");
+                assert_eq!(s.player.dj_status().brought.as_deref(), Some("o60"));
+            } else {
+                while s.player.next_transition().is_none() {
+                    s.events.recv_timeout(Duration::from_secs(20)).unwrap();
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            first(&s.player.state())
+        };
+        assert_eq!(next(Pick::Always, true), "o60");
+        // Una coda scelta a mano resta com'è.
+        assert_eq!(next(Pick::Loose, false), "n60");
     }
 
     #[test]

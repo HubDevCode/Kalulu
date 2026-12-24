@@ -628,6 +628,10 @@ impl Worker {
         }
         let (mut plan, parts) = (plan.clone(), parts.clone().filter(|_| plan.parts));
         let late = position.saturating_sub(mix_at);
+        // Si è saltati oltre un passaggio a metà brano: quello nuovo sta per arrivare.
+        if late > frames(1.0) && left > frames(plan.length.max(30.0)) {
+            return;
+        }
         if late > frames(1.0) {
             // Si è saltati oltre il punto di mix: una dissolvenza con il tempo che resta.
             let length = (left as f64 / f64::from(RATE)).min(plan.length);

@@ -166,6 +166,11 @@ pub fn fill(app: &App) {
         tempo: tempo.into(),
         key: key.into(),
         clock: clock.into(),
+        sections: slint::ModelRc::new(slint::VecModel::from(
+            [(0.0, 0.08, 0), (0.08, 0.28, 1), (0.28, 0.44, 2), (0.44, 0.6, 1), (0.6, 0.68, 0), (0.68, 0.9, 2), (0.9, 1.0, 0)]
+                .map(|(from, to, kind)| crate::SectionInfo { from, to, kind })
+                .to_vec(),
+        )),
         chip: color(chip),
         wave: wave(seed),
         mark,
@@ -177,6 +182,7 @@ pub fn fill(app: &App) {
     mixing.set_playhead(0.36);
     mixing.on_shape(move |deck, lane, w, h, _| view.shape(deck as usize, lane, w, h).into());
     player.set_mix_title("Mix a tempo · 124 → 126 BPM · 8A → 9A · 64 battiti".into());
+    player.set_mix_facts(slint::ModelRc::new(slint::VecModel::from(vec!["Affinità 92 %".into(), "A metà canzone, 2:04".into(), "Voce e base separate".into()])));
     player.set_mix_note("I bassi si scambiano a metà, poi il brano che esce si assottiglia".into());
     recolor(app, songs[0].tint);
 }

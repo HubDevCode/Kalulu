@@ -1,6 +1,6 @@
 //! Disegna la transizione tra due brani e traduce le scelte fatte a mano.
 
-use crate::{DeckInfo, Mixing};
+use crate::{DeckInfo, Mixing, SectionInfo};
 use kalulu_dj::{Analysis, Curves, Edit, Effect, EqCurve, Look, Style, Transition, VolumeCurve, WAVE_RATE, automation};
 use slint::{Color, ModelRc, VecModel};
 use std::fmt::Write;
@@ -78,7 +78,7 @@ impl View {
             curves: self.plan.curves.unwrap_or(Look::Blend.curves()),
             start: Some(self.start()),
             entry: Some(self.plan.in_offset),
-            technique: Some(self.plan.style).filter(|s| matches!(s, Style::Drop | Style::Mashup)),
+            technique: Some(self.plan.style).filter(|s| matches!(s, Style::Drop | Style::Mashup | Style::Swap)),
         }
     }
 
@@ -203,7 +203,8 @@ pub fn show(ui: &Mixing, view: Option<&View>, edit: Option<&Edit>) {
     ui.set_grid(ModelRc::new(VecModel::from(grid)));
     let look = edit.map_or(Some(0), |e| match e.technique {
         Some(Style::Drop) => Some(Look::ALL.len() as i32 + 1),
-        Some(_) => Some(Look::ALL.len() as i32 + 2),
+        Some(Style::Mashup) => Some(Look::ALL.len() as i32 + 2),
+        Some(_) => Some(Look::ALL.len() as i32 + 3),
         None => Look::ALL.iter().position(|l| l.curves() == e.curves).map(|i| i as i32 + 1),
     });
     ui.set_look(look.unwrap_or(-1));
@@ -229,6 +230,16 @@ pub fn deck(analysis: Option<&Analysis>, mark: f64) -> DeckInfo {
         mark: mark.clamp(0.0, 1.0) as f32,
         chip: Color::from_hsva((number - 1.0) * 30.0, if a.minor { 0.45 } else { 0.3 }, 0.95, 1.0),
         clock: format!("{}:{:02}", seconds / 60, seconds % 60).into(),
+        sections: ModelRc::new(VecModel::from(
+            kalulu_dj::sections(a)
+                .iter()
+                .map(|s| SectionInfo {
+                    from: (s.start / a.duration.max(1.0)) as f32,
+                    to: (s.end / a.duration.max(1.0)).min(1.0) as f32,
+                    kind: s.kind as i32,
+                })
+                .collect::<Vec<_>>(),
+        )),
     }
 }
 

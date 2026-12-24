@@ -19,11 +19,15 @@ export global Mix {
     in-out property <bool> gapless: true;
     // Separa voce e base sul computer; `parts-note` dice a che punto è il modello.
     in-out property <bool> parts;
+    // Si può cambiare brano anche a metà, dove i due si incastrano.
+    in-out property <bool> mid: true;
+    // Chi sceglie il prossimo: 0 la coda, 1 il DJ solo in casuale e consigli, 2 sempre il DJ.
+    in-out property <int> pick: 1;
     in property <string> parts-note: "Mashup veri e mai due voci insieme. Scarica una volta un modello da 166 MB";
     callback parts-changed();
 
     // Regolazioni: gli stili pronti le impostano da soli.
-    // 0 decide il DJ, poi a tempo, drop, mashup, filtro, eco, dissolvenza.
+    // 0 decide il DJ, poi a tempo, drop, mashup, filtro, eco, dissolvenza, scambio di drop.
     in-out property <int> technique;
     // Da 4 a 64 secondi.
     in-out property <float> length: 0.5;
@@ -164,6 +168,16 @@ component SliderRow inherits VerticalLayout {
 // Impostazioni di base dei passaggi, uguali per ogni stile.
 export component MixBasics inherits VerticalLayout {
     spacing: 20px;
+    if Mix.mode == Transition.dj: SwitchRow { title: "Mixa anche a metà canzone"; text: "Solo se i due brani si incastrano: stessa velocità, tonalità vicina, ritornello già sentito e il drop dell'altro al punto giusto"; on <=> Mix.mid; toggled => { Nav.settings-changed(); } }
+    if Mix.mode == Transition.dj: VerticalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            spacing: 2px;
+            Label { text: "Il DJ sceglie il prossimo"; font-size: 16px; font-weight: 600; }
+            Muted { text: ["Si segue sempre l'ordine della coda", "Tra i consigli e in casuale passa avanti il brano più affine. Album e playlist in ordine restano come sono", "Passa avanti il brano più affine anche nelle playlist"][Mix.pick]; wrap: word-wrap; }
+        }
+        ButtonGroup { options: ["Mai", "In casuale", "Sempre"]; selected <=> Mix.pick; chosen => { Nav.settings-changed(); } }
+    }
     if Mix.mode == Transition.dj: SwitchRow { title: "Usa i finali"; text: "Comincia il mix quando il brano si svuota, non solo negli ultimi secondi"; on <=> Mix.outros; toggled => { Nav.settings-changed(); } }
     if Mix.mode == Transition.dj: SwitchRow { title: "Voce e base separate"; text: Mix.parts-note; on <=> Mix.parts; toggled => { Mix.parts-changed(); } }
     SwitchRow { title: "Salta i silenzi"; text: "Toglie il vuoto all'inizio e alla fine dei brani"; on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
@@ -184,7 +198,7 @@ export component MixTuning inherits VerticalLayout {
             content-height: 40px;
             techniques := ButtonGroup {
                 width: self.preferred-width;
-                options: ["Automatica", "A tempo", "Drop", "Mashup", "Filtro", "Eco", "Dissolvenza"];
+                options: ["Automatica", "A tempo", "Drop", "Mashup", "Filtro", "Eco", "Dissolvenza", "Scambio di drop"];
                 selected <=> Mix.technique;
                 chosen => { Mix.tune(); }
             }

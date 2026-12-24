@@ -39,9 +39,9 @@ use kalulu_files::Downloads;
 use kalulu_spotify::library::{Card, CardKind};
 use places::{Place, Reader};
 use kalulu_home::Style as ShelfStyle;
-use kalulu_dj::{Analysis, Edit, Mode, Preset, Style};
+use kalulu_dj::{Analysis, Edit, Mode, Pick, Preset, Style};
 use kalulu_player::cache::AudioCache;
-use kalulu_player::{self as sound, Continuation, Event, Mpris, Online, Output, PipeWire, Preferences, Repeat, Silent, Status};
+use kalulu_player::{self as sound, Continuation, Event, Mpris, Online, Output, PipeWire, Preferences, Repeat, Separation, Silent, Status};
 use kalulu_youtube::pages::{self as yt, Item as Found};
 use kalulu_youtube::{Error, YouTube};
 use serde::{Deserialize, Serialize};
@@ -68,8 +68,10 @@ const PRESETS: [Preset; 6] =
     [Preset::Smooth, Preset::BeatMatch, Preset::LongMix, Preset::QuickMix, Preset::Club, Preset::Manual];
 
 /// Nell'ordine dei pulsanti; il primo, "Automatica", è `None`.
-const TECHNIQUES: [Style; 6] =
-    [Style::Blend, Style::Drop, Style::Mashup, Style::Filter, Style::Echo, Style::Fade];
+const TECHNIQUES: [Style; 7] =
+    [Style::Blend, Style::Drop, Style::Mashup, Style::Filter, Style::Echo, Style::Fade, Style::Swap];
+
+const PICKS: [Pick; 3] = [Pick::Never, Pick::Loose, Pick::Always];
 
 const LIKED: &str = "liked";
 const DOWNLOADED: &str = "downloaded";
@@ -695,7 +697,11 @@ fn connect(app: &App) {
             Some(look) => e.change_mix(|edit, _| (edit.curves, edit.technique) = (look.curves(), None)),
             // I punti di prima non vanno bene per queste: li sceglie il DJ.
             None if i > 0 => {
-                let style = if i as usize == kalulu_dj::Look::ALL.len() + 1 { Style::Drop } else { Style::Mashup };
+                let style = match i as usize - kalulu_dj::Look::ALL.len() {
+                    1 => Style::Drop,
+                    2 => Style::Mashup,
+                    _ => Style::Swap,
+                };
                 e.set_edit(Some(Edit { bars: 16, technique: Some(style), ..Default::default() }))
             }
             None => e.set_edit(None),
@@ -799,6 +805,8 @@ impl Engine {
         mix.set_skip_silence(transition.skip_silence);
         mix.set_loudness(transition.loudness_match);
         mix.set_outros(transition.mix_outros);
+        mix.set_mid(transition.mid);
+        mix.set_pick(PICKS.iter().position(|p| *p == transition.pick).unwrap_or(1) as i32);
         mix.set_gapless(saved.player.gapless_albums);
         mix.set_parts(saved.parts);
         show_tuning(&mix, transition);
@@ -911,6 +919,8 @@ impl Engine {
             transition.skip_silence = mix.get_skip_silence();
             transition.loudness_match = mix.get_loudness();
             transition.mix_outros = mix.get_outros();
+            transition.mid = mix.get_mid();
+            transition.pick = PICKS[(mix.get_pick().max(0) as usize).min(PICKS.len() - 1)];
             let preset = PRESETS[(mix.get_preset().max(0) as usize).min(PRESETS.len() - 1)];
             if preset != transition.preset {
                 transition.apply_preset(preset);
@@ -1178,6 +1188,11 @@ impl Engine {
             }
             ui.set_mix_title(title.into());
             ui.set_mix_note(about.into());
+            let facts = match (&mix, &now, &next) {
+                (Some(t), Some(a), Some(b)) => self.mix_facts(t, a, b),
+                _ => Vec::new(),
+            };
+            ui.set_mix_facts(list(facts));
             let new = match (mix, now, next) {
                 (Some(t), Some(a), Some(b)) => Some(View::new(t, a, b)),
                 _ => None,
@@ -1190,6 +1205,33 @@ impl Engine {
                 mixing.set_revision(mixing.get_revision().wrapping_add(1));
             }
         });
+    }
+
+    /// Perché questa coppia, dove si passa e che cosa fa il modello.
+    fn mix_facts(&self, t: &kalulu_dj::Transition, a: &Analysis, b: &Analysis) -> Vec<slint::SharedString> {
+        let status = self.player.dj_status();
+        let saved = self.saved.borrow();
+        let mut facts = vec![format!("Affinità {:.0} %", kalulu_dj::affinity(a, b, &saved.player.transition) * 100.0)];
+        let end = if a.last_sound > 0.0 { a.last_sound } else { a.duration };
+        let leaves = t.out_start.unwrap_or(end - t.length) + t.length;
+        if leaves < end - 25.0 {
+            facts.push(format!("A metà canzone, {}:{:02}", leaves as u32 / 60, leaves as u32 % 60));
+        }
+        if status.brought.is_some() && self.shown_next.borrow().as_ref() == status.brought.as_ref() {
+            facts.push("Scelto dal DJ".into());
+        }
+        if saved.parts {
+            match &status.separation {
+                Separation::Working => facts.push("Separo voce e base…".into()),
+                Separation::Ready => facts.push("Voce e base separate".into()),
+                Separation::Failed(_) => facts.push("Voce e base non riuscite".into()),
+                Separation::Unused => {}
+            }
+        }
+        if status.choosing {
+            facts.push("Ascolto i prossimi brani…".into());
+        }
+        facts.into_iter().map(Into::into).collect()
     }
 
     // Transizioni fatte a mano
@@ -1983,6 +2025,7 @@ fn describe(t: &kalulu_dj::Transition, a: &Analysis, b: &Analysis) -> (String, S
         Style::Blend => ("Mix a tempo", "I bassi si scambiano a metà, poi il brano che esce si assottiglia"),
         Style::Filter => ("Mix con filtro", "Il brano che esce si assottiglia mentre quello che entra si apre"),
         Style::Drop => ("Drop", "Il brano che esce si ferma sul momento forte, resta la voce, e l'altro sale verso il suo drop"),
+        Style::Swap => ("Scambio di drop", "Il brano che esce prepara la salita, ma a esplodere è il drop dell'altro"),
         Style::Mashup => ("Mashup", "La voce del brano che esce canta sulla base di quello che entra"),
         Style::Echo => ("Uscita in eco", "Il brano che esce si spegne in un'eco a tempo"),
     };

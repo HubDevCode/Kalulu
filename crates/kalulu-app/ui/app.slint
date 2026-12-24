@@ -1,5 +1,5 @@
 import { ScrollView, Palette as Desktop } from "std-widgets.slint";
-import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo } from "theme.slint";
+import { Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo } from "theme.slint";
 import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Setup } from "settings.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
@@ -28,7 +28,7 @@ import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton,
 
 export { Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
-export { Transition, Mix, DeckInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup }
+export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup }
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
 
@@ -81,7 +81,7 @@ component DjPage inherits ScrollView {
                 VerticalLayout {
                     spacing: 4px;
                     Heading { text: "Regolazioni"; }
-                    Muted { text: Mix.preset == 4 ? "Stile Manuale: decidi tu" : "Le decide lo stile. Se ne cambi una passi a Manuale"; wrap: word-wrap; }
+                    Muted { text: Mix.preset == 5 ? "Stile Manuale: decidi tu" : "Le decide lo stile. Se ne cambi una passi a Manuale"; wrap: word-wrap; }
                 }
                 MixTuning { }
             }
