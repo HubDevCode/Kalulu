@@ -229,7 +229,7 @@ export component CoverSlide inherits Slide {
     }
     // Sul vinile, che resta piatto, scorre solo la luce.
     if root.lively && Look.cover == CoverStyle.vinyl: Rectangle {
-        property <float> band: 50% + Tilt.y * 4% - Tilt.x * 2.5%;
+        property <float> band: 50% + Tilt.y * 2.4% - Tilt.x * 1.5%;
         x: root.gap + root.shift;
         y: (root.height - self.height) / 2;
         width: root.size; height: root.size;

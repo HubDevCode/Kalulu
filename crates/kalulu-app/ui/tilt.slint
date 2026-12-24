@@ -29,6 +29,8 @@ export component TiltCard inherits Rectangle {
     // Quanto brilla, da 0 a 1.
     in property <float> gloss: 1;
     in property <length> round: Theme.extra-large;
+    // Il filo vuoto che `framed` lascia attorno all'immagine: luci e bordo stanno dentro.
+    property <length> gap: song.cover.width > 0 && Player.film.width == 0 ? root.width * 1.5 / song.cover.width : 0px;
     property <float> far: min(1, (abs(root.tilt-x) + abs(root.tilt-y)) / 14);
     Rectangle {
         x: 6% * root.width - root.tilt-y * 1px;
@@ -50,26 +52,26 @@ export component TiltCard inherits Rectangle {
         Rectangle {
             property <length> light-x: root.width * (0.5 + root.tilt-y * 0.034);
             property <length> light-y: root.height * (0.24 - root.tilt-x * 0.034);
-            width: 100%; height: 100%;
+            width: root.width - root.gap * 2; height: self.width;
             border-radius: root.round;
             opacity: root.gloss * (0.45 + 0.55 * root.far);
             background: @radial-gradient(circle at self.light-x self.light-y, #ffffff70 0%, #ffffff1f 28%, transparent 56%);
         }
         Rectangle {
-            property <float> band: 50% + root.tilt-y * 4.2% - root.tilt-x * 2.6%;
-            width: 100%; height: 100%;
+            property <float> band: 50% + root.tilt-y * 2.6% - root.tilt-x * 1.6%;
+            width: root.width - root.gap * 2; height: self.width;
             border-radius: root.round;
             opacity: root.gloss * (0.25 + 0.75 * root.far);
             background: @linear-gradient(115deg, transparent self.band - 26%, #ffffff14 self.band - 11%, #ffffff57 self.band, #ffffff14 self.band + 9%, transparent self.band + 24%);
         }
         // Il lato che si allontana va in ombra, e il bordo prende un filo di luce.
         Rectangle {
-            width: 100%; height: 100%;
+            width: root.width - root.gap * 2; height: self.width;
             border-radius: root.round;
             opacity: root.gloss * min(1, abs(root.tilt-y) / 16);
             background: @linear-gradient(90deg, root.tilt-y > 0 ? #00000000 : #00000073 0%, transparent 55%, root.tilt-y > 0 ? #00000073 : #00000000 100%);
         }
-        Rectangle { width: 100%; height: 100%; border-radius: root.round; border-width: 1px; border-color: white.with-alpha(root.gloss * (10% + 14% * root.far)); }
+        Rectangle { width: root.width - root.gap * 2; height: self.width; border-radius: root.round; border-width: 1px; border-color: white.with-alpha(root.gloss * (10% + 14% * root.far)); }
     }
 }
 
