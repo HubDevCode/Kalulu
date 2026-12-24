@@ -154,6 +154,17 @@ export enum CoverStyle { rounded, vinyl }
 export global Look {
     // Finestra stretta, da telefono.
     in-out property <bool> compact;
+    // L'app per Android, e come chiamare l'apparecchio su cui gira.
+    in property <bool> phone;
+    out property <string> here: root.phone ? "telefono" : "computer";
+    // Kalulu suona ma non si vede: ciò che si muove si ferma.
+    in property <bool> asleep;
+    // I bordi coperti dalle barre del telefono, e quanto è alta la tastiera aperta.
+    in-out property <length> top;
+    in-out property <length> bottom;
+    in-out property <length> left;
+    in-out property <length> right;
+    in-out property <length> keys;
     in-out property <CoverStyle> cover: CoverStyle.vinyl;
     in-out property <bool> canvas-only;
     // Barra del brano ondulata in ascolto.

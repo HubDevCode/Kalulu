@@ -3,7 +3,7 @@
 slint::include_modules!();
 
 #[cfg(target_os = "android")]
-use phone::FileDialog;
+use phone::{FileDialog, deliver};
 #[cfg(not(target_os = "android"))]
 use rfd::FileDialog;
 
@@ -22,8 +22,6 @@ mod theme;
 mod visualizer;
 
 use slint::{Color, ComponentHandle, Model};
-
-/// Il colore di Kalulu.
 
 fn blank() -> Result<App, slint::PlatformError> {
     let app = App::new()?;
@@ -44,6 +42,12 @@ fn blank() -> Result<App, slint::PlatformError> {
         theme::wave(width, wavelength, amplitude, phase).into()
     });
     Ok(app)
+}
+
+/// Sul computer un file salvato è già al suo posto.
+#[cfg(not(target_os = "android"))]
+fn deliver(_: &std::path::Path) -> Result<(), String> {
+    Ok(())
 }
 
 /// Prepara la finestra col motore acceso. Alla fine va chiamata [`close`].

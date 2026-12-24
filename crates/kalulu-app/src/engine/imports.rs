@@ -161,7 +161,7 @@ impl Engine {
                     let dialog = crate::FileDialog::new().set_title("Esporta la playlist").set_file_name(format!("{name}.csv"));
                     let path = dialog.add_filter("Tabella CSV", &["csv"]).add_filter("Playlist M3U", &["m3u"]).save_file()?;
                     let format = if path.extension().is_some_and(|e| e == "m3u") { Format::M3u } else { Format::Csv };
-                    Some(kalulu_import::export(&data, &songs, format, &path).map_err(|e| e.to_string()))
+                    Some(kalulu_import::export(&data, &songs, format, &path).map_err(|e| e.to_string()).and_then(|()| crate::deliver(&path)))
                 },
                 |e, saved| match saved {
                     Some(Ok(())) => e.toast("Playlist esportata"),

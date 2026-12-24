@@ -20,7 +20,7 @@ pub(super) const COLLECTIONS: [(&str, &str, &str, &str); 10] = [
     (LATER, "Episodi per dopo", "Playlist automatica", "episodes_for_later"),
     (places::RADIO, "Radio", "Una stazione per ogni momento", "radio"),
     (HISTORY, "Cronologia", "Quello che hai ascoltato", "history"),
-    (places::LOCAL, "Musica sul computer", "I file che hai già", "local"),
+    (places::LOCAL, if cfg!(target_os = "android") { "Musica sul telefono" } else { "Musica sul computer" }, "I file che hai già", "local"),
 ];
 
 /// Il lato più lungo di una copertina scelta: di più non si vede.

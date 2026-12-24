@@ -170,7 +170,7 @@ fn discord_page(c: &Choices, signed: bool) -> Page {
         }
     }
     page("s:discord", "Discord", SERVICES, vec![
-        noted("", if signed { "" } else { "Senza account funziona solo con Discord aperto su questo computer." }, vec![
+        noted("", if signed { "" } else { if cfg!(target_os = "android") { "Sul telefono serve l'account." } else { "Senza account funziona solo con Discord aperto su questo computer." } }, vec![
             Row::toggle("discord-on", "Discord Rich Presence", "Mostra la musica che ascolti sul tuo profilo Discord", d.enabled, |s, on| s.choices.discord.enabled = on),
         ]),
         noted("Account", "Se gli altri non vedono la tua musica, controlla Privacy attività nelle impostazioni di questo account Discord.", vec![Row::widget("w:discord", "Account Discord", "Accedi, esci, stato del collegamento")]),

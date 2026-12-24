@@ -847,7 +847,7 @@ impl Engine {
         work(
             move || {
                 let path = crate::FileDialog::new().set_title("Salva una copia").set_file_name(name).save_file()?;
-                Some(data.backup(&path, &settings).map_err(|e| e.to_string()))
+                Some(data.backup(&path, &settings).map_err(|e| e.to_string()).and_then(|()| crate::deliver(&path)))
             },
             |e, result| match result {
                 Some(Ok(())) => e.toast("Copia salvata. Gli accessi agli account non ci sono"),

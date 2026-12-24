@@ -2,21 +2,35 @@
 //! `page.rs`, in un processo a parte, che parte quando serve e si chiude dopo un po' che non serve più.
 
 mod challenge;
+#[cfg(not(target_os = "android"))]
 mod login;
+#[cfg(not(target_os = "android"))]
 mod page;
+#[cfg(target_os = "android")]
+mod phone;
+mod sites;
+
+#[cfg(target_os = "android")]
+pub use phone::Browser;
+#[cfg(target_os = "android")]
+use phone::{Page, agent};
 
 use kalulu_youtube::catalog::TokenKind;
 use kalulu_youtube::{TokenProvider, Tokens};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+#[cfg(not(target_os = "android"))]
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
+#[cfg(not(target_os = "android"))]
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+#[cfg(not(target_os = "android"))]
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(not(target_os = "android"))]
 const AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 const REQUEST_KEY: &str = "O43z0dpjhgX20SCx4KAo";
 /// Chiave pubblica scritta nelle pagine di YouTube, uguale per tutti.
@@ -29,13 +43,21 @@ const IDLE: Duration = Duration::from_secs(120);
 
 type Made<T> = Result<T, String>;
 
+/// Il browser che la pagina dice di essere: dev'essere quello vero, altrimenti YouTube nega gli ascolti.
+#[cfg(not(target_os = "android"))]
+fn agent() -> String {
+    AGENT.into()
+}
+
 /// Il processo con la pagina.
+#[cfg(not(target_os = "android"))]
 struct Page {
     child: Child,
     input: ChildStdin,
     answers: Receiver<Value>,
 }
 
+#[cfg(not(target_os = "android"))]
 impl Drop for Page {
     fn drop(&mut self) {
         self.child.kill().ok();
@@ -43,6 +65,7 @@ impl Drop for Page {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl Page {
     fn open(program: &PathBuf) -> Made<Self> {
         let command = Command::new(program)
@@ -82,6 +105,13 @@ impl Page {
             .ok_or_else(|| "errore nella pagina nascosta".into())
     }
 
+    /// Si è chiusa perché su questo computer non si può.
+    fn impossible(&mut self) -> bool {
+        self.child.try_wait().ok().flatten().and_then(|s| s.code()) == Some(page::NO_WEBKIT)
+    }
+}
+
+impl Page {
     /// Fa partire un lavoro JavaScript e ne aspetta il risultato. `job` è una promessa.
     fn run(&mut self, job: &str) -> Made<String> {
         let start = format!(
@@ -123,15 +153,21 @@ pub enum Seen {
     /// Si è entrati: la riga dei cookie del sito. Dopo la pagina si chiude.
     Cookie(String),
     Closed,
+    /// L'ha chiusa chi la guardava.
+    Left,
     /// Su questo computer non si può: manca WebKitGTK.
     Unavailable,
 }
 
+#[cfg(not(target_os = "android"))]
 const HIDDEN: &str = "--pagina-nascosta";
+#[cfg(not(target_os = "android"))]
 const ENTER: &str = "--accedi";
+#[cfg(not(target_os = "android"))]
 /// Il programma sa fare da pagina: si può rilanciare lui stesso, senza cercarne un altro.
 static SERVES: AtomicBool = AtomicBool::new(false);
 
+#[cfg(not(target_os = "android"))]
 /// Da chiamare per prima cosa in `main`: se questo processo è stato lanciato per una pagina, fa solo quella.
 /// GTK e WebKit restano così fuori dal processo della musica: se cadono, quella va avanti.
 pub fn serve_if_asked() {
@@ -143,11 +179,13 @@ pub fn serve_if_asked() {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 /// Se si può aprire il sito dentro Kalulu.
 pub fn can_login() -> bool {
     beside_app().exists()
 }
 
+#[cfg(not(target_os = "android"))]
 fn beside_app() -> PathBuf {
     if SERVES.load(Relaxed) {
         // Vale anche se intanto il file è stato sostituito da una versione nuova.
@@ -157,6 +195,7 @@ fn beside_app() -> PathBuf {
     std::env::current_exe().unwrap_or_default().with_file_name("kalulu-token")
 }
 
+#[cfg(not(target_os = "android"))]
 /// Un sito vero in un processo a parte, senza finestra: chi lo apre ne mostra le immagini e gli manda
 /// clic e tasti. Buttandolo via si chiude.
 pub struct Browser {
@@ -164,6 +203,7 @@ pub struct Browser {
     input: Mutex<ChildStdin>,
 }
 
+#[cfg(not(target_os = "android"))]
 impl Browser {
     /// Apre `google`, `spotify` o un indirizzo https. `seen` viene chiamata da un altro thread.
     pub fn open(site: &str, seen: impl Fn(Seen) + Send + 'static) -> Option<Self> {
@@ -239,6 +279,7 @@ impl Browser {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl Drop for Browser {
     fn drop(&mut self) {
         // Se è già finito, chi legge le immagini lo sta raccogliendo.
@@ -248,6 +289,7 @@ impl Drop for Browser {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn next_seen(from: &mut impl Read) -> Option<Seen> {
     let mut head = [0; 5];
     from.read_exact(&mut head).ok()?;
@@ -273,7 +315,7 @@ fn next_seen(from: &mut impl Read) -> Option<Seen> {
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "android")))]
 mod browser_tests {
     use super::*;
 
@@ -288,6 +330,17 @@ mod browser_tests {
         sent[13] = 9;
         assert_eq!(next_seen(&mut &sent[8..]), None);
     }
+}
+
+/// Sul telefono la pagina c'è sempre.
+#[cfg(target_os = "android")]
+pub fn can_login() -> bool {
+    true
+}
+
+#[cfg(target_os = "android")]
+fn beside_app() -> PathBuf {
+    PathBuf::new()
 }
 
 /// Una pagina che ha superato la sfida di YouTube.
@@ -338,7 +391,7 @@ impl PageTokens {
     }
 
     fn get(&self, url: &str, visitor: Option<&str>, limit: u64) -> Made<String> {
-        let mut request = self.agent.get(url).header("User-Agent", AGENT);
+        let mut request = self.agent.get(url).header("User-Agent", agent());
         if let Some(visitor) = visitor {
             request = request
                 .header("Accept", "text/html")
@@ -375,9 +428,7 @@ impl PageTokens {
              }})()",
             json!(event)
         ));
-        if snapshot.is_err()
-            && page.child.try_wait().ok().flatten().and_then(|s| s.code()) == Some(3)
-        {
+        if snapshot.is_err() && page.impossible() {
             self.broken.store(true, Relaxed);
             return Err("manca WebKitGTK 4.1".into());
         }
@@ -386,7 +437,7 @@ impl PageTokens {
             .post("https://www.youtube.com/api/jnn/v1/GenerateIT")
             .header("Content-Type", "application/json+protobuf")
             .header("Accept", "application/json")
-            .header("User-Agent", AGENT)
+            .header("User-Agent", agent())
             .header("x-goog-api-key", API_KEY)
             .header("x-user-agent", "grpc-web-javascript/0.1")
             .send(json!([REQUEST_KEY, snapshot?]).to_string())
@@ -446,7 +497,7 @@ fn make(page: &mut Page, identifier: &str) -> Made<String> {
 
 impl TokenProvider for PageTokens {
     fn kinds(&self) -> Vec<TokenKind> {
-        if self.broken.load(Relaxed) || !self.program.is_file() {
+        if self.broken.load(Relaxed) || (cfg!(not(target_os = "android")) && !self.program.is_file()) {
             Vec::new()
         } else {
             vec![TokenKind::Page]

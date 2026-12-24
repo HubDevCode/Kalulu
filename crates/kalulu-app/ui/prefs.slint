@@ -167,7 +167,7 @@ component TranslatorModels inherits VerticalLayout {
         Field { hint: "Chiave API"; secret: true; text <=> Translator.key; accepted => { Translator.changed-options(); } }
         VerticalLayout { alignment: center; Button { text: "Usa"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Translator.changed-options(); } } }
     }
-    if Translator.engine >= 2: Muted { wrap: word-wrap; text: "La chiave resta su questo computer, fuori dalle copie di sicurezza."; }
+    if Translator.engine >= 2: Muted { wrap: word-wrap; text: "La chiave resta su questo " + Look.here + ", fuori dalle copie di sicurezza."; }
 }
 
 // I programmi che possono comandare Kalulu, ognuno con la sua chiave.
@@ -405,7 +405,7 @@ export component PrefsOverlay inherits Rectangle {
     property <float> shown;
     init => { self.shown = 1; }
     animate shown { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-    background: #000000.with-alpha(root.shown * 50%);
+    Rectangle { y: -Look.top; height: root.height + Look.top + max(Look.bottom, Look.keys); background: Look.compact ? Theme.container.with-alpha(root.shown) : #000000.with-alpha(root.shown * 50%); }
     TouchArea { clicked => { Prefs.close(); } }
     card := Rectangle {
         width: Look.compact ? root.width : min(Prefs.services && !root.searching ? 760px : 1180px, root.width - 48px);

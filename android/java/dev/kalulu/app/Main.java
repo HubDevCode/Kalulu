@@ -1,0 +1,295 @@
+package dev.kalulu.app;
+
+import android.Manifest;
+import android.app.NativeActivity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.view.View;
+import android.webkit.MimeTypeMap;
+import android.webkit.WebSettings;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** La finestra di Kalulu: la disegna Rust, qui c'è ciò che solo Java sa chiedere ad Android. */
+public final class Main extends NativeActivity {
+    private static final String[] PERMISSIONS = {"microphone", "notifications", "music"};
+
+    @Override
+    protected void onCreate(Bundle state) {
+        Bridge.main = this;
+        super.onCreate(state);
+        // Kalulu disegna anche dietro alle barre di sistema.
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        if (state == null) {
+            receive(getIntent());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receive(intent);
+    }
+
+    /** Un link aperto con Kalulu, o un testo condiviso che ne contiene uno. */
+    private static void receive(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String link = null;
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+            link = intent.getDataString();
+        } else if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            for (String word : text == null ? new String[0] : text.split("\\s+")) {
+                if (word.startsWith("https://") || word.startsWith("http://") || word.startsWith("kalulu:")) {
+                    link = word;
+                }
+            }
+            link = link == null ? text : link;
+        }
+        if (link != null) {
+            Bridge.say("link", link);
+        }
+    }
+
+    /** Il tasto Indietro, quando non lo ha già usato la tastiera. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        Bridge.say("back", "");
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        Site.turned(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        Site.close();
+        Page.close();
+        // Tolta dalle app recenti, Kalulu si spegne tutto.
+        stopService(new Intent(this, Playing.class));
+        Bridge.main = null;
+        super.onDestroy();
+    }
+
+    private static final String[] NAMES = {
+        Manifest.permission.RECORD_AUDIO,
+        Build.VERSION.SDK_INT >= 33 ? "android.permission.POST_NOTIFICATIONS" : "",
+        Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_AUDIO" : Manifest.permission.READ_EXTERNAL_STORAGE,
+    };
+
+    String answer(String what, String text) throws Exception {
+        switch (what) {
+            case "open":
+                return start(new Intent(Intent.ACTION_VIEW, Uri.parse(text)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            case "share":
+                return start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null));
+            case "share-picture": {
+                Uri uri = Shared.of(new File(text));
+                Intent send = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(ClipData.newRawUri(null, uri));
+                return start(Intent.createChooser(send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null));
+            }
+            case "copy-picture":
+                runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newUri(getContentResolver(), "Kalulu", Shared.of(new File(text)))));
+                return "ok";
+            case "background":
+                runOnUiThread(() -> moveTaskToBack(true));
+                return "ok";
+            case "allowed":
+                return allowed(at(text)) ? "ok" : "";
+            case "permission": {
+                int at = at(text);
+                if (allowed(at)) {
+                    return "ok";
+                }
+                runOnUiThread(() -> requestPermissions(new String[] {NAMES[at]}, at));
+                return "";
+            }
+            case "folders": {
+                File own = getExternalFilesDir(Environment.DIRECTORY_MUSIC);
+                return new JSONObject()
+                        .put("downloads", own == null ? "" : own.getPath())
+                        .put("music", Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC).getPath())
+                        .put("received", Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getPath())
+                        .toString();
+            }
+            case "pick":
+                return pick(new JSONObject(text));
+            case "deliver": {
+                JSONObject job = new JSONObject(text);
+                try (InputStream from = new FileInputStream(job.getString("from"));
+                        OutputStream to = getContentResolver().openOutputStream(Uri.parse(job.getString("to")), "wt")) {
+                    copy(from, to);
+                    return "ok";
+                }
+            }
+            case "model":
+                return Build.MODEL;
+            case "agent":
+                return WebSettings.getDefaultUserAgent(this);
+            case "now":
+                Playing.show(this, new JSONObject(text));
+                return "ok";
+            case "page-open":
+                runOnUiThread(() -> Page.open(this, text));
+                return "ok";
+            case "page-run":
+                runOnUiThread(() -> Page.run(text));
+                return "ok";
+            case "page-close":
+                runOnUiThread(Page::close);
+                return "ok";
+            case "site-open": {
+                JSONObject site = new JSONObject(text);
+                runOnUiThread(() -> Site.open(this, site));
+                return "ok";
+            }
+            case "site-close":
+                runOnUiThread(Site::close);
+                return "ok";
+            default:
+                return "";
+        }
+    }
+
+    private String start(Intent intent) {
+        try {
+            startActivity(intent);
+            return "ok";
+        } catch (android.content.ActivityNotFoundException e) {
+            return "";
+        }
+    }
+
+    private static int at(String permission) {
+        return java.util.Arrays.asList(PERMISSIONS).indexOf(permission);
+    }
+
+    private boolean allowed(int at) {
+        return NAMES[at].isEmpty() || checkSelfPermission(NAMES[at]) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int at, String[] names, int[] results) {
+        if (at >= 0 && at < PERMISSIONS.length) {
+            Bridge.say("permission", PERMISSIONS[at] + (allowed(at) ? ":ok" : ":no"));
+        }
+    }
+
+    // I file: Android dà un indirizzo, Rust vuole un file vero. Chi apre riceve una copia, chi salva
+    // scrive in una cartella nostra e poi si consegna.
+
+    private boolean many;
+
+    private String pick(JSONObject job) throws JSONException {
+        boolean save = job.has("name");
+        String name = job.optString("name");
+        many = job.optBoolean("many");
+        String kind = save ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(ending(name)) : "*/*";
+        Intent ask = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(kind == null ? "application/octet-stream" : kind)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many);
+        if (save) {
+            ask.putExtra(Intent.EXTRA_TITLE, name);
+        }
+        JSONArray kinds = job.optJSONArray("kinds");
+        if (!save && kinds != null && kinds.length() > 0) {
+            String[] all = new String[kinds.length()];
+            for (int i = 0; i < all.length; i++) {
+                all[i] = kinds.getString(i);
+            }
+            ask.putExtra(Intent.EXTRA_MIME_TYPES, all);
+        }
+        runOnUiThread(() -> {
+            try {
+                startActivityForResult(ask, save ? 2 : 1);
+            } catch (android.content.ActivityNotFoundException e) {
+                Bridge.say("picked", "[]");
+            }
+        });
+        return "ok";
+    }
+
+    private static String ending(String name) {
+        return name.substring(name.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        java.util.List<Uri> all = new java.util.ArrayList<>();
+        if (result == RESULT_OK && data != null) {
+            ClipData clip = data.getClipData();
+            for (int i = 0; clip != null && many && i < clip.getItemCount(); i++) {
+                all.add(clip.getItemAt(i).getUri());
+            }
+            if (all.isEmpty() && data.getData() != null) {
+                all.add(data.getData());
+            }
+        }
+        new Thread(() -> {
+            JSONArray files = new JSONArray();
+            for (Uri uri : all) {
+                String path = request == 2 ? uri.toString() : bring(uri, files.length());
+                if (path != null) {
+                    files.put(path);
+                }
+            }
+            Bridge.say("picked", files.toString());
+        }).start();
+    }
+
+    /** Una copia nella nostra cache; quelle di prima non servono più. */
+    private String bring(Uri uri, int at) {
+        String name = null;
+        try (android.database.Cursor row = getContentResolver().query(uri, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            name = row != null && row.moveToFirst() ? row.getString(0) : null;
+        }
+        File folder = new File(getCacheDir(), "scelti/" + at);
+        folder.mkdirs();
+        File[] old = folder.listFiles();
+        for (File one : old == null ? new File[0] : old) {
+            one.delete();
+        }
+        File copy = new File(folder, name == null ? "file" : name.replace('/', '-'));
+        try (InputStream from = getContentResolver().openInputStream(uri); OutputStream to = new FileOutputStream(copy)) {
+            copy(from, to);
+            return copy.getPath();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static void copy(InputStream from, OutputStream to) throws IOException {
+        byte[] part = new byte[1 << 16];
+        for (int n = from.read(part); n >= 0; n = from.read(part)) {
+            to.write(part, 0, n);
+        }
+    }
+}

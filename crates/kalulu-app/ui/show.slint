@@ -92,11 +92,11 @@ export component StageFull inherits Rectangle {
         animate opacity { duration: 350ms; easing: ease-in-out; }
         Rectangle { y: 0; height: 120px; background: @linear-gradient(180deg, #000000a0 0%, transparent 100%); }
         Rectangle { y: parent.height - self.height; height: 180px; background: @linear-gradient(180deg, transparent 0%, #000000c0 100%); }
-        IconButton { x: 20px; y: 20px; ink: white; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Show.set-full(false); } }
-        IconButton { x: root.width - self.width - 20px; y: 20px; ink: white; label: "Aspetto del visualizer"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.tuning = !root.tuning; root.wake(); } }
+        IconButton { x: 20px; y: 20px + Look.top; ink: white; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Show.set-full(false); } }
+        IconButton { x: root.width - self.width - 20px; y: 20px + Look.top; ink: white; label: "Aspetto del visualizer"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.tuning = !root.tuning; root.wake(); } }
         VerticalLayout {
             x: 28px;
-            y: parent.height - self.preferred-height - 24px;
+            y: parent.height - self.preferred-height - 24px - Look.bottom;
             width: parent.width - 56px;
             spacing: 14px;
             HorizontalLayout {
@@ -114,7 +114,7 @@ export component StageFull inherits Rectangle {
         }
         if root.tuning: Rectangle {
             x: parent.width - self.width - 20px;
-            y: 72px;
+            y: 72px + Look.top;
             width: min(440px, parent.width - 40px);
             height: options.preferred-height;
             border-radius: 28px;

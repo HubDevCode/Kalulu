@@ -82,13 +82,17 @@ fn song_of(found: &Recognized) -> Option<yt::Song> {
 
 impl Engine {
     /// Toccandolo di nuovo mentre ascolta smette.
-    fn recognize(&self) {
+    pub(super) fn recognize(&self) {
         if let Some(stop) = self.hearing.take() {
             stop.store(true, Relaxed);
             return self.show_hearing(0);
         }
         let Some(app) = self.app.upgrade() else { return };
         let source = if app.global::<Catalog>().get_hear_computer() { Source::System } else { Source::Microphone };
+        #[cfg(target_os = "android")]
+        if !pocket::allowed("microphone") {
+            return;
+        }
         let stop = Arc::new(AtomicBool::new(false));
         self.hearing.replace(Some(stop.clone()));
         self.show_hearing(1);

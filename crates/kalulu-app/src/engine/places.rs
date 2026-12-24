@@ -54,8 +54,12 @@ impl Reader {
     pub fn contents(&self, place: &Place) -> Result<Contents, String> {
         match place {
             Place::Here(Found::Playlist(p)) if p.id == LOCAL => {
+                #[cfg(target_os = "android")]
+                if !pocket::allowed("music") {
+                    return Err("Kalulu può leggere la musica del telefono solo se glielo permetti".into());
+                }
                 let files = kalulu_files::LocalFiles::new(self.data.clone(), self.covers.clone());
-                let songs = files.scan(&kalulu_files::local::music_folders(), |_, _| true).map_err(|e| e.to_string())?;
+                let songs = files.scan(&music_folders(), |_, _| true).map_err(|e| e.to_string())?;
                 Ok(Contents { songs, ..Default::default() })
             }
             Place::Here(Found::Playlist(p)) if p.id == covered::CACHED => Ok(Contents { songs: covered::cached(&self.data, &self.cache), ..Default::default() }),

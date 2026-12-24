@@ -406,14 +406,25 @@ export component App inherits Window {
     changed blend => { Theme.blend = root.blend; }
 
     // Sotto questa larghezza l'app diventa quella del telefono.
-    property <bool> compact: root.width < 700px || Look.bottom-bar;
+    property <bool> compact: root.width < 700px || Look.bottom-bar || (Look.phone && root.height < 500px);
     changed compact => { Look.compact = root.compact; }
-    init => { Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
+    // Le barre del telefono e la tastiera, quando c'è.
+    property <length> edge-top: root.safe-area-insets.top;
+    changed edge-top => { Look.top = root.edge-top; }
+    property <length> edge-bottom: root.safe-area-insets.bottom;
+    changed edge-bottom => { Look.bottom = root.edge-bottom; }
+    property <length> edge-left: root.safe-area-insets.left;
+    changed edge-left => { Look.left = root.edge-left; }
+    property <length> edge-right: root.safe-area-insets.right;
+    changed edge-right => { Look.right = root.edge-right; }
+    property <length> edge-keys: root.virtual-keyboard-size.height;
+    changed edge-keys => { Look.keys = root.edge-keys; }
+    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
     // Una finestra bassissima diventa il telecomando.
-    property <bool> mini: root.height < 300px;
+    property <bool> mini: root.height < 300px && !Look.phone;
 
     // Le impostazioni si salvano appena cambiano.
     property <Transition> mix-mode: Mix.mode;
@@ -432,15 +443,16 @@ export component App inherits Window {
     property <Page> page: Nav.page;
     changed page => { Nav.visited(); }
     // Il motore calcola testo e frequenze solo quando si vedono.
-    property <bool> sees-lyrics: root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue || Nav.alone : root.side-panel;
+    property <bool> sees-lyrics: !Look.asleep && root.watches-lyrics;
+    property <bool> watches-lyrics: root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue || Nav.alone : root.side-panel;
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
-    property <bool> sees-sound: Nav.page == Page.equalizer;
-    property <bool> sees-show: Show.full || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open);
+    property <bool> sees-sound: !Look.asleep && Nav.page == Page.equalizer;
+    property <bool> sees-show: !Look.asleep && (Show.full || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open));
     changed sees-show => { Show.watched = root.sees-show; Nav.watching(); }
     property <bool> show-full: Show.full;
     changed show-full => { Nav.watching(); }
     changed sees-sound => { Sound.watched = root.sees-sound; Nav.watching(); }
-    property <bool> sees-cover: !Nav.setup && (root.compact ? Nav.expanded : Nav.expanded || root.side-panel);
+    property <bool> sees-cover: !Look.asleep && !Nav.setup && (root.compact ? Nav.expanded : Nav.expanded || root.side-panel);
     changed sees-cover => { Nav.cover-seen = root.sees-cover; Nav.watching(); }
 
     // Il Canvas c'è solo nel player aperto; finito quello, torna tutto com'era.
@@ -464,11 +476,12 @@ export component App inherits Window {
         key-released(e) => { return Nav.key(e.text, self.held(e.modifiers), false) ? accept : reject; }
     }
     if !root.compact: Sidebar { x: 0; y: 8px; height: root.height - 104px; }
+    if root.compact: Rectangle { background: Theme.surface; }
     pane := Rectangle {
-        x: root.compact ? 0px : 264px;
-        y: 0;
-        width: root.width - self.x - (root.compact ? 0px : root.side-panel ? 352px : 8px);
-        height: root.height - (root.compact ? 144px : 96px);
+        x: root.compact ? Look.left : 264px;
+        y: root.compact ? Look.top : 0px;
+        width: root.width - self.x - (root.compact ? Look.right : root.side-panel ? 352px : 8px);
+        height: root.height - self.y - (root.compact ? 144px + Look.bottom : 96px);
         border-radius: root.compact ? 0px : Theme.large;
         clip: true;
         background: Theme.surface;
@@ -523,10 +536,11 @@ export component App inherits Window {
     }
     if Recap.open: RecapStory { width: 100%; height: 100%; }
     if root.mini: MiniWindow { width: 100%; height: 100%; }
-    if Prefs.open: PrefsOverlay { width: 100%; height: 100%; }
+    if Prefs.open: PrefsOverlay { width: 100%; y: Look.top; height: root.height - Look.top - max(Look.bottom, Look.keys); }
     if Show.full: StageFull { width: 100%; height: 100%; }
     if !root.compact: PopupMenu { width: 100%; height: 100%; }
-    Dialogs { width: 100%; height: 100%; settings(services) => { Prefs.show(services ? "services" : ""); } }
-    SitePage { width: 100%; height: 100%; }
-    Toast { x: 0; y: root.height - self.height - (root.compact ? 156px : 108px); width: 100%; height: 60px; }
+    Dialogs { width: 100%; y: Look.top; height: root.height - Look.top - max(Look.bottom, Look.keys); settings(services) => { Prefs.show(services ? "services" : ""); } }
+    // Sul telefono il sito è una pagina vera di Android, sopra a tutto.
+    if !Look.phone: SitePage { width: 100%; height: 100%; }
+    Toast { x: 0; y: root.height - self.height - (root.compact ? max(156px + Look.bottom, Look.keys + 12px) : 108px); width: 100%; height: 60px; }
 }

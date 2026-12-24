@@ -168,6 +168,24 @@ impl Row {
     }
 }
 
+/// Ciò che ha senso solo con una finestra, una tastiera o le cartelle di un computer.
+const DESKTOP_ROWS: [&str; 5] = ["matugen", "bottom-bar", "swapped", "visualizer", "shortcuts"];
+
+/// La stessa pagina per il telefono: senza le righe del computer, che non si nomina più.
+fn for_phone(page: &mut Page) {
+    for group in &mut page.groups {
+        group.rows.retain(|r| !DESKTOP_ROWS.contains(&r.data.id.as_str()));
+        for row in &mut group.rows {
+            for text in [&mut row.data.note, &mut row.data.confirm] {
+                if text.contains("computer") {
+                    *text = text.replace("dal computer", "dal telefono").replace("questo computer", "questo telefono").into();
+                }
+            }
+        }
+    }
+    page.groups.retain(|g| !g.rows.is_empty());
+}
+
 fn group(title: &'static str, rows: Vec<Row>) -> Group {
     Group { title, note: "", rows }
 }
@@ -263,6 +281,9 @@ impl Engine {
         all.extend(self.listen_pages());
         all.extend(self.rest_pages());
         all.extend(self.service_pages());
+        if cfg!(target_os = "android") {
+            all.iter_mut().for_each(for_phone);
+        }
         all
     }
 
@@ -466,6 +487,15 @@ mod tests {
         assert!(matches("qualita AUDIO", &["Qualità audio", "Più dati"]));
         assert!(matches("dati qualità", &["Qualità audio", "Più dati"]));
         assert!(!matches("testi", &["Qualità audio"]));
+    }
+
+    #[test]
+    fn the_phone_has_no_desktop_rows() {
+        let row = |id| Row::action(id, "", "Resta su questo computer", |_| {});
+        let mut one = page("x", "", "", vec![group("", vec![row("matugen"), row("altro")]), group("", vec![row("shortcuts")])]);
+        for_phone(&mut one);
+        assert_eq!((one.groups.len(), one.groups[0].rows.len()), (1, 1));
+        assert_eq!(one.groups[0].rows[0].data.note, "Resta su questo telefono");
     }
 
     #[test]

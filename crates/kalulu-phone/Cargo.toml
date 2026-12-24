@@ -1,0 +1,9 @@
+[package]
+name = "kalulu-phone"
+description = "Il ponte con le parti Java di Kalulu per Android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"

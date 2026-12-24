@@ -3,34 +3,13 @@
 //! Non tiene niente sul disco: chiusa la pagina, resta solo ciò che si è chiesto.
 
 use crate::page::{NO_WEBKIT, Pointer, function};
+use crate::sites::{GOOGLE, SPOTIFY, Site};
 use libloading::Library;
 use serde_json::Value;
 use std::io::{BufRead, Write};
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_ulong};
 use std::ptr;
-
-/// Un sito, dove si è quando l'accesso è fatto e il cookie che lo prova.
-struct Site {
-    start: &'static CStr,
-    /// Google controlla da che browser si arriva; Spotify vuole invece quello vero.
-    agent: Option<&'static CStr>,
-    home: &'static CStr,
-    proof: &'static [&'static str],
-}
-
-const GOOGLE: Site = Site {
-    start: c"https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com",
-    agent: Some(c"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"),
-    home: c"https://music.youtube.com/",
-    proof: &["SAPISID", "__Secure-3PAPISID"],
-};
-const SPOTIFY: Site = Site {
-    start: c"https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F",
-    agent: None,
-    home: c"https://open.spotify.com/",
-    proof: &["sp_dc"],
-};
 
 /// Le finestre che il sito vorrebbe aprire restano in questa, e ciò che si copia arriva a Kalulu:
 /// senza finestra gli appunti non funzionano.

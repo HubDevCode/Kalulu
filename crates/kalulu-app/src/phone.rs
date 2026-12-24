@@ -1,64 +1,126 @@
-//! Kalulu sul telefono: dove stanno i file, l'avvio e ciò che Android non ha.
+//! Kalulu sul telefono: dove stanno i file, l'avvio, la scelta dei file e ciò che si passa alle altre app.
 
-use slint::android::AndroidApp;
+use kalulu_phone::ask;
+use serde_json::{Value, json};
 use slint::ComponentHandle;
+use slint::android::AndroidApp;
+use slint::android::android_activity::{MainEvent, PollEvent};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::mpsc::channel;
 
 /// Apre Kalulu e aspetta che Android lo chiuda.
 pub fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     let home = android.internal_data_path().ok_or("Android non dà una cartella")?;
-    let cache = home.join("cache");
+    let cache = home.with_file_name("cache");
     std::fs::create_dir_all(&cache)?;
     // Il resto di Kalulu cerca le cartelle qui, come sul computer.
-    for (name, folder) in [("HOME", &home), ("XDG_DATA_HOME", &home), ("XDG_CACHE_HOME", &cache), ("TMPDIR", &cache)] {
+    for (name, folder) in [("HOME", &home), ("XDG_CONFIG_HOME", &home), ("XDG_DATA_HOME", &home), ("XDG_CACHE_HOME", &cache), ("TMPDIR", &cache)] {
         // SAFETY: è la prima cosa che si fa, non c'è ancora nessun altro thread nostro.
         unsafe { std::env::set_var(name, folder) };
     }
-    slint::android::init(android)?;
+    kalulu_phone::start(android.vm_as_ptr(), android.activity_as_ptr())?;
+    // Come Kalulu si presenta agli altri dispositivi.
+    // SAFETY: nessun thread di Kalulu è ancora partito.
+    unsafe { std::env::set_var("HOSTNAME", ask("model", "")) };
+    slint::android::init_with_event_listener(android, |event| match event {
+        PollEvent::Main(MainEvent::Start) => crate::engine::seen(true),
+        PollEvent::Main(MainEvent::Stop) => crate::engine::seen(false),
+        _ => {}
+    })?;
     let app = crate::open()?;
     let result = app.run();
     crate::close();
-    Ok(result?)
+    if let Err(e) = result {
+        eprintln!("Kalulu si ferma: {e}");
+    }
+    // Slint non riparte due volte nello stesso processo: la prossima volta se ne fa uno nuovo.
+    std::process::exit(0)
 }
 
-/// Su Android non c'è ancora la scelta dei file: chi la chiede riceve «annullato».
-pub struct FileDialog;
+/// Le cartelle che dà Android: `downloads`, `music`, `received`.
+pub fn shared_folder(name: &str) -> Option<PathBuf> {
+    let all: Value = serde_json::from_str(&ask("folders", "")).ok()?;
+    all[name].as_str().filter(|p| !p.is_empty()).map(PathBuf::from)
+}
+
+/// La musica del telefono sta nella cartella Musica e tra i file ricevuti.
+pub fn music_folders() -> Vec<PathBuf> {
+    ["music", "received"].into_iter().filter_map(shared_folder).collect()
+}
+
+/// Dove va consegnato il file che si sta salvando.
+static PLACE: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
+
+/// Le stesse domande di `rfd`, fatte con la scelta dei file di Android. Aspettano la risposta: mai dal
+/// thread della grafica.
+#[derive(Default)]
+pub struct FileDialog {
+    name: String,
+    pictures: bool,
+}
 
 impl FileDialog {
-    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 
     pub fn set_title(self, _: impl Into<String>) -> Self {
         self
     }
 
-    pub fn set_file_name(self, _: impl Into<String>) -> Self {
+    pub fn set_file_name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
         self
     }
 
-    pub fn set_directory(self, _: impl AsRef<Path>) -> Self {
+    /// Android conosce per tipo solo le immagini: gli altri file si scelgono tra tutti.
+    pub fn add_filter(mut self, _: impl Into<String>, endings: &[impl ToString]) -> Self {
+        self.pictures |= endings.iter().any(|e| e.to_string() == "png");
         self
     }
 
-    pub fn add_filter(self, _: impl Into<String>, _: &[impl ToString]) -> Self {
-        self
+    fn pick(order: &Value) -> Vec<String> {
+        let (sender, answer) = channel();
+        kalulu_phone::on("picked", move |files| {
+            sender.send(serde_json::from_str(files).unwrap_or_default()).ok();
+        });
+        if ask("pick", &order.to_string()).is_empty() {
+            return Vec::new();
+        }
+        answer.recv().unwrap_or_default()
     }
 
     pub fn pick_file(self) -> Option<PathBuf> {
-        None
+        let kinds: &[&str] = if self.pictures { &["image/*"] } else { &[] };
+        Self::pick(&json!({ "kinds": kinds })).into_iter().next().map(PathBuf::from)
     }
 
-    pub fn pick_files(self) -> Option<Vec<PathBuf>> {
-        None
-    }
-
-    pub fn pick_folder(self) -> Option<PathBuf> {
-        None
-    }
-
+    /// Un posto dove scrivere: finito, il file va dato ad Android con [`deliver`].
     pub fn save_file(self) -> Option<PathBuf> {
-        None
+        let place = Self::pick(&json!({ "name": self.name })).into_iter().next()?;
+        let path = folder("salvati")?.join(self.name);
+        PLACE.lock().unwrap().replace((path.clone(), place));
+        Some(path)
     }
+}
+
+fn folder(name: &str) -> Option<PathBuf> {
+    let folder = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&folder).ok()?;
+    Some(folder)
+}
+
+/// Porta il file appena scritto dove si è scelto di salvarlo.
+pub fn deliver(path: &Path) -> Result<(), String> {
+    let place = PLACE.lock().unwrap().take().filter(|(p, _)| p == path).ok_or("il posto non c'è più")?;
+    let done = ask("deliver", &json!({ "from": path, "to": place.1 }).to_string());
+    std::fs::remove_file(path).ok();
+    if done.is_empty() { Err("Android non lo lascia scrivere".into()) } else { Ok(()) }
+}
+
+/// Un'immagine negli appunti o a un'altra app: `what` è `copy-picture` o `share-picture`.
+pub fn give_picture(what: &str, png: &[u8]) -> bool {
+    let Some(path) = folder("condivisi").map(|f| f.join("Kalulu.png")) else { return false };
+    std::fs::write(&path, png).is_ok() && !ask(what, &path.to_string_lossy()).is_empty()
 }

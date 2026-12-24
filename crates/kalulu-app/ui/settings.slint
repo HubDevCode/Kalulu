@@ -179,7 +179,8 @@ export component MixBasics inherits VerticalLayout {
         ButtonGroup { options: ["Mai", "In casuale", "Sempre"]; selected <=> Mix.pick; chosen => { Nav.settings-changed(); } }
     }
     if Mix.mode == Transition.dj: SwitchRow { title: "Usa i finali"; text: "Comincia il mix quando il brano si svuota, non solo negli ultimi secondi"; on <=> Mix.outros; toggled => { Nav.settings-changed(); } }
-    if Mix.mode == Transition.dj: SwitchRow { title: "Voce e base separate"; text: Mix.parts-note; on <=> Mix.parts; toggled => { Mix.parts-changed(); } }
+    // Il modello è troppo pesante per un telefono.
+    if Mix.mode == Transition.dj && !Look.phone: SwitchRow { title: "Voce e base separate"; text: Mix.parts-note; on <=> Mix.parts; toggled => { Mix.parts-changed(); } }
     SwitchRow { title: "Salta i silenzi"; text: "Toglie il vuoto all'inizio e alla fine dei brani"; on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: "Pareggia il volume"; text: "Il brano che entra suona forte come quello che esce"; on <=> Mix.loudness; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: "Album senza mix"; text: "I brani dello stesso album si attaccano come sul disco"; on <=> Mix.gapless; toggled => { Nav.settings-changed(); } }
@@ -229,12 +230,14 @@ export component Setup inherits Rectangle {
     background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
     TouchArea { }
     VerticalLayout {
+        y: Look.top;
+        height: root.height - Look.top - Look.bottom;
         alignment: center;
         HorizontalLayout {
             alignment: center;
             Rectangle {
                 width: min(760px, root.width - (Look.compact ? 24px : 80px));
-                height: Look.compact ? root.height - 24px : 560px;
+                height: Look.compact ? root.height - Look.top - Look.bottom - 24px : 560px;
                 border-radius: Theme.extra-large;
                 background: Theme.container;
                 VerticalLayout {

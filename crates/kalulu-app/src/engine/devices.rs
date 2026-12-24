@@ -318,7 +318,7 @@ impl Engine {
             name: if p.name.is_empty() { p.host.as_str().into() } else { p.name.as_str().into() },
             note: match p.state {
                 _ if target.as_ref() == Some(&p.id) => "La musica si sente qui",
-                PeerState::Connected if state.playback.controllers.contains(&p.id) => "Sta comandando questo computer",
+                PeerState::Connected if state.playback.controllers.contains(&p.id) => if cfg!(target_os = "android") { "Sta comandando questo telefono" } else { "Sta comandando questo computer" },
                 PeerState::Connected => "Pronto",
                 PeerState::Connecting | PeerState::Pairing => "Mi collego…",
                 PeerState::OtherAccount => "Usa un altro account",

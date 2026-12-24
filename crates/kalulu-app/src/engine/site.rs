@@ -207,6 +207,10 @@ impl Engine {
                     _ => {}
                 }
             }
+            Seen::Left => {
+                self.close_site();
+                self.waiting(false, "");
+            }
             Seen::Closed => {
                 self.close_site();
                 self.waiting(false, "La pagina si è chiusa da sola: riprova");

@@ -15,6 +15,8 @@ mod motion;
 mod outside;
 mod past;
 mod places;
+#[cfg(target_os = "android")]
+mod pocket;
 mod podcasts;
 mod prefs;
 mod presence;
@@ -36,6 +38,8 @@ use chrono::Timelike;
 use kalulu_data::Data;
 use kalulu_data::{Aliases, SavedItem, SettingsFile, Sort, StoredSong};
 use crate::mixing::{self, View};
+#[cfg(target_os = "android")]
+pub use pocket::seen;
 use accounts::{Access, Choices};
 use chosen::Order;
 use devices::Deck;
@@ -263,7 +267,9 @@ pub struct Engine {
     frozen: Cell<bool>,
     mix_ended: Cell<Option<Instant>>,
     /// Dove sta il modello che separa le voci, e lo scaricamento in corso.
+    #[cfg(not(target_os = "android"))]
     models: PathBuf,
+    #[cfg(not(target_os = "android"))]
     fetching: RefCell<Option<Arc<AtomicBool>>>,
     /// Quanti cambi ci sono stati: una risposta vecchia non sostituisce quella nuova.
     opening: Cell<u64>,
@@ -348,8 +354,20 @@ pub fn sample_prefs(app: &App) {
     prefs::sample(app);
 }
 
+/// Dove sta la musica che c'è già.
+pub(crate) fn music_folders() -> Vec<PathBuf> {
+    #[cfg(target_os = "android")]
+    return crate::phone::music_folders();
+    #[cfg(not(target_os = "android"))]
+    kalulu_files::local::music_folders()
+}
+
 fn default_downloads() -> PathBuf {
-    kalulu_files::local::music_folders().into_iter().next().unwrap_or_else(data_folder).join("Kalulu")
+    #[cfg(target_os = "android")]
+    let folder = crate::phone::shared_folder("downloads");
+    #[cfg(not(target_os = "android"))]
+    let folder = music_folders().into_iter().next();
+    folder.unwrap_or_else(data_folder).join("Kalulu")
 }
 
 /// Apre l'app vera.
@@ -573,7 +591,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         shown_next: Default::default(),
         frozen: Default::default(),
         mix_ended: Default::default(),
+        #[cfg(not(target_os = "android"))]
         models: cache.join("modelli"),
+        #[cfg(not(target_os = "android"))]
         fetching: Default::default(),
         opening: Default::default(),
         counting: Default::default(),
@@ -594,6 +614,11 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         _mpris: log("controlli del desktop", mpris),
     });
     ENGINE.set(Some(engine.clone()));
+    #[cfg(target_os = "android")]
+    {
+        pocket::connect(app);
+        pocket::follow(engine.player.clone(), engine.data.clone());
+    }
     app.global::<Sound>().set_levels(engine.levels.clone().into());
     app.global::<Catalog>().set_shelves(engine.home_rows.clone().into());
     engine.watch_colors();

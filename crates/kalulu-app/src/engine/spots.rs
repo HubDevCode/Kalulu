@@ -18,7 +18,7 @@ pub(super) const ALL: [(&str, &str, &str); 19] = [
     ("stats", "I tuoi ascolti", "La tua musica"),
     ("library", "Playlist e album", "Libreria"),
     ("downloads", "Scaricati", "Libreria"),
-    ("local", "Sul computer", "Libreria"),
+    ("local", if cfg!(target_os = "android") { "Sul telefono" } else { "Sul computer" }, "Libreria"),
     ("sleep", "Timer di spegnimento", "Strumenti"),
     ("devices", "Dispositivi", "Strumenti"),
     ("visualizer", "Visualizer", "Strumenti"),

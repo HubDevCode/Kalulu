@@ -5,6 +5,7 @@ use crate::poster::{self, Style};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+#[cfg(not(target_os = "android"))]
 use std::process::{Command, Stdio};
 
 /// Larghezza dell'anteprima e dell'immagine vera.
@@ -87,6 +88,14 @@ fn destination(to: i32, text: &str, address: &str) -> String {
 
 /// Apre un indirizzo col programma del computer.
 pub(super) fn open_outside(address: &str) -> bool {
+    #[cfg(target_os = "android")]
+    return !kalulu_phone::ask("open", address).is_empty();
+    #[cfg(not(target_os = "android"))]
+    launch(address)
+}
+
+#[cfg(not(target_os = "android"))]
+fn launch(address: &str) -> bool {
     let mut command = if cfg!(target_os = "macos") {
         Command::new("open")
     } else if cfg!(windows) {
@@ -106,6 +115,13 @@ pub(super) fn open_outside(address: &str) -> bool {
 }
 
 /// Mette un'immagine negli appunti, con lo strumento che c'è.
+#[cfg(target_os = "android")]
+fn copy_picture(png: &[u8]) -> bool {
+    crate::phone::give_picture("copy-picture", png)
+}
+
+/// Mette un'immagine negli appunti, con lo strumento che c'è.
+#[cfg(not(target_os = "android"))]
 fn copy_picture(png: &[u8]) -> bool {
     let tools: [(&str, &[&str]); 2] = [("wl-copy", &["--type", "image/png"]), ("xclip", &["-selection", "clipboard", "-t", "image/png"])];
     tools.iter().any(|(tool, options)| {
@@ -381,7 +397,7 @@ impl Engine {
             work(
                 move || {
                     let path = crate::FileDialog::new().set_title("Salva l'immagine").set_file_name(name).save_file()?;
-                    Some(std::fs::write(path, png(&picture)).map_err(|e| e.to_string()))
+                    Some(std::fs::write(&path, png(&picture)).map_err(|e| e.to_string()).and_then(|()| crate::deliver(&path)))
                 },
                 |e, saved| match saved {
                     Some(Ok(())) => e.toast("Immagine salvata"),
@@ -427,6 +443,10 @@ impl Engine {
         let turn = self.sharing.borrow().turn;
         self.real_poster(move |e, picture| {
             if e.sharing.borrow().turn != turn {
+                return;
+            }
+            #[cfg(target_os = "android")]
+            if crate::phone::give_picture("share-picture", &png(&picture)) {
                 return;
             }
             let Some(ip) = own_address() else { return e.toast("Il computer non è in rete: salva l'immagine e mandala al telefono") };

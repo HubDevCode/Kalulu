@@ -297,7 +297,7 @@ fn main_color(picture: &image::RgbImage) -> Rgb {
 }
 
 /// L'indirizzo della copertina alla misura voluta; quelle dei video ne hanno una sola.
-fn sized(url: &str, side: u32) -> String {
+pub(crate) fn sized(url: &str, side: u32) -> String {
     let resizable = url.contains("googleusercontent.com/") || url.contains("ggpht.com/");
     match url.rfind('=') {
         Some(at) if resizable && !url[at..].contains('/') => format!("{}=w{side}-h{side}-l90-rj", &url[..at]),

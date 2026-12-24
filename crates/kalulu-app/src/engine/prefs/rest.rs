@@ -203,12 +203,15 @@ impl Engine {
         let c = &saved.choices;
         let space = self.space.get();
         let total = space.downloads + space.songs + space.images + space.films;
+        #[cfg(not(target_os = "android"))]
         let folder = self.download_folder();
         let films = u32::try_from(saved.motion.disk_bytes >> 20).unwrap_or(u32::MAX);
         let storage = page("storage", "Archiviazione", "", vec![
             group("", vec![Row::info("Spazio usato da Kalulu", "Download, cache dei brani, immagini e video").shows(weight(total))]),
             group("Download", vec![
                 Row::info("Brani scaricati", "Si gestiscono dalla pagina Scaricati").shows(weight(space.downloads)),
+                // Sul telefono la cartella è quella che Android dà a Kalulu.
+                #[cfg(not(target_os = "android"))]
                 Row::action("folder", "Posizione download", &folder.to_string_lossy(), |e| {
                     let now = e.download_folder();
                     work(
@@ -220,6 +223,7 @@ impl Engine {
                         },
                     );
                 }),
+                #[cfg(not(target_os = "android"))]
                 Row::action("folder-reset", "Reimposta posizione", "I brani già scaricati restano dove sono", |e| e.move_downloads(String::new())).when(!c.folder.is_empty()),
             ]),
             group("Cache dei brani", vec![
@@ -278,11 +282,13 @@ impl Engine {
         self.toast("Spazio liberato");
     }
 
+    #[cfg(not(target_os = "android"))]
     pub(in crate::engine) fn download_folder(&self) -> PathBuf {
         let own = &self.saved.borrow().choices.folder;
         if own.is_empty() { default_downloads() } else { PathBuf::from(own) }
     }
 
+    #[cfg(not(target_os = "android"))]
     fn move_downloads(self: &Rc<Self>, folder: String) {
         self.choose(|s| s.choices.folder = folder);
         self.downloads.set_folder(self.download_folder());

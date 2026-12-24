@@ -88,8 +88,8 @@ export component LoginDialog inherits VerticalLayout {
     }
     if root.site: Muted {
         text: Nav.dialog == Dialog.spotify
-            ? "Kalulu legge la tua libreria di Spotify e trova gli stessi brani su YouTube Music. L'accesso resta su questo computer."
-            : "Con l'account ritrovi i tuoi mi piace, le playlist e consigli fatti per te. L'accesso resta su questo computer.";
+            ? "Kalulu legge la tua libreria di Spotify e trova gli stessi brani su YouTube Music. L'accesso resta su questo " + Look.here + "."
+            : "Con l'account ritrovi i tuoi mi piace, le playlist e consigli fatti per te. L'accesso resta su questo " + Look.here + ".";
         wrap: word-wrap;
     }
     if root.site && Accounts.window && !root.by-hand: Rectangle {

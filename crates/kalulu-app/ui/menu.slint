@@ -335,8 +335,9 @@ export component Dialogs inherits Rectangle {
     property <float> shown: root.open ? 1 : 0;
     animate shown { duration: 220ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     visible: root.shown > 0;
-    background: #000000.with-alpha(root.shown * 55%);
     function close() { Nav.dialog = Dialog.none; }
+    // L'ombra copre anche le barre del telefono e la tastiera.
+    Rectangle { y: -Look.top; height: root.height + Look.top + max(Look.bottom, Look.keys); background: #000000.with-alpha(root.shown * 55%); }
     TouchArea { enabled: root.open; clicked => { root.close(); } }
     Rectangle {
         width: min(root.width - 32px, Nav.dialog == Dialog.sleep || Nav.dialog == Dialog.share || Nav.dialog == Dialog.verses ? 560px : 480px);

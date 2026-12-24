@@ -2945,6 +2945,7 @@ dependencies = [
  "kalulu-home",
  "kalulu-import",
  "kalulu-lyrics",
+ "kalulu-phone",
  "kalulu-player",
  "kalulu-remote",
  "kalulu-services",
@@ -3123,6 +3124,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-phone"
+version = "0.1.0"
+dependencies = [
+ "jni 0.22.5",
+]
+
+[[package]]
 name = "kalulu-player"
 version = "0.1.0"
 dependencies = [
@@ -3240,6 +3248,7 @@ name = "kalulu-token"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "kalulu-phone",
  "kalulu-youtube",
  "libloading",
  "regex",

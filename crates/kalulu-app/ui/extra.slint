@@ -177,7 +177,7 @@ export component DevicesDialog inherits VerticalLayout {
             spacing: 4px;
             alignment: start;
             DeviceRow {
-                device: { name: "Questo computer", note: Devices.elsewhere == "" ? "La musica si sente qui" : "Riporta qui la musica", active: Devices.elsewhere == "" };
+                device: { name: "Questo " + Look.here, note: Devices.elsewhere == "" ? "La musica si sente qui" : "Riporta qui la musica", active: Devices.elsewhere == "" };
                 clicked => { Devices.here(); }
             }
             Group { text: "TV e casse"; }
@@ -224,7 +224,7 @@ export component HelpDialog inherits Flickable {
 export component ReportDialog inherits VerticalLayout {
     in property <length> room;
     spacing: 14px;
-    Muted { wrap: word-wrap; text: Help.report == "" ? "Nessun errore: tutto a posto." : "Kalulu si era chiuso male. Il resoconto resta su questo computer; nomi, chiavi e indirizzi sono già tolti."; }
+    Muted { wrap: word-wrap; text: Help.report == "" ? "Nessun errore: tutto a posto." : "Kalulu si era chiuso male. Il resoconto resta su questo " + Look.here + "; nomi, chiavi e indirizzi sono già tolti."; }
     if Help.report != "": Rectangle {
         height: min(root.room - 90px, 300px);
         border-radius: Theme.small;
@@ -367,7 +367,7 @@ export component RecapStory inherits Rectangle {
     left := TouchArea { x: 0; width: 30%; clicked => { root.go(Recap.at - 1); } }
     right := TouchArea { x: 30% * parent.width; width: 70%; clicked => { root.go(Recap.at + 1); } }
     HorizontalLayout {
-        x: 20px; y: 16px;
+        x: 20px; y: 16px + Look.top;
         width: parent.width - 40px;
         height: 4px;
         spacing: 6px;
@@ -385,8 +385,8 @@ export component RecapStory inherits Rectangle {
         width: min(root.width - 48px, 720px);
         x: (root.width - self.width) / 2;
         height: 100%;
-        padding-top: 72px + (1 - self.shown) * 40px;
-        padding-bottom: 40px;
+        padding-top: 72px + Look.top + (1 - self.shown) * 40px;
+        padding-bottom: 40px + Look.bottom;
         opacity: self.shown;
         alignment: center;
         spacing: 18px;
@@ -409,7 +409,7 @@ export component RecapStory inherits Rectangle {
         if chapter.note != "": Label { text: chapter.note; font-size: Look.compact ? 16px : 20px; horizontal-alignment: center; wrap: word-wrap; color: Theme.on-surface-variant; }
     }
     HorizontalLayout {
-        x: root.width - self.width - 16px; y: 28px;
+        x: root.width - self.width - 16px; y: 28px + Look.top;
         width: self.preferred-width; height: 40px;
         spacing: 4px;
         IconButton { label: Recap.music ? "Senza musica" : "Con la musica"; selected: Recap.music; icon: @image-url("../assets/icons/volume.svg"); clicked => { Recap.music = !Recap.music; Recap.turned(); } }

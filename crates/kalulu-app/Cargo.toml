@@ -46,6 +46,7 @@ kalulu-stems = { path = "../kalulu-stems" }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
+kalulu-phone = { path = "../kalulu-phone" }
 slint = { version = "1.19", features = ["backend-android-activity-06"] }
 
 [build-dependencies]

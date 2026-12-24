@@ -9,6 +9,9 @@ export component SidePane inherits Rectangle {
     in property <length> curve: 44px;
     in property <length> face: 60px;
     in property <length> head: 112px;
+    // Quanto tengono le barre del telefono.
+    in property <length> top;
+    in property <length> bottom;
     property <color> back: Theme.surface;
     property <string> who: Accounts.google != "" ? Accounts.google : Accounts.spotify;
     clip: true;
@@ -24,7 +27,7 @@ export component SidePane inherits Rectangle {
         background: root.back;
     }
     Rectangle {
-        x: -2px; y: 8px;
+        x: -2px; y: 8px + root.top;
         width: root.width - 6px;
         height: root.head;
         border-top-right-radius: root.curve - 8px;
@@ -57,8 +60,8 @@ export component SidePane inherits Rectangle {
         }
     }
     VerticalLayout {
-        padding-top: root.head + 18px;
-        padding-bottom: 6px;
+        padding-top: root.head + 18px + root.top;
+        padding-bottom: 6px + root.bottom;
         @children
     }
 }

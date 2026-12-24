@@ -31,6 +31,9 @@ pub enum DeviceKind {
 }
 
 impl DeviceKind {
+    /// L'apparecchio su cui gira Kalulu.
+    pub const HERE: Self = if cfg!(target_os = "android") { Self::Phone } else { Self::Desktop };
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Phone => "android_phone",
@@ -95,7 +98,7 @@ impl Discovery {
         let properties = [
             ("deviceId", id),
             ("deviceName", &short),
-            ("deviceType", DeviceKind::Desktop.name()),
+            ("deviceType", DeviceKind::HERE.name()),
         ];
         let host = format!("{instance}.local.");
         let service = ServiceInfo::new(SERVICE, &instance, &host, "", port, &properties[..])

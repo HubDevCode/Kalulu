@@ -96,7 +96,8 @@ export component SearchPage inherits Rectangle {
             alignment: center;
             BunnyButton { size: clamp((root.height - 84px - root.peek) * 48%, 96px, 230px); }
         }
-        HorizontalLayout {
+        // Android non lascia ascoltare le altre app: sul telefono c'è solo il microfono.
+        if !Look.phone: HorizontalLayout {
             alignment: center;
             ButtonGroup { options: ["Microfono", "Dal computer"]; selected: Catalog.hear-computer ? 1 : 0; picked(i) => { Catalog.hear-computer = i == 1; } }
         }

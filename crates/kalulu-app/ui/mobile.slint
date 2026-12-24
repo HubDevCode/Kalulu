@@ -61,15 +61,15 @@ component MiniButton inherits Rectangle {
 
 // Mini player a pastiglia di Meld e barra di navigazione, sempre in fondo.
 export component MobileBars inherits Rectangle {
-    height: 144px;
+    height: 144px + Look.bottom;
     Rectangle {
         x: 0; y: 0;
         height: 100%;
         background: @linear-gradient(180deg, transparent 0%, Theme.surface.with-alpha(92%) 45%, Theme.container 55%);
     }
     Rectangle {
-        x: 12px; y: 4px;
-        width: root.width - 24px;
+        x: 12px + Look.left; y: 4px;
+        width: root.width - 24px - Look.left - Look.right;
         height: 64px;
         border-radius: 32px;
         background: Theme.primary-container;
@@ -97,7 +97,7 @@ export component MobileBars inherits Rectangle {
     HorizontalLayout {
         y: 78px;
         height: 66px;
-        padding-left: 8px; padding-right: 8px;
+        padding-left: 8px + Look.left; padding-right: 8px + Look.right;
         NavBarItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
         NavBarItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
         NavBarItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
@@ -108,6 +108,7 @@ export component MobileBars inherits Rectangle {
 component LyricsStrip inherits Rectangle {
     in property <bool> pulled;
     background: Theme.secondary-container.with-alpha(Player.canvas-on ? 88% : 100%);
+    clip: true;
     Rectangle { y: 8px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(root.pulled ? 80% : 40%); animate width, background { duration: 200ms; easing: ease-out-back; } }
     Label { x: 24px; y: 20px; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; }
     Label { x: 24px; y: 44px; width: parent.width - 48px; text: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "♪" : Lyrics.verses[max(0, Lyrics.line)].text; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
@@ -156,6 +157,7 @@ component Sheet inherits Rectangle {
                 Heading { x: 20px; y: 24px; text: root.title; }
             }
             @children
+            Rectangle { height: max(Look.bottom, Look.keys); }
         }
         // Salendo, la striscia sfuma nella scheda.
         if root.peek > 0px && root.shown < 0.4: LyricsStrip { x: 0; y: 0; width: 100%; height: root.peek; pulled: true; opacity: clamp(1 - root.shown * 3, 0, 1); }
@@ -176,7 +178,9 @@ export component MobilePlayer inherits Rectangle {
     property <float> shown: Nav.expanded ? 1 : 0;
     animate shown { duration: 400ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
-    property <length> strip: 88px;
+    // Col telefono girato la copertina sta a sinistra e il resto a destra.
+    property <bool> wide: root.width > root.height;
+    property <length> strip: (root.wide ? 44px : 88px) + Look.bottom;
     // Toccando il Canvas i comandi si chiudono verso il basso e il titolo scende con loro, come in Meld.
     property <float> full: root.bare ? 0 : 1;
     animate full { duration: 420ms; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -189,11 +193,14 @@ export component MobilePlayer inherits Rectangle {
         TouchArea { }
         SwipeGestureHandler {
             y: 0;
-            height: 64px;
+            height: 64px + Look.top;
             handle-swipe-down: true;
             swiped => { Nav.expanded = false; }
         }
-        VerticalLayout {
+        column := VerticalLayout {
+            x: root.wide ? root.width * 42% : 0px;
+            width: root.width - self.x - (root.wide ? Look.right : 0px);
+            padding-top: Look.top;
             // Col Canvas a tutto schermo restano solo copertina, titolo e barra.
             Rectangle {
                 height: 64px;
@@ -211,13 +218,16 @@ export component MobilePlayer inherits Rectangle {
                 padding-left: 24px; padding-right: 24px;
                 Label { height: 32px; text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
             }
-            Rectangle {
+            hole := Rectangle {
                 vertical-stretch: 1;
-                min-height: 120px;
+                min-height: root.wide ? 0px : 120px;
                 slide := CoverSlide {
-                    width: 100%; height: 100%;
+                    x: root.wide ? Look.left - column.x : 0px;
+                    y: root.wide ? Look.top - hole.y : 0px;
+                    width: root.wide ? column.x - Look.left : parent.width;
+                    height: root.wide ? root.height - Look.top - root.strip : parent.height;
                     // Il braccio sporge a destra: il vinile è un po' più piccolo della copertina.
-                    size: min(parent.height - 16px, root.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
+                    size: min(self.height - 16px, self.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
                     handle-down: true;
                     down => { Nav.expanded = false; }
                     tapped => { if Player.canvas-on { Player.canvas-bare = !Player.canvas-bare; } }
@@ -299,7 +309,7 @@ export component MobilePlayer inherits Rectangle {
         tool: Look.hide-controls ? "" : "Impostazioni del testo";
         tool-icon: @image-url("../assets/icons/text.svg");
         tool-clicked => { Nav.text-tools = true; }
-        tall: root.height - 24px;
+        tall: root.height - 24px - Look.top;
         open <=> Nav.lyrics;
         LyricsView { vertical-stretch: 1; size: 0.75; }
     }
@@ -314,7 +324,7 @@ export component MobilePlayer inherits Rectangle {
         width: 100%; height: 100%;
         title: "Impostazioni del testo";
         closes: false;
-        tall: min(root.height - 48px, tools.preferred-height + 64px);
+        tall: min(root.height - 48px - Look.top, tools.preferred-height + 64px + Look.bottom);
         open <=> Nav.text-tools;
         tools := LyricsTools { padding: 16px; padding-top: 0px; done => { Nav.text-tools = false; } all => { Prefs.show("lyrics"); } }
     }
@@ -326,7 +336,7 @@ export component MobileMenu inherits Rectangle {
         width: 100%; height: 100%;
         title: "";
         bare: true;
-        tall: min(root.height - 24px, 720px);
+        tall: min(root.height - 24px - Look.top, 720px);
         open <=> Nav.menu;
         ScrollView {
             vertical-stretch: 1;
@@ -353,6 +363,8 @@ export component Drawer inherits Rectangle {
         height: root.height;
         face: 72px;
         head: 128px;
+        top: Look.top;
+        bottom: Look.bottom;
         curve: 52px;
         SwipeGestureHandler {
             vertical-stretch: 1;
