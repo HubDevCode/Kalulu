@@ -212,8 +212,8 @@ component Row inherits Rectangle {
     property <bool> shown-once;
     Timer { interval: 60ms; running: root.marked && !root.shown-once; triggered => { root.shown-once = true; Prefs.marked-y = root.absolute-position.y; Prefs.marks += 1; } }
     changed marked => { if !root.marked { root.shown-once = false; } }
-    property <color> ink: root.marked ? Theme.on-primary-container : root.selected ? Theme.on-secondary-container : Theme.on-surface;
-    property <color> faint: root.marked || root.selected ? root.ink : Theme.on-surface-variant;
+    property <color> ink: root.selected ? Theme.on-secondary-container : Theme.on-surface;
+    property <color> faint: root.selected ? root.ink : Theme.on-surface-variant;
     function press() {
         if setting.kind == SettingKind.toggle { Prefs.toggled(setting.id, !setting.on); }
         if setting.kind == SettingKind.choice { Prefs.opened = root.opens ? "" : setting.id; }
@@ -227,8 +227,10 @@ component Row inherits Rectangle {
     border-top-right-radius: self.border-top-left-radius;
     border-bottom-left-radius: root.last ? 20px : 4px;
     border-bottom-right-radius: self.border-bottom-left-radius;
-    background: (root.marked ? Theme.primary-container : root.selected ? Theme.secondary-container : Theme.container-high).mix(root.ink, root.hovered && root.taps && setting.enabled ? 94% : 100%);
+    background: (root.marked ? Theme.primary.mix(Theme.container-high, 22%) : root.selected ? Theme.secondary-container : Theme.container-high).mix(root.ink, root.hovered && root.taps && setting.enabled ? 94% : 100%);
     animate background { duration: 250ms; }
+    border-width: root.marked ? 2px : 0px;
+    border-color: Theme.primary;
     clip: true;
     all := VerticalLayout {
         if setting.kind != SettingKind.widget: Rectangle {

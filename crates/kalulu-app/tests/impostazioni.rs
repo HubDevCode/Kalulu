@@ -124,11 +124,19 @@ fn every_setting_does_what_it_says() {
     assert_eq!(prefs.get_marked(), "speed");
     assert!(rows(&prefs).len() > 1 && rows(&prefs).iter().any(|r| r.id == "speed"));
     stage.rest(500);
+    // Le righe nascono al primo disegno, poi si scorre.
+    stage.shot("impostazioni-ricerca");
+    stage.rest(400);
+    assert!(prefs.get_marks() > 0);
     stage.shot("impostazioni-ricerca");
     // Una riga in fondo a una pagina lunga deve finire in vista.
     prefs.invoke_search("allinea i testi per cantante".into());
     stage.rest(500);
     assert_eq!((prefs.get_page().as_str(), prefs.get_marked().as_str()), ("lyrics", "sides"));
+    // Le righe nascono al primo disegno, poi si scorre.
+    stage.shot("impostazioni-ricerca-in-fondo");
+    stage.rest(400);
+    assert!(prefs.get_marks() > 0);
     stage.shot("impostazioni-ricerca-in-fondo");
     // Sul telefono prima i risultati, poi la pagina, e indietro ai risultati.
     look.set_compact(true);
