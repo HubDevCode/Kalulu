@@ -1,5 +1,5 @@
 //! L'accesso a Discord come lo fa Meld: OAuth ufficiale con PKCE, senza mai vedere la password.
-//! Il codice arriva all'indirizzo registrato per l'app di Meld, che chi mostra la pagina intercetta.
+//! Il codice arriva all'indirizzo registrato per l'app di Kalulu, che chi mostra la pagina intercetta.
 
 use super::APPLICATION;
 use base64::Engine;
@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Dove Discord rimanda dopo il consenso.
-pub const RETURN: &str = "meld-auth://discord/callback";
+pub const RETURN: &str = "kalulu-auth://discord/callback";
 const SCOPES: &str = "openid sdk.social_layer_presence";
 pub(super) const API: &str = "https://discord.com/api";
 pub(super) const AGENT: &str = concat!("Kalulu/", env!("CARGO_PKG_VERSION"));
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn only_our_answer_counts() {
         let attempt = Attempt::default();
-        assert!(attempt.address.contains("redirect_uri=meld-auth%3A%2F%2Fdiscord%2Fcallback&scope=openid%20sdk.social_layer_presence"));
+        assert!(attempt.address.contains("redirect_uri=kalulu-auth%3A%2F%2Fdiscord%2Fcallback&scope=openid%20sdk.social_layer_presence"));
         assert!(attempt.verifier.len() == 86 && !attempt.address.contains(&attempt.verifier));
         let back = |rest: &str| attempt.code(&format!("{RETURN}?{}", rest.replace("STATE", &attempt.state)));
         assert_eq!(back("code=a%2Bb&state=STATE"), Ok("a+b".into()));
@@ -173,7 +173,7 @@ mod tests {
         assert_eq!(back("code=a"), Err(Problem::Exchange));
         assert_eq!(back("code=a&code=b&state=STATE"), Err(Problem::Exchange));
         assert_eq!(back("error=access_denied&state=STATE"), Err(Problem::Denied));
-        assert_eq!(attempt.code("meld-auth://altro/callback?code=a"), Err(Problem::Exchange));
+        assert_eq!(attempt.code("kalulu-auth://altro/callback?code=a"), Err(Problem::Exchange));
         assert_ne!(Attempt::default().state, attempt.state);
     }
 }

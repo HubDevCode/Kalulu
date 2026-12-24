@@ -16,8 +16,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// L'applicazione registrata su discord.com con cui si mostra lo stato: è quella di Meld.
-const APPLICATION: &str = "1577777194028114022";
+/// L'applicazione registrata su discord.com con cui si mostra lo stato. Il codice è pubblico.
+pub const APPLICATION: &str = "1585677389633953834";
 /// Discord accetta cinque aggiornamenti ogni venti secondi.
 const PAUSE: Duration = Duration::from_secs(4);
 /// In pausa lo stato resta ancora un po', poi sparisce.

@@ -63,7 +63,7 @@ Non si portano per ora: Android, iOS e quello che esiste solo lì (widget, Andro
 
 Limiti da sapere:
 
-- Discord: con l'account collegato (OAuth ufficiale, con l'app registrata da Meld) parla col server; senza, col programma aperto sul computer. L'accesso è provato fino alla pagina di Discord, mai con un account.
+- Discord: con l'account collegato (OAuth ufficiale, con l'app Kalulu registrata su Discord) parla col server; senza, col programma aperto sul computer. L'accesso è provato fino alla pagina di Discord, mai con un account.
 - Nelle stanze un server senza cifratura si avvisa con un messaggio, senza la finestra di conferma di Meld.
 - Il sito di accesso si apre dentro Kalulu e vuole WebKitGTK; senza, resta il cookie incollato. Provato fino alla pagina di Google e Spotify, mai con un account. Le passkey non vanno: serve la password.
 - I passaggi del DJ a metà canzone sono provati su analisi vere e su suoni finti, non a orecchio.

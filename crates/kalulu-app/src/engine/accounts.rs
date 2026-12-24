@@ -55,7 +55,7 @@ impl Access {
     }
 
     pub fn discord(&self) -> Option<presence::DiscordAccount> {
-        self.get().discord
+        self.get().discord.filter(|a| a.app == kalulu_services::discord::APPLICATION)
     }
 
     pub fn set_discord(&self, account: Option<presence::DiscordAccount>) {

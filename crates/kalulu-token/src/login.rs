@@ -129,7 +129,7 @@ pub(crate) const COOKIE: u8 = b'C';
 pub(crate) const COPIED: u8 = b'T';
 pub(crate) const RETURNED: u8 = b'R';
 /// L'indirizzo a cui Discord rimanda: nessun sito lo apre, è un messaggio per Kalulu.
-const RETURN: &str = "meld-auth://";
+const RETURN: &str = "kalulu-auth://";
 
 /// Un messaggio per Kalulu: che cos'è, quanto è lungo, i suoi pezzi.
 fn tell(kind: u8, parts: &[&[u8]]) {

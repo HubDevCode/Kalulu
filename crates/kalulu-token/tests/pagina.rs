@@ -130,12 +130,12 @@ fn editing_keys_work() {
     assert_eq!(copied.as_deref(), Some("roa"));
 }
 
-/// Un sito che rimanda a `meld-auth://`, come fa Discord dopo il consenso: dal server e dalla pagina.
+/// Un sito che rimanda a `kalulu-auth://`, come fa Discord dopo il consenso: dal server e dalla pagina.
 #[test]
 #[ignore = "vuole WebKit"]
 fn the_way_back_reaches_us() {
     use std::io::{Read, Write};
-    const BACK: &str = "meld-auth://discord/callback?code=a%2Bb&state=c";
+    const BACK: &str = "kalulu-auth://discord/callback?code=a%2Bb&state=c";
     let body = format!("<script>setTimeout(function() {{ window.location = '{BACK}' }}, 300)</script>");
     let page = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     let moved = format!("HTTP/1.1 302 Found\r\nLocation: {BACK}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");

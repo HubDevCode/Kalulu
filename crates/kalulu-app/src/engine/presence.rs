@@ -8,6 +8,8 @@ use kalulu_services::discord::{self, Attempt, Discord, Event, Options, Playing, 
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct DiscordAccount {
+    /// L'app con cui si è entrati: le chiavi valgono solo per quella.
+    pub app: String,
     pub tokens: Tokens,
     pub user: User,
 }
@@ -111,7 +113,7 @@ impl Engine {
             match tokens {
                 Ok(tokens) => {
                     e.discords.link.set_account(Some(tokens.clone()));
-                    e.access.set_discord(Some(DiscordAccount { tokens, user: User::default() }));
+                    e.access.set_discord(Some(DiscordAccount { app: discord::APPLICATION.into(), tokens, user: User::default() }));
                     e.choose(|s| s.choices.discord.enabled = true);
                     e.toast("Account Discord collegato");
                 }
