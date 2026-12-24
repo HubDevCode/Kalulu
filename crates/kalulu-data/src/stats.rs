@@ -6,6 +6,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+mod year;
+pub use year::{Diary, Heard};
+
 const DAY: i64 = 86_400_000;
 /// Una pausa più lunga di così divide due sessioni.
 const SESSION_GAP: i64 = 15 * 60_000;

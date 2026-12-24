@@ -18,7 +18,7 @@ pub use foreign::{ForeignApp, ForeignSummary};
 pub use history::{HistoryEntry, PlayValues};
 pub use library::{LocalAudio, Saved, SavedItem, Sort, StoredSong};
 pub use playlists::{Playlist, PlaylistEntry};
-pub use stats::{Listen, Period, Ranking, Session, SongStat, Stat, Stats, Week, shades, ticks};
+pub use stats::{Diary, Heard, Listen, Period, Ranking, Session, SongStat, Stat, Stats, Week, shades, ticks};
 pub use store::SettingsFile;
 
 use kalulu_youtube::pages::Song;
