@@ -1,0 +1,276 @@
+import { Theme, Look } from "theme.slint";
+import { Icon, Label, Muted, IconButton, Button, ButtonGroup } from "widgets.slint";
+
+export struct Word {
+    text: string,
+    // Millisecondi.
+    start: int,
+    end: int,
+    space: bool,
+}
+
+export struct Verse {
+    text: string,
+    start: int,
+    end: int,
+    // Vuoto se si conosce solo il tempo della riga.
+    words: [Word],
+    translation: string,
+    romanized: string,
+    // Il coro sotto alla riga.
+    echo: string,
+    // 0 come vuole chi ascolta, 1 sinistra, 2 centro, 3 destra: nei duetti le voci si dividono.
+    side: int,
+    // Una pausa senza parole: tre pallini che si riempiono.
+    gap: bool,
+}
+
+export global Lyrics {
+    in property <[Verse]> verses;
+    // Le righe hanno i tempi: quella cantata si accende.
+    in property <bool> synced;
+    in property <int> line: -1;
+    // Punto del brano, aggiornato di continuo mentre si guarda il testo.
+    in property <int> now;
+    in-out property <bool> watched;
+    // Da dove viene il testo, e che cosa sta succedendo se non c'è.
+    in property <string> source;
+    in property <string> note: "Nessun testo per questo brano";
+    // Anticipo o ritardo scelto per il brano, in millisecondi.
+    in property <int> offset;
+
+    // 0 onda, 1 espressiva, 2 semplice, 3 nessuna.
+    in-out property <int> effect;
+    // Moltiplica la grandezza delle scritte.
+    in-out property <float> size: 1;
+    in-out property <bool> centered;
+    in-out property <bool> translate;
+    in-out property <bool> romanize;
+    in property <bool> translating;
+    callback seek(int);
+    callback shift(int);
+    callback refresh();
+    callback style-changed();
+    callback help-changed();
+    callback copy();
+}
+
+// Una parola che si colora mentre la si canta.
+component Sung inherits Rectangle {
+    in property <Word> word;
+    in property <length> size;
+    property <float> done: clamp((Lyrics.now - word.start) / max(1, word.end - word.start), 0, 1);
+    // Le parole tenute a lungo si alzano e si illuminano di più.
+    property <bool> held: Lyrics.effect == 1 && word.end - word.start > 700;
+    property <float> swell: root.held ? sin(root.done * 180deg) : 0;
+    property <length> lift: Lyrics.effect == 2 ? 0px : root.done > 0 ? -2px - root.swell * 3px : 0px;
+    animate lift { duration: 260ms; easing: ease-out; }
+    width: dim.preferred-width;
+    height: dim.preferred-height;
+    dim := Text {
+        x: 0; y: root.lift;
+        text: word.space ? word.text + " " : word.text;
+        font-size: root.size;
+        font-weight: 700;
+        color: Theme.on-surface.with-alpha(38%);
+    }
+    if root.swell > 0.05: Text {
+        x: 0; y: root.lift;
+        text: dim.text;
+        font-size: root.size;
+        font-weight: 700;
+        color: transparent;
+        stroke: Theme.primary.with-alpha(root.swell * 45%);
+        stroke-width: root.swell * 5px;
+    }
+    Rectangle {
+        x: 0; y: root.lift - 4px;
+        width: root.width * root.done;
+        height: root.height + 8px;
+        clip: true;
+        Text {
+            x: 0; y: 4px;
+            width: dim.preferred-width;
+            text: dim.text;
+            font-size: root.size;
+            font-weight: 700;
+            color: Theme.primary;
+        }
+    }
+}
+
+component Gap inherits HorizontalLayout {
+    in property <Verse> verse;
+    in property <bool> active;
+    property <float> done: root.active ? clamp((Lyrics.now - verse.start) / max(1, verse.end - verse.start), 0, 1) : 0;
+    spacing: 8px;
+    alignment: Lyrics.centered ? center : start;
+    height: root.active ? 40px : 14px;
+    animate height { duration: 300ms; easing: ease-out; }
+    for i in 3: Rectangle {
+        property <float> full: clamp(root.done * 3 - i, 0, 1);
+        width: 14px;
+        Rectangle {
+            width: root.active ? 9px + parent.full * 4px : 5px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.on-surface.with-alpha(28%).mix(Theme.primary, 1 - parent.full);
+        }
+    }
+}
+
+component VerseView inherits Rectangle {
+    in property <Verse> verse;
+    in property <int> index;
+    in property <length> size;
+    property <int> away: abs(root.index - Lyrics.line);
+    property <bool> active: Lyrics.synced && root.index == Lyrics.line;
+    property <bool> timed: verse.words.length > 0 && Lyrics.effect != 3;
+    property <TextHorizontalAlignment> align: verse.side == 3 ? right : verse.side == 2 || (verse.side == 0 && Lyrics.centered) ? center : left;
+    out property <bool> current: root.active;
+    height: column.preferred-height;
+    // Le righe lontane si spengono piano, come se fossero fuori fuoco.
+    opacity: !Lyrics.synced || root.active ? 1 : touch.has-hover ? 0.8 : max(0.16, 0.6 - root.away * 0.09);
+    animate opacity { duration: 350ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: verse.text;
+    accessible-action-default => { Lyrics.seek(root.index); }
+    if Lyrics.synced && touch.has-hover: Rectangle {
+        x: -14px; y: -8px;
+        width: root.width + 28px;
+        height: root.height + 16px;
+        border-radius: Theme.extra-small;
+        background: Theme.on-surface.with-alpha(6%);
+    }
+    column := VerticalLayout {
+        spacing: 4px;
+        x: verse.side == 3 ? root.width * 15% : 0px;
+        y: 0;
+        width: verse.side == 1 || verse.side == 3 ? root.width * 85% : root.width;
+        if verse.gap: Gap { verse: verse; active: root.active; }
+        if !verse.gap && root.timed: FlexboxLayout {
+            alignment: root.align == TextHorizontalAlignment.right ? end : root.align == TextHorizontalAlignment.center ? center : start;
+            for word in verse.words: Rectangle {
+                // Solo la riga cantata segue il tempo: le altre restano ferme e non costano niente.
+                width: still.preferred-width;
+                height: still.preferred-height;
+                still := Text {
+                    x: 0;
+                    text: word.space ? word.text + " " : word.text;
+                    font-size: root.size;
+                    font-weight: 700;
+                    color: root.active ? transparent : Theme.on-surface;
+                }
+                if root.active: Sung { x: 0; y: 0; word: word; size: root.size; }
+            }
+        }
+        if !verse.gap && !root.timed: Text {
+            text: verse.text;
+            font-size: root.size;
+            font-weight: 700;
+            wrap: word-wrap;
+            horizontal-alignment: root.align;
+            color: root.active ? Theme.primary : Theme.on-surface;
+            animate color { duration: 300ms; }
+        }
+        if verse.echo != "": Text { text: verse.echo; font-size: root.size * 62%; font-weight: 600; wrap: word-wrap; horizontal-alignment: root.align; color: Theme.on-surface.with-alpha(75%); }
+        if verse.romanized != "": Text { text: verse.romanized; font-size: root.size * 58%; font-weight: 500; wrap: word-wrap; horizontal-alignment: root.align; color: Theme.on-surface-variant; }
+        if verse.translation != "": Text { text: verse.translation; font-size: root.size * 62%; font-weight: 500; wrap: word-wrap; horizontal-alignment: root.align; color: Theme.tertiary; }
+    }
+    touch := TouchArea { enabled: Lyrics.synced; clicked => { Lyrics.seek(root.index); } }
+}
+
+// Il testo intero: la riga cantata resta al centro. Se lo si scorre a mano aspetta un po' prima di tornarci.
+export component LyricsView inherits Rectangle {
+    in property <length> size: 28px;
+    in property <length> side: 24px;
+    property <length> middle;
+    property <bool> free;
+    function follow() {
+        if !root.free && Lyrics.synced {
+            page.scroll-to({ x: 0px, y: max(0px, root.middle - page.height * 42%) }, ScrollBehavior.smooth);
+        }
+    }
+    clip: true;
+    Timer {
+        interval: 4s;
+        running: root.free;
+        triggered => { root.free = false; root.follow(); }
+    }
+    if Lyrics.verses.length == 0: VerticalLayout {
+        alignment: center;
+        spacing: 12px;
+        HorizontalLayout { alignment: center; Icon { width: 40px; height: 40px; source: @image-url("../assets/icons/lyrics.svg"); tint: Theme.on-surface-variant.with-alpha(50%); } }
+        Muted { text: Lyrics.note; font-size: 15px; horizontal-alignment: center; }
+    }
+    page := Flickable {
+        x: 0; y: 0;
+        width: root.width;
+        height: root.height;
+        content-width: self.width;
+        content-height: lines.preferred-height;
+        flicked => { root.free = true; }
+        lines := VerticalLayout {
+            width: page.width;
+            padding: root.side;
+            padding-top: Lyrics.synced ? page.height * 42% : root.side;
+            padding-bottom: Lyrics.synced ? page.height * 55% : root.side;
+            spacing: root.size * 72%;
+            alignment: start;
+            for verse[i] in Lyrics.verses: row := VerseView {
+                verse: verse;
+                index: i;
+                size: root.size * Lyrics.size;
+                function center() {
+                    if self.current { root.middle = self.y + self.height / 2; root.follow(); }
+                }
+                init => { self.center(); }
+                changed current => { self.center(); }
+                changed y => { self.center(); }
+            }
+            if Lyrics.verses.length > 0 && Lyrics.source != "": Muted { text: "Testo da " + Lyrics.source; }
+        }
+    }
+    if root.free && Lyrics.synced: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - 56px;
+        width: back.preferred-width;
+        height: 40px;
+        border-radius: 20px;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000060;
+        background: Theme.secondary-container;
+        back := Button { text: "Torna alla riga"; tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { root.free = false; root.follow(); } }
+    }
+}
+
+// Comandi del testo: traduzione, pronuncia, grandezza, anticipo.
+export component LyricsTools inherits FlexboxLayout {
+    spacing: 4px;
+    cross-axis-alignment: center;
+    IconButton { label: "Traduci"; selected: Lyrics.translate; icon: @image-url("../assets/icons/globe.svg"); clicked => { Lyrics.translate = !Lyrics.translate; Lyrics.help-changed(); } }
+    IconButton { label: "Pronuncia"; selected: Lyrics.romanize; icon: @image-url("../assets/icons/mic.svg"); clicked => { Lyrics.romanize = !Lyrics.romanize; Lyrics.help-changed(); } }
+    IconButton { label: "Al centro"; selected: Lyrics.centered; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Lyrics.centered = !Lyrics.centered; Lyrics.style-changed(); } }
+    IconButton { label: "Più piccolo"; enabled: Lyrics.size > 0.65; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 0.1; Lyrics.style-changed(); } }
+    IconButton { label: "Più grande"; enabled: Lyrics.size < 1.75; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 0.1; Lyrics.style-changed(); } }
+    IconButton { label: "Cerca di nuovo"; icon: @image-url("../assets/icons/history.svg"); clicked => { Lyrics.refresh(); } }
+    if Lyrics.synced: Button { text: "−"; icon: @image-url("../assets/icons/back.svg"); clicked => { Lyrics.shift(-250); } }
+    if Lyrics.synced: Muted { text: (Lyrics.offset > 0 ? "+" : "") + Lyrics.offset / 1000 + " s"; height: 40px; }
+    if Lyrics.synced: Button { text: "+"; icon: @image-url("../assets/icons/forward.svg"); clicked => { Lyrics.shift(250); } }
+}
+
+export component LyricsLook inherits VerticalLayout {
+    spacing: 12px;
+    Label { text: "Effetto delle parole"; font-size: 16px; font-weight: 600; }
+    Flickable {
+        height: 40px;
+        content-width: effects.preferred-width;
+        content-height: 40px;
+        effects := ButtonGroup {
+            width: self.preferred-width;
+            options: ["Onda", "Espressivo", "Semplice", "Nessuno"];
+            selected <=> Lyrics.effect;
+            chosen => { Lyrics.style-changed(); }
+        }
+    }
+}

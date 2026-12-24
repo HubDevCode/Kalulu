@@ -1,0 +1,104 @@
+//! Quanto e che cosa si ascolta.
+
+use super::*;
+use kalulu_data::Stats as Numbers;
+
+const SHOWN: usize = 10;
+
+pub(super) fn connect(app: &App) {
+    app.global::<Stats>().on_load(|| with(|e| e.load_stats()));
+}
+
+/// Un tempo a parole: `3 h 20 min`.
+fn lasting(ms: i64) -> String {
+    let minutes = ms / 60_000;
+    if minutes >= 60 { format!("{} h {} min", minutes / 60, minutes % 60) } else { format!("{minutes} min") }
+}
+
+/// Ogni valore rispetto al più grande.
+fn relative(values: impl Iterator<Item = u32> + Clone) -> Vec<f32> {
+    let top = values.clone().max().unwrap_or(0).max(1) as f32;
+    values.map(|v| v as f32 / top).collect()
+}
+
+/// `2026-12-24` come `24/12`.
+fn short_day(day: &str) -> String {
+    let mut parts = day.split('-').skip(1);
+    let (month, day) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+    format!("{day}/{month}")
+}
+
+impl Engine {
+    fn load_stats(&self) {
+        let Some(app) = self.app.upgrade() else { return };
+        let days = match app.global::<Stats>().get_period() {
+            0 => Some(7),
+            1 => Some(30),
+            2 => Some(365),
+            _ => None,
+        };
+        let data = self.data.clone();
+        work(
+            move || {
+                let now = kalulu_data::now_ms();
+                data.stats(days.map_or(0, |d| now - d * DAY_MS), now + 1).unwrap_or_default()
+            },
+            |e, numbers| e.show_stats(numbers),
+        );
+    }
+
+    fn show_stats(&self, n: Numbers) {
+        self.ui(|app| {
+            let stats = app.global::<Stats>();
+            stats.set_time(lasting(n.heard_ms).into());
+            stats.set_plays(n.plays.to_string().into());
+            stats.set_streak(lasting(n.longest_session.map_or(0, |s| s.heard_ms)).into());
+            let hour = (0..24).filter(|h| n.hours[*h] > 0).max_by_key(|h| n.hours[*h]);
+            stats.set_favourite_hour(hour.map_or("–".into(), |h| format!("{h}:00")).into());
+            stats.set_hours(list(relative(n.hours.iter().copied())));
+            stats.set_days(list(relative(n.days.iter().map(|d| d.1))));
+            stats.set_first_day(n.days.first().map(|d| short_day(&d.0)).unwrap_or_default().into());
+            stats.set_last_day(n.days.last().map(|d| short_day(&d.0)).unwrap_or_default().into());
+            let note = |plays: u32, ms: i64| -> SharedString {
+                format!("{plays} {} · {}", if plays == 1 { "ascolto" } else { "ascolti" }, lasting(ms)).into()
+            };
+            let top = n.songs.first().map_or(1, |s| s.heard_ms.max(1)) as f32;
+            let songs = n.songs.iter().take(SHOWN).map(|s| {
+                self.ask(&s.song);
+                Ranked { song: self.song(&s.song), note: note(s.plays, s.heard_ms), part: s.heard_ms as f32 / top }
+            });
+            stats.set_songs(list(songs.collect()));
+            let ranking = |all: &[kalulu_data::Stat], found: &dyn Fn(&kalulu_data::Stat, String) -> Found| {
+                let top = all.first().map_or(1, |s| s.heard_ms.max(1)) as f32;
+                let rows = all.iter().take(SHOWN).map(|s| Ranked {
+                    song: match &s.id {
+                        Some(id) => self.item(&found(s, id.clone())).song,
+                        None => self.look("", &s.name, String::new(), s.thumbnail.as_deref()),
+                    },
+                    note: note(s.plays, s.heard_ms),
+                    part: s.heard_ms as f32 / top,
+                });
+                list(rows.collect())
+            };
+            stats.set_artists(ranking(&n.artists, &|s, id| {
+                Found::Artist(yt::Artist { id, title: s.name.clone(), thumbnail: s.thumbnail.clone(), ..Default::default() })
+            }));
+            stats.set_albums(ranking(&n.albums, &|s, id| {
+                Found::Album(yt::Album { id, title: s.name.clone(), thumbnail: s.thumbnail.clone(), ..Default::default() })
+            }));
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_are_easy_to_read() {
+        assert_eq!([59_000, 3_540_000, 12_000_000].map(lasting), ["0 min", "59 min", "3 h 20 min"]);
+        assert_eq!(short_day("2026-12-24"), "24/12");
+        assert_eq!(relative([0, 2, 4].into_iter()), [0.0, 0.5, 1.0]);
+        assert_eq!(relative([0, 0].into_iter()), [0.0, 0.0]);
+    }
+}

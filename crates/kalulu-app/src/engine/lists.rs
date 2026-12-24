@@ -1,0 +1,569 @@
+//! Menu, playlist, coda, scarichi e avvisi.
+
+use super::*;
+use kalulu_files::downloads::State as Kept;
+use kalulu_home::filter::{self, Hidden};
+
+pub(super) type Undo = Box<dyn FnOnce(&Rc<Engine>)>;
+
+pub(super) fn connect(app: &App) {
+    let (player, nav, lists) = (app.global::<Player>(), app.global::<Nav>(), app.global::<Lists>());
+    player.on_jump(|by| {
+        with(|e| {
+            let at = e.player.position();
+            let to = at.ms.saturating_add_signed(i64::from(by) * 1000).min(at.duration_ms);
+            e.player.seek(to);
+        })
+    });
+    player.on_move(|from, to| with(|e| e.player.move_song(from.max(0) as usize, to.max(0) as usize)));
+    player.on_remove(|at| {
+        with(|e| {
+            let removed = e.player.remove(vec![at.max(0) as usize]);
+            e.toast_with("Tolto dalla coda", "Annulla", move |e| {
+                if let Ok(removal) = removed.recv_timeout(Duration::from_secs(1)) {
+                    e.player.restore(removal);
+                }
+            });
+        })
+    });
+    player.on_clear(|| with(|e| e.player.clear_upcoming()));
+
+    nav.on_menu_opened(|| with(|e| e.menu_opened()));
+    nav.on_act(|action| with(|e| e.act(action)));
+    nav.on_undo(|| {
+        with(|e| {
+            let undo = e.undo.take();
+            if let Some(undo) = undo {
+                undo(e);
+            }
+        })
+    });
+
+    lists.on_add_to(|id| with(|e| e.add_to(&id)));
+    lists.on_create(|name| {
+        with(|e| {
+            let name = name.trim().to_owned();
+            if let (false, Some(id)) = (name.is_empty(), log("playlist", e.data.create_playlist(name.trim(), &[]))) {
+                e.add_to(&id);
+            }
+        })
+    });
+    lists.on_rename(|name| with(|e| e.rename(name.trim())));
+    lists.on_play(|at| {
+        with(|e| {
+            let songs = e.data.downloaded_songs(Sort::Added).unwrap_or_default();
+            e.player.play(songs.into_iter().map(|s| s.song).collect(), at.max(0) as usize, None);
+        })
+    });
+    lists.on_cancel(|id| with(|e| e.downloads.remove(&id)));
+    lists.on_retry(|| with(|e| e.downloads.retry(None)));
+    lists.on_pause(|| {
+        with(|e| {
+            e.ui(|app| {
+                let lists = app.global::<Lists>();
+                lists.set_paused(!lists.get_paused());
+                e.downloads.pause(lists.get_paused());
+            })
+        })
+    });
+    lists.on_save_opened(|| with(|e| e.keep_opened()));
+}
+
+fn quantity(songs: usize) -> String {
+    if songs == 1 { "1 brano".into() } else { format!("{songs} brani") }
+}
+
+fn size(bytes: u64) -> String {
+    let mega = bytes as f64 / 1e6;
+    if mega >= 1000.0 { format!("{:.1} GB", mega / 1000.0).replace('.', ",") } else { format!("{mega:.0} MB") }
+}
+
+/// L'indirizzo da mandare a qualcuno.
+fn address(place: &Place) -> Option<String> {
+    use kalulu_spotify::Source as From;
+    const MUSIC: &str = "https://music.youtube.com";
+    const SPOTIFY: &str = "https://open.spotify.com";
+    Some(match place {
+        Place::Here(Found::Song(s) | Found::Episode(s)) if s.id.starts_with("local_") => return None,
+        Place::Here(Found::Song(s) | Found::Episode(s)) => format!("{MUSIC}/watch?v={}", s.id),
+        Place::Here(Found::Album(a)) => match &a.playlist_id {
+            Some(list) => format!("{MUSIC}/playlist?list={list}"),
+            None => format!("{MUSIC}/browse/{}", a.id),
+        },
+        Place::Here(Found::Artist(a)) => format!("{MUSIC}/channel/{}", a.id),
+        Place::Here(Found::Playlist(yt::Playlist { id, .. }) | Found::Podcast(yt::Podcast { id, .. })) => {
+            format!("{MUSIC}/playlist?list={}", id.strip_prefix("VL").unwrap_or(id))
+        }
+        Place::Track(t) => format!("{SPOTIFY}/track/{}", t.id),
+        Place::Spotify(From::Playlist(id), _) => format!("{SPOTIFY}/playlist/{id}"),
+        Place::Spotify(From::Album(id), _) => format!("{SPOTIFY}/album/{id}"),
+        Place::Spotify(From::Artist(id), _) => format!("{SPOTIFY}/artist/{id}"),
+        Place::Here(Found::Link(_)) | Place::Spotify(..) | Place::Folder(_) => return None,
+    })
+}
+
+impl Engine {
+    // Avvisi
+
+    pub(super) fn toast(&self, text: &str) {
+        self.undo.take();
+        self.show_toast(text, "");
+    }
+
+    pub(super) fn toast_with(&self, text: &str, action: &str, job: impl FnOnce(&Rc<Engine>) + 'static) {
+        self.undo.replace(Some(Box::new(job)));
+        self.show_toast(text, action);
+    }
+
+    fn show_toast(&self, text: &str, action: &str) {
+        if text.is_empty() {
+            return;
+        }
+        self.ui(|app| {
+            let nav = app.global::<Nav>();
+            nav.set_toast(text.into());
+            nav.set_toast_action(action.into());
+            nav.set_toasts(nav.get_toasts().wrapping_add(1));
+        });
+    }
+
+    pub(super) fn copy(&self, text: &str, done: &str) {
+        self.ui(|app| app.invoke_copy_text(text.into()));
+        self.toast(done);
+    }
+
+    // Menu
+
+    fn subject(&self) -> Option<Item> {
+        Some(self.app.upgrade()?.global::<Nav>().get_subject())
+    }
+
+    /// Che cosa si può fare con ciò su cui si è aperto il menu.
+    fn menu_opened(&self) {
+        let Some(item) = self.subject() else { return };
+        let place = self.place(&item);
+        let found = if let Place::Here(found) = &place { Some(found) } else { None };
+        let song = found.and_then(Found::song);
+        let id = song.map(|s| s.id.as_str()).unwrap_or_default();
+        let own = self.own_playlist(&place);
+        let saved = found.and_then(saved_item);
+        let opened = self.opened.borrow();
+        let about = About {
+            liked: self.data.is_liked(id).unwrap_or(false),
+            downloaded: match (song, &place) {
+                (Some(_), _) => self.downloads.state(id) != Kept::None,
+                (None, Place::Spotify(source, _)) => self.spotify_downloads.is_kept(source),
+                _ => self.downloads.is_kept(&item.song.id),
+            },
+            pinned: found.is_some_and(|f| self.data.is_pinned(f.id()).unwrap_or(false)),
+            saved: saved.as_ref().is_some_and(|i| self.data.is_saved(i).unwrap_or(false)),
+            can_save: saved.is_some(),
+            own: own.is_some(),
+            inside: song.is_some()
+                && opened.place.as_ref().is_some_and(|p| self.own_playlist(p).is_some())
+                && opened.songs.iter().any(|s| s.id == id),
+            has_artist: song.is_some_and(|s| s.artists.iter().any(|a| a.id.is_some()))
+                || matches!(found, Some(Found::Album(a)) if a.artists.iter().any(|a| a.id.is_some())),
+            has_album: song.and_then(|s| s.album.as_ref()).is_some_and(|a| a.id.is_some()),
+        };
+        let has = self.data.playlists_with(id).unwrap_or_default();
+        let choices = self.data.playlists(false).unwrap_or_default().into_iter().map(|p| Choice {
+            has: has.contains(&p.id),
+            id: p.id.into(),
+            name: p.name.into(),
+            note: quantity(p.song_count as usize).into(),
+        });
+        self.ui(|app| {
+            app.global::<Nav>().set_about(about);
+            app.global::<Lists>().set_playlists(list(choices.collect()));
+        });
+    }
+
+    /// Il codice, se è una playlist fatta qui.
+    fn own_playlist(&self, place: &Place) -> Option<String> {
+        let Place::Here(Found::Playlist(p)) = place else { return None };
+        self.data.playlist(&p.id).ok().flatten().map(|p| p.id)
+    }
+
+    fn act(self: &Rc<Self>, action: Action) {
+        let Some(item) = self.subject() else { return };
+        let place = self.place(&item);
+        let found = if let Place::Here(found) = &place { Some(found.clone()) } else { None };
+        let song = found.as_ref().and_then(Found::song).cloned();
+        match action {
+            Action::Play => self.start_item(&item),
+            Action::Shuffle => self.gather(&item, |e, songs| e.play_shuffled(songs)),
+            Action::Radio => self.gather(&item, |e, songs| {
+                if let Some(song) = songs.into_iter().next() {
+                    e.player.play_radio(song);
+                }
+            }),
+            Action::PlayNext => self.gather(&item, |e, songs| {
+                e.toast(&format!("Dopo questo: {}", quantity(songs.len())));
+                e.player.play_next(songs);
+            }),
+            Action::Enqueue => self.gather(&item, |e, songs| {
+                e.toast(&format!("In coda: {}", quantity(songs.len())));
+                e.player.add_to_queue(songs);
+            }),
+            Action::Like => self.gather(&item, |e, songs| songs.first().into_iter().for_each(|s| e.like(s))),
+            Action::Download => self.download(&item, &place),
+            Action::Share => match address(&place) {
+                Some(address) => self.copy(&address, "Collegamento copiato"),
+                None => self.toast("Questo non ha un collegamento"),
+            },
+            Action::Artist => {
+                let artists = match &found {
+                    Some(Found::Album(a)) => a.artists.clone(),
+                    _ => song.map(|s| s.artists).unwrap_or_default(),
+                };
+                if let Some(yt::ArtistRef { id: Some(id), name }) = artists.into_iter().find(|a| a.id.is_some()) {
+                    self.show(Found::Artist(yt::Artist { id, title: name, ..Default::default() }));
+                }
+            }
+            Action::Album => {
+                if let Some(yt::AlbumRef { id: Some(id), name }) = song.as_ref().and_then(|s| s.album.clone()) {
+                    let thumbnail = song.and_then(|s| s.thumbnail);
+                    self.show(Found::Album(yt::Album { id, title: name, thumbnail, ..Default::default() }));
+                }
+            }
+            Action::Pin => match found {
+                Some(found) if self.data.is_pinned(found.id()).unwrap_or(false) => {
+                    log("accesso rapido", self.home.unpin(found.id()));
+                    self.toast("Tolto dall'accesso rapido");
+                }
+                Some(found) => {
+                    log("accesso rapido", self.home.pin(&found));
+                    self.toast("Lo trovi in cima alla home");
+                }
+                None => self.toast("Le cose di Spotify non si possono fissare"),
+            },
+            Action::Hide => {
+                let hidden = found.is_some_and(|f| filter::hide_from_home(&self.data, &f).unwrap_or(false));
+                self.home.contents_changed();
+                self.toast(if hidden { "Non comparirà più nella home" } else { "Si possono nascondere solo artisti e podcast" });
+            }
+            Action::BlockSong => {
+                let Some(song) = song else { return };
+                log("non mi piace", self.votes.set_disliked(&song, true));
+                self.blocks_changed();
+                self.toast_with("Non te lo consiglio più", "Annulla", move |e| {
+                    log("non mi piace", e.votes.set_disliked(&song, false));
+                    e.blocks_changed();
+                });
+            }
+            Action::BlockArtist => {
+                let artist = match (found, song) {
+                    (_, Some(song)) => song.artists.into_iter().find_map(|a| Some((a.id?, a.name))),
+                    (Some(Found::Artist(a)), _) => Some((a.id, a.title)),
+                    (Some(Found::Album(a)), _) => a.artists.into_iter().find_map(|a| Some((a.id?, a.name))),
+                    _ => None,
+                };
+                let Some((id, name)) = artist else { return };
+                log("artista", filter::block_artist(&self.data, &Hidden { id: id.clone(), name: name.clone(), ..Default::default() }));
+                self.blocks_changed();
+                self.toast_with(&format!("Non ti consiglio più {name}"), "Annulla", move |e| {
+                    log("artista", filter::unblock_artist(&e.data, &id));
+                    e.blocks_changed();
+                });
+            }
+            Action::Save => {
+                if let Some(item) = found.as_ref().and_then(saved_item) {
+                    self.switch_saved(&item);
+                }
+            }
+            Action::Delete => {
+                let Some(id) = self.own_playlist(&place) else { return };
+                let (kept, songs) = (self.data.playlist(&id).ok().flatten(), self.playlist_songs(&id));
+                log("playlist", self.data.delete_playlist(&id));
+                self.playlists_changed();
+                let was_open = self.opened.borrow().place.as_ref() == Some(&place);
+                if was_open {
+                    self.ui(|app| app.global::<Nav>().invoke_back());
+                }
+                self.toast_with("Playlist eliminata", "Annulla", move |e| {
+                    if let Some(kept) = kept {
+                        log("playlist", e.data.put_playlist(&kept, Some(&songs)));
+                        e.playlists_changed();
+                    }
+                });
+            }
+            Action::Remove => {
+                let list = self.opened.borrow().place.as_ref().and_then(|p| self.own_playlist(p));
+                let (Some(list), Some(song)) = (list, song) else { return };
+                let entries = self.data.playlist_songs(&list).unwrap_or_default();
+                let Some(entry) = entries.iter().find(|e| e.song.id == song.id) else { return };
+                log("playlist", self.data.remove_from_playlist(&list, &[entry.entry]));
+                self.playlists_changed();
+                self.reopen();
+                self.toast_with("Tolto dalla playlist", "Annulla", move |e| {
+                    log("playlist", e.data.add_to_playlist(&list, &[song], false));
+                    e.playlists_changed();
+                    e.reopen();
+                });
+            }
+            Action::Details => self.show_details(song),
+        }
+    }
+
+    fn show(&self, found: Found) {
+        let item = self.item(&found);
+        self.ui(|app| app.global::<Nav>().invoke_show(item));
+    }
+
+    fn play_shuffled(&self, songs: Vec<yt::Song>) {
+        // Se il casuale resta acceso da una coda all'altra lo è già.
+        let kept = self.saved.borrow().player.keep_shuffle && self.state.borrow().queue.is_shuffled();
+        let start = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
+        let start = start % songs.len().max(1);
+        self.player.play(songs, start, None);
+        if !kept {
+            self.player.toggle_shuffle();
+        }
+    }
+
+    pub(super) fn like(&self, song: &yt::Song) {
+        let liked = !self.data.is_liked(&song.id).unwrap_or(false);
+        log("mi piace", self.votes.set_liked(song, liked));
+        if *self.playing.borrow() == song.id {
+            self.ui(|app| app.global::<Player>().set_liked(liked));
+        }
+        if liked && self.saved.borrow().download_likes {
+            self.downloads.add(std::slice::from_ref(song));
+        }
+        self.load_library();
+        self.toast(if liked { "Aggiunto ai brani che ti piacciono" } else { "Tolto dai brani che ti piacciono" });
+    }
+
+    pub(super) fn blocks_changed(&self) {
+        self.home.contents_changed();
+        self.count_blocks();
+    }
+
+    fn show_details(&self, song: Option<yt::Song>) {
+        let Some(song) = song else { return };
+        let mut facts = vec![("Titolo", song.title.clone()), ("Artista", song.artist_names())];
+        let mut add = |name, value: Option<String>| facts.extend(value.filter(|v| !v.is_empty()).map(|v| (name, v)));
+        add("Album", song.album.as_ref().map(|a| a.name.clone()));
+        add("Durata", song.duration.map(|d| tone::clock(d.into())));
+        add("Ascolti", song.plays.clone());
+        let file = self.data.local_audio(&song.id).ok().flatten();
+        if *self.playing.borrow() == song.id {
+            add("Qualità", self.state.borrow().quality.as_ref().map(|(kind, bits)| format!("{kind} · {} kbps", bits / 1000)));
+        }
+        add("File", file.map(|f| f.path.display().to_string()));
+        add("Codice", Some(song.id));
+        let facts = facts.into_iter().map(|(name, value)| Fact { name: name.into(), value: value.into() });
+        self.ui(|app| {
+            app.global::<Lists>().set_facts(list(facts.collect()));
+            app.global::<Nav>().set_dialog(Dialog::Details);
+        });
+    }
+
+    // Playlist
+
+    fn playlist_songs(&self, id: &str) -> Vec<yt::Song> {
+        self.data.playlist_songs(id).unwrap_or_default().into_iter().map(|e| e.song).collect()
+    }
+
+    fn add_to(self: &Rc<Self>, id: &str) {
+        let Some(item) = self.subject() else { return };
+        let id = id.to_owned();
+        self.gather(&item, move |e, songs| {
+            let Some(added) = log("playlist", e.data.add_to_playlist(&id, &songs, true)) else { return };
+            e.playlists_changed();
+            let name = e.data.playlist(&id).ok().flatten().map(|p| p.name).unwrap_or_default();
+            if added.is_empty() {
+                return e.toast(&format!("In {name} c'è già"));
+            }
+            e.toast_with(&format!("Aggiunto a {name}: {}", quantity(added.len())), "Annulla", move |e| {
+                log("playlist", e.data.remove_from_playlist(&id, &added));
+                e.playlists_changed();
+            });
+        });
+    }
+
+    fn rename(&self, name: &str) {
+        let Some(item) = self.subject().filter(|_| !name.is_empty()) else { return };
+        let Some(id) = self.own_playlist(&self.place(&item)) else { return };
+        if let Some(playlist) = self.data.playlist(&id).ok().flatten() {
+            let playlist = kalulu_data::Playlist { name: name.into(), ..playlist };
+            log("playlist", self.data.put_playlist(&playlist, None));
+        }
+        self.ui(|app| {
+            let nav = app.global::<Nav>();
+            let mut open = nav.get_item();
+            if open.song.id == item.song.id {
+                open.song.title = name.into();
+                nav.set_item(open);
+            }
+        });
+        self.playlists_changed();
+    }
+
+    fn playlists_changed(&self) {
+        self.load_library();
+        // Una playlist tenuta scaricata prende anche i brani nuovi.
+        for (id, kept) in self.downloads.kept_lists() {
+            if self.data.playlist(&id).ok().flatten().is_some() {
+                self.downloads.keep_list(&id, &kept.title, &self.playlist_songs(&id));
+            }
+        }
+    }
+
+    // Scarichi
+
+    fn download(self: &Rc<Self>, item: &Item, place: &Place) {
+        if let Place::Here(found) = place
+            && let Some(song) = found.song()
+        {
+            if self.downloads.state(&song.id) == Kept::None {
+                self.downloads.add(std::slice::from_ref(song));
+                self.toast("Lo scarico");
+            } else {
+                self.downloads.remove(&song.id);
+                self.toast("Scarico tolto");
+            }
+            return;
+        }
+        if let Place::Track(_) = place {
+            return self.gather(item, |e, songs| {
+                e.downloads.add(&songs);
+                e.toast("Lo scarico");
+            });
+        }
+        self.keep(place, &item.song.title);
+    }
+
+    fn keep(self: &Rc<Self>, place: &Place, title: &str) {
+        if let Place::Spotify(source, _) = place {
+            let (all, source, title) = (self.spotify_downloads.clone(), source.clone(), title.to_owned());
+            let kept = all.is_kept(&source);
+            self.toast(if kept { "Scarichi tolti" } else { "Cerco i brani e li scarico" });
+            return work(
+                move || {
+                    if kept {
+                        all.release(&source, true);
+                    } else {
+                        log("scarichi", all.keep(&source, &title));
+                    }
+                },
+                |e, ()| {
+                    e.show_kept();
+                    e.show_downloads();
+                },
+            );
+        }
+        let Place::Here(found) = place else { return };
+        let (id, title) = (key(found), title.to_owned());
+        if self.downloads.is_kept(&id) {
+            self.downloads.drop_list(&id);
+            self.show_kept();
+            return self.toast("Scarichi tolti");
+        }
+        self.gather_place(place.clone(), move |e, songs| {
+            e.downloads.keep_list(&id, &title, &songs);
+            e.show_kept();
+            e.toast(&format!("Scarico {}", quantity(songs.len())));
+        });
+    }
+
+    fn keep_opened(self: &Rc<Self>) {
+        let place = self.opened.borrow().place.clone();
+        let title = self.app.upgrade().map(|app| app.global::<Nav>().get_item().song.title).unwrap_or_default();
+        if let Some(place) = place {
+            self.keep(&place, &title);
+        }
+    }
+
+    /// Se la pagina aperta si tiene scaricata, e a che punto è.
+    pub(super) fn show_kept(&self) {
+        let opened = self.opened.borrow();
+        let kept = match &opened.place {
+            Some(Place::Spotify(source, _)) => self.spotify_downloads.is_kept(source),
+            Some(Place::Here(found)) => self.downloads.is_kept(&key(found)),
+            _ => false,
+        };
+        let progress = if kept { self.downloads.progress_of(&opened.songs) } else { 0.0 };
+        self.ui(|app| {
+            let lists = app.global::<Lists>();
+            lists.set_opened_kept(kept);
+            lists.set_opened_progress(progress);
+        });
+    }
+
+    pub(super) fn follow_downloads(&self) {
+        let changes = self.downloads.subscribe();
+        std::thread::spawn(move || {
+            while changes.recv().is_ok() {
+                // Mentre si scarica ne arrivano tante: si ridisegna ogni tanto.
+                std::thread::sleep(Duration::from_millis(400));
+                while changes.try_recv().is_ok() {}
+                on_screen(|e| {
+                    e.show_downloads();
+                    e.show_kept();
+                });
+            }
+        });
+    }
+
+    pub(super) fn show_downloads(&self) {
+        let (downloads, data) = (self.downloads.clone(), self.data.clone());
+        work(
+            move || (downloads.active(), data.downloaded_songs(Sort::Added).unwrap_or_default(), downloads.size()),
+            |e, (active, ready, bytes)| {
+                let loading = active.into_iter().map(|(song, state)| {
+                    e.ask(&song);
+                    let (progress, failed) = match state {
+                        Kept::Running(part) => (part, String::new()),
+                        Kept::Failed(why) => (0.0, why),
+                        _ => (0.0, String::new()),
+                    };
+                    Loading { song: e.song(&song), progress, failed: failed.into() }
+                });
+                let loading = list(loading.collect());
+                let ready: Vec<yt::Song> = ready.into_iter().map(|s| s.song).collect();
+                e.ui(|app| {
+                    let lists = app.global::<Lists>();
+                    lists.set_loading(loading);
+                    if lists.get_ready().row_count() != ready.len() {
+                        e.load_library();
+                    }
+                    lists.set_ready(e.songs(&ready));
+                    lists.set_space(size(bytes).into());
+                });
+            },
+        );
+    }
+}
+
+pub(super) fn saved_item(found: &Found) -> Option<SavedItem> {
+    match found {
+        Found::Album(a) => Some(SavedItem::Album(a.clone())),
+        Found::Artist(a) => Some(SavedItem::Artist(a.clone())),
+        Found::Podcast(p) => Some(SavedItem::Podcast(p.clone())),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_open_the_right_page() {
+        let song = |id: &str| Place::Here(Found::Song(yt::Song { id: id.into(), ..Default::default() }));
+        assert_eq!(address(&song("abc")).unwrap(), "https://music.youtube.com/watch?v=abc");
+        assert_eq!(address(&song("local_12")), None);
+        let list = Place::Here(Found::Playlist(yt::Playlist { id: "VLPL1".into(), ..Default::default() }));
+        assert_eq!(address(&list).unwrap(), "https://music.youtube.com/playlist?list=PL1");
+        let album = Place::Spotify(kalulu_spotify::Source::Album("x".into()), Default::default());
+        assert_eq!(address(&album).unwrap(), "https://open.spotify.com/album/x");
+    }
+
+    #[test]
+    fn sizes_and_quantities_are_in_italian() {
+        assert_eq!([size(4_200_000), size(2_340_000_000)], ["4 MB", "2,3 GB"]);
+        assert_eq!([quantity(1), quantity(3)], ["1 brano", "3 brani"]);
+    }
+}

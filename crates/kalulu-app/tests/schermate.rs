@@ -1,6 +1,6 @@
 //! Disegna le schermate in PNG senza aprire finestre: `target/schermate/*.png`.
 
-use kalulu_app::{Catalog, CoverStyle, Look, Nav, Page, Player};
+use kalulu_app::{Catalog, CoverStyle, Dialog, Look, Nav, Page, Player};
 use slint::{
     ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
     platform::{
@@ -62,12 +62,48 @@ fn schermate() {
         nav.set_page(page);
         shot(name);
     }
+    for (name, page) in [
+        ("coda", Page::Queue),
+        ("equalizzatore", Page::Equalizer),
+        ("podcast", Page::Podcasts),
+        ("ascolti", Page::Stats),
+        ("insieme", Page::Together),
+        ("scaricati", Page::Downloads),
+    ] {
+        nav.set_page(page);
+        shot(name);
+    }
+    app.global::<kalulu_app::Together>().set_phase(2);
+    app.global::<kalulu_app::Together>().set_host(true);
+    nav.set_page(Page::Together);
+    shot("insieme-stanza");
     nav.invoke_show(album.clone());
     shot("album");
+    nav.invoke_open_menu_at(album.clone(), 700.0, 200.0);
+    shot("menu");
+    nav.set_menu(false);
+    for (name, dialog) in [
+        ("timer", Dialog::Sleep),
+        ("velocita", Dialog::Tempo),
+        ("playlist", Dialog::Playlist),
+        ("spotify", Dialog::Spotify),
+        ("lastfm", Dialog::Lastfm),
+    ] {
+        nav.set_dialog(dialog);
+        shot(&format!("riquadro-{name}"));
+    }
+    nav.set_dialog(Dialog::None);
+    nav.set_toast("Aggiunto a Corsa: 1 brano".into());
+    nav.set_toast_action("Annulla".into());
+    shot("avviso");
+    nav.set_toast("".into());
     nav.set_page(Page::Dj);
     shot("dj");
     nav.set_page(Page::Settings);
     shot("impostazioni");
+    window.set_size(PhysicalSize::new(SIZE.0, 3600));
+    shot("impostazioni-intere");
+    window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
     nav.set_setup(true);
     for step in 0..5 {
         nav.set_setup_step(step);
@@ -106,6 +142,11 @@ fn schermate() {
         ("libreria", Page::Library),
         ("dj", Page::Dj),
         ("impostazioni", Page::Settings),
+        ("coda", Page::Queue),
+        ("equalizzatore", Page::Equalizer),
+        ("ascolti", Page::Stats),
+        ("insieme", Page::Together),
+        ("scaricati", Page::Downloads),
     ] {
         nav.invoke_go(page);
         shot(&format!("mobile-{name}"));

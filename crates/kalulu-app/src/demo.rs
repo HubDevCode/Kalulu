@@ -1,7 +1,7 @@
 //! Brani, testi e forme d'onda inventati, per le immagini delle schermate.
 
-use crate::{App, Catalog, DeckInfo, Item, Kind, Mixing, Player, Row, Song, mixing, recolor};
-use slint::{Color, ComponentHandle, ModelRc, VecModel};
+use crate::*;
+use slint::{ModelRc, VecModel};
 
 const SONGS: [(&str, &str, u32, u32); 12] = [
     ("Luci di mezzanotte", "Vera Nova", 0xd9583a, 0x3a1420),
@@ -90,7 +90,7 @@ pub fn fill(app: &App) {
         recolor(&app, player.get_song().tint);
     });
     let all = ModelRc::new(VecModel::from(songs.to_vec()));
-    catalog.set_quick(all.clone());
+    catalog.set_quick(catalog.get_library());
     catalog.set_picks(all.clone());
     catalog.set_songs(all.clone());
     catalog.set_related(catalog.get_sections());
@@ -98,8 +98,8 @@ pub fn fill(app: &App) {
     player.set_playing(true);
     player.set_progress(0.38);
     player.set_seconds(164);
-    player.set_synced(true);
-    player.set_lyrics(ModelRc::new(VecModel::from(LYRICS.map(Into::into).to_vec())));
+    lyrics(app);
+    more(app, &songs);
     let deck = |tempo: &str, key: &str, clock: &str, chip, seed, mark| DeckInfo {
         tempo: tempo.into(),
         key: key.into(),
@@ -117,6 +117,107 @@ pub fn fill(app: &App) {
     player.set_mix_title("Mix a tempo · 124 → 126 BPM · 8A → 9A · 64 battiti".into());
     player.set_mix_note("I bassi si scambiano a metà, poi il brano che esce si assottiglia".into());
     recolor(app, songs[0].tint);
+}
+
+fn list<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(rows.into_iter().collect::<Vec<_>>()))
+}
+
+fn lyrics(app: &App) {
+    let ui = app.global::<Lyrics>();
+    let verses = LYRICS.iter().enumerate().map(|(i, text)| {
+        let (start, count) = (i as i32 * 4000, text.split(' ').count() as i32);
+        let word = |(n, w): (usize, &str)| Word {
+            text: w.into(),
+            start: start + n as i32 * 3600 / count,
+            end: start + (n as i32 + 1) * 3600 / count,
+            space: true,
+        };
+        Verse {
+            text: (*text).into(),
+            start,
+            end: start + 3600,
+            words: list(text.split(' ').enumerate().map(word)),
+            translation: if i == 3 { "and the night answers me".into() } else { Default::default() },
+            echo: if i == 4 { "(ancora un altro giro)".into() } else { Default::default() },
+            ..Default::default()
+        }
+    });
+    ui.set_verses(list(verses));
+    ui.set_synced(true);
+    ui.set_line(3);
+    ui.set_now(14_100);
+    ui.set_source("LrcLib".into());
+}
+
+/// Equalizzatore, scarichi, statistiche e stanza inventati.
+fn more(app: &App, songs: &[Song]) {
+    let sound = app.global::<Sound>();
+    sound.set_levels(list((0..18).map(|i| 0.25 + 0.6 * ((i as f32 * 0.9).sin().abs() * (1.0 - i as f32 / 26.0)))));
+    sound.set_equalizer(true);
+    let gains = [5.0, 4.0, 2.0, 0.0, -2.0, -2.0, 0.0, 2.0, 4.0, 5.0];
+    let labels = ["28", "56", "112", "224", "447", "893", "1.8k", "3.6k", "7.1k", "14k"];
+    sound.set_bands(list(gains.iter().zip(labels).enumerate().map(|(i, (gain, label))| Band {
+        at: (i as f32 + 0.5) / 10.0,
+        gain: *gain,
+        label: label.into(),
+    })));
+    sound.set_preset(10);
+    sound.on_curve(|w, h, closed, _| {
+        let points = (0..=60).map(|i| {
+            let x = i as f32 / 60.0;
+            let db = 5.5 * (2.0 * x - 1.0).powi(2) * 1.4 - 2.2;
+            format!("{} {:.1} {:.1}", if i == 0 { "M" } else { "L" }, x * w, h * (0.5 - db / 30.0))
+        });
+        let mut path = points.collect::<Vec<_>>().join(" ");
+        if closed {
+            path += &format!(" L {w} {h} L 0 {h} Z");
+        }
+        path.into()
+    });
+    let lists = app.global::<Lists>();
+    lists.set_ready(list(songs[..6].to_vec()));
+    lists.set_space("214 MB".into());
+    lists.set_loading(list([
+        Loading { song: songs[7].clone(), progress: 0.6, failed: Default::default() },
+        Loading { song: songs[8].clone(), progress: 0.0, failed: "Manca la rete".into() },
+    ]));
+    lists.set_playlists(list(["Viaggio di notte", "Corsa", "Studio"].iter().enumerate().map(|(i, name)| Choice {
+        id: (*name).into(),
+        name: (*name).into(),
+        note: format!("{} brani", 12 + i * 9).into(),
+        has: i == 0,
+    })));
+    let stats = app.global::<Stats>();
+    stats.set_time("38 h 20 min".into());
+    stats.set_plays("641".into());
+    stats.set_streak("2 h 5 min".into());
+    stats.set_favourite_hour("18:00".into());
+    stats.set_hours(list((0..24).map(|h| ((h as f32 - 6.0) / 5.5).sin().abs() * if h > 6 { 1.0 } else { 0.15 })));
+    stats.set_days(list((0..30).map(|d| 0.2 + 0.8 * (d as f32 * 1.7).sin().abs())));
+    stats.set_first_day("25/11".into());
+    stats.set_last_day("24/12".into());
+    let ranking = |from: usize| {
+        list(songs[from..from + 5].iter().enumerate().map(|(i, song)| Ranked {
+            song: song.clone(),
+            note: format!("{} ascolti", 42 - i * 6).into(),
+            part: 1.0 - i as f32 * 0.17,
+        }))
+    };
+    stats.set_songs(ranking(0));
+    stats.set_artists(ranking(4));
+    stats.set_albums(ranking(7));
+    let together = app.global::<Together>();
+    together.set_name("Alba".into());
+    together.set_code("K4LULU".into());
+    let person = |name: &str, host, me| Person { id: name.into(), name: name.into(), host, me, online: true };
+    together.set_people(list([person("Alba", true, true), person("Leo", false, false)]));
+    together.set_joins(list([person("Vera", false, false)]));
+    together.set_wishes(list([Wish { id: "1".into(), from: "Leo".into(), title: "Neon · Quartiere 9".into() }]));
+    let catalog = app.global::<Catalog>();
+    catalog.set_chips(list(["Energia", "Relax", "Allenamento", "Concentrazione"].map(Into::into)));
+    catalog.set_podcasts(catalog.get_library());
+    app.global::<Nav>().set_about(About { liked: true, has_artist: true, has_album: true, ..Default::default() });
 }
 
 fn wave(seed: f32) -> ModelRc<f32> {

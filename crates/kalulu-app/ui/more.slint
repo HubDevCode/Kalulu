@@ -1,0 +1,399 @@
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Theme, Look, Song, Item, Kind } from "theme.slint";
+import { Player, Nav, Page, Lists, Fact, Catalog } from "state.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars } from "widgets.slint";
+
+// Una riga della coda: si trascina dalla maniglia e si toglie con la croce.
+component QueueRow inherits Rectangle {
+    in property <Song> song;
+    in property <int> at;
+    in property <bool> current;
+    property <length> shift: grip.pressed ? grip.mouse-y - grip.pressed-y : 0px;
+    property <int> to: clamp(root.at + round(root.shift / 60px), 0, Player.songs.length - 1);
+    height: 60px;
+    z: grip.pressed ? 1 : 0;
+    Rectangle {
+        y: root.shift;
+        height: 100%;
+        border-radius: Theme.extra-small;
+        background: grip.pressed ? Theme.container-highest : root.current ? Theme.secondary-container.with-alpha(60%) : Theme.on-surface.with-alpha(tap.has-hover ? 8% : 0%);
+        drop-shadow-blur: grip.pressed ? 16px : 0px;
+        drop-shadow-color: #00000090;
+        tap := TouchArea {
+            clicked => { Player.play(root.at); }
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                    Nav.open-menu-at({ kind: Kind.song, song: root.song }, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+        HorizontalLayout {
+            padding: 6px;
+            spacing: 14px;
+            Rectangle {
+                width: 32px;
+                for i in 3: Rectangle { y: (parent.height - 14px) / 2 + i * 6px; width: 16px; height: 2px; border-radius: 1px; background: Theme.on-surface-variant.with-alpha(grip.has-hover ? 100% : 50%); }
+                grip := TouchArea {
+                    mouse-cursor: grab;
+                    pointer-event(e) => { if e.kind == PointerEventKind.up && root.to != root.at { Player.move(root.at, root.to); } }
+                }
+            }
+            Rectangle {
+                width: 48px;
+                Art { width: 100%; height: 100%; song: root.song; }
+                if root.current: Rectangle { border-radius: Theme.thumb; background: #00000090; PlayingBars { width: 20px; height: 20px; } }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Label { text: root.song.title; font-weight: 600; color: root.current ? Theme.primary : Theme.on-surface; }
+                Muted { text: root.song.artist; }
+            }
+            VerticalLayout { alignment: center; IconButton { label: "Togli dalla coda"; icon: @image-url("../assets/icons/close.svg"); clicked => { Player.remove(root.at); } } }
+        }
+    }
+}
+
+export component QueueList inherits ListView {
+    for song[i] in Player.songs: QueueRow { width: 100%; song: song; at: i; current: i == Player.current; }
+}
+
+export component QueuePage inherits Rectangle {
+    VerticalLayout {
+        padding: Look.compact ? 12px : 28px;
+        padding-bottom: 0px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Label { text: "Coda"; font-size: 30px; font-weight: 700; }
+                Muted { text: Player.songs.length + " brani · trascina le righe per cambiare l'ordine"; }
+            }
+            VerticalLayout { alignment: center; Button { text: "Svuota"; enabled: Player.upcoming > 0; icon: @image-url("../assets/icons/close.svg"); clicked => { Player.clear(); } } }
+        }
+        if Player.songs.length == 0: Muted { text: "La coda è vuota: scegli un brano e si riempie da sola"; vertical-stretch: 1; horizontal-alignment: center; }
+        if Player.songs.length > 0: QueueList { vertical-stretch: 1; }
+    }
+}
+
+export component DownloadsPage inherits ScrollView {
+    content-width: self.visible-width;
+    VerticalLayout {
+        padding: Look.compact ? 16px : 28px;
+        spacing: 16px;
+        alignment: start;
+        HorizontalLayout {
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Label { text: "Scaricati"; font-size: 30px; font-weight: 700; }
+                Muted { text: Lists.ready.length + " brani · " + Lists.space; }
+            }
+            if Lists.loading.length > 0: VerticalLayout { alignment: center; Button { text: Lists.paused ? "Riprendi" : "Metti in pausa"; tonal: true; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
+        }
+        if Lists.loading.length > 0: Panel {
+            VerticalLayout {
+                padding: 12px;
+                for one in Lists.loading: Rectangle {
+                    height: 64px;
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 14px;
+                        Art { width: 52px; song: one.song; }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 6px;
+                            Label { text: one.song.title; font-weight: 600; }
+                            if one.failed != "": Muted { text: one.failed; }
+                            if one.failed == "": Rectangle {
+                                height: 4px;
+                                border-radius: 2px;
+                                background: Theme.secondary-container;
+                                Rectangle { x: 0; width: parent.width * one.progress; border-radius: 2px; background: Theme.primary; animate width { duration: 300ms; } }
+                            }
+                        }
+                        VerticalLayout { alignment: center; IconButton { label: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Lists.cancel(one.song.id); } } }
+                    }
+                }
+                HorizontalLayout { alignment: end; Button { text: "Riprova quelli falliti"; icon: @image-url("../assets/icons/history.svg"); clicked => { Lists.retry(); } } }
+            }
+        }
+        if Lists.ready.length == 0 && Lists.loading.length == 0: Muted { height: 120px; horizontal-alignment: center; text: "Scarica un brano dal suo menu: lo ascolti anche senza rete"; }
+        VerticalLayout {
+            for song[i] in Lists.ready: SongRow {
+                song: song;
+                current: song.id == Player.song.id;
+                more: true;
+                clicked => { Lists.play(i); }
+                menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: song }, x, y); }
+            }
+        }
+    }
+}
+
+export struct Ranked { song: Song, note: string, part: float }
+
+export global Stats {
+    // 0 settimana, 1 mese, 2 anno, 3 sempre.
+    in-out property <int> period: 1;
+    in property <string> time;
+    in property <string> plays;
+    in property <string> streak;
+    in property <string> favourite-hour;
+    in property <[Ranked]> songs;
+    in property <[Ranked]> artists;
+    in property <[Ranked]> albums;
+    // Ascolti per ogni ora e per ogni giorno, da 0 a 1.
+    in property <[float]> hours;
+    in property <[float]> days;
+    in property <string> first-day;
+    in property <string> last-day;
+    callback load();
+}
+
+component Number inherits Panel {
+    in property <string> value;
+    in property <string> name;
+    in property <bool> strong;
+    preferred-width: 0; horizontal-stretch: 1;
+    min-width: 150px;
+    height: 112px;
+    background: root.strong ? Theme.primary-container : Theme.container;
+    VerticalLayout {
+        padding: 20px;
+        alignment: center;
+        spacing: 6px;
+        Label { text: root.value; font-size: 28px; font-weight: 700; color: root.strong ? Theme.on-primary-container : Theme.on-surface; }
+        Muted { text: root.name; color: root.strong ? Theme.on-primary-container : Theme.on-surface-variant; }
+    }
+}
+
+component Bars inherits Rectangle {
+    in property <[float]> values;
+    in property <length> gap: 3px;
+    property <length> step: root.width / max(1, root.values.length);
+    height: 120px;
+    for value[i] in root.values: Rectangle {
+        x: i * root.step;
+        y: root.height - self.height;
+        width: max(1px, root.step - root.gap);
+        height: max(3px, root.height * value);
+        border-radius: min(self.width / 2, 6px);
+        background: value >= 0.999 ? Theme.primary : Theme.primary.with-alpha(0.35 + value * 0.4);
+        animate height { duration: 500ms; easing: ease-out-back; }
+    }
+}
+
+component Ranking inherits Panel {
+    in property <string> title;
+    in property <[Ranked]> list;
+    in property <bool> round;
+    in property <Kind> kind;
+    preferred-width: 0; horizontal-stretch: 1;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 4px;
+        alignment: start;
+        Label { text: root.title; font-size: 18px; font-weight: 700; height: 32px; }
+        for one[i] in root.list: Rectangle {
+            height: 60px;
+            border-radius: Theme.extra-small;
+            clip: true;
+            Rectangle { x: 0; width: parent.width * one.part; background: Theme.primary.with-alpha(10%); border-radius: Theme.extra-small; }
+            HorizontalLayout {
+                padding: 6px;
+                spacing: 12px;
+                Label { width: 24px; text: i + 1; horizontal-alignment: center; font-weight: 700; color: i < 3 ? Theme.primary : Theme.on-surface-variant; }
+                Art { width: 48px; border-radius: root.round ? 24px : Theme.thumb; song: one.song; }
+                VerticalLayout { alignment: center; spacing: 3px; horizontal-stretch: 1; Label { text: one.song.title; font-weight: 600; } Muted { text: one.note; } }
+            }
+            TouchArea { clicked => { if one.song.id != "" { Nav.show({ kind: root.kind, song: one.song }); } } }
+        }
+        if root.list.length == 0: Muted { height: 80px; text: "Ancora niente in questo periodo"; }
+    }
+}
+
+export component StatsPage inherits ScrollView {
+    content-width: self.visible-width;
+    init => { Stats.load(); }
+    VerticalLayout {
+        padding: Look.compact ? 16px : 28px;
+        spacing: 20px;
+        alignment: start;
+        Label { text: "I tuoi ascolti"; font-size: 30px; font-weight: 700; }
+        ButtonGroup { options: Look.compact ? ["7 giorni", "Mese", "Anno", "Tutto"] : ["Ultimi 7 giorni", "Ultimo mese", "Ultimo anno", "Da sempre"]; selected <=> Stats.period; chosen => { Stats.load(); } }
+        FlexboxLayout {
+            spacing: 12px;
+            Number { value: Stats.time; name: "di musica"; strong: true; }
+            Number { value: Stats.plays; name: "ascolti"; }
+            Number { value: Stats.streak; name: "sessione più lunga"; }
+            Number { value: Stats.favourite-hour; name: "ora preferita"; }
+        }
+        Panel {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Label { text: "Giorno per giorno"; font-size: 18px; font-weight: 700; }
+                Bars { values: Stats.days; }
+                HorizontalLayout { Muted { text: Stats.first-day; } Rectangle { } Muted { text: Stats.last-day; } }
+            }
+        }
+        Panel {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Label { text: "Le ore del giorno"; font-size: 18px; font-weight: 700; }
+                Bars { values: Stats.hours; gap: 5px; }
+                HorizontalLayout { Muted { text: "0"; } Rectangle { } Muted { text: "6"; } Rectangle { } Muted { text: "12"; } Rectangle { } Muted { text: "18"; } Rectangle { } Muted { text: "23"; } }
+            }
+        }
+        if !Look.compact: HorizontalLayout {
+            spacing: 12px;
+            Ranking { title: "Brani"; list: Stats.songs; kind: Kind.song; }
+            Ranking { title: "Artisti"; list: Stats.artists; round: true; kind: Kind.artist; }
+            Ranking { title: "Album"; list: Stats.albums; kind: Kind.album; }
+        }
+        if Look.compact: Ranking { title: "Brani"; list: Stats.songs; kind: Kind.song; }
+        if Look.compact: Ranking { title: "Artisti"; list: Stats.artists; round: true; kind: Kind.artist; }
+        if Look.compact: Ranking { title: "Album"; list: Stats.albums; kind: Kind.album; }
+    }
+}
+
+export component PodcastsPage inherits ScrollView {
+    property <int> columns: max(2, floor((root.visible-width - 40px) / 190px));
+    content-width: self.visible-width;
+    VerticalLayout {
+        padding: Look.compact ? 16px : 28px;
+        spacing: 16px;
+        alignment: start;
+        Label { text: "Podcast"; font-size: 30px; font-weight: 700; }
+        Field { hint: "Cerca un podcast"; edited(text) => { Catalog.search-podcasts(text); } }
+        if Catalog.podcasts.length == 0: Muted { height: 120px; horizontal-alignment: center; text: Catalog.searching-podcasts ? "Cerco…" : "Cerca un podcast e salvalo: lo ritrovi qui"; }
+        FlexboxLayout {
+            for item in Catalog.podcasts: Card {
+                width: (root.visible-width - (Look.compact ? 32px : 56px)) / root.columns - 0.5px;
+                item: item;
+                clicked => { Nav.show(item); }
+                start => { Player.start(item); }
+                menu(x, y) => { Nav.open-menu-at(item, x, y); }
+            }
+        }
+    }
+}
+
+export struct Person { id: string, name: string, host: bool, me: bool, online: bool }
+
+export struct Wish { id: string, from: string, title: string }
+
+export global Together {
+    // 0 fuori, 1 si collega, 2 dentro.
+    in property <int> phase;
+    in property <bool> host;
+    in property <string> code;
+    in property <string> note;
+    in property <[Person]> people;
+    // Chi vuole entrare e i brani proposti.
+    in property <[Person]> joins;
+    in property <[Wish]> wishes;
+    in-out property <string> name;
+    callback create();
+    callback join(string);
+    callback leave();
+    callback copy();
+    callback answer(/* chi */ string, bool);
+    callback answer-wish(string, bool);
+    callback make-host(string);
+    callback kick(string);
+}
+
+component Avatar inherits Rectangle {
+    in property <string> name;
+    in property <length> size: 44px;
+    width: root.size; height: root.size;
+    border-radius: self.width / 2;
+    background: Theme.tertiary-container;
+    Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); opacity: 0.9; }
+    clip: true;
+}
+
+export component TogetherPage inherits ScrollView {
+    content-width: self.visible-width;
+    VerticalLayout {
+        padding: Look.compact ? 16px : 28px;
+        spacing: 20px;
+        alignment: start;
+        Label { text: "Ascolta insieme"; font-size: 30px; font-weight: 700; }
+        if Together.note != "": Panel { background: Theme.secondary-container; HorizontalLayout { padding: 16px; Label { text: Together.note; wrap: word-wrap; color: Theme.on-secondary-container; } } }
+        if Together.phase == 0: Panel {
+            VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                Muted { text: "Crea una stanza e manda il codice agli amici: sentite la stessa musica nello stesso momento. Funziona anche con chi usa Meld o Metrolist."; wrap: word-wrap; font-size: 15px; }
+                name := Field { hint: "Il tuo nome"; text <=> Together.name; }
+                HorizontalLayout { alignment: start; Button { text: "Crea una stanza"; tonal: true; enabled: name.text != ""; icon: @image-url("../assets/icons/group.svg"); clicked => { Together.create(); } } }
+                Rectangle { height: 1px; background: Theme.outline-variant.with-alpha(50%); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    code := Field { hint: "Codice o invito"; accepted => { Together.join(self.text); } }
+                    VerticalLayout { alignment: center; Button { text: "Entra"; tonal: true; enabled: code.text != "" && name.text != ""; icon: @image-url("../assets/icons/forward.svg"); clicked => { Together.join(code.text); } } }
+                }
+            }
+        }
+        if Together.phase == 1: Panel { HorizontalLayout { padding: 24px; spacing: 16px; Label { text: "Mi collego…"; font-size: 16px; horizontal-stretch: 1; } Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.leave(); } } } }
+        if Together.phase == 2: Panel {
+            background: @linear-gradient(120deg, Theme.primary-container 0%, Theme.container 90%);
+            HorizontalLayout {
+                padding: 24px;
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Muted { text: "Codice della stanza"; color: Theme.on-primary-container; }
+                    Label { text: Together.code; font-size: 34px; font-weight: 700; letter-spacing: 4px; color: Theme.on-primary-container; }
+                    Muted { text: Together.host ? "Scegli tu la musica per tutti" : "La musica la sceglie chi guida: i brani che tocchi diventano proposte"; wrap: word-wrap; color: Theme.on-primary-container; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Button { text: "Copia l'invito"; tonal: true; icon: @image-url("../assets/icons/share.svg"); clicked => { Together.copy(); } }
+                    Button { text: "Esci"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.leave(); } }
+                }
+            }
+        }
+        for one in Together.joins: Panel {
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 12px;
+                Avatar { }
+                Label { text: one.name + " vuole entrare"; font-weight: 600; horizontal-stretch: 1; }
+                Button { text: "No"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.answer(one.id, false); } }
+                Button { text: "Fai entrare"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Together.answer(one.id, true); } }
+            }
+        }
+        for wish in Together.wishes: Panel {
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 12px;
+                VerticalLayout { horizontal-stretch: 1; alignment: center; Label { text: wish.title; font-weight: 600; } Muted { text: "Proposto da " + wish.from; } }
+                Button { text: "No"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.answer-wish(wish.id, false); } }
+                Button { text: "Aggiungi"; tonal: true; icon: @image-url("../assets/icons/add.svg"); clicked => { Together.answer-wish(wish.id, true); } }
+            }
+        }
+        if Together.phase == 2: Shelf {
+            title: "Nella stanza";
+            for one in Together.people: Panel {
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    opacity: one.online ? 1 : 0.5;
+                    Avatar { }
+                    VerticalLayout { horizontal-stretch: 1; alignment: center; Label { text: one.name + (one.me ? " (tu)" : ""); font-weight: 600; } Muted { text: one.host ? "Guida la stanza" : one.online ? "Ascolta" : "Si sta ricollegando"; } }
+                    if Together.host && !one.me: Button { text: "Fai guidare"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Together.make-host(one.id); } }
+                    if Together.host && !one.me: Button { text: "Allontana"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.kick(one.id); } }
+                }
+            }
+        }
+    }
+}

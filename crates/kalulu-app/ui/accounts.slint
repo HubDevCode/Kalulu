@@ -1,0 +1,117 @@
+import { Theme, Look } from "theme.slint";
+import { Nav, Dialog } from "state.slint";
+import { Icon, Label, Muted, Button, Field, Panel, Switch } from "widgets.slint";
+
+export global Accounts {
+    // Nome di chi è collegato, vuoto se non lo è nessuno.
+    in property <string> spotify;
+    in property <string> google;
+    in property <string> lastfm;
+    in property <string> listenbrainz;
+    in property <string> spotify-note;
+    in property <string> google-note;
+    // Si sta aspettando una risposta, e che cosa non è andato.
+    in property <bool> busy;
+    in-out property <string> error;
+    // Si può accedere da una finestra col sito vero.
+    in property <bool> window;
+    callback open-window(Dialog);
+    // Il cookie copiato dal browser.
+    callback paste(Dialog, string);
+    callback login-lastfm(/* chiave */ string, /* segreto */ string, /* nome */ string, /* password */ string);
+    callback login-listenbrainz(/* indirizzo */ string, /* token */ string);
+    callback logout(Dialog);
+    in-out property <bool> discord;
+    // Porta i mi piace da un servizio all'altro.
+    in-out property <bool> sync-likes: true;
+    // Racconta gli ascolti a YouTube Music, così i consigli migliorano.
+    in-out property <bool> report: true;
+    callback changed-options();
+}
+
+export component LoginDialog inherits VerticalLayout {
+    property <bool> site: Nav.dialog == Dialog.spotify || Nav.dialog == Dialog.google;
+    property <bool> by-hand: !Accounts.window;
+    spacing: 14px;
+    init => { Accounts.error = ""; }
+    if root.site: Muted {
+        text: Nav.dialog == Dialog.spotify
+            ? "Kalulu legge la tua libreria di Spotify e trova gli stessi brani su YouTube Music. L'accesso resta su questo computer."
+            : "Con l'account ritrovi i tuoi mi piace, le playlist e consigli fatti per te. L'accesso resta su questo computer.";
+        wrap: word-wrap;
+    }
+    if root.site && Accounts.window: HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button { text: "Apri la pagina di accesso"; tonal: true; enabled: !Accounts.busy; icon: @image-url("../assets/icons/link.svg"); clicked => { Accounts.open-window(Nav.dialog); } }
+        if !root.by-hand: Button { text: "Usa un cookie"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.by-hand = true; } }
+    }
+    if root.site && root.by-hand: VerticalLayout {
+        spacing: 10px;
+        Muted {
+            text: Nav.dialog == Dialog.spotify
+                ? "Apri open.spotify.com nel browser dove hai già fatto l'accesso, premi F12, Applicazione, Cookie, e copia qui il valore di sp_dc."
+                : "Apri music.youtube.com nel browser dove hai già fatto l'accesso, premi F12, Rete, ricarica, scegli una richiesta \"browse\" e copia qui la riga Cookie.";
+            wrap: word-wrap;
+        }
+        cookie := Field { hint: Nav.dialog == Dialog.spotify ? "sp_dc" : "Cookie"; secret: true; accepted => { Accounts.paste(Nav.dialog, self.text); } }
+        HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: cookie.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.paste(Nav.dialog, cookie.text); } } }
+    }
+    if Nav.dialog == Dialog.lastfm: VerticalLayout {
+        spacing: 10px;
+        Muted { text: "Servono una chiave e un segreto, gratis su last.fm/api, oltre al tuo accesso."; wrap: word-wrap; }
+        key := Field { hint: "Chiave API"; }
+        secret := Field { hint: "Segreto"; secret: true; }
+        name := Field { hint: "Nome utente"; }
+        password := Field { hint: "Password"; secret: true; }
+        HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: name.text != "" && password.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.login-lastfm(key.text, secret.text, name.text, password.text); } } }
+    }
+    if Nav.dialog == Dialog.listenbrainz: VerticalLayout {
+        spacing: 10px;
+        Muted { text: "Copia il token dal tuo profilo su listenbrainz.org. L'indirizzo serve solo per un altro server."; wrap: word-wrap; }
+        token := Field { hint: "Token"; secret: true; }
+        server := Field { hint: "Indirizzo (facoltativo)"; }
+        HorizontalLayout { alignment: end; Button { text: "Collega"; tonal: true; enabled: token.text != "" && !Accounts.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.login-listenbrainz(server.text, token.text); } } }
+    }
+    if Accounts.busy: Muted { text: "Aspetto una risposta…"; }
+    if Accounts.error != "": Label { text: Accounts.error; wrap: word-wrap; color: Theme.primary; font-weight: 600; }
+}
+
+export component AccountRow inherits Panel {
+    in property <string> title;
+    in property <string> name;
+    in property <string> note;
+    in property <Dialog> kind;
+    height: 76px;
+    background: Theme.container-high;
+    HorizontalLayout {
+        padding-left: 20px; padding-right: 16px;
+        spacing: 16px;
+        VerticalLayout { alignment: center; Icon { source: root.name != "" ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/link.svg"); tint: root.name != "" ? Theme.primary : Theme.on-surface-variant; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Label { text: root.title; font-size: 16px; font-weight: 600; }
+            Muted { text: root.name != "" ? root.name + (root.note != "" ? " · " + root.note : "") : root.note != "" ? root.note : "Non collegato"; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: root.name != "" ? "Esci" : "Accedi";
+                tonal: root.name == "";
+                icon: root.name != "" ? @image-url("../assets/icons/close.svg") : @image-url("../assets/icons/link.svg");
+                clicked => { if root.name != "" { Accounts.logout(root.kind); } else { Accounts.error = ""; Nav.dialog = root.kind; } }
+            }
+        }
+    }
+}
+
+export component AccountList inherits VerticalLayout {
+    in property <bool> all: true;
+    spacing: 10px;
+    AccountRow { title: "Spotify"; name: Accounts.spotify; note: Accounts.spotify-note; kind: Dialog.spotify; }
+    AccountRow { title: "YouTube Music"; name: Accounts.google; note: Accounts.google-note; kind: Dialog.google; }
+    if root.all: AccountRow { title: "Last.fm"; name: Accounts.lastfm; note: Accounts.lastfm != "" ? "Gli ascolti finiscono sul profilo" : ""; kind: Dialog.lastfm; }
+    if root.all: AccountRow { title: "ListenBrainz"; name: Accounts.listenbrainz; note: Accounts.listenbrainz != "" ? "Gli ascolti finiscono sul profilo" : ""; kind: Dialog.listenbrainz; }
+}

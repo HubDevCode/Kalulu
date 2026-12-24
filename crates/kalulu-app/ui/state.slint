@@ -1,6 +1,28 @@
 import { Song, Item, Kind, Row, DeckInfo } from "theme.slint";
 
-export enum Page { home, search, library, dj, settings, collection }
+export enum Page { home, search, library, dj, settings, collection, queue, equalizer, podcasts, stats, together, downloads }
+
+// I riquadri che si aprono sopra a tutto.
+export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, details }
+
+// Che cosa si può fare con ciò a cui si riferisce il menu.
+export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details }
+
+export struct About {
+    liked: bool,
+    downloaded: bool,
+    pinned: bool,
+    saved: bool,
+    can-save: bool,
+    // Una playlist di Kalulu, da rinominare o cancellare.
+    own: bool,
+    // Il brano si può togliere dalla playlist aperta.
+    inside: bool,
+    has-artist: bool,
+    has-album: bool,
+}
+
+export struct Fact { name: string, value: string }
 
 // Ciò che suona. È lo stesso per desktop e mobile: il motore si collega solo qui.
 export global Player {
@@ -17,9 +39,6 @@ export global Player {
     // 0 mai, 1 tutta la coda, 2 il brano.
     in property <int> repeat;
     in-out property <float> volume: 1;
-    in property <[string]> lyrics;
-    // I testi hanno i tempi: la riga cantata si accende.
-    in property <bool> synced;
     // Copertina grande del brano, quando è arrivata.
     in property <image> cover;
     // Caricamento o errore, al posto dell'artista.
@@ -28,6 +47,10 @@ export global Player {
     in property <DeckInfo> next-deck;
     in property <string> mix-title;
     in property <string> mix-note;
+    // Copertina sfocata per gli sfondi: ce ne sono due per sfumare dall'una all'altra.
+    in property <image> haze-odd;
+    in property <image> haze-even;
+    in-out property <float> haze-side;
 
     property <Song> queued: root.songs[root.current];
     out property <Song> song: root.songs.length == 0
@@ -36,10 +59,11 @@ export global Player {
             cover: root.cover.width > 0 ? root.cover : queued.cover };
     // Quanti brani mostrare dopo quello attuale.
     out property <int> upcoming: clamp(root.songs.length - root.current - 1, 0, 50);
-    out property <int> line: root.synced ? min(root.lyrics.length - 1, floor(root.progress * root.lyrics.length)) : -1;
 
     callback toggle();
     callback seek(float);
+    // Avanti o indietro di tanti secondi.
+    callback jump(int);
     callback play(int);
     callback skip(int);
     callback like();
@@ -51,6 +75,10 @@ export global Player {
     callback radio(Song);
     callback play-next(Song);
     callback enqueue(Song);
+    // Sposta e toglie dalla coda; i posti sono quelli di `songs`.
+    callback move(int, int);
+    callback remove(int);
+    callback clear();
 }
 
 // La transizione tra il brano in ascolto e il prossimo, da vedere e cambiare a mano.
@@ -89,7 +117,11 @@ export global Mixing {
 
 // Ciò che si sfoglia.
 export global Catalog {
-    in property <[Song]> quick;
+    in property <[Item]> quick;
+    // I filtri in cima alla home: quello scelto, -1 se nessuno.
+    in property <[string]> chips;
+    in property <int> chip: -1;
+    callback choose-chip(int);
     in property <[Song]> picks;
     in property <[Item]> recent;
     in property <[Row]> sections;
@@ -100,6 +132,20 @@ export global Catalog {
     // Che cosa non va, da dire nella home e nella ricerca.
     in property <string> problem;
     callback search(string);
+    // Che cosa cercare: tutto, brani, video, album, artisti, playlist, podcast, e Spotify se è collegato.
+    in-out property <int> kind;
+    in property <[string]> kinds: ["Tutto", "Brani", "Video", "Album", "Artisti", "Playlist", "Podcast"];
+    in property <[Item]> podcasts;
+    in property <bool> searching-podcasts;
+    callback search-podcasts(string);
+    in property <[string]> suggestions;
+    // Il coniglio che riconosce i brani: 0 fermo, 1 ascolta, 2 cerca.
+    in property <int> hearing;
+    in property <float> loudness;
+    in property <string> heard;
+    // Vero ascolta il computer, falso il microfono.
+    in-out property <bool> hear-computer;
+    callback recognize();
     callback retry();
 
     // La pagina aperta: album, playlist, artista o genere.
@@ -124,14 +170,27 @@ export global Nav {
     in-out property <bool> expanded;
     in-out property <bool> drawer;
     in-out property <bool> menu;
-    // Il brano a cui si riferisce il menu.
-    in-out property <Song> subject;
+    // A che cosa si riferisce il menu, e dove si apre sul computer.
+    in-out property <Item> subject;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in property <About> about;
+    callback menu-opened();
+    callback act(Action);
+    in-out property <Dialog> dialog;
+    // Avviso in basso, con un tasto se si può tornare indietro.
+    in-out property <string> toast;
+    in property <string> toast-action;
+    in property <int> toasts;
+    callback undo();
     in-out property <bool> lyrics;
     in-out property <bool> queue;
     in property <string> greeting: "Ciao";
     // Configurazione iniziale: al primo avvio e quando la si riapre dalle impostazioni.
     in-out property <bool> setup;
     in-out property <int> setup-step;
+    // È cambiato ciò che si sta guardando: testo o frequenze.
+    callback watching();
     // Una scelta delle impostazioni è cambiata.
     callback settings-changed();
     callback setup-done();
@@ -156,10 +215,41 @@ export global Nav {
         }
     }
     public function open-menu(song: Song) {
-        root.subject = song;
+        root.open-menu-at({ kind: Kind.song, song: song }, 0px, 0px);
+    }
+    public function open-menu-at(item: Item, x: length, y: length) {
+        root.subject = item;
+        root.menu-x = x;
+        root.menu-y = y;
+        root.menu-opened();
         root.menu = true;
     }
     public function back() {
         root.go(root.previous);
     }
+}
+
+// Playlist di Kalulu, scarichi e dettagli.
+export struct Choice { id: string, name: string, note: string, has: bool }
+
+export struct Loading { song: Song, progress: float, failed: string }
+
+export global Lists {
+    in property <[Choice]> playlists;
+    callback add-to(string);
+    callback create(string);
+    callback rename(string);
+    in property <[Fact]> facts;
+
+    in property <[Loading]> loading;
+    in property <[Song]> ready;
+    in property <string> space;
+    in-out property <bool> paused;
+    callback play(int);
+    callback cancel(string);
+    callback retry();
+    callback pause();
+    callback save-opened();
+    in property <bool> opened-kept;
+    in property <float> opened-progress;
 }

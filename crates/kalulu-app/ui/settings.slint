@@ -1,7 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song } from "theme.slint";
 import { Nav } from "state.slint";
-import { Icon, Label, Muted, Heading, Button, Art, Vinyl, Panel, ButtonGroup, Slider, Switch } from "widgets.slint";
+import { Lyrics, LyricsLook } from "lyrics.slint";
+import { Sound } from "sound.slint";
+import { Accounts, AccountList } from "accounts.slint";
+import { Icon, Label, Muted, Heading, Button, Art, Vinyl, Panel, ButtonGroup, Slider, Switch, Field } from "widgets.slint";
 
 export enum Transition { none, crossfade, dj }
 
@@ -98,6 +101,22 @@ export component StyleChoice inherits Flickable {
         width: self.preferred-width;
         options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Club", "Manuale"];
         selected <=> Mix.preset;
+    }
+}
+
+// Gruppo di pulsanti che scorre di lato se non ci sta.
+component Strip inherits Flickable {
+    in property <[string]> options;
+    in-out property <int> selected;
+    callback chosen;
+    height: 40px;
+    content-width: all.preferred-width;
+    content-height: 40px;
+    all := ButtonGroup {
+        width: self.preferred-width;
+        options: root.options;
+        selected <=> root.selected;
+        chosen => { root.chosen(); }
     }
 }
 
@@ -198,6 +217,40 @@ export component MixTuning inherits VerticalLayout {
     SliderRow { title: "Intensità"; text: "Forza dello scambio dei bassi, dei filtri e dell'eco"; shown: round(Mix.intensity * 100) + " %"; value <=> Mix.intensity; edited => { Mix.tune(); } }
 }
 
+// Le altre impostazioni, uguali a quelle di Meld.
+export global Options {
+    // 0 bassa, 1 automatica, 2 alta.
+    in-out property <int> quality: 1;
+    // 0 originale, 1 piano, 2 bilanciato, 3 forte, 4 molto forte.
+    in-out property <int> loudness: 2;
+    in-out property <bool> autoplay: true;
+    in-out property <bool> skip-errors;
+    in-out property <bool> skip-silence;
+    in-out property <bool> no-duplicates;
+    in-out property <bool> keep-paused;
+    in-out property <bool> keep-shuffle;
+    in-out property <bool> sponsor;
+    in-out property <bool> hide-explicit;
+    in-out property <bool> hide-videos;
+    in-out property <bool> hide-ai;
+    in-out property <bool> pause-history;
+    in-out property <bool> download-likes;
+    // Sorgenti dei testi e lingua delle traduzioni.
+    in-out property <bool> prefer-words: true;
+    in-out property <string> language: "it";
+    in property <string> cache;
+    in property <string> folder;
+    in property <string> backup-note: "Libreria, playlist, cronologia e impostazioni in un solo file";
+    callback changed-options();
+    callback clear-cache();
+    callback backup();
+    callback restore();
+    callback clear-history();
+    callback clear-searches();
+    callback unblock();
+    in property <int> blocked;
+}
+
 component Section inherits VerticalLayout {
     in property <string> title;
     spacing: 12px;
@@ -219,6 +272,17 @@ export component SettingsPage inherits ScrollView {
             Label { text: "Stile copertina"; font-size: 16px; font-weight: 600; }
             CoverChoice { song: root.song; }
             SwitchRow { title: "Barra ondulata"; text: "La barra del brano si muove mentre ascolti"; on <=> Look.wavy; }
+            Label { text: "Sfondo del player"; font-size: 16px; font-weight: 600; }
+            Strip { options: ["Sfumatura", "Sfocato", "Liquido", "Tinta unita"]; selected <=> Look.backdrop; }
+            Label { text: "Barre che seguono la musica"; font-size: 16px; font-weight: 600; }
+            Strip { options: ["Ovunque", "Solo a schermo intero", "Mai"]; selected <=> Sound.visualizer; }
+        }
+        Section {
+            title: "Account";
+            AccountList { }
+            SwitchRow { title: "Mi piace uguali dappertutto"; text: "Quelli che metti qui arrivano anche sui servizi collegati"; on <=> Accounts.sync-likes; toggled => { Accounts.changed-options(); } }
+            SwitchRow { title: "Racconta gli ascolti a YouTube Music"; text: "Con l'account collegato i consigli seguono i tuoi gusti"; on <=> Accounts.report; toggled => { Accounts.changed-options(); } }
+            SwitchRow { title: "Stato su Discord"; text: "Mostra agli amici che cosa stai ascoltando"; on <=> Accounts.discord; toggled => { Accounts.changed-options(); } }
         }
         Section {
             title: "Riproduzione";
@@ -231,6 +295,61 @@ export component SettingsPage inherits ScrollView {
         if Mix.mode == Transition.dj: Section {
             title: "Regolazioni del DJ";
             MixTuning { }
+        }
+        Section {
+            title: "Audio";
+            Label { text: "Qualità"; font-size: 16px; font-weight: 600; }
+            Strip { options: ["Bassa", "Automatica", "Alta"]; selected <=> Options.quality; chosen => { Options.changed-options(); } }
+            Label { text: "Volume dei brani"; font-size: 16px; font-weight: 600; }
+            Strip { options: ["Originale", "Piano", "Bilanciato", "Forte", "Molto forte"]; selected <=> Options.loudness; chosen => { Options.changed-options(); } }
+            SwitchRow { title: "Salta i silenzi dentro ai brani"; text: "Accorcia le pause lunghe a metà brano"; on <=> Options.skip-silence; toggled => { Options.changed-options(); } }
+            SwitchRow { title: "Salta le parti senza musica"; text: "Nei video toglie introduzioni e sponsor, con SponsorBlock"; on <=> Options.sponsor; toggled => { Options.changed-options(); } }
+        }
+        Section {
+            title: "Coda";
+            SwitchRow { title: "Continua da sola"; text: "Finita la coda arrivano brani simili"; on <=> Options.autoplay; toggled => { Options.changed-options(); } }
+            SwitchRow { title: "Niente doppioni"; text: "Un brano già in coda si sposta invece di ripetersi"; on <=> Options.no-duplicates; toggled => { Options.changed-options(); } }
+            SwitchRow { title: "Tieni il casuale"; text: "Resta acceso anche quando apri un'altra lista"; on <=> Options.keep-shuffle; toggled => { Options.changed-options(); } }
+            SwitchRow { title: "Resta in pausa"; text: "Cambiare brano in pausa non fa ripartire la musica"; on <=> Options.keep-paused; toggled => { Options.changed-options(); } }
+            SwitchRow { title: "Passa oltre gli errori"; text: "Se un brano non parte si va al prossimo"; on <=> Options.skip-errors; toggled => { Options.changed-options(); } }
+        }
+        Section {
+            title: "Testi";
+            LyricsLook { }
+            SwitchRow { title: "Preferisci le parole a tempo"; text: "Cerca un testo che si colora parola per parola, anche se ci mette un po' di più"; on <=> Options.prefer-words; toggled => { Options.changed-options(); } }
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 4px; Label { text: "Lingua delle traduzioni"; font-size: 16px; font-weight: 600; } Muted { text: "Due lettere, per esempio it o en"; } }
+                Field { width: 110px; horizontal-stretch: 0; hint: "it"; text <=> Options.language; accepted => { Options.changed-options(); } }
+            }
+        }
+        Section {
+            title: "Contenuti e privacy";
+            SwitchRow { title: "Nascondi i brani espliciti"; text: "Spariscono da home, ricerca e radio"; on <=> Options.hide-explicit; toggled => { Options.changed-options(); } }
+            SwitchRow { title: "Nascondi i video"; text: "Restano solo le versioni dei dischi"; on <=> Options.hide-videos; toggled => { Options.changed-options(); } }
+            SwitchRow { title: "Nascondi la musica fatta con l'AI"; text: "Usa un elenco pubblico di artisti riconosciuti"; on <=> Options.hide-ai; toggled => { Options.changed-options(); } }
+            SwitchRow { title: "Ascolto in incognito"; text: "I brani non finiscono in cronologia e statistiche"; on <=> Options.pause-history; toggled => { Options.changed-options(); } }
+            FlexboxLayout {
+                spacing: 8px;
+                Button { text: "Cancella la cronologia"; tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { Options.clear-history(); } }
+                Button { text: "Cancella le ricerche"; tonal: true; icon: @image-url("../assets/icons/search.svg"); clicked => { Options.clear-searches(); } }
+                if Options.blocked > 0: Button { text: "Sblocca " + Options.blocked + " tra brani e artisti"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Options.unblock(); } }
+            }
+        }
+        Section {
+            title: "Spazio e copie";
+            SwitchRow { title: "Scarica i mi piace"; text: "Ogni brano che ti piace si salva anche sul computer"; on <=> Options.download-likes; toggled => { Options.changed-options(); } }
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 4px; Label { text: "Brani ascoltati da poco"; font-size: 16px; font-weight: 600; } Muted { text: Options.cache; } }
+                Button { text: "Svuota"; icon: @image-url("../assets/icons/close.svg"); clicked => { Options.clear-cache(); } }
+            }
+            VerticalLayout { spacing: 4px; Label { text: "Copia di sicurezza"; font-size: 16px; font-weight: 600; } Muted { text: Options.backup-note; wrap: word-wrap; } }
+            FlexboxLayout {
+                spacing: 8px;
+                Button { text: "Salva una copia"; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { Options.backup(); } }
+                Button { text: "Riprendi una copia, anche di Meld"; icon: @image-url("../assets/icons/history.svg"); clicked => { Options.restore(); } }
+            }
         }
         HorizontalLayout {
             alignment: start;
@@ -300,16 +419,7 @@ export component Setup inherits Rectangle {
                         if root.step == 3: VerticalLayout {
                             alignment: center;
                             spacing: 12px;
-                            for name in ["Spotify", "YouTube Music"]: Panel {
-                                height: 72px;
-                                background: Theme.container-high;
-                                HorizontalLayout {
-                                    padding-left: 20px; padding-right: 16px;
-                                    Label { text: name; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
-                                    // Si accende quando il motore sa accedere.
-                                    VerticalLayout { alignment: center; Button { text: "Accedi"; tonal: true; enabled: false; icon: @image-url("../assets/icons/link.svg"); } }
-                                }
-                            }
+                            AccountList { all: false; }
                         }
                     }
                     HorizontalLayout {

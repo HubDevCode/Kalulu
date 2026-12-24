@@ -1,14 +1,28 @@
 //! Collega l'interfaccia al motore: player, YouTube e libreria.
 //! Le richieste lente girano in altri thread e tornano qui, nel thread della grafica.
 
+mod accounts;
+mod hearing;
+mod lists;
+mod places;
+mod rooms;
+mod stats;
+mod tone;
+mod words;
+
 use crate::covers::{Covers, LARGE, SMALL};
 use crate::*;
 use chrono::Timelike;
 use kalulu_data::Data;
 use kalulu_data::{SavedItem, SettingsFile, Sort, StoredSong};
 use crate::mixing::{self, View};
+use accounts::{Access, Choices};
+use kalulu_core::{Listening, SpotifyDownloads, Votes};
+use kalulu_files::Downloads;
+use kalulu_spotify::library::{Card, CardKind};
+use places::{Place, Reader};
 use kalulu_dj::{Analysis, Edit, Mode, Preset, Style};
-use kalulu_player::cache::{AudioCache, Meta};
+use kalulu_player::cache::AudioCache;
 use kalulu_player::{self as sound, Continuation, Event, Mpris, Online, Output, PipeWire, Preferences, Repeat, Silent, Status};
 use kalulu_youtube::pages::{self as yt, Item as Found};
 use kalulu_youtube::{Error, Locale, YouTube};
@@ -19,7 +33,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -27,8 +41,6 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 const STEP: usize = 100;
 /// Copertine chieste in anticipo per la coda.
 const AHEAD: usize = 50;
-/// Un ascolto più breve non finisce in cronologia, come in Meld.
-const LISTENED_MS: u64 = 30_000;
 const DAY_MS: i64 = 86_400_000;
 /// Righe della home caricate da YouTube.
 const HOME_ROWS: usize = 12;
@@ -54,21 +66,39 @@ struct Saved {
     setup_done: bool,
     /// Voce e base separate nei mix.
     parts: bool,
+    download_likes: bool,
+    lyrics: kalulu_lyrics::Options,
+    style: words::Style,
+    choices: Choices,
 }
 
 impl Default for Saved {
     fn default() -> Self {
         let mut player = sound::Settings::default();
         player.transition.mode = Mode::Dj;
-        Self { player, volume: 1.0, vinyl: true, wavy: true, setup_done: false, parts: false }
+        Self {
+            player,
+            volume: 1.0,
+            vinyl: true,
+            wavy: true,
+            setup_done: false,
+            parts: false,
+            download_likes: false,
+            lyrics: Default::default(),
+            style: Default::default(),
+            choices: Default::default(),
+        }
     }
 }
 
 /// La pagina aperta.
 #[derive(Default)]
 struct Opened {
-    item: Option<Found>,
+    place: Option<Place>,
     songs: Vec<yt::Song>,
+    /// I brani di una lista di Spotify; `songs` sono quelli da suonare dopo.
+    tracks: Vec<kalulu_spotify::model::Track>,
+    unfinished: bool,
     more: Option<Continuation>,
     shown: usize,
 }
@@ -80,6 +110,11 @@ struct Contents {
     songs: Vec<yt::Song>,
     more: Option<Continuation>,
     related: Vec<yt::Section>,
+    // Da Spotify.
+    tracks: Vec<kalulu_spotify::model::Track>,
+    unfinished: bool,
+    card: Option<kalulu_spotify::library::Card>,
+    cards: Vec<(String, Vec<kalulu_spotify::library::Card>)>,
 }
 
 pub struct Engine {
@@ -91,6 +126,33 @@ pub struct Engine {
     session_file: SettingsFile<sound::Session>,
     saved: RefCell<Saved>,
     covers: RefCell<Covers>,
+    online: Arc<Online>,
+    /// Che cosa non far mai suonare da sola alla radio.
+    filter: Arc<Mutex<kalulu_home::filter::Options>>,
+    home: kalulu_home::Home,
+    finder: kalulu_lyrics::Finder,
+    words: words::Words,
+    levels: Rc<VecModel<f32>>,
+    /// L'equalizzatore da disegnare.
+    tone: Rc<RefCell<kalulu_player::Equalizer>>,
+    downloads: Arc<Downloads>,
+    spotify_downloads: Arc<SpotifyDownloads>,
+    spotify: kalulu_spotify::Spotify,
+    playback: kalulu_spotify::Playback,
+    likes: kalulu_spotify::Likes,
+    reader: Reader,
+    votes: Votes,
+    scrobbler: Arc<kalulu_services::Scrobbler>,
+    listening: Listening,
+    together: kalulu_together::Together,
+    recognizer: Arc<kalulu_services::Recognizer>,
+    hearing: RefCell<Option<Arc<AtomicBool>>>,
+    access: Access,
+    /// Come annullare l'ultima cosa fatta.
+    undo: RefCell<Option<lists::Undo>>,
+    /// Liste e brani di Spotify mostrati.
+    cards: RefCell<HashMap<String, kalulu_spotify::library::Card>>,
+    tracks: RefCell<HashMap<String, kalulu_spotify::model::Track>>,
     /// Tutto ciò che è stato mostrato, per ritrovarlo dal suo codice quando lo si tocca.
     known: RefCell<HashMap<String, Found>>,
     opened: RefCell<Opened>,
@@ -112,6 +174,9 @@ pub struct Engine {
     searching: Cell<u64>,
     search_timer: Timer,
     settings_timer: Timer,
+    podcast_timer: Timer,
+    /// Di chi è lo sfondo sfocato.
+    hazed: RefCell<String>,
     timers: RefCell<Vec<Timer>>,
     _mpris: Option<Mpris>,
 }
@@ -153,38 +218,34 @@ fn dir(variable: &str, fallback: &str) -> PathBuf {
 
 /// Apre l'app vera.
 pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
-    let (config, data, cache) =
+    let (config, data_dir, cache) =
         (dir("XDG_CONFIG_HOME", ".config"), dir("XDG_DATA_HOME", ".local/share"), dir("XDG_CACHE_HOME", ".cache"));
-    std::fs::create_dir_all(&data)?;
+    std::fs::create_dir_all(&data_dir)?;
     let settings_file = SettingsFile::<Saved>::new(config.join("impostazioni.json"));
-    let session_file = SettingsFile::<sound::Session>::new(data.join("coda.json"));
+    let session_file = SettingsFile::<sound::Session>::new(data_dir.join("coda.json"));
     let saved = settings_file.load();
-    let data = Data::open(&data.join("kalulu.db"))?;
+    let data = Data::open(&data_dir.join("kalulu.db"))?;
 
     let youtube = YouTube::new(Locale::system(), Some(cache.join("youtube")));
     youtube.warm();
-    let files = data.clone();
+    youtube.set_token_provider(Some(kalulu_token::PageTokens::beside_app()));
+    let access = Access::load(data_dir.join("accessi.json"));
+    youtube.set_account(access.google());
+    let filter = Arc::new(Mutex::new(saved.choices.filter.clone()));
+    let (files, blocked, rules) = (data.clone(), data.clone(), filter.clone());
     let library = Online::new(
         youtube.clone(),
         AudioCache::new(cache.join("audio")),
-        Box::new(move |song| {
-            let audio = files.local_audio(&song.id).ok()??;
-            let len = std::fs::metadata(&audio.path).ok()?.len();
-            let meta = Meta {
-                title: song.title.clone(),
-                author: song.artist_names(),
-                duration_ms: audio.duration_ms,
-                loudness_db: audio.loudness_db,
-                mime_type: audio.mime_type,
-                bitrate: audio.bitrate,
-                len,
-                ..Meta::default()
-            };
-            Some((meta, audio.path))
+        Box::new(move |song| kalulu_files::find(&files, song)),
+        Box::new(move |songs| {
+            let rules = rules.lock().unwrap().clone();
+            match kalulu_home::filter::Filter::load(&blocked, rules) {
+                Ok(filter) => filter.songs(songs),
+                Err(_) => songs,
+            }
         }),
-        Box::new(|songs| songs),
     );
-    library.set_preferences(Preferences { cache_limit: Some(AUDIO_CACHE), ..Default::default() });
+    library.set_preferences(saved.choices.preferences());
     // Senza audio l'app si apre lo stesso, per sfogliare.
     let output: Box<dyn Output> = match PipeWire::open(None) {
         Ok(output) => Box::new(output),
@@ -193,7 +254,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             Box::new(Silent::new(1.0, false))
         }
     };
-    let player = sound::Player::new(library, output, saved.player.clone());
+    let player = sound::Player::new(library.clone(), output, saved.player.clone());
     player.set_volume(saved.volume);
     let events = player.subscribe();
     let raise = app.as_weak();
@@ -207,7 +268,75 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         },
     );
 
+    let covers = data_dir.join("copertine");
+    let folder = kalulu_files::local::music_folders().into_iter().next().unwrap_or(data_dir).join("Kalulu");
+    let downloads = Arc::new(Downloads::new(library.clone(), data.clone(), folder.clone(), covers.clone()));
+    let spotify = access.spotify();
+    let resolver = kalulu_spotify::Resolver::new(Arc::new(youtube.clone()), data.clone());
+    let shelves = kalulu_spotify::Library::new(spotify.clone(), data.clone(), resolver.clone());
+    let changed = shelves.clone();
+    let likes = kalulu_spotify::Likes::new(
+        Arc::new(spotify.clone()),
+        resolver.clone(),
+        data.clone(),
+        saved.choices.likes(),
+        Box::new(move |added, removed| changed.liked_changed(added, removed)),
+    );
+    likes.set_link(access.link());
+    let to_spotify = likes.clone();
+    let votes = Votes::new(youtube.clone(), data.clone(), move |id, liked| to_spotify.voted(id, liked));
+    votes.set_options(saved.choices.votes());
+    let read = shelves.clone();
+    let spotify_downloads =
+        SpotifyDownloads::new(resolver.clone(), downloads.clone(), move |s| read.content(s).map(|c| c.0));
+    spotify_downloads.start();
+    let (scrobbler, expired) = kalulu_services::Scrobbler::new(data.clone(), access.keys());
+    let scrobbler = Arc::new(scrobbler);
+    let (discord, _) = kalulu_services::Discord::new();
+    let listening = Listening::new(
+        player.clone(),
+        youtube.clone(),
+        data.clone(),
+        scrobbler.clone(),
+        discord,
+        Default::default(),
+        saved.choices.listening(access.scrobble()),
+    );
+    let (together, room) = kalulu_together::Together::new(player.clone(), data.clone());
+    let home = kalulu_home::Home::new(
+        Arc::new(youtube.clone()),
+        Some(shelves.clone()),
+        data.clone(),
+        kalulu_home::Titles::italian(),
+        saved.choices.home(),
+    );
+
     let engine = Rc::new(Engine {
+        online: library,
+        filter,
+        home,
+        finder: kalulu_lyrics::Finder::new(youtube.clone(), data.clone(), saved.lyrics.clone()),
+        words: Default::default(),
+        levels: Rc::new(VecModel::from(vec![0.0; kalulu_player::equalizer::SPECTRUM.len()])),
+        tone: Default::default(),
+        downloads,
+        spotify_downloads,
+        spotify,
+        playback: kalulu_spotify::Playback::new(resolver.clone(), player.clone(), data.clone()),
+        likes,
+        reader: Reader { youtube: youtube.clone(), data: data.clone(), library: shelves, resolver, covers },
+        votes,
+        scrobbler,
+        listening,
+        together,
+        recognizer: Arc::new(kalulu_services::Recognizer::new(youtube.clone(), data.clone())),
+        hearing: Default::default(),
+        access,
+        undo: Default::default(),
+        cards: Default::default(),
+        tracks: Default::default(),
+        podcast_timer: Default::default(),
+        hazed: Default::default(),
         app: app.as_weak(),
         player,
         youtube,
@@ -235,7 +364,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         _mpris: log("controlli del desktop", mpris),
     });
     ENGINE.set(Some(engine.clone()));
+    app.global::<Sound>().set_levels(engine.levels.clone().into());
     engine.fill(app);
+    engine.start_clocks();
     connect(app);
     std::thread::spawn(move || {
         for event in events {
@@ -245,8 +376,28 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.load_edits();
     engine.switch_parts();
     engine.player.restore_session(engine.session_file.load());
-    engine.load_home();
+    let reader = engine.reader.clone();
+    engine.playback.resume(move |origin| {
+        let source = origin.parse().map_err(|()| kalulu_spotify::model::Error::NotLoggedIn)?;
+        reader.library.content(&source)
+    });
+    engine.follow_room(room);
+    engine.follow_downloads();
+    engine.follow(expired, |e, _| e.toast("L'accesso al profilo degli ascolti è scaduto: rifallo dalle impostazioni"));
+    engine.follow(engine.likes.subscribe(), |e, _| e.show_accounts());
+    engine.follow(engine.home.subscribe(), |e, ()| e.show_home());
+    engine.search("");
+    engine.search_podcasts("");
+    engine.show_downloads();
+    engine.sync_votes();
+    engine.load_home(false);
     engine.load_library();
+    let data = engine.data.clone();
+    work(move || kalulu_home::filter::refresh_ai_list(&data, false), |e, new| {
+        if new {
+            e.home.contents_changed();
+        }
+    });
     Ok(())
 }
 
@@ -261,6 +412,13 @@ pub fn stop() {
 }
 
 fn connect(app: &App) {
+    accounts::connect(app);
+    hearing::connect(app);
+    lists::connect(app);
+    rooms::connect(app);
+    stats::connect(app);
+    tone::connect(app);
+    words::connect(app);
     let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
     player.on_toggle(|| with(|e| e.player.toggle()));
     player.on_seek(|at| {
@@ -273,11 +431,10 @@ fn connect(app: &App) {
     player.on_skip(|by| with(|e| if by > 0 { e.player.next() } else { e.player.previous() }));
     player.on_like(|| {
         with(|e| {
-            let Some(song) = e.state.borrow().song.clone() else { return };
-            let liked = !e.data.is_liked(&song.id).unwrap_or(false);
-            log("mi piace", e.data.set_liked(&song, liked));
-            e.ui(|app| app.global::<Player>().set_liked(liked));
-            e.load_library();
+            let song = e.state.borrow().song.clone();
+            if let Some(song) = song {
+                e.like(&song);
+            }
         })
     });
     player.on_toggle_shuffle(|| with(|e| e.player.toggle_shuffle()));
@@ -289,9 +446,9 @@ fn connect(app: &App) {
         })
     });
     player.on_start(|item| with(|e| e.start_item(&item)));
-    player.on_radio(|song| with(|e| e.with_song(&song, |s| e.player.play_radio(s))));
-    player.on_play_next(|song| with(|e| e.with_song(&song, |s| e.player.play_next(vec![s]))));
-    player.on_enqueue(|song| with(|e| e.with_song(&song, |s| e.player.add_to_queue(vec![s]))));
+    player.on_radio(|song| with(|e| e.with_song(&song, |e, s| e.player.play_radio(s))));
+    player.on_play_next(|song| with(|e| e.with_song(&song, |e, s| e.player.play_next(vec![s]))));
+    player.on_enqueue(|song| with(|e| e.with_song(&song, |e, s| e.player.add_to_queue(vec![s]))));
 
     let mix = app.global::<Mix>();
     mix.on_parts_changed(|| with(|e| e.switch_parts()));
@@ -328,13 +485,22 @@ fn connect(app: &App) {
     });
 
     catalog.on_search(|text| with(|e| e.search(text.trim())));
-    catalog.on_retry(|| with(|e| e.load_home()));
+    catalog.on_retry(|| with(|e| e.load_home(true)));
+    catalog.on_search_podcasts(|text| with(|e| e.search_podcasts(text.trim())));
+    catalog.on_choose_chip(|i| with(|e| e.choose_chip(i)));
     catalog.on_open(|item| with(|e| e.open(&item)));
     catalog.on_play(|at| {
         with(|e| {
             let o = e.opened.borrow();
+            let at = at.max(0) as usize;
+            if let Some(Place::Spotify(source, card)) = &o.place
+                && at < o.tracks.len()
+            {
+                let c = Contents { tracks: o.tracks.clone(), songs: o.songs.clone(), unfinished: o.unfinished, ..Default::default() };
+                return e.play_spotify(source, &card.name, c, at);
+            }
             if !o.songs.is_empty() {
-                e.player.play(o.songs.clone(), at.max(0) as usize, o.more.clone());
+                e.player.play(o.songs.clone(), at - o.tracks.len().min(at), o.more.clone());
             }
         })
     });
@@ -355,7 +521,7 @@ fn connect(app: &App) {
     });
     nav.on_show_artist(|song| {
         with(|e| {
-            e.with_song(&song, |s| {
+            e.with_song(&song, |e, s| {
                 if let Some(artist) = s.artists.into_iter().find(|a| a.id.is_some()) {
                     let found = yt::Artist { id: artist.id.unwrap_or_default(), title: artist.name, ..Default::default() };
                     let item = e.item(&Found::Artist(found));
@@ -373,7 +539,21 @@ impl Engine {
         }
     }
 
-    /// Mette nell'interfaccia le impostazioni salvate e fa partire gli orologi.
+    /// Porta nel thread della grafica ciò che arriva da un altro pezzo del motore.
+    fn follow<T: Send + 'static>(&self, all: std::sync::mpsc::Receiver<T>, job: fn(&Rc<Engine>, T)) {
+        std::thread::spawn(move || {
+            while let Ok(mut last) = all.recv() {
+                // Se ne sono arrivati tanti insieme basta l'ultimo.
+                std::thread::sleep(Duration::from_millis(30));
+                while let Ok(newer) = all.try_recv() {
+                    last = newer;
+                }
+                on_screen(move |e| job(e, last));
+            }
+        });
+    }
+
+    /// Mette nell'interfaccia le impostazioni salvate.
     fn fill(&self, app: &App) {
         let saved = self.saved.borrow().clone();
         let (look, mix, nav) = (app.global::<Look>(), app.global::<Mix>(), app.global::<Nav>());
@@ -403,6 +583,12 @@ impl Engine {
             }
             .into(),
         );
+        self.fill_words(app);
+        self.fill_options(app);
+        self.show_tone();
+    }
+
+    fn start_clocks(&self) {
         let every = |ms, job: fn(&Rc<Engine>)| {
             let timer = Timer::default();
             timer.start(TimerMode::Repeated, Duration::from_millis(ms), move || with(job));
@@ -418,6 +604,7 @@ impl Engine {
 
     fn settings_changed(&self) {
         self.ui(|app| {
+            self.read_look(app);
             let (look, mix) = (app.global::<Look>(), app.global::<Mix>());
             let mut saved = self.saved.borrow_mut();
             saved.vinyl = look.get_cover() == CoverStyle::Vinyl;
@@ -443,8 +630,12 @@ impl Engine {
             transition.crossfade = 1.0 + 14.0 * f64::from(mix.get_crossfade());
             saved.player.gapless_albums = mix.get_gapless();
         });
-        // Trascinando un cursore ne arrivano tante: si applica l'ultima.
-        self.settings_timer.start(TimerMode::SingleShot, Duration::from_millis(250), || {
+        self.apply_soon(250);
+    }
+
+    /// Trascinando un cursore i cambiamenti sono tanti: dopo `ms` si applica l'ultimo.
+    fn apply_soon(&self, ms: u64) {
+        self.settings_timer.start(TimerMode::SingleShot, Duration::from_millis(ms), || {
             with(|e| {
                 e.player.set_settings(e.saved.borrow().player.clone());
                 e.save_settings();
@@ -528,40 +719,26 @@ impl Engine {
                 self.save_session();
                 self.learn(song);
             }
-            Event::Listened { song, started, heard_ms, .. } if heard_ms >= LISTENED_MS => {
-                let at = started.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-                log("cronologia", self.data.record_play(&song, at, heard_ms, None));
-                self.load_picks();
-            }
+            // Cronologia e statistiche le tiene `Listening`.
             Event::Listened { .. } => {}
             Event::Dj => self.show_decks(),
         }
     }
 
-    /// Chiede testi e brani simili: da questi ultimi nascono le scelte rapide.
+    /// Chiede i brani simili: da qui nascono le scelte rapide.
     fn learn(&self, song: yt::Song) {
         let (youtube, data) = (self.youtube.clone(), self.data.clone());
-        let id = song.id.clone();
-        work(
-            move || {
-                if !data.has_related(&song.id).unwrap_or(true)
-                    && let Ok(tabs) = youtube.song_tabs(&song.id)
-                    && let Some(related) = tabs.related
-                    && let Ok(page) = youtube.page(&related, None)
-                {
-                    let songs = page.sections.into_iter().find_map(|s| Some(songs_of(&s.items)).filter(|s| !s.is_empty()));
-                    log("brani simili", data.save_songs(std::slice::from_ref(&song)));
-                    log("brani simili", data.set_related(&song.id, &songs.unwrap_or_default()));
-                }
-                youtube.lyrics(&song.id).ok().flatten()
-            },
-            move |e, lyrics| {
-                if *e.playing.borrow() == id {
-                    let lines: Vec<SharedString> = lyrics.iter().flat_map(|l| l.lines()).map(Into::into).collect();
-                    e.ui(|app| app.global::<Player>().set_lyrics(list(lines)));
-                }
-            },
-        );
+        std::thread::spawn(move || {
+            if !data.has_related(&song.id).unwrap_or(true)
+                && let Ok(tabs) = youtube.song_tabs(&song.id)
+                && let Some(related) = tabs.related
+                && let Ok(page) = youtube.page(&related, None)
+            {
+                let songs = page.sections.into_iter().find_map(|s| Some(songs_of(&s.items)).filter(|s| !s.is_empty()));
+                log("brani simili", data.save_songs(std::slice::from_ref(&song)));
+                log("brani simili", data.set_related(&song.id, &songs.unwrap_or_default()));
+            }
+        });
     }
 
     fn show_state(&self, state: Arc<sound::State>) {
@@ -594,16 +771,18 @@ impl Engine {
             }
             let song = state.song.as_ref();
             let id = song.map_or("", |s| &s.id);
-            if *self.playing.borrow() != id {
+            let changed = *self.playing.borrow() != id;
+            if changed {
                 self.playing.replace(id.into());
-                ui.set_lyrics(Default::default());
                 ui.set_liked(self.data.is_liked(id).unwrap_or(false));
                 if let Some(url) = song.and_then(|s| s.thumbnail.as_deref()) {
                     self.covers.borrow_mut().ask(url, LARGE, true);
                 }
                 self.show_cover(app);
+                self.find_lyrics(false);
             }
         });
+        self.pace();
         self.show_position();
         self.show_decks();
     }
@@ -620,6 +799,7 @@ impl Engine {
                 ui.set_progress(if at.duration_ms == 0 { 0.0 } else { at.ms as f32 / at.duration_ms as f32 });
             }
         });
+        self.ui(|app| self.show_sleep(app, at.sleep_left));
         // Finita la transizione si passa alla prossima coppia.
         if self.frozen.get() && at.mix.is_none() {
             self.show_decks();
@@ -766,6 +946,20 @@ impl Engine {
         if let Some(cover) = large.or_else(|| covers.get(url, SMALL)) {
             recolor(app, cover.tint);
         }
+        // Lo sfondo sfuma da una copertina all'altra.
+        if let Some(haze) = large.and_then(|c| c.haze.clone())
+            && *self.hazed.borrow() != url
+        {
+            self.hazed.replace(url.into());
+            let player = app.global::<Player>();
+            if player.get_haze_side() == 0.0 {
+                player.set_haze_even(haze);
+                player.set_haze_side(1.0);
+            } else {
+                player.set_haze_odd(haze);
+                player.set_haze_side(0.0);
+            }
+        }
     }
 
     // Copertine
@@ -783,11 +977,23 @@ impl Engine {
         }
         self.ui(|app| {
             let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
-            for model in [player.get_songs(), catalog.get_quick(), catalog.get_picks(), catalog.get_songs()] {
+            let (lists, stats) = (app.global::<Lists>(), app.global::<Stats>());
+            for model in [player.get_songs(), catalog.get_picks(), catalog.get_songs(), lists.get_ready()] {
                 repaint(&model, |song| self.paint(song));
             }
             let rows = catalog.get_sections().iter().chain(catalog.get_related().iter()).map(|r| r.items).collect::<Vec<_>>();
-            let lists = [catalog.get_recent(), catalog.get_library(), catalog.get_genres(), catalog.get_results()];
+            repaint(&lists.get_loading(), |one| self.paint(&mut one.song));
+            for model in [stats.get_songs(), stats.get_artists(), stats.get_albums()] {
+                repaint(&model, |one| self.paint(&mut one.song));
+            }
+            let lists = [
+                catalog.get_quick(),
+                catalog.get_recent(),
+                catalog.get_library(),
+                catalog.get_genres(),
+                catalog.get_results(),
+                catalog.get_podcasts(),
+            ];
             for model in rows.into_iter().chain(lists) {
                 repaint(&model, |item| self.paint(&mut item.song));
             }
@@ -823,7 +1029,7 @@ impl Engine {
             art: url.unwrap_or_default().into(),
             tint,
             shade,
-            cover: Default::default(),
+            ..Default::default()
         };
         self.paint(&mut song);
         song
@@ -831,7 +1037,9 @@ impl Engine {
 
     fn song(&self, song: &yt::Song) -> Song {
         self.known.borrow_mut().entry(song.id.clone()).or_insert_with(|| Found::Song(song.clone()));
-        self.look(&song.id, &song.title, song.artist_names(), song.thumbnail.as_deref())
+        let mut shown = self.look(&song.id, &song.title, song.artist_names(), song.thumbnail.as_deref());
+        shown.length = song.duration.map(|d| tone::clock(d.into())).unwrap_or_default().into();
+        shown
     }
 
     fn songs(&self, songs: &[yt::Song]) -> ModelRc<Song> {
@@ -868,56 +1076,42 @@ impl Engine {
         list(found.iter().map(|i| self.item(i)).collect())
     }
 
-    fn rows(&self, sections: &[yt::Section]) -> ModelRc<Row> {
+    fn rows(&self, sections: &[yt::Section]) -> Vec<Row> {
         let rows = sections.iter().filter(|s| !s.items.is_empty()).map(|s| Row {
             title: s.title.as_deref().unwrap_or("Per te").into(),
             items: self.items(&s.items),
         });
-        list(rows.collect())
+        rows.collect()
     }
 
-    fn with_song(&self, song: &Song, job: impl FnOnce(yt::Song)) {
-        let found = self.known.borrow().get(song.id.as_str()).and_then(|f| f.song().cloned());
-        if let Some(song) = found {
-            job(song);
+    /// Un brano di Spotify va prima cercato su YouTube Music.
+    fn with_song(self: &Rc<Self>, song: &Song, job: impl FnOnce(&Rc<Engine>, yt::Song) + Send + 'static) {
+        let item = Item { kind: Kind::Song, song: song.clone() };
+        if let place @ (Place::Track(_) | Place::Here(Found::Song(_) | Found::Episode(_))) = self.place(&item) {
+            self.gather_place(place, |e, songs| {
+                if let Some(song) = songs.into_iter().next() {
+                    job(e, song);
+                }
+            });
         }
     }
 
     // Home, libreria e ricerca
 
-    fn load_home(self: &Rc<Self>) {
-        self.load_picks();
-        let data = self.data.clone();
+    /// La home di prima si vede subito; intanto arriva quella nuova. `refresh` cambia l'accesso rapido.
+    fn load_home(&self, refresh: bool) {
+        self.show_home();
+        let home = self.home.clone();
         work(
-            move || data.get::<Vec<yt::Section>>("home", "sections").ok().flatten(),
-            |e, sections| {
-                // Intanto si mostra quella dell'altra volta.
-                if let Some(sections) = sections {
-                    e.show_home(sections);
+            move || {
+                home.load(refresh)?;
+                while home.view().shelves.len() < HOME_ROWS && home.view().more {
+                    home.load_more()?;
                 }
-                let (youtube, data) = (e.youtube.clone(), e.data.clone());
-                work(
-                    move || {
-                        let mut page = youtube.home(None)?;
-                        let mut sections = std::mem::take(&mut page.sections);
-                        while sections.len() < HOME_ROWS && page.next.is_some() {
-                            let Ok(mut more) = youtube.more_sections(&page) else { break };
-                            if more.sections.is_empty() {
-                                break;
-                            }
-                            sections.append(&mut more.sections);
-                            page = more;
-                        }
-                        log("home", data.put("home", "sections", &sections));
-                        Ok(sections)
-                    },
-                    |e, home: Result<_, Error>| {
-                        e.ui(|app| app.global::<Catalog>().set_problem(home.as_ref().err().map(problem).unwrap_or_default().into()));
-                        if let Ok(sections) = home {
-                            e.show_home(sections);
-                        }
-                    },
-                );
+                Ok(())
+            },
+            |_, result: Result<(), Error>| {
+                log("home", result);
             },
         );
         let youtube = self.youtube.clone();
@@ -932,48 +1126,53 @@ impl Engine {
         );
     }
 
-    /// Le righe che vengono dagli ascolti.
-    fn load_picks(&self) {
-        let data = self.data.clone();
-        work(
-            move || {
-                let now = kalulu_data::now_ms();
-                let stats = data.most_played(now - 14 * DAY_MS, now, 21, true).unwrap_or_default();
-                (stats.into_iter().map(|s| s.song).collect::<Vec<_>>(), data.quick_picks().unwrap_or_default())
-            },
-            |e, (played, mut picks)| {
-                picks.truncate(12);
-                let (quick, recent) = played.split_at(played.len().min(6));
-                let recent: Vec<Found> = recent.iter().cloned().map(Found::Song).collect();
-                e.ui(|app| {
-                    let catalog = app.global::<Catalog>();
-                    catalog.set_quick(e.songs(quick));
-                    catalog.set_recent(e.items(&recent));
-                    if !picks.is_empty() {
-                        catalog.set_picks(e.songs(&picks));
-                    }
-                });
-            },
-        );
+    fn choose_chip(&self, i: i32) {
+        let view = self.home.view();
+        let chip = view.chips.get(i.max(0) as usize).cloned();
+        let chip = chip.filter(|c| view.chosen.as_ref() != Some(c));
+        let home = self.home.clone();
+        work(move || home.choose(chip), |_, result| {
+            log("home", result);
+        });
     }
 
-    fn show_home(&self, mut sections: Vec<yt::Section>) {
+    fn show_home(&self) {
+        let view = self.home.view();
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
-            // Finché non si è ascoltato niente le scelte rapide sono quelle di YouTube.
-            if catalog.get_picks().row_count() == 0
-                && let Some(at) = sections.iter().position(|s| songs_of(&s.items).len() >= 4)
-            {
-                let mut songs = songs_of(&sections.remove(at).items);
-                songs.truncate(12);
-                catalog.set_picks(self.songs(&songs));
+            catalog.set_chips(list(view.chips.iter().map(|c| c.title.as_str().into()).collect()));
+            let chip = view.chips.iter().position(|c| view.chosen.as_ref() == Some(c));
+            catalog.set_chip(chip.map_or(-1, |i| i as i32));
+            catalog.set_problem(match &view.error {
+                Some(_) if view.shelves.is_empty() => "Non riesco a collegarmi a YouTube Music".into(),
+                _ => SharedString::new(),
+            });
+            let spotify: Vec<_> = view.spotify.iter().map(|s| (spotify_title(s), s.cards.clone())).collect();
+            let mut rows = self.card_rows(&spotify);
+            let (mut quick, mut recent, mut picks) = (ModelRc::default(), ModelRc::default(), ModelRc::default());
+            for shelf in view.shelves.iter().filter(|s| !s.items.is_empty()) {
+                match shelf.key.as_str() {
+                    "speed_dial" => quick = self.items(&shelf.items),
+                    "keep_listening" => recent = self.items(&shelf.items),
+                    "quick_picks" => {
+                        let mut songs = songs_of(&shelf.items);
+                        songs.truncate(12);
+                        picks = self.songs(&songs);
+                    }
+                    // Umori e generi stanno nella pagina di ricerca.
+                    "moods" => {}
+                    _ => rows.push(Row { title: shelf.title.as_str().into(), items: self.items(&shelf.items) }),
+                }
             }
-            catalog.set_sections(self.rows(&sections));
+            catalog.set_quick(quick);
+            catalog.set_recent(recent);
+            catalog.set_picks(picks);
+            catalog.set_sections(list(rows));
         });
     }
 
     fn load_library(&self) {
-        let data = self.data.clone();
+        let (data, spotify) = (self.data.clone(), self.spotify.is_logged_in().then(|| self.reader.library.clone()));
         work(
             move || {
                 let special = |id: &str, title: &str, songs: Vec<StoredSong>| {
@@ -1008,10 +1207,61 @@ impl Engine {
                     SavedItem::Artist(a) => Found::Artist(a),
                     SavedItem::Podcast(p) => Found::Podcast(p),
                 }));
-                all
+                // Spotify ci può mettere un po': intanto si vede il resto.
+                if let Some(library) = spotify {
+                    let own = all.clone();
+                    on_screen(move |e| e.show_library(own, Vec::new()));
+                    let cards = kalulu_home::library::cards(
+                        Some(Card { kind: CardKind::Liked, ..Default::default() }),
+                        library.playlists(None).load_all().unwrap_or_default().iter().map(Card::from),
+                        library.albums().load_all().unwrap_or_default().iter().map(Card::from),
+                        library.artists().load_all().unwrap_or_default().iter().map(Card::from),
+                        "",
+                    );
+                    return (all, cards);
+                }
+                (all, Vec::new())
             },
-            |e, all| e.ui(|app| app.global::<Catalog>().set_library(e.items(&all))),
+            |e, (own, cards)| e.show_library(own, cards),
         );
+    }
+
+    fn show_library(&self, mut own: Vec<Found>, cards: Vec<Card>) {
+        self.ui(|app| {
+            // I brani che piacciono restano primi, poi Spotify, poi il resto.
+            let first = own.drain(..own.len().min(1)).collect::<Vec<_>>();
+            let mut all: Vec<Item> = first.iter().map(|i| self.item(i)).collect();
+            all.extend(cards.iter().map(|c| self.card(c)));
+            all.extend(own.iter().map(|i| self.item(i)));
+            app.global::<Catalog>().set_library(list(all));
+        });
+    }
+
+    fn search_podcasts(&self, text: &str) {
+        self.ui(|app| app.global::<Catalog>().set_searching_podcasts(!text.is_empty()));
+        let text = text.to_owned();
+        self.podcast_timer.start(TimerMode::SingleShot, Duration::from_millis(350), move || {
+            let text = text.clone();
+            with(move |e| {
+                let (youtube, data) = (e.youtube.clone(), e.data.clone());
+                work(
+                    move || {
+                        if text.is_empty() {
+                            let saved = data.saved_podcasts(false).unwrap_or_default().into_iter();
+                            return saved.filter_map(|s| if let SavedItem::Podcast(p) = s.item { Some(Found::Podcast(p)) } else { None }).collect();
+                        }
+                        log("podcast", youtube.search_only(&text, yt::Filter::Podcasts)).unwrap_or_default().items
+                    },
+                    |e, all: Vec<Found>| {
+                        e.ui(|app| {
+                            let catalog = app.global::<Catalog>();
+                            catalog.set_podcasts(e.items(&all));
+                            catalog.set_searching_podcasts(false);
+                        })
+                    },
+                );
+            });
+        });
     }
 
     /// Aspetta che si smetta di scrivere, poi cerca.
@@ -1023,32 +1273,76 @@ impl Engine {
             catalog.set_searching(!text.is_empty());
             if text.is_empty() {
                 catalog.set_results(Default::default());
+                // Le ultime ricerche, da riprendere con un tocco.
+                let last = self.data.searches("", 8).unwrap_or_default();
+                catalog.set_suggestions(list(last.into_iter().map(Into::into).collect()));
             }
         });
         if text.is_empty() {
             self.search_timer.stop();
             return;
         }
-        let (youtube, data, text) = (self.youtube.clone(), self.data.clone(), text.to_owned());
+        let kind = self.app.upgrade().map_or(0, |app| app.global::<Catalog>().get_kind());
+        let (youtube, data, spotify, text) = (self.youtube.clone(), self.data.clone(), self.spotify.clone(), text.to_owned());
         self.search_timer.start(TimerMode::SingleShot, Duration::from_millis(350), move || {
-            let (youtube, data, text) = (youtube.clone(), data.clone(), text.clone());
+            let (youtube, data, spotify, text) = (youtube.clone(), data.clone(), spotify.clone(), text.clone());
+            let (web, start) = (youtube.clone(), text.clone());
+            work(
+                move || web.suggestions(&start).map(|s| s.queries).unwrap_or_default(),
+                move |e, words| {
+                    if e.searching.get() == turn {
+                        e.ui(|app| app.global::<Catalog>().set_suggestions(list(words.into_iter().take(8).map(Into::into).collect())));
+                    }
+                },
+            );
             work(
                 move || {
-                    let online = youtube.search(&text);
-                    // Senza rete restano i brani in libreria.
-                    let own = if online.is_err() { data.search_library(&text).unwrap_or_default() } else { Vec::new() };
-                    (online, own)
+                    if kind == 7 {
+                        return kalulu_spotify::Results::find(&spotify, &text).map(Hits::Spotify).map_err(|e| e.to_string());
+                    }
+                    let filter = [
+                        yt::Filter::Songs,
+                        yt::Filter::Videos,
+                        yt::Filter::Albums,
+                        yt::Filter::Artists,
+                        yt::Filter::Playlists,
+                        yt::Filter::Podcasts,
+                    ];
+                    let found = match usize::try_from(kind - 1).ok().and_then(|i| filter.get(i)) {
+                        Some(filter) => youtube.search_only(&text, *filter).map(|f| f.items),
+                        None => youtube.search(&text).map(|all| all.into_iter().flat_map(|g| g.items).collect()),
+                    };
+                    match found {
+                        Ok(found) => {
+                            log("ricerche", data.remember_search(&text));
+                            Ok(Hits::Here(found))
+                        }
+                        // Senza rete restano i brani in libreria.
+                        Err(e) => match data.search_library(&text) {
+                            Ok(own) if !own.is_empty() => Ok(Hits::Here(own.into_iter().map(|s| Found::Song(s.song)).collect())),
+                            _ => Err(problem(&e)),
+                        },
+                    }
                 },
-                move |e, (online, own)| {
+                move |e, hits| {
                     if e.searching.get() != turn {
                         return;
                     }
-                    let error = online.as_ref().err().map(problem).unwrap_or_default();
-                    let mut all: Vec<Found> = online.into_iter().flatten().flat_map(|g| g.items).collect();
-                    all.extend(own.into_iter().map(|s| Found::Song(s.song)));
+                    let (items, error) = match hits {
+                        Ok(Hits::Here(found)) => {
+                            let filter = e.home.filter();
+                            (e.items(&filter.items(found)), String::new())
+                        }
+                        Ok(Hits::Spotify(r)) => {
+                            let tracks = r.tracks.iter().map(|t| Item { kind: Kind::Song, song: e.track(t) });
+                            let cards = r.artists.iter().chain(&r.albums).chain(&r.playlists).map(|c| e.card(c));
+                            (list(tracks.chain(cards).collect()), String::new())
+                        }
+                        Err(why) => (ModelRc::default(), why),
+                    };
                     e.ui(|app| {
                         let catalog = app.global::<Catalog>();
-                        catalog.set_results(e.items(&all));
+                        catalog.set_results(items);
                         catalog.set_searching(false);
                         catalog.set_problem(error.into());
                     });
@@ -1062,8 +1356,8 @@ impl Engine {
     fn open(self: &Rc<Self>, item: &Item) {
         let turn = self.opening.get() + 1;
         self.opening.set(turn);
-        let found = self.found(item);
-        self.opened.replace(Opened { item: Some(found.clone()), shown: STEP, ..Default::default() });
+        let place = self.place(item);
+        self.opened.replace(Opened { place: Some(place.clone()), shown: STEP, ..Default::default() });
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
             catalog.set_songs(Default::default());
@@ -1073,60 +1367,85 @@ impl Engine {
             catalog.set_error(Default::default());
         });
         self.show_saved();
-        let (youtube, data) = (self.youtube.clone(), self.data.clone());
+        self.show_kept();
+        let reader = self.reader.clone();
         work(
-            move || contents(&youtube, &data, &found),
+            move || reader.contents(&place),
             move |e, result| {
                 if e.opening.get() == turn {
                     e.show_contents(result);
+                    let o = e.opened.borrow();
+                    if let (true, Some(Place::Spotify(source, _))) = (o.unfinished, &o.place) {
+                        e.read_rest(source, turn);
+                    }
                 }
             },
         );
     }
 
-    fn show_contents(&self, result: Result<Contents, Error>) {
+    /// Rilegge la pagina aperta, per esempio dopo aver tolto un brano.
+    fn reopen(self: &Rc<Self>) {
+        if let Some(app) = self.app.upgrade() {
+            self.open(&app.global::<Nav>().get_item());
+        }
+    }
+
+    fn show_contents(&self, result: Result<Contents, String>) {
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
             catalog.set_loading(false);
             let contents = match result {
                 Ok(contents) => contents,
-                Err(e) => return catalog.set_error(problem(&e).into()),
+                Err(why) => return catalog.set_error(why.into()),
             };
-            if contents.songs.is_empty() && contents.related.iter().all(|s| s.items.is_empty()) {
+            if contents.songs.is_empty()
+                && contents.tracks.is_empty()
+                && contents.related.iter().all(|s| s.items.is_empty())
+                && contents.cards.iter().all(|c| c.1.is_empty())
+            {
                 catalog.set_error("Qui non c'è ancora niente".into());
             }
             {
                 let mut o = self.opened.borrow_mut();
                 (o.songs, o.more) = (contents.songs, contents.more);
+                (o.tracks, o.unfinished) = (contents.tracks, contents.unfinished);
                 // La pagina sa più cose della scheda da cui si è arrivati.
                 if let Some(full) = contents.item {
                     let item = self.item(&full);
-                    o.item = Some(full);
+                    o.place = Some(Place::Here(full));
                     app.global::<Nav>().set_item(item);
+                }
+                if let (Some(card), Some(Place::Spotify(_, old))) = (contents.card, &mut o.place) {
+                    app.global::<Nav>().set_item(self.card(&card));
+                    *old = card;
                 }
             }
             self.show_songs();
-            catalog.set_related(self.rows(&contents.related));
+            let mut rows = self.card_rows(&contents.cards);
+            rows.extend(self.rows(&contents.related));
+            catalog.set_related(list(rows));
+            self.show_kept();
         });
     }
 
     fn show_songs(&self) {
         let o = self.opened.borrow();
-        let shown = o.shown.min(o.songs.len());
+        // Prima i brani di Spotify, poi quelli aggiunti da qui.
+        let total = o.tracks.len() + o.songs.len();
+        let shown = o.shown.min(total);
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
-            catalog.set_songs(self.songs(&o.songs[..shown]));
-            catalog.set_has_more(shown < o.songs.len());
+            let own = &o.songs[..shown.saturating_sub(o.tracks.len())];
+            own.iter().for_each(|s| self.ask(s));
+            let tracks = o.tracks.iter().take(shown).map(|t| self.track(t));
+            catalog.set_songs(list(tracks.chain(own.iter().map(|s| self.song(s))).collect()));
+            catalog.set_has_more(shown < total);
         });
     }
 
     fn opened_as_saved(&self) -> Option<SavedItem> {
-        match self.opened.borrow().item.clone()? {
-            Found::Album(a) => Some(SavedItem::Album(a)),
-            Found::Artist(a) => Some(SavedItem::Artist(a)),
-            Found::Podcast(p) => Some(SavedItem::Podcast(p)),
-            _ => None,
-        }
+        let o = self.opened.borrow();
+        if let Some(Place::Here(found)) = &o.place { lists::saved_item(found) } else { None }
     }
 
     fn show_saved(&self) {
@@ -1139,14 +1458,25 @@ impl Engine {
     }
 
     fn save_opened(&self) {
-        let Some(item) = self.opened_as_saved() else { return };
-        if self.data.is_saved(&item).unwrap_or(false) {
-            log("libreria", self.data.unsave(&item));
+        if let Some(item) = self.opened_as_saved() {
+            self.switch_saved(&item);
+        }
+    }
+
+    /// Mette o toglie dalla libreria.
+    fn switch_saved(&self, item: &SavedItem) {
+        if self.data.is_saved(item).unwrap_or(false) {
+            log("libreria", self.data.unsave(item));
+            self.toast("Tolto dalla libreria");
         } else {
-            log("libreria", self.data.save(&item));
-            if let SavedItem::Album(a) = &item {
+            log("libreria", self.data.save(item));
+            // I brani dell'album aperto si tengono, per ritrovarli senza rete.
+            if let SavedItem::Album(a) = item
+                && self.opened_as_saved().as_ref() == Some(item)
+            {
                 log("libreria", self.data.set_album_songs(&a.id, &self.opened.borrow().songs));
             }
+            self.toast("Salvato nella libreria");
         }
         self.show_saved();
         self.load_library();
@@ -1163,20 +1493,49 @@ impl Engine {
         })
     }
 
-    fn start_item(&self, item: &Item) {
-        let found = self.found(item);
-        if let Some(song) = found.song() {
-            return self.player.play_radio(song.clone());
+    fn start_item(self: &Rc<Self>, item: &Item) {
+        if item.kind == Kind::Song {
+            return self.with_song(&item.song, |e, song| e.player.play_radio(song));
         }
-        let (youtube, data) = (self.youtube.clone(), self.data.clone());
+        let (reader, place) = (self.reader.clone(), self.place(item));
+        let title = item.song.title.to_string();
         work(
-            move || contents(&youtube, &data, &found),
-            |e, result| match result {
-                Ok(c) if !c.songs.is_empty() => e.player.play(c.songs, 0, c.more),
-                Ok(_) => e.ui(|app| app.global::<Player>().set_note("Qui non c'è niente da ascoltare".into())),
-                Err(error) => e.ui(|app| app.global::<Player>().set_note(problem(&error).into())),
+            move || {
+                let c = reader.contents(&place);
+                (place, c)
+            },
+            move |e, (place, result)| match (place, result) {
+                (Place::Spotify(source, _), Ok(c)) if !c.tracks.is_empty() => e.play_spotify(&source, &title, c, 0),
+                (_, Ok(c)) if !c.songs.is_empty() => e.player.play(c.songs, 0, c.more),
+                (_, Ok(_)) => e.toast("Qui non c'è niente da ascoltare"),
+                (_, Err(why)) => e.toast(&why),
             },
         );
+    }
+}
+
+/// Che cosa ha trovato la ricerca.
+enum Hits {
+    Here(Vec<Found>),
+    Spotify(kalulu_spotify::Results),
+}
+
+/// Il titolo di una riga di Spotify: quelle fatte da Kalulu hanno solo la chiave.
+fn spotify_title(shelf: &kalulu_spotify::library::Shelf) -> String {
+    use kalulu_spotify::library::Shelf;
+    if let Some(title) = &shelf.title {
+        return title.clone();
+    }
+    match shelf.key.as_str() {
+        Shelf::NEW_RELEASES => "Nuove uscite su Spotify".into(),
+        Shelf::NEW_FROM_LISTENED => "Novità di chi ascolti".into(),
+        Shelf::MIXES => "Mix fatti per te".into(),
+        Shelf::FINISH_ALBUMS => "Album da finire".into(),
+        key if key.starts_with(Shelf::SIMILAR) => match &shelf.subject {
+            Some(artist) => format!("Simili a {artist}"),
+            None => "Simili a ciò che ascolti".into(),
+        },
+        _ => "Altro da Spotify".into(),
     }
 }
 
@@ -1211,6 +1570,7 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
                         row("Altre versioni", page.other_versions),
                         row("Dello stesso artista", page.more_from_artist),
                     ],
+                    ..Default::default()
                 })
             }
             // Un album salvato si apre anche senza rete.
@@ -1230,7 +1590,7 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
                 subtitle: page.monthly_listeners.map(|n| format!("Ascoltatori al mese: {n}")).or(page.subscribers),
                 is_profile: a.is_profile,
             };
-            Ok(Contents { item: Some(Found::Artist(artist)), songs, more: None, related: page.sections })
+            Ok(Contents { item: Some(Found::Artist(artist)), songs, related: page.sections, ..Default::default() })
         }
         Found::Playlist(yt::Playlist { id, .. }) | Found::Podcast(yt::Podcast { id, .. }) => {
             let page = youtube.playlist(id)?;

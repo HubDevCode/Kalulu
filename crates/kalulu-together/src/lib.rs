@@ -6,7 +6,7 @@ pub mod rules;
 mod socket;
 mod wire;
 
-pub use crate::core::{Connection, Event, Notice, Options, Playback, Request, Role, Server, State};
+pub use crate::core::{Connection, Event, Notice, Options, Playback, Request, Role, Server, State, Suggestion};
 pub use protocol::{Room, Track, User};
 pub use rules::{DEFAULT_SERVER, invitation, is_allowed_server, room_code};
 

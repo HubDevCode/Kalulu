@@ -16,6 +16,8 @@ use std::time::Duration;
 pub const SMALL: u32 = 226;
 /// Lato della copertina del brano in ascolto.
 pub const LARGE: u32 = 640;
+/// Lato dell'immagine sfocata.
+const HAZE: u32 = 72;
 const WORKERS: usize = 6;
 const MAX_BYTES: u64 = 10 << 20;
 const DISK_LIMIT: u64 = 100 << 20;
@@ -26,6 +28,8 @@ pub struct Cover {
     pub image: Image,
     pub tint: Color,
     pub shade: Color,
+    /// Piccola e sfocata, per gli sfondi. Solo per quella grande.
+    pub haze: Option<Image>,
 }
 
 type Key = (String, u32);
@@ -34,6 +38,7 @@ type Key = (String, u32);
 struct Loaded {
     key: Key,
     pixels: Option<SharedPixelBuffer<Rgb8Pixel>>,
+    haze: Option<SharedPixelBuffer<Rgb8Pixel>>,
     tint: Rgb,
 }
 
@@ -91,7 +96,7 @@ impl Covers {
     /// Chiede una copertina, se non c'è già. Quelle urgenti passano davanti.
     pub fn ask(&mut self, url: &str, side: u32, urgent: bool) {
         let key = (url.to_owned(), side);
-        if !url.starts_with("https://") || self.ready.contains_key(&key) || !self.asked.insert(key.clone()) {
+        if !(url.starts_with("https://") || local(url).is_some()) || self.ready.contains_key(&key) || !self.asked.insert(key.clone()) {
             return;
         }
         let mut q = self.queue.0.lock().unwrap();
@@ -113,6 +118,7 @@ impl Covers {
             if let Some(pixels) = l.pixels {
                 let cover = Cover {
                     image: Image::from_rgb8(pixels),
+                    haze: l.haze.map(Image::from_rgb8),
                     tint: Color::from_rgb_u8(l.tint.red, l.tint.green, l.tint.blue),
                     shade: Color::from_rgb_u8(l.tint.red / 4, l.tint.green / 4, l.tint.blue / 4),
                 };
@@ -128,18 +134,22 @@ fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
     let mut hasher = DefaultHasher::new();
     key.hash(&mut hasher);
     let file = dir.join(format!("{:016x}", hasher.finish()));
-    let stored = std::fs::read(&file).ok();
+    let own = local(&key.0);
+    let stored = std::fs::read(own.unwrap_or(&file)).ok();
     let fresh = stored.is_none();
+    if own.is_some() && fresh {
+        return Loaded { key, pixels: None, haze: None, tint: Rgb::new(0, 0, 0) };
+    }
     let data = stored.or_else(|| {
         let mut response = agent.get(sized(&key.0, key.1)).call().ok()?;
         response.body_mut().with_config().limit(MAX_BYTES).read_to_vec().ok()
     });
     let picture = data.as_ref().and_then(|d| image::load_from_memory(d).ok());
-    if picture.is_none() && !fresh {
+    if picture.is_none() && !fresh && own.is_none() {
         std::fs::remove_file(&file).ok();
     }
     let Some(picture) = picture else {
-        return Loaded { key, pixels: None, tint: Rgb::new(0, 0, 0) };
+        return Loaded { key, pixels: None, haze: None, tint: Rgb::new(0, 0, 0) };
     };
     if let (true, Some(data)) = (fresh, &data) {
         std::fs::write(&file, data).ok();
@@ -147,7 +157,16 @@ fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
     let square = picture.resize_to_fill(key.1, key.1, image::imageops::FilterType::Triangle).into_rgb8();
     let tint = main_color(&square);
     let pixels = SharedPixelBuffer::clone_from_slice(square.as_raw(), key.1, key.1);
-    Loaded { key, pixels: Some(pixels), tint }
+    let haze = (key.1 == LARGE).then(|| {
+        let soft = image::imageops::blur(&image::imageops::thumbnail(&square, HAZE, HAZE), HAZE as f32 / 12.0);
+        SharedPixelBuffer::clone_from_slice(soft.as_raw(), HAZE, HAZE)
+    });
+    Loaded { key, pixels: Some(pixels), haze, tint }
+}
+
+/// Il file, se la copertina è già sul computer.
+fn local(url: &str) -> Option<&Path> {
+    Some(Path::new(url.strip_prefix("file://").unwrap_or(url))).filter(|p| p.is_absolute())
 }
 
 /// Il colore da cui nasce il tema, scelto come fa Android: il più adatto, non il più diffuso.

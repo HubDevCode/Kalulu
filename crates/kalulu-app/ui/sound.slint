@@ -1,0 +1,307 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look } from "theme.slint";
+import { Player } from "state.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Panel, ButtonGroup, Slider, Switch } from "widgets.slint";
+
+export struct Band {
+    // Da 0 a 1 sulla scala delle frequenze, e guadagno in decibel.
+    at: float,
+    gain: float,
+    label: string,
+}
+
+export struct Named {
+    id: string,
+    name: string,
+}
+
+export global Sound {
+    // Intensità delle frequenze, dai bassi agli alti. Si aggiornano solo mentre si guardano.
+    in property <[float]> levels;
+    in-out property <bool> watched;
+    // Barre, onda o niente nel pannello laterale e a schermo intero.
+    in-out property <int> visualizer: 0;
+
+    in property <bool> equalizer;
+    in property <[Band]> bands;
+    in property <int> preset;
+    in property <[Named]> profiles;
+    in property <string> profile;
+    in property <bool> edited;
+    in property <float> boost;
+    in property <int> revision;
+    // Estremi del grafico, in decibel.
+    out property <float> span: 15;
+    pure callback curve(length, length, /* chiusa in basso */ bool, /* revision */ int) -> string;
+    callback set-equalizer(bool);
+    callback choose-preset(int);
+    callback choose-profile(string);
+    callback delete-profile(string);
+    callback save-profile(string);
+    callback move-band(int, float, float);
+    callback add-band();
+    callback remove-band(int);
+    callback reset();
+    callback set-boost(float);
+
+    // 1 è normale; la tonalità è in semitoni.
+    in property <float> speed: 1;
+    in property <float> pitch;
+    in property <bool> linked;
+    callback set-speed(float);
+    callback set-pitch(float);
+    callback set-linked(bool);
+
+    // Timer di spegnimento: quanto manca, vuoto se è spento.
+    in property <string> sleep-left;
+    in-out property <bool> sleep-fade: true;
+    in-out property <bool> sleep-finish;
+    // Minuti; -1 a fine brano, -2 a fine coda, 0 lo spegne.
+    callback sleep(int);
+}
+
+// Barre che si muovono con la musica.
+export component Visualizer inherits Rectangle {
+    in property <color> tint: Theme.primary;
+    in property <bool> mirrored;
+    property <int> count: Sound.levels.length;
+    property <length> step: root.width / max(1, root.count);
+    for level[i] in Sound.levels: Rectangle {
+        property <length> tall: max(self.width, root.height * level);
+        x: i * root.step + root.step * 18%;
+        y: root.mirrored ? (root.height - self.tall) / 2 : root.height - self.tall;
+        width: root.step * 64%;
+        height: self.tall;
+        border-radius: self.width / 2;
+        background: root.tint.with-alpha(0.35 + 0.65 * level);
+    }
+}
+
+// Fondo del player: dipende da `Look.backdrop`.
+export component Backdrop inherits Rectangle {
+    background: Look.backdrop == 3 ? Theme.surface : @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
+    clip: true;
+    property <float> blend: Player.haze-side;
+    animate blend { duration: 900ms; easing: ease-in-out; }
+    // Un giro ogni tre minuti: si vede il colore che scorre, non il disegno.
+    property <angle> turn;
+    Timer { interval: 50ms; running: Look.backdrop == 2 && Player.playing && root.visible; triggered => { root.turn = mod((root.turn + 0.1deg) / 1deg, 360) * 1deg; } }
+    if Look.backdrop == 1: Rectangle {
+        Image { width: 100%; height: 100%; source: Player.haze-odd; image-fit: cover; opacity: 1 - root.blend; }
+        Image { width: 100%; height: 100%; source: Player.haze-even; image-fit: cover; opacity: root.blend; }
+    }
+    if Look.backdrop == 2: Rectangle {
+        property <length> big: max(root.width, root.height) * 1.5;
+        for spot in [{ x: 0.5, y: 0.5, size: 1.0, way: 1.0 }, { x: 0.12, y: 0.2, size: 0.62, way: -1.6 }, { x: 0.9, y: 0.85, size: 0.7, way: 1.3 }]: Rectangle {
+            x: root.width * spot.x - self.width / 2;
+            y: root.height * spot.y - self.height / 2;
+            width: parent.big * spot.size;
+            height: self.width;
+            opacity: spot.size == 1.0 ? 1 : 0.7;
+            Rectangle {
+                width: 100%; height: 100%;
+                border-radius: spot.size == 1.0 ? 0px : self.width / 2;
+                clip: true;
+                transform-rotation: root.turn * spot.way;
+                Image { width: 100%; height: 100%; source: Player.haze-odd; image-fit: cover; opacity: 1 - root.blend; }
+                Image { width: 100%; height: 100%; source: Player.haze-even; image-fit: cover; opacity: root.blend; }
+            }
+        }
+    }
+    // Le scritte devono restare leggibili anche su una copertina chiara.
+    if Look.backdrop == 1 || Look.backdrop == 2: Rectangle { background: @linear-gradient(180deg, Theme.surface.with-alpha(45%) 0%, Theme.surface.with-alpha(78%) 100%); }
+}
+
+component Graph inherits Rectangle {
+    property <int> held: -1;
+    height: Look.compact ? 220px : 280px;
+    border-radius: Theme.medium;
+    background: Theme.container-low;
+    clip: true;
+    Visualizer { opacity: 0.22; }
+    for db in [-10, -5, 0, 5, 10]: Rectangle {
+        y: root.height * (0.5 - db / (2 * Sound.span));
+        height: 1px;
+        background: Theme.outline-variant.with-alpha(db == 0 ? 80% : 30%);
+        Muted { x: 10px; y: -9px; text: (db > 0 ? "+" : "") + db; font-size: 11px; opacity: 0.6; }
+    }
+    for mark in [{ at: 0.233, text: "100" }, { at: 0.566, text: "1k" }, { at: 0.899, text: "10k" }]: Rectangle {
+        x: root.width * mark.at;
+        width: 1px;
+        background: Theme.outline-variant.with-alpha(30%);
+        Muted { x: 6px; y: root.height - 20px; text: mark.text; font-size: 11px; opacity: 0.6; }
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+        commands: Sound.curve(root.width, root.height, true, Sound.revision);
+        fill: Theme.primary.with-alpha(Sound.equalizer ? 18% : 6%);
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+        commands: Sound.curve(root.width, root.height, false, Sound.revision);
+        stroke: Sound.equalizer ? Theme.primary : Theme.on-surface-variant;
+        stroke-width: 3px;
+    }
+    for band[i] in Sound.bands: Rectangle {
+        property <length> size: hold.pressed ? 26px : hold.has-hover ? 22px : 16px;
+        animate size { duration: 150ms; easing: ease-out-back; }
+        x: root.width * band.at - self.width / 2;
+        y: root.height * (0.5 - clamp(band.gain, -Sound.span, Sound.span) / (2 * Sound.span)) - self.height / 2;
+        width: 40px; height: 40px;
+        accessible-role: slider;
+        accessible-label: band.label;
+        accessible-value: band.gain;
+        accessible-value-minimum: -Sound.span;
+        accessible-value-maximum: Sound.span;
+        accessible-value-step: 0.5;
+        accessible-action-increment => { Sound.move-band(i, band.at, band.gain + 0.5); }
+        accessible-action-decrement => { Sound.move-band(i, band.at, band.gain - 0.5); }
+        Rectangle {
+            width: parent.size; height: parent.size;
+            border-radius: self.width / 2;
+            background: Sound.equalizer ? Theme.primary : Theme.on-surface-variant;
+            border-width: 3px;
+            border-color: Theme.container-low;
+        }
+        if hold.has-hover || hold.pressed: Rectangle {
+            x: clamp((parent.width - self.width) / 2, -parent.x + 4px, root.width - parent.x - self.width - 4px);
+            y: parent.y > 44px ? -28px : 42px;
+            width: about.preferred-width + 20px;
+            height: 28px;
+            border-radius: 14px;
+            background: Theme.container-highest;
+            about := Label { x: 10px; text: band.label + "  " + (band.gain > 0 ? "+" : "") + band.gain + " dB"; font-size: 12px; font-weight: 600; }
+        }
+        hold := TouchArea {
+            mouse-cursor: grab;
+            double-clicked => { Sound.move-band(i, band.at, 0); }
+            moved => {
+                if self.pressed {
+                    Sound.move-band(i,
+                        clamp((parent.x + parent.width / 2 + self.mouse-x - self.pressed-x) / root.width, 0, 1),
+                        clamp((0.5 - (parent.y + parent.height / 2 + self.mouse-y - self.pressed-y) / root.height) * 2 * Sound.span, -Sound.span, Sound.span));
+                }
+            }
+            pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Sound.remove-band(i); } }
+        }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 36px;
+    border-radius: root.selected ? 12px : 18px;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    background: root.selected ? Theme.primary : tap.has-hover ? Theme.container-highest : Theme.container-high;
+    animate background { duration: 150ms; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout { padding-left: 16px; padding-right: 16px; Label { text: root.text; font-weight: 600; color: root.selected ? Theme.on-primary : Theme.on-surface; } }
+    tap := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Velocità e tonalità, anche nel loro riquadro dal player.
+export component TempoControls inherits VerticalLayout {
+    spacing: 16px;
+    HorizontalLayout {
+        Label { text: "Velocità"; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+        Label { text: round(Sound.speed * 100) / 100 + "×"; font-size: 16px; font-weight: 700; color: Theme.primary; }
+    }
+    Slider { value: (Sound.speed - 0.5) / 1.5; changed-to(v) => { Sound.set-speed(round((0.5 + v * 1.5) * 20) / 20); } }
+    HorizontalLayout {
+        Label { text: "Tonalità"; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+        Label { text: (Sound.pitch > 0 ? "+" : "") + round(Sound.pitch * 10) / 10 + " semitoni"; font-size: 16px; font-weight: 700; color: Theme.primary; }
+    }
+    Slider { value: (Sound.pitch + 12) / 24; changed-to(v) => { Sound.set-pitch(round(v * 24 - 12)); } }
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Label { text: "Come un disco"; font-weight: 600; }
+            Muted { text: "La tonalità segue la velocità"; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Switch { label: "Come un disco"; on: Sound.linked; toggled => { Sound.set-linked(self.on); } } }
+    }
+    FlexboxLayout {
+        spacing: 8px;
+        Chip { text: "Normale"; selected: Sound.speed == 1 && Sound.pitch == 0; clicked => { Sound.set-linked(false); Sound.set-speed(1); Sound.set-pitch(0); } }
+        Chip { text: "Slowed"; clicked => { Sound.set-linked(true); Sound.set-speed(0.85); } }
+        Chip { text: "Nightcore"; clicked => { Sound.set-linked(true); Sound.set-speed(1.25); } }
+    }
+}
+
+export component SleepControls inherits VerticalLayout {
+    callback done;
+    spacing: 16px;
+    if Sound.sleep-left != "": Label { text: "La musica si ferma tra " + Sound.sleep-left; font-size: 16px; font-weight: 600; color: Theme.primary; }
+    FlexboxLayout {
+        spacing: 8px;
+        for minutes in [5, 10, 15, 30, 45, 60, 90]: Chip { text: minutes + " min"; clicked => { Sound.sleep(minutes); root.done(); } }
+        Chip { text: "Fine del brano"; clicked => { Sound.sleep(-1); root.done(); } }
+        Chip { text: "Fine della coda"; clicked => { Sound.sleep(-2); root.done(); } }
+    }
+    HorizontalLayout {
+        Label { text: "Abbassa piano il volume"; horizontal-stretch: 1; }
+        Switch { label: "Abbassa piano il volume"; on <=> Sound.sleep-fade; }
+    }
+    HorizontalLayout {
+        Label { text: "Lascia finire il brano"; horizontal-stretch: 1; }
+        Switch { label: "Lascia finire il brano"; on <=> Sound.sleep-finish; }
+    }
+    if Sound.sleep-left != "": HorizontalLayout { alignment: end; Button { text: "Spegni il timer"; tonal: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Sound.sleep(0); root.done(); } } }
+}
+
+export component EqualizerPage inherits ScrollView {
+    content-width: self.visible-width;
+    VerticalLayout {
+        padding: Look.compact ? 16px : 28px;
+        spacing: 20px;
+        alignment: start;
+        HorizontalLayout {
+            Label { text: "Equalizzatore"; font-size: 30px; font-weight: 700; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Switch { label: "Equalizzatore"; on: Sound.equalizer; toggled => { Sound.set-equalizer(self.on); } } }
+        }
+        FlexboxLayout {
+            spacing: 8px;
+            for name[i] in ["Piatto", "In viaggio", "Più bassi", "Più alti", "Voce", "Pop", "Rock", "Elettronica", "Acustica", "Volume basso", "A forma di V"]: Chip {
+                text: name;
+                selected: Sound.equalizer && Sound.preset == i;
+                clicked => { Sound.choose-preset(i); }
+            }
+            for own in Sound.profiles: Chip {
+                text: own.name;
+                selected: Sound.equalizer && Sound.profile == own.id;
+                clicked => { Sound.choose-profile(own.id); }
+            }
+        }
+        Graph { }
+        FlexboxLayout {
+            spacing: 8px;
+            Button { text: "Aggiungi un punto"; tonal: true; icon: @image-url("../assets/icons/add.svg"); clicked => { Sound.add-band(); } }
+            Button { text: "Annulla le modifiche"; enabled: Sound.edited; icon: @image-url("../assets/icons/history.svg"); clicked => { Sound.reset(); } }
+            Button { text: "Salva profilo"; enabled: Sound.edited; icon: @image-url("../assets/icons/check.svg"); clicked => { Sound.save-profile(""); } }
+            if Sound.preset < 0 && Sound.profile != "": Button { text: "Elimina profilo"; icon: @image-url("../assets/icons/close.svg"); clicked => { Sound.delete-profile(Sound.profile); } }
+        }
+        Muted { text: "Trascina i punti per cambiare il suono. Doppio clic per azzerarne uno, tasto destro per toglierlo."; wrap: word-wrap; }
+        Panel {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                HorizontalLayout {
+                    Label { text: "Volume del profilo"; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+                    Label { text: (Sound.boost > 0 ? "+" : "") + Sound.boost + " dB"; font-size: 16px; font-weight: 700; color: Theme.primary; }
+                }
+                Slider { value: (Sound.boost + 12) / 24; changed-to(v) => { Sound.set-boost(round(v * 48 - 24) / 2); } }
+            }
+        }
+        Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: "Velocità e tonalità"; } TempoControls { } } }
+        Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: "Timer di spegnimento"; } SleepControls { } } }
+    }
+}

@@ -12,13 +12,23 @@ path = "src/main.rs"
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+kalulu-core = { path = "../kalulu-core" }
 kalulu-data = { path = "../kalulu-data" }
+kalulu-files = { path = "../kalulu-files" }
+kalulu-home = { path = "../kalulu-home" }
+kalulu-lyrics = { path = "../kalulu-lyrics" }
+kalulu-services = { path = "../kalulu-services" }
+kalulu-spotify = { path = "../kalulu-spotify" }
+kalulu-together = { path = "../kalulu-together" }
+kalulu-token = { path = "../kalulu-token" }
 kalulu-dj.workspace = true
 kalulu-player = { path = "../kalulu-player" }
 kalulu-stems = { path = "../kalulu-stems" }
 kalulu-youtube.workspace = true
 material-colors = { version = "0.5", features = ["quantize"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 slint = { version = "1.19", features = ["renderer-software"] }
 ureq = "3"
 

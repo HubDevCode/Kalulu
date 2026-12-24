@@ -245,13 +245,35 @@ export component Cover inherits Rectangle {
     }
 }
 
+// Le tre barrette sul brano in ascolto.
+export component PlayingBars inherits Rectangle {
+    in property <bool> moving: Player.playing;
+    in property <color> tint: white;
+    property <float> beat;
+    property <length> wide: root.width * 20%;
+    pure function tall(low: float, high: float, speed: float) -> length {
+        return root.height * (root.moving ? low + (high - low) * abs(sin(root.beat * speed * 1rad)) : 0.25);
+    }
+    Timer { interval: 66ms; running: root.moving && root.visible; triggered => { root.beat = root.beat > 2000 ? 0 : root.beat + 0.066; } }
+    for i in 3: Rectangle {
+        x: root.width * 10% + i * root.width * 30%;
+        y: root.height - self.height;
+        width: root.wide;
+        height: i == 0 ? root.tall(0.35, 1, 3.9) : i == 1 ? root.tall(0.25, 0.9, 3.1) : root.tall(0.5, 1, 4.6);
+        border-radius: self.width / 2;
+        background: root.tint;
+        animate height { duration: 90ms; }
+    }
+}
+
 export component SongRow inherits Rectangle {
     in property <Song> song;
     in property <bool> current;
     // Mostra i tre puntini.
     in property <bool> more;
     callback clicked;
-    callback menu;
+    // Dove aprire il menu, nella finestra.
+    callback menu(length, length);
     height: 64px;
     border-radius: Theme.extra-small;
     background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
@@ -259,21 +281,29 @@ export component SongRow inherits Rectangle {
     HorizontalLayout {
         padding: 6px;
         spacing: 14px;
-        Art { width: 52px; song: root.song; }
+        Rectangle {
+            width: 52px;
+            Art { width: 100%; height: 100%; song: root.song; }
+            if root.current: Rectangle { border-radius: Theme.thumb; background: #00000090; PlayingBars { width: 22px; height: 22px; } }
+        }
         VerticalLayout {
             alignment: center;
             spacing: 4px;
             Label { text: song.title; font-weight: 500; color: root.current ? Theme.primary : Theme.on-surface; }
             Muted { text: song.artist; }
         }
+        if song.length != "" && !Look.compact: Muted { text: song.length; }
         if root.more: Rectangle { width: 40px; }
     }
-    touch := TouchArea { clicked => { root.clicked(); } }
-    if root.more: IconButton {
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+    }
+    if root.more: dots := IconButton {
         x: root.width - self.width - 4px;
         label: "Altro";
         icon: @image-url("../assets/icons/more.svg");
-        clicked => { root.menu(); }
+        clicked => { root.menu(self.absolute-position.x - 240px, self.absolute-position.y + 40px); }
     }
 }
 
@@ -323,6 +353,7 @@ export component Card inherits Rectangle {
     callback clicked;
     // Il tasto play sulla copertina: fa partire senza aprire.
     callback start;
+    callback menu(length, length);
     property <length> side: self.width - 16px;
     width: 168px;
     height: root.side + 76px;
@@ -350,7 +381,10 @@ export component Card inherits Rectangle {
         Label { text: item.song.title; font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
         Muted { text: item.song.artist; horizontal-alignment: item.kind == Kind.artist ? center : left; }
     }
-    touch := TouchArea { clicked => { root.clicked(); } }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
+    }
     if touch.has-hover: PlayButton {
         x: root.width - self.width - 14px;
         y: root.side - self.height + 2px;
@@ -610,4 +644,67 @@ export component Tab inherits Rectangle {
         background: Theme.primary;
     }
     touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Campo di testo di Material 3.
+export component Field inherits Rectangle {
+    in property <string> hint;
+    in property <bool> secret;
+    in-out property <string> text <=> input.text;
+    callback accepted;
+    callback edited(string);
+    height: 48px;
+    min-width: 160px;
+    horizontal-stretch: 1;
+    border-radius: input.has-focus ? 16px : 24px;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    border-width: input.has-focus ? 2px : 0px;
+    border-color: Theme.primary;
+    background: Theme.container-highest;
+    clip: true;
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    input := TextInput {
+        x: 20px;
+        width: root.width - 40px;
+        height: 100%;
+        vertical-alignment: center;
+        single-line: true;
+        font-size: 15px;
+        color: Theme.on-surface;
+        input-type: root.secret ? InputType.password : InputType.text;
+        selection-background-color: Theme.primary;
+        selection-foreground-color: Theme.on-primary;
+        accessible-role: text-input;
+        accessible-label: root.hint;
+        accepted => { root.accepted(); }
+        edited => { root.edited(self.text); }
+    }
+    if input.text == "": Muted { x: 20px; width: root.width - 40px; text: root.hint; font-size: 15px; }
+}
+
+// Pastiglie una accanto all'altra, che scorrono di lato. Ritoccare quella scelta la spegne.
+export component ChipRow inherits Flickable {
+    in property <[string]> options;
+    in property <int> selected: -1;
+    callback picked(int);
+    height: 36px;
+    content-width: all.preferred-width;
+    content-height: 36px;
+    all := HorizontalLayout {
+        width: self.preferred-width;
+        spacing: 8px;
+        for name[i] in root.options: Rectangle {
+            property <bool> on: i == root.selected;
+            border-radius: self.on ? 18px : 10px;
+            animate border-radius { duration: 200ms; easing: ease-out; }
+            border-width: self.on ? 0px : 1px;
+            border-color: Theme.outline-variant;
+            background: self.on ? Theme.secondary-container : Theme.on-surface.with-alpha(tap.pressed ? 12% : tap.has-hover ? 8% : 0%);
+            accessible-role: button;
+            accessible-label: name;
+            accessible-action-default => { root.picked(i); }
+            HorizontalLayout { padding-left: 16px; padding-right: 16px; Label { text: name; font-weight: 600; color: on ? Theme.on-secondary-container : Theme.on-surface-variant; } }
+            tap := TouchArea { clicked => { root.picked(i); } }
+        }
+    }
 }
