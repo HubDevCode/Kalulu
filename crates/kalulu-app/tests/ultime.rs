@@ -68,9 +68,11 @@ fn the_last_features_talk_to_the_engine() {
         stage.wait(&format!("immagine {turn}"), 10, || player.get_video().to_rgb8().is_some_and(|f| f.as_bytes() != first.as_bytes()));
     }
     nav.set_expanded(true);
+    stage.rest(1500);
     stage.shot("filmato");
     player.invoke_show_video(false);
     stage.wait("di nuovo la copertina", 5, || player.get_video().size().width == 0 && !player.get_video_on());
+    stage.rest(1500);
     stage.shot("solo-copertina");
     nav.set_expanded(false);
 

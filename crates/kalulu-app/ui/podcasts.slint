@@ -98,7 +98,7 @@ component EpisodeRow inherits Rectangle {
                 name := Label { width: 100%; text: episode.song.title; font-size: 15px; font-weight: 600; wrap: word-wrap; max-height: 40px; color: root.current ? Theme.primary : Theme.on-surface; }
                 TouchArea { mouse-cursor: pointer; clicked => { root.details(); } }
             }
-            if episode.brief != "": Muted { text: episode.brief; wrap: word-wrap; max-height: 36px; }
+            if episode.brief != "": Muted { text: episode.brief; wrap: word-wrap; overflow: elide; max-height: 36px; }
             if root.started: Rectangle {
                 height: 4px;
                 border-radius: 2px;

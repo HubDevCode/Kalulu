@@ -144,7 +144,17 @@ pub(super) fn connect(app: &App) {
 
 /// L'inizio di una descrizione, tutto di seguito.
 fn brief(text: &str) -> String {
-    text.split_whitespace().take(60).collect::<Vec<_>>().join(" ")
+    // Due righe della finestra.
+    const ROOM: usize = 150;
+    let mut short = String::new();
+    for word in text.split_whitespace() {
+        if short.chars().count() + word.chars().count() > ROOM {
+            return short.trim_end().to_owned() + "…";
+        }
+        short.push_str(word);
+        short.push(' ');
+    }
+    short.trim_end().into()
 }
 
 impl Engine {
@@ -437,7 +447,9 @@ mod tests {
     #[test]
     fn a_brief_has_no_line_breaks() {
         assert_eq!(brief("Uno.\n\n Due\ttre \n"), "Uno. Due tre");
-        assert_eq!(brief(&"a ".repeat(500)).split(' ').count(), 60);
+        let long = brief(&"parola ".repeat(500));
+        assert!(long.ends_with("parola…") && long.chars().count() <= 151);
+        assert_eq!(brief(""), "");
     }
 
     #[test]
