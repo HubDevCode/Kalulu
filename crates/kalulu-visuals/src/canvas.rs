@@ -213,7 +213,9 @@ mod tests {
             artists: vec!["The Weeknd".into()],
             ..Default::default()
         };
-        let found = canvas.guest.search("Blinding Lights The Weeknd", Range::first(5));
+        let found = canvas
+            .guest
+            .search("Blinding Lights The Weeknd", Range::first(5));
         println!("{} brani", found.unwrap().tracks.items.len());
         let url = canvas.find(&wanted, None).unwrap();
         println!("{url:?}");

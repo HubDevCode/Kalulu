@@ -1,5 +1,6 @@
 //! Tutto quello che Kalulu ricorda. Un solo file SQLite, usabile da più thread.
 
+mod aliases;
 mod auto;
 mod backup;
 mod foreign;
@@ -7,14 +8,17 @@ mod history;
 mod library;
 mod meld;
 mod playlists;
+mod stats;
 mod store;
 
+pub use aliases::Aliases;
 pub use auto::{AutoBackup, Frequency, backup_name};
 pub use backup::{BackupError, Restored};
 pub use foreign::{ForeignApp, ForeignSummary};
-pub use history::{HistoryEntry, PlayValues, SongStat, Stat, Stats};
+pub use history::{HistoryEntry, PlayValues};
 pub use library::{LocalAudio, Saved, SavedItem, Sort, StoredSong};
 pub use playlists::{Playlist, PlaylistEntry};
+pub use stats::{Listen, Period, Ranking, Session, SongStat, Stat, Stats, Week, shades, ticks};
 pub use store::SettingsFile;
 
 use kalulu_youtube::pages::Song;

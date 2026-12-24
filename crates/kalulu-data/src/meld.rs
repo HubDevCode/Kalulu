@@ -126,6 +126,19 @@ pub fn import(source: &Connection, settings: Option<&[u8]>, t: &Transaction) -> 
         known.insert(song.id.clone());
     }
 
+    let aliases = settings
+        .as_ref()
+        .and_then(|s| find(s, "artistNameAliasesJson"));
+    let aliases =
+        aliases.and_then(|a| serde_json::from_str::<HashMap<String, String>>(a.as_str()?).ok());
+    for (key, name) in aliases.unwrap_or_default() {
+        let name = serde_json::to_string(&name).unwrap_or_default();
+        t.execute(
+            "INSERT OR IGNORE INTO store VALUES ('artist_alias', ?, ?, ?)",
+            params![key, name, crate::now_ms()],
+        )?;
+    }
+
     let mut save = t.prepare("INSERT OR IGNORE INTO saved VALUES (?, ?, ?, ?, ?)")?;
     let albums = "SELECT id, title, thumbnailUrl, year, playlistId, bookmarkedAt FROM album WHERE bookmarkedAt IS NOT NULL";
     let albums = rows(source, "album", albums, |r| {

@@ -376,6 +376,12 @@ impl YouTube {
         Ok(find(&response, "musicDescriptionShelfRenderer").and_then(|s| text(&s["description"])))
     }
 
+    /// Solo l'anno di un album, senza chiederne i brani.
+    pub fn album_year(&self, id: &str) -> Result<Option<i32>, Error> {
+        let page = parse_album(&self.browse(id, None, true)?, id);
+        Ok(page.and_then(|p| p.album.year?.parse().ok()))
+    }
+
     pub fn album(&self, id: &str) -> Result<AlbumPage, Error> {
         let response = self.browse(id, None, true)?;
         let mut page = parse_album(&response, id)
