@@ -129,6 +129,9 @@ fn schermo_quadrato() {
     phone.tap(28.0, middle - 27.0);
     assert_eq!(nav.get_page(), Page::Search);
     phone.shot("cerca");
+    app.global::<Catalog>().set_humming(true);
+    phone.shot("canticchia");
+    app.global::<Catalog>().set_humming(false);
     phone.tap(28.0, middle + 27.0);
     assert_eq!(nav.get_page(), Page::Library);
     phone.shot("libreria");

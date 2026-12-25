@@ -81,7 +81,7 @@ export component MatchPage inherits Rectangle {
             padding: 24px; padding-top: 72px + Look.over; padding-bottom: 24px + Look.under;
             if Match.state == 1: VerticalLayout {
                 x: (parent.width - self.width) / 2;
-                width: min(parent.width, 460px);
+                width: min(parent.width - 32px, 460px);
                 alignment: start;
                 HorizontalLayout {
                     alignment: center;
