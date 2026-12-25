@@ -77,7 +77,7 @@ impl kalulu_player::Library for Shelf {
 #[ignore = "vuole il modello da 166 MB"]
 fn il_player_mescola_con_le_parti_del_modello() {
     use kalulu_player::{Player, Separation, Settings, Silent};
-    let dir = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/kalulu/modelli");
+    let dir = std::env::var("MODELLI").map_or_else(|_| std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/kalulu/modelli"), Into::into);
     let model = Model::find(&dir).expect("il modello non è scaricato");
     let transition = kalulu_dj::Settings { mode: kalulu_dj::Mode::Dj, mix_length: 8.0, ..Default::default() };
     let settings = Settings { transition, autoplay: false, ..Default::default() };
