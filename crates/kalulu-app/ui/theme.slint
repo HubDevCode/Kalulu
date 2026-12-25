@@ -91,6 +91,8 @@ export global Wave {
     pure callback outline(id: string) -> string;
     // La copertina a biscotto che gira attorno all'immagine ferma; gradi.
     pure callback spinning(cover: image, turn: float) -> image;
+    // La copertina quadrata con gli angoli già tondi; `round` in parti del lato.
+    pure callback framed(cover: image, round: float) -> image;
     // Il coniglio: tratti o parti piene, secondi, quanto cerca e quanto sente.
     pure callback bunny(solid: bool, time: float, search: float, loud: float) -> string;
     // Lo stesso che si sveglia all'avvio, dopo quei secondi; `leave` va da 0 a 1 mentre salta via.
@@ -198,6 +200,9 @@ export global Look {
     in property <bool> bottom-bar;
     in property <bool> cast-button: true;
     in property <bool> square-play;
+    // Toccata si ingrandisce, e si inclina anche restando nel player.
+    in property <bool> cover-zoom: true;
+    in property <bool> cover-live;
     in property <bool> mono;
     in property <bool> crop: true;
     in property <bool> swapped;

@@ -205,6 +205,16 @@ pub(super) fn connect(app: &App) {
         })
     });
     app.global::<Player>().on_toggle_canvas(|| with(|e| e.toggle_canvas()));
+    // Il videoclip a tutto schermo: il telefono si gira di lato, sul computer si allarga la finestra.
+    app.global::<crate::Cinema>().on_turn(|on| {
+        #[cfg(target_os = "android")]
+        kalulu_phone::ask("turn", if on { "1" } else { "" });
+        with(|e| {
+            #[cfg(not(target_os = "android"))]
+            e.set_full(on);
+            e.show_motion();
+        });
+    });
     app.global::<Player>().on_show_video(|on| with(|e| e.set_video(on)));
     motion.on_clear(|| {
         with(|e| {
@@ -405,7 +415,7 @@ impl Engine {
         self.show_clip();
         self.pace_reel(&app, state.playing);
         let player = app.global::<Player>();
-        if theme::set_over_film(app.global::<Nav>().get_expanded() && player.get_canvas_on()) {
+        if theme::set_over_film(app.global::<Nav>().get_expanded() && player.get_canvas_on() || app.global::<crate::Cinema>().get_open()) {
             recolor(&app, player.get_song().tint);
         }
     }

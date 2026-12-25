@@ -157,6 +157,9 @@ pub(super) struct Choices {
     pub tray: bool,
     pub cast_button: bool,
     pub square_play: bool,
+    /// La copertina toccata si ingrandisce; si inclina anche nel player.
+    pub cover_zoom: bool,
+    pub cover_live: bool,
     pub mono_controls: bool,
     pub swap_controls: bool,
     pub thickness: f32,
@@ -220,6 +223,8 @@ pub(super) struct Choices {
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Phone {
+    /// L'icona scelta; vuota è quella di serie.
+    pub icon: String,
     /// Tolta dalle app recenti, la musica si ferma; altrimenti continua.
     pub stop_on_close: bool,
     /// «Mi piace» al posto di Precedente nella notifica.
@@ -259,6 +264,8 @@ impl Default for Choices {
             tray: false,
             cast_button: true,
             square_play: false,
+            cover_zoom: true,
+            cover_live: false,
             mono_controls: false,
             swap_controls: false,
             thickness: 4.0,
@@ -460,6 +467,8 @@ impl Engine {
         look.set_bottom_bar(c.bottom_bar);
         look.set_cast_button(c.cast_button);
         look.set_square_play(c.square_play);
+        look.set_cover_zoom(c.cover_zoom);
+        look.set_cover_live(c.cover_live);
         look.set_mono(c.mono_controls);
         look.set_swapped(c.swap_controls);
         look.set_thickness(c.thickness);

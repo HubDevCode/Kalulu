@@ -39,6 +39,7 @@ fn blank() -> Result<App, slint::PlatformError> {
     app.global::<Wave>().on_artist(|cover, id| shapes::artist(cover, &id));
     app.global::<Wave>().on_outline(|id| shapes::outline(&id).into());
     app.global::<Wave>().on_spinning(shapes::spinning);
+    app.global::<Wave>().on_framed(shapes::framed);
     app.global::<Wave>().on_bunny(|solid, time, search, loud| bunny::draw(solid, time, search, loud).into());
     app.global::<Wave>().on_intro(|solid, time, leave| bunny::intro(solid, time, leave).into());
     app.global::<Nav>().set_version(env!("CARGO_PKG_VERSION").into());

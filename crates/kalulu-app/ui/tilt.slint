@@ -1,0 +1,147 @@
+import { Theme, Look, Song, Wave } from "theme.slint";
+import { Player, Nav } from "state.slint";
+import { Art, IconButton } from "widgets.slint";
+
+// La copertina che si inclina col telefono, e da dove parte quando la si ingrandisce.
+export global Tilt {
+    // Gradi, dai sensori: x avanti e indietro, y a destra e a sinistra.
+    in-out property <float> x;
+    in-out property <float> y;
+    in-out property <bool> open;
+    in-out property <length> from-x;
+    in-out property <length> from-y;
+    in-out property <length> from-size;
+    in-out property <length> from-round;
+    // Si ingrandisce partendo da lì: il centro, il lato e gli angoli.
+    public function lift(x: length, y: length, size: length, round: length) {
+        root.from-x = x;
+        root.from-y = y;
+        root.from-size = size;
+        root.from-round = round;
+        root.open = true;
+    }
+    // I sensori si ascoltano solo mentre serve.
+    callback watch(bool);
+    // Una rotazione oltre ogni giro vuol dire «inclina in prospettiva»: la legge `tilt_of` nella copia di
+    // i-slint-core che sta in vendor. Sedicesimi di grado, da -32 a 32.
+    public pure function turn(x: float, y: float) -> angle {
+        return (4194304 + round((clamp(x, -31, 31) + 32) * 16) * 1024 + round((clamp(y, -31, 31) + 32) * 16)) * 1deg;
+    }
+}
+
+// Una copertina di cartoncino lucido: si inclina in prospettiva, l'ombra le scivola sotto e la luce sopra.
+export component TiltCard inherits Rectangle {
+    in property <Song> song;
+    in property <float> tilt-x;
+    in property <float> tilt-y;
+    // Quanto brilla, da 0 a 1.
+    in property <float> gloss: 1;
+    in property <length> round: Theme.extra-large;
+    // Il filo vuoto che `framed` lascia attorno all'immagine: luci e bordo stanno dentro.
+    property <length> gap: song.cover.width > 0 && Player.film.width == 0 ? root.width * 1.5 / song.cover.width : 0px;
+    property <float> far: min(1, (abs(root.tilt-x) + abs(root.tilt-y)) / 14);
+    Rectangle {
+        x: 6% * root.width - root.tilt-y * 1px;
+        y: 8% * root.height + root.tilt-x * 1px;
+        width: 88%; height: 88%;
+        border-radius: root.round;
+        background: #00000059;
+        drop-shadow-blur: 36px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: #00000099;
+        opacity: root.gloss;
+    }
+    Rectangle {
+        width: 100%; height: 100%;
+        transform-rotation: Tilt.turn(root.tilt-x, root.tilt-y);
+        if song.cover.width > 0 && Player.film.width == 0: Image { width: 100%; height: 100%; source: Wave.framed(song.cover, root.round / root.width); }
+        if song.cover.width == 0 || Player.film.width > 0: Art { width: 100%; height: 100%; border-radius: root.round; song: root.song; }
+        // La luce che si sposta al contrario della copertina, e la striscia lucida che la attraversa.
+        Rectangle {
+            property <length> light-x: root.width * (0.5 + root.tilt-y * 0.034);
+            property <length> light-y: root.height * (0.24 - root.tilt-x * 0.034);
+            width: root.width - root.gap * 2; height: self.width;
+            border-radius: root.round;
+            opacity: root.gloss * (0.45 + 0.55 * root.far);
+            background: @radial-gradient(circle at self.light-x self.light-y, #ffffff70 0%, #ffffff1f 28%, transparent 56%);
+        }
+        Rectangle {
+            property <float> band: 50% + root.tilt-y * 2.6% - root.tilt-x * 1.6%;
+            width: root.width - root.gap * 2; height: self.width;
+            border-radius: root.round;
+            opacity: root.gloss * (0.25 + 0.75 * root.far);
+            background: @linear-gradient(115deg, transparent self.band - 26%, #ffffff14 self.band - 11%, #ffffff57 self.band, #ffffff14 self.band + 9%, transparent self.band + 24%);
+        }
+        // Il lato che si allontana va in ombra, e il bordo prende un filo di luce.
+        Rectangle {
+            width: root.width - root.gap * 2; height: self.width;
+            border-radius: root.round;
+            opacity: root.gloss * min(1, abs(root.tilt-y) / 16);
+            background: @linear-gradient(90deg, root.tilt-y > 0 ? #00000000 : #00000073 0%, transparent 55%, root.tilt-y > 0 ? #00000073 : #00000000 100%);
+        }
+        Rectangle { width: root.width - root.gap * 2; height: self.width; border-radius: root.round; border-width: 1px; border-color: white.with-alpha(root.gloss * (10% + 14% * root.far)); }
+    }
+}
+
+// La copertina ingrandita al centro: arriva da dov'era, si inclina muovendo il telefono o trascinandola.
+export component CoverZoom inherits Rectangle {
+    // Da 0, nel player, a 1, ingrandita; arrivando può passare di poco oltre.
+    in property <float> shown;
+    property <length> size: min(root.width - 34px, root.height * 78%);
+    property <length> side: Tilt.from-size + (root.size - Tilt.from-size) * root.shown;
+    property <float> pull-x;
+    property <float> pull-y;
+    // Lasciandola torna al suo posto con un piccolo rimbalzo.
+    animate pull-x, pull-y { duration: touch.dragged ? 0ms : 700ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.15); }
+    pure function soft(by: float) -> float { return by / (1 + abs(by) * 0.75); }
+    property <float> awake: Tilt.open && root.shown > 0.9 ? 1 : 0;
+    animate awake { duration: 300ms; }
+    background: #0b0b0c.with-alpha(clamp(root.shown, 0, 1) * 97%);
+    card := TiltCard {
+        x: Tilt.from-x + (root.width / 2 - Tilt.from-x) * root.shown - self.width / 2;
+        y: Tilt.from-y + (root.height / 2 - Tilt.from-y) * root.shown - self.height / 2;
+        width: root.side; height: root.side;
+        song: Player.song;
+        round: Tilt.from-round + (12px - Tilt.from-round) * clamp(root.shown, 0, 1);
+        gloss: clamp(root.shown, 0, 1);
+        tilt-x: (Tilt.x + root.pull-x) * root.awake;
+        tilt-y: (Tilt.y + root.pull-y) * root.awake;
+    }
+    touch := TouchArea {
+        property <bool> dragged;
+        property <bool> hover: !Look.phone && self.has-hover && !self.pressed;
+        moved => {
+            if abs((self.mouse-x - self.pressed-x) / 1px) + abs((self.mouse-y - self.pressed-y) / 1px) > 10 { self.dragged = true; }
+            if self.dragged {
+                root.pull-y = 24 * root.soft((self.mouse-x - self.pressed-x) / 150px);
+                root.pull-x = -24 * root.soft((self.mouse-y - self.pressed-y) / 150px);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { self.dragged = false; }
+            if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                if !self.dragged && e.kind == PointerEventKind.up { Tilt.open = false; }
+                self.dragged = false;
+                root.pull-x = 0;
+                root.pull-y = 0;
+            }
+            // Sul computer basta il mouse sopra.
+            if e.kind == PointerEventKind.move && self.hover {
+                root.pull-y = (self.mouse-x / root.width - 0.5) * 26;
+                root.pull-x = (0.5 - self.mouse-y / root.height) * 26;
+            }
+        }
+        scroll-event(e) => { return accept; }
+        accessible-role: button;
+        accessible-label: "Rimpicciolisci la copertina";
+        accessible-action-default => { Tilt.open = false; }
+    }
+    if root.shown > 0.5: IconButton {
+        x: 12px + Look.left; y: 12px + Look.top;
+        opacity: clamp(root.shown * 2 - 1, 0, 1);
+        filled: true;
+        label: "Chiudi";
+        icon: @image-url("../assets/icons/close.svg");
+        clicked => { Tilt.open = false; }
+    }
+}

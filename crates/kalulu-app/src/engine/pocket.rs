@@ -20,6 +20,16 @@ pub(super) fn connect(app: &App) {
     app.global::<Nav>().on_buzz(|| {
         ask("buzz", "");
     });
+    app.global::<crate::Tilt>().on_watch(|on| {
+        ask("tilt", if on { "1" } else { "" });
+        if !on {
+            with(|e| e.lean(0.0, 0.0));
+        }
+    });
+    on("tilt", |now| {
+        let Some((x, y)) = now.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) else { return };
+        on_screen(move |e| e.lean(x, y));
+    });
     // Java ha deciso che è ora: tolta dalle app recenti e niente da suonare, o si vuole così.
     on("quit", |_| {
         slint::invoke_from_event_loop(|| slint::quit_event_loop().unwrap_or(())).ok();
@@ -50,6 +60,7 @@ pub(super) fn explain(phone: &accounts::Phone) {
     AWAKE.set(phone.awake);
     let say = json!({ "stop": phone.stop_on_close, "like": phone.like_first, "bluetooth": phone.bluetooth, "mute": phone.pause_on_mute });
     ask("choices", &say.to_string());
+    ask("icon", &phone.icon);
 }
 
 /// Un dito sullo schermo.
@@ -149,7 +160,7 @@ impl Engine {
         let playing = self.state.borrow().playing;
         self.ui(|app| {
             let nav = app.global::<Nav>();
-            let on = nav.get_expanded() && !app.global::<Look>().get_asleep() && playing && mode & (if nav.get_lyrics() { 2 } else { 1 }) != 0;
+            let on = nav.get_expanded() && !app.global::<Look>().get_asleep() && playing && (app.global::<Player>().get_video_on() || mode & (if nav.get_lyrics() { 2 } else { 1 }) != 0);
             if LAST.replace(on) != on {
                 ask("awake", if on { "1" } else { "" });
             }
@@ -177,10 +188,20 @@ impl Engine {
         }
     }
 
+    /// Di quanti gradi è inclinato il telefono.
+    fn lean(&self, x: f32, y: f32) {
+        self.ui(|app| {
+            let tilt = app.global::<crate::Tilt>();
+            tilt.set_x(x);
+            tilt.set_y(y);
+        });
+    }
+
     /// Il tasto Indietro chiude ciò che sta più in alto; dalla Home si esce, e la musica continua.
     fn step_back(self: &Rc<Self>) {
         let Some(app) = self.app.upgrade() else { return };
         let (nav, prefs, recap) = (app.global::<Nav>(), app.global::<crate::Prefs>(), app.global::<Recap>());
+        let cinema = app.global::<crate::Cinema>();
         if app.global::<Site>().get_open() {
             app.global::<Site>().invoke_leave();
         } else if nav.get_dialog() != Dialog::None {
@@ -204,6 +225,14 @@ impl Engine {
             }
         } else if nav.get_menu() {
             nav.set_menu(false);
+        } else if cinema.get_open() {
+            if cinema.get_aside() == crate::Aside::None {
+                cinema.invoke_leave();
+            } else {
+                cinema.set_aside(crate::Aside::None);
+            }
+        } else if app.global::<crate::Tilt>().get_open() {
+            app.global::<crate::Tilt>().set_open(false);
         } else if nav.get_expanded() {
             if nav.get_text_tools() {
                 nav.set_text_tools(false);

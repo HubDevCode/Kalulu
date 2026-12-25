@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.NativeActivity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -22,6 +23,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -67,6 +69,11 @@ public final class Main extends NativeActivity {
         look.preferredDisplayModeId = best.getModeId();
         getWindow().setAttributes(look);
     }
+
+    /** L'inclinazione, per la copertina 3D. */
+    private Lean lean;
+    /** Il videoclip è a tutto schermo. */
+    private boolean turned;
 
     @Override
     protected void onStart() {
@@ -117,6 +124,9 @@ public final class Main extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        if (lean != null) {
+            lean.listen(false);
+        }
         Site.close();
         Page.close();
         // La finestra se ne va, la musica no: quando fermarsi lo decide `Playing`.
@@ -158,6 +168,22 @@ public final class Main extends NativeActivity {
                     } else {
                         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     }
+                });
+                return "ok";
+            case "icon":
+                icon(text);
+                return "ok";
+            case "turn":
+                runOnUiThread(() -> {
+                    turned = !text.isEmpty();
+                    setRequestedOrientation(turned
+                            ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                });
+                return "ok";
+            case "tilt":
+                runOnUiThread(() -> {
+                    lean = lean == null ? new Lean(this) : lean;
+                    lean.listen(!text.isEmpty());
                 });
                 return "ok";
             case "bars":
@@ -216,9 +242,33 @@ public final class Main extends NativeActivity {
         }
     }
 
+    private static final String[] ICONS = {"natale", "ritratto", "fedele", "cuffie", "equalizzatore", "biscotto", "kappa", "nota", "primopiano", "classica"};
+
+    /** L'icona nel telefono: prima si accende quella nuova, poi si spengono le altre, così un ingresso c'è sempre. */
+    private void icon(String chosen) {
+        PackageManager all = getPackageManager();
+        String kept = Arrays.asList(ICONS).contains(chosen) ? chosen : ICONS[0];
+        turn(all, kept, true);
+        for (String name : ICONS) {
+            if (!name.equals(kept)) {
+                turn(all, name, false);
+            }
+        }
+    }
+
+    private void turn(PackageManager all, String name, boolean on) {
+        ComponentName entry = new ComponentName(this, "dev.kalulu.app.Icona_" + name);
+        int now = all.getComponentEnabledSetting(entry);
+        boolean lit = now == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ? name.equals(ICONS[0]) : now == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        if (lit != on) {
+            all.setComponentEnabledSetting(entry, on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        }
+    }
+
     /** Nasconde l'ora e le icone in cima, o le rimette. Scorrendo dal bordo tornano per un momento. */
     @SuppressWarnings("deprecation")
     private void bars(boolean hide) {
+        // Col video a tutto schermo se ne va anche la barra dei gesti.
         if (Build.VERSION.SDK_INT >= 30) {
             android.view.WindowInsetsController bars = getWindow().getInsetsController();
             if (bars == null) {
@@ -226,9 +276,9 @@ public final class Main extends NativeActivity {
             }
             if (hide) {
                 bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                bars.hide(android.view.WindowInsets.Type.statusBars());
+                bars.hide(turned ? android.view.WindowInsets.Type.systemBars() : android.view.WindowInsets.Type.statusBars());
             } else {
-                bars.show(android.view.WindowInsets.Type.statusBars());
+                bars.show(android.view.WindowInsets.Type.systemBars());
             }
             return;
         }

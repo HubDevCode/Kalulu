@@ -1,0 +1,200 @@
+// Il videoclip a tutto schermo, coi comandi di Meld: un tocco li mostra, da soli spariscono dopo cinque secondi.
+import { Theme, Look, Kind, CoverStyle } from "theme.slint";
+import { Player, Nav, Dialog } from "state.slint";
+import { Devices } from "extra.slint";
+import { Lyrics, LyricsView } from "lyrics.slint";
+import { QueueList } from "more.slint";
+import { Sound } from "sound.slint";
+import { Icon, Label, IconButton, PlayButton, Art, WaveBar } from "widgets.slint";
+
+export enum Aside { none, lyrics, queue }
+
+export global Cinema {
+    in-out property <bool> open;
+    // Testo o coda di lato: il video si stringe per far posto.
+    in-out property <Aside> aside;
+    in-out property <bool> subtitles;
+    in-out property <bool> controls: true;
+    // Il telefono si gira di lato, e sul computer la finestra riempie lo schermo.
+    callback turn(bool);
+    public function start() {
+        root.aside = Aside.none;
+        root.controls = true;
+        root.open = true;
+        root.turn(true);
+    }
+    public function leave() {
+        root.open = false;
+        root.turn(false);
+    }
+}
+
+component Key inherits IconButton {
+    in property <bool> first;
+    in property <bool> last;
+    filled: true;
+    ink: self.selected ? Theme.on-primary : white;
+    background: self.selected ? Theme.primary : #ffffff26;
+    border-top-left-radius: root.first || root.selected ? 20px : 8px;
+    border-bottom-left-radius: self.border-top-left-radius;
+    border-top-right-radius: root.last || root.selected ? 20px : 8px;
+    border-bottom-right-radius: self.border-top-right-radius;
+}
+
+export component CinemaView inherits Rectangle {
+    property <bool> split: Cinema.aside != Aside.none;
+    property <float> room: root.split ? 1 : 0;
+    animate room { duration: 380ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    property <length> pane: root.width * 45%;
+    property <length> stage: root.width - root.pane * root.room;
+    property <length> gap: 32px * root.room;
+    property <float> shape: Player.video.width > 0 ? Player.video.width / max(1, Player.video.height) : 16 / 9;
+    property <float> veil: Cinema.controls ? 1 : 0;
+    animate veil { duration: 250ms; }
+    property <int> seconds: floor(Player.progress * Player.seconds);
+    pure function clock(t: int) -> string {
+        return floor(t / 60) + ":" + (mod(t, 60) < 10 ? "0" : "") + mod(t, 60);
+    }
+    background: black;
+    clip: true;
+    // Dietro resta un'ombra della copertina.
+    Image { width: 100%; height: 100%; source: Player.haze-side > 0.5 ? Player.haze-even : Player.haze-odd; image-fit: cover; opacity: 0.35; }
+    TouchArea { clicked => { Cinema.controls = !Cinema.controls; } }
+    hide := Timer {
+        interval: 5s;
+        running: Cinema.open && Cinema.controls && Player.playing && !Player.waiting && !Player.dragging && !Nav.menu && Nav.dialog == Dialog.none;
+        triggered => { Cinema.controls = false; }
+    }
+    if Player.video-on && Player.video.width > 0: Rectangle {
+        width: min(root.stage - root.gap * 2, (root.height - root.gap * 2) * root.shape);
+        height: self.width / root.shape;
+        x: (root.stage - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: Theme.large * root.room;
+        background: black;
+        clip: root.room > 0;
+        Image { width: 100%; height: 100%; source: Player.video; image-fit: contain; }
+    }
+    // Il brano dopo può non avere un video: resta la copertina.
+    if !Player.video-on || Player.video.width == 0: Art {
+        width: min((root.stage - root.gap * 2) * 80%, (root.height - root.gap * 2) * 80%);
+        height: self.width;
+        x: (root.stage - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: Theme.extra-large;
+        song: Player.song;
+    }
+    // I sottotitoli: la riga cantata, da spostare col dito; due tocchi e torna al suo posto.
+    if Cinema.subtitles && Cinema.aside != Aside.lyrics && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length && !Lyrics.verses[Lyrics.line].gap && Lyrics.verses[Lyrics.line].text != "": caption := Rectangle {
+        property <length> by-x;
+        property <length> by-y;
+        property <length> most: min(600px, root.stage - 64px);
+        width: clamp(words.preferred-width + 48px, 120px, self.most);
+        height: words.preferred-height + 20px;
+        x: clamp((root.stage - self.width) / 2 + self.by-x, 0px, max(0px, root.stage - self.width));
+        y: clamp(root.height - 64px - self.height + self.by-y, 0px, max(0px, root.height - self.height));
+        border-radius: Theme.large;
+        background: Theme.secondary-container.mix(black, 0.75).with-alpha(88%);
+        words := Text {
+            x: 24px; y: 10px;
+            width: parent.width - 48px;
+            text: Lyrics.verses[Lyrics.line].text;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            color: white;
+            font-size: 18px;
+            font-weight: 600;
+        }
+        grip := TouchArea {
+            moved => {
+                caption.by-x += self.mouse-x - self.pressed-x;
+                caption.by-y += self.mouse-y - self.pressed-y;
+            }
+            double-clicked => { caption.by-x = 0px; caption.by-y = 0px; }
+        }
+    }
+    if root.veil > 0: Rectangle {
+        x: 0;
+        width: root.stage;
+        opacity: root.veil;
+        background: #00000080;
+        TouchArea { clicked => { Cinema.controls = !Cinema.controls; } }
+        IconButton {
+            x: 24px + Look.left; y: 16px + Look.top;
+            width: 48px; height: 48px;
+            label: "Chiudi"; ink: white;
+            icon: @image-url("../assets/icons/down.svg");
+            clicked => { Cinema.leave(); }
+        }
+        VerticalLayout {
+            x: 88px + Look.left; y: 14px + Look.top;
+            width: max(0px, parent.width - self.x - 24px - Look.right);
+            height: self.preferred-height;
+            Label { text: Player.song.title; font-size: 22px; font-weight: 700; color: white; }
+            Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 16px; color: #ffffffb3; }
+        }
+        HorizontalLayout {
+            x: (parent.width - self.preferred-width) / 2;
+            y: (parent.height - self.preferred-height) / 2;
+            width: self.preferred-width; height: self.preferred-height;
+            spacing: 20px;
+            VerticalLayout { alignment: center; Key { width: 56px; height: 56px; border-radius: 28px; first: true; last: true; label: "Precedente"; holds: true; held => { Player.change(-1); } icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } } }
+            PlayButton { size: 72px; playing: Player.playing; waiting: Player.waiting; clicked => { Player.toggle(); } }
+            VerticalLayout { alignment: center; Key { width: 56px; height: 56px; border-radius: 28px; first: true; last: true; label: "Successivo"; holds: true; held => { Player.change(1); } icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
+        }
+        VerticalLayout {
+            x: 24px + Look.left;
+            y: parent.height - self.preferred-height - 16px - Look.bottom;
+            width: parent.width - 48px - Look.left - (root.split ? 0px : Look.right);
+            height: self.preferred-height;
+            spacing: 4px;
+            HorizontalLayout {
+                Label { vertical-alignment: bottom; text: root.clock(root.seconds) + " / " + root.clock(Player.seconds); font-size: 14px; font-weight: 500; color: #ffffffcc; horizontal-stretch: 1; }
+                IconButton { width: 40px; height: 32px; label: "Esci da schermo intero"; ink: white; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { Cinema.leave(); } }
+            }
+            WaveBar {
+                value <=> Player.progress;
+                moving: Player.playing;
+                changed pressed => {
+                    Player.dragging = self.pressed;
+                    if !self.pressed { Player.seek(self.value); }
+                }
+            }
+            Rectangle { height: 4px; }
+            // Stretto, per esempio col testo di lato, si scorre.
+            keys := Flickable {
+                height: 40px;
+                content-width: max(self.width, row.preferred-width);
+                row := HorizontalLayout {
+                    width: keys.content-width;
+                    spacing: 2px;
+                    Key { first: true; label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+                    Key { last: true; label: "Condividi"; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } }
+                    Rectangle { width: 10px; }
+                    Key { first: true; label: "Coda"; selected: Cinema.aside == Aside.queue; icon: @image-url("../assets/icons/queue.svg"); clicked => { Cinema.aside = Cinema.aside == Aside.queue ? Aside.none : Aside.queue; } }
+                    Key { label: "Testo"; selected: Cinema.aside == Aside.lyrics; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Cinema.aside = Cinema.aside == Aside.lyrics ? Aside.none : Aside.lyrics; } }
+                    Key { label: "Casuale"; selected: Player.shuffle; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Player.toggle-shuffle(); } }
+                    Key { label: Player.repeat == 2 ? "Ripeti il brano" : "Ripeti"; selected: Player.repeat > 0; icon: Player.repeat == 2 ? @image-url("../assets/icons/repeat-one.svg") : @image-url("../assets/icons/repeat.svg"); clicked => { Player.cycle-repeat(); } }
+                    Key { label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
+                    Key { label: "Sottotitoli"; selected: Cinema.subtitles; icon: @image-url("../assets/icons/subtitles.svg"); clicked => { Cinema.subtitles = !Cinema.subtitles; } }
+                    Key { last: true; label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
+                    Rectangle { horizontal-stretch: 1; min-width: 10px; }
+                    more := IconButton { label: "Altro"; ink: white; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(more.absolute-position.x + 40px, more.absolute-position.y); } }
+                }
+            }
+        }
+    }
+    if root.room > 0: Rectangle {
+        x: root.width - root.pane * root.room;
+        y: 32px;
+        width: root.pane - 32px;
+        height: root.height - 64px;
+        opacity: root.room;
+        border-radius: 32px;
+        background: #0000004d;
+        clip: true;
+        TouchArea { }
+        if Cinema.aside == Aside.lyrics: LyricsView { x: 24px; y: 24px; width: parent.width - 48px; height: parent.height - 48px; size: 0.75; }
+        if Cinema.aside == Aside.queue: QueueList { x: 8px; y: 16px; width: parent.width - 16px; height: parent.height - 32px; }
+    }
+}

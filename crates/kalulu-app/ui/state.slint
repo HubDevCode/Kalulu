@@ -108,6 +108,8 @@ export global Player {
     out property <int> upcoming: clamp(root.songs.length - root.current - 1, 0, 50);
 
     callback toggle();
+    // Ferma la musica e svuota la coda: il mini player sparisce.
+    callback close();
     callback seek(float);
     // Avanti o indietro di tanti secondi.
     callback jump(int);

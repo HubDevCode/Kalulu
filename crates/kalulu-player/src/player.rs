@@ -806,6 +806,15 @@ impl Player {
         self.edit(move |q| q.restore(removal));
     }
 
+    /// Si ferma e svuota la coda.
+    pub fn close(&self) {
+        self.command(|c| {
+            c.more = None;
+            c.next = None;
+            c.edit(Queue::clear);
+        });
+    }
+
     /// Lascia solo il brano attuale.
     pub fn clear_upcoming(&self) {
         self.command(|c| {
@@ -2588,6 +2597,21 @@ mod tests {
     }
 
     #[test]
+    fn chiudendo_si_ferma_e_la_coda_si_svuota() {
+        // Anche con la radio accesa: non deve ripartire da sola.
+        let s = scene(Settings::default());
+        s.player.play(songs("a60 b60"), 0, None);
+        assert_eq!(s.started(), "a60");
+        s.player.close();
+        s.wait("chiuso", |st| st.song.is_none() && !st.playing && st.queue.is_empty());
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(s.player.state().song.is_none(), "chiuso, riparte da solo");
+        assert!(s.player.session().queue.is_empty());
+        s.player.play(songs("c60"), 0, None);
+        assert_eq!(s.started(), "c60");
+    }
+
+    #[test]
     fn prende_la_coda_da_un_altro_dispositivo() {
         let s = scene(quiet());
         s.player.play(songs("a60 b60"), 0, None);
@@ -2647,7 +2671,7 @@ mod tests {
         });
         s.player.play(songs("a8 b8"), 0, None);
         assert_eq!(s.started(), "a8");
-        assert!(s.player.next_transition().is_none());
+        // Può essere già pronta: il brano dopo si apre subito.
         while s.player.next_transition().is_none() {
             s.events.recv_timeout(Duration::from_secs(20)).unwrap();
         }

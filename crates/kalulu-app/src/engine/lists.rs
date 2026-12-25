@@ -30,6 +30,7 @@ pub(super) fn connect(app: &App) {
             });
         })
     });
+    player.on_close(|| with(|e| e.deck.close()));
     player.on_clear(|| with(|e| e.deck.clear_upcoming()));
 
     nav.on_menu_opened(|| with(|e| e.menu_opened()));
