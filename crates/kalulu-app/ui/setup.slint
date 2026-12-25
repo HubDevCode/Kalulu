@@ -20,6 +20,92 @@ export global Start {
     in property <[SetupStep]> steps;
     // Il passo che si guarda.
     in-out property <string> kind;
+    // L'installazione su Linux: 0 da scegliere, 1 al lavoro, 2 installato, 3 lasciato dov'è, 4 non riuscito.
+    in-out property <int> install;
+    callback install-here;
+    callback leave-there;
+}
+
+component Promise inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 12px;
+    VerticalLayout { alignment: center; Rectangle { width: 28px; height: 28px; border-radius: 14px; background: Theme.primary-container; Icon { width: 18px; height: 18px; source: @image-url("../assets/icons/check.svg"); tint: Theme.on-primary-container; } } }
+    Label { horizontal-stretch: 1; text: root.text; font-size: 15px; wrap: word-wrap; vertical-alignment: center; }
+}
+
+// Installare è la scelta da fare: grande e piena. Lasciarlo dov'è si può, ma sotto e in piccolo.
+component InstallStep inherits VerticalLayout {
+    property <bool> done: Start.install == 2;
+    alignment: center;
+    spacing: 20px;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 132px; height: 132px;
+            Rectangle {
+                width: 116px; height: 116px;
+                border-radius: root.done ? 36px : 58px;
+                animate border-radius { duration: 400ms; easing: ease-out-back; }
+                clip: true;
+                Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
+            }
+            Rectangle {
+                x: 88px; y: 88px; width: 40px; height: 40px;
+                border-radius: 20px;
+                background: Theme.primary;
+                border-width: 3px; border-color: Theme.container;
+                Icon { width: 22px; height: 22px; source: root.done ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); tint: Theme.on-primary; }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            width: min(440px, root.width);
+            spacing: 12px;
+            Promise { text: @tr("You find it in your applications, with its icon"); }
+            Promise { text: @tr("You update it from inside, and it stays in its place"); }
+            Promise { text: @tr("You can empty your downloads without losing it"); }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            width: min(440px, root.width);
+            spacing: 8px;
+            if !root.done: big := Rectangle {
+                height: 64px;
+                border-radius: hit.pressed ? 18px : 32px;
+                animate border-radius { duration: 200ms; easing: ease-out-back; }
+                background: Theme.primary.mix(Theme.on-primary, hit.pressed ? 84% : hit.has-hover ? 92% : 100%);
+                drop-shadow-blur: 24px; drop-shadow-offset-y: 6px; drop-shadow-color: Theme.primary.with-alpha(45%);
+                accessible-role: button;
+                accessible-label: @tr("Install Kalulu");
+                accessible-enabled: Start.install != 1;
+                accessible-action-default => { Start.install-here(); }
+                HorizontalLayout {
+                    alignment: center; spacing: 12px;
+                    VerticalLayout { alignment: center; Icon { width: 26px; height: 26px; source: @image-url("../assets/icons/download.svg"); tint: Theme.on-primary; } }
+                    Label { text: Start.install == 1 ? @tr("Installing…") : @tr("Install Kalulu"); font-size: 19px; font-weight: 700; color: Theme.on-primary; }
+                }
+                hit := TouchArea { enabled: Start.install != 1; mouse-cursor: pointer; clicked => { Start.install-here(); } }
+            }
+            if root.done: Label { height: 64px; text: @tr("Installed! You find Kalulu in your applications."); font-size: 17px; font-weight: 700; color: Theme.primary; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+            if Start.install == 4: Muted { text: @tr("I couldn't install it. Try again, or leave it where it is."); wrap: word-wrap; horizontal-alignment: center; }
+            Rectangle {
+                height: 36px;
+                if !root.done: leave := TouchArea {
+                    width: words.preferred-width + 24px;
+                    enabled: Start.install != 1;
+                    accessible-role: button;
+                    accessible-label: words.text;
+                    accessible-action-default => { Start.leave-there(); }
+                    clicked => { Start.leave-there(); }
+                    words := Muted { text: Start.install == 3 ? @tr("It stays where it is: you can install it later from settings") : @tr("No thanks, leave it where it is"); font-size: 13px; color: Theme.on-surface-variant.with-alpha(leave.has-hover ? 100% : 75%); }
+                }
+            }
+        }
+    }
 }
 
 // Una scelta con tutte le possibilità in vista.
@@ -222,12 +308,13 @@ component StepPage inherits Rectangle {
                 Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
             }
         }
+        if root.kind == "install": InstallStep { vertical-stretch: 1; }
         // Dove manca l'altezza le figure scorrono con le scelte, e il piccolo player ci sta di fianco.
         if root.kind == "theme" && !Look.square: ThemeSample { song: root.song; }
         if (root.kind == "player" || root.kind == "canvas") && !Look.square: HorizontalLayout { alignment: center; PlayerSample { song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; } }
         if root.kind == "visualizer": Rectangle { height: Look.square ? 90px : Look.compact ? 220px : 240px; border-radius: 24px; clip: true; Stage { width: 100%; height: 100%; } }
         if root.kind == "lyrics" && !Look.square: Rectangle { height: 176px; border-radius: 24px; clip: true; background: Theme.container-low; WordsSample { x: 18px; width: parent.width - 36px; height: 100%; } }
-        if root.kind != "rabbit": HorizontalLayout {
+        if root.kind != "rabbit" && root.kind != "install": HorizontalLayout {
             vertical-stretch: 1;
             spacing: 10px;
             if Look.square && (root.kind == "player" || root.kind == "canvas"): Rectangle {
@@ -268,6 +355,10 @@ export component Setup inherits Rectangle {
     property <float> at: root.step;
     animate at { duration: 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
     property <string> kind: root.step < Start.steps.length ? Start.steps[root.step].kind : "";
+    // Il passo dell'installazione vuole una risposta: finché manca non lo si salta.
+    property <bool> waits: Start.install != 2 && Start.install != 3;
+    property <bool> stuck: root.kind == "install" && root.waits;
+    property <int> asked: Start.steps.length > 1 && Start.steps[1].kind == "install" ? 1 : -1;
     init => { Start.kind = root.kind; }
     changed kind => { Start.kind = root.kind; }
     background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
@@ -294,7 +385,7 @@ export component Setup inherits Rectangle {
                 }
             }
             Rectangle { horizontal-stretch: 1; }
-            if root.step < root.last: VerticalLayout { alignment: center; Button { text: @tr("Skip"); clicked => { root.step = root.last; } } }
+            if root.step < root.last && !root.stuck: VerticalLayout { alignment: center; Button { text: @tr("Skip"); clicked => { root.step = root.asked > root.step && root.waits ? root.asked : root.last; } } }
         }
         for one[i] in Start.steps: cell := Rectangle {
             x: (i - root.at) * parent.width;
@@ -314,6 +405,7 @@ export component Setup inherits Rectangle {
                 min-width: 136px;
                 text: root.step == 0 ? @tr("Start") : root.step == root.last ? @tr("Listen") : @tr("Continue");
                 tonal: true;
+                enabled: !root.stuck;
                 icon: root.step == root.last ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/forward.svg");
                 clicked => { if root.step >= root.last { root.done(); } else { root.step += 1; } }
             }

@@ -45,7 +45,7 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [x] Download e file locali (`kalulu-files`), Insieme (`kalulu-together`)
 - [x] Coda salvata ogni 30 secondi, voti, resoconti, preset, playlist qui e su YouTube con annulla, lista di Spotify in playlist (`kalulu-core`)
 - [x] Lingue: nel codice i testi sono in inglese, le altre lingue in `lang/`; `strumenti/lingue.py` tiene pari i file e le percentuali del README. Si cambia senza riavviare
-- [x] Aggiornamenti come in Meld (`updates.rs`, `engine/updating.rs`): controllo ogni ora, proposta, scaricamento verificato, installazione su Windows e Android, elenco delle versioni, novità alla prima apertura dopo un aggiornamento. Provati con versioni finte. Su Linux l'AppImage si mette da sola nella lista delle applicazioni (`links/register.rs`) e la versione nuova prende il posto del file, stesso nome e stessa cartella (`appimage.rs`). Mancano l'installazione con root e Shizuku e le versioni notturne, che ancora non si pubblicano
+- [x] Aggiornamenti come in Meld (`updates.rs`, `engine/updating.rs`): controllo ogni ora, proposta, scaricamento verificato, installazione su Windows e Android, elenco delle versioni, novità alla prima apertura dopo un aggiornamento. Provati con versioni finte. Su Linux l'AppImage si mette da sola nella lista delle applicazioni (`links/register.rs`) e la versione nuova prende il posto del file, stesso nome e stessa cartella (`appimage.rs`). La configurazione iniziale chiede di installarla in `~/Applications`, e dagli aggiornamenti si disinstalla. Mancano l'installazione con root e Shizuku e le versioni notturne, che ancora non si pubblicano
 
 ### Mancava al confronto
 

@@ -116,6 +116,19 @@ pub fn register() -> std::io::Result<()> {
     Ok(())
 }
 
+/// Toglie Kalulu dalla lista delle applicazioni, se la voce è nostra.
+#[cfg(target_os = "linux")]
+pub(crate) fn unlist() -> std::io::Result<()> {
+    let Some(folder) = data().map(|d| d.join("applications")) else { return Ok(()) };
+    let file = folder.join(LISTED);
+    if std::fs::read_to_string(&file).is_ok_and(|text| text.contains(OWN)) {
+        std::fs::remove_file(file)?;
+    }
+    std::fs::remove_file(folder.join(LINKS)).ok();
+    std::process::Command::new("update-desktop-database").arg(&folder).status().ok();
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

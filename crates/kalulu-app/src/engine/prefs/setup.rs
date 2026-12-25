@@ -31,8 +31,42 @@ const STEPS: [Step; 12] = [
     step("rabbit", mark("You're all set"), mark("Setup complete. Start listening."), &[]),
 ];
 
-fn show(app: &App, steps: Vec<ModelRc<Setting>>) {
-    let steps = STEPS.iter().zip(steps).map(|(s, rows)| SetupStep { kind: s.kind.into(), title: tr(s.title).into(), text: tr(s.text).into(), rows });
+/// Solo da una AppImage che non è ancora al suo posto: senza rispondere non si va avanti.
+const INSTALL: Step = step("install", mark("Install Kalulu"), mark("One click, and Kalulu is on your computer like any other app."), &[]);
+
+/// I passi da fare qui.
+fn steps(app: &App) -> impl Iterator<Item = &'static Step> {
+    #[cfg(target_os = "linux")]
+    let asks = app.global::<Start>().get_install() != 0 || (kalulu_desktop::appimage::file().is_some() && !kalulu_desktop::appimage::is_installed());
+    #[cfg(not(target_os = "linux"))]
+    let asks = false;
+    let _ = app;
+    let (first, rest) = STEPS.split_at(1);
+    first.iter().chain(asks.then_some(&INSTALL)).chain(rest)
+}
+
+/// Il passo dell'installazione. In [`Start`]: 0 da scegliere, 1 al lavoro, 2 installato, 3 lasciato dov'è, 4 non riuscito.
+#[cfg(target_os = "linux")]
+pub(super) fn connect(app: &App) {
+    let start = app.global::<Start>();
+    start.on_install_here(|| {
+        with(|e| {
+            e.ui(|app| app.global::<Start>().set_install(1));
+            work(kalulu_desktop::appimage::install, |e, done| {
+                let state = if done.is_ok() { 2 } else { 4 };
+                if let Err(why) = done {
+                    eprintln!("install: {why}");
+                }
+                e.ui(|app| app.global::<Start>().set_install(state));
+                e.refresh_prefs();
+            });
+        })
+    });
+    start.on_leave_there(|| with(|e| e.ui(|app| app.global::<Start>().set_install(3))));
+}
+
+fn show(app: &App, rows: Vec<ModelRc<Setting>>) {
+    let steps = steps(app).zip(rows).map(|(s, rows)| SetupStep { kind: s.kind.into(), title: tr(s.title).into(), text: tr(s.text).into(), rows });
     app.global::<Start>().set_steps(list(steps.collect()));
 }
 
@@ -51,7 +85,7 @@ pub(super) fn sample(app: &App) {
         };
         rows.into_iter().map(|r| r.data).collect()
     };
-    show(app, STEPS.iter().map(|s| list(rows(s))).collect());
+    show(app, steps(app).map(|s| list(rows(s))).collect());
 }
 
 impl Engine {
@@ -59,6 +93,7 @@ impl Engine {
     pub(in crate::engine) fn begin_setup(&self) {
         self.ui(|app| {
             let nav = app.global::<Nav>();
+            app.global::<Start>().set_install(0);
             nav.set_setup_step(0);
             nav.set_setup(true);
         });
@@ -75,7 +110,7 @@ impl Engine {
             self.pages().into_iter().flat_map(|p| p.groups).flat_map(|g| g.rows).map(|r| (r.data.id.to_string(), r)).collect();
         let mut acts = self.prefs.rows.borrow_mut();
         let mut fresh = Vec::new();
-        for step in &STEPS {
+        for step in steps(&app) {
             let mut data = Vec::new();
             for id in step.rows {
                 // Le righe che qui non hanno senso, come quelle solo del telefono, non ci sono.
@@ -87,6 +122,7 @@ impl Engine {
             fresh.push(data);
         }
         let mut steps = self.prefs.steps.borrow_mut();
+        let count = fresh.len();
         let same = |old: &Rc<VecModel<Setting>>, new: &[Setting]| old.row_count() == new.len() && old.iter().zip(new).all(|(a, b)| a.id == b.id);
         if steps.len() == fresh.len() {
             for (old, new) in steps.iter().zip(fresh) {
@@ -100,7 +136,7 @@ impl Engine {
                     old.set_vec(new);
                 }
             }
-            if app.global::<Start>().get_steps().row_count() == STEPS.len() {
+            if app.global::<Start>().get_steps().row_count() == count {
                 return;
             }
         } else {

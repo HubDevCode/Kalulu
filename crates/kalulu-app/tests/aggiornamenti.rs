@@ -1,7 +1,7 @@
 //! Gli aggiornamenti e la lingua col motore vero: le novità dopo un aggiornamento, la proposta, l'elenco delle
 //! versioni. Le versioni sono finte e già in memoria. Va lanciato con `HOME` e le cartelle XDG in un posto di prova.
 
-use kalulu_app::{Dialog, Look, Nav, Prefs, Update};
+use kalulu_app::{Dialog, Look, Nav, Prefs, Start, Update};
 use palco::open;
 use serde_json::json;
 use slint::{ComponentHandle, Model};
@@ -58,6 +58,42 @@ fn news_come_once_after_an_update() {
     let image = single_file(&folder.join("kalulu.db"));
     let (app, stage) = open();
     let (nav, prefs, update) = (app.global::<Nav>(), app.global::<Prefs>(), app.global::<Update>());
+    #[cfg(target_os = "linux")]
+    let image = {
+        // La configurazione iniziale chiede di installare, e finché non si risponde non si va avanti.
+        let start = app.global::<Start>();
+        assert!(nav.get_setup() && start.get_steps().row_data(1).unwrap().kind == "install");
+        stage.window.set_size(slint::PhysicalSize::new(1280, 800));
+        nav.set_dialog(Dialog::None);
+        nav.set_setup_step(1);
+        stage.rest(700);
+        stage.shot("installa");
+        let press = |x: f32, y: f32| {
+            let (position, button) = (slint::LogicalPosition::new(x, y), slint::platform::PointerEventButton::Left);
+            stage.window.dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+            stage.window.dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
+            stage.window.dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+            stage.rest(600);
+        };
+        // «Continua», in fondo a destra.
+        let next = || press(920.0, 718.0);
+        next();
+        assert_eq!(nav.get_setup_step(), 1, "si va avanti senza scegliere");
+        start.invoke_leave_there();
+        next();
+        assert_eq!(nav.get_setup_step(), 2, "dopo la scelta non si va avanti");
+        nav.set_setup_step(1);
+        assert!(image.is_file());
+        start.invoke_install_here();
+        stage.wait("installazione", 10, || start.get_install() == 2);
+        stage.rest(600);
+        stage.shot("installato");
+        let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join("Applications/Kalulu.AppImage");
+        assert!(home.is_file() && !image.exists());
+        assert_eq!(start.get_steps().row_data(1).unwrap().kind, "install");
+        nav.set_dialog(Dialog::News);
+        home
+    };
     nav.set_setup(false);
     stage.rest(700);
     // Prima volta dopo l'aggiornamento: le novità di quella installata.
@@ -77,7 +113,7 @@ fn news_come_once_after_an_update() {
     stage.shot("aggiornamenti");
     assert_eq!((update.get_state().as_str(), update.get_action().as_str()), ("Kalulu 99.0.0 is available", "Update"));
     let rows = || prefs.get_groups().iter().flat_map(|g| g.rows.iter().map(|r| r.title.to_string()).collect::<Vec<_>>()).collect::<Vec<_>>();
-    assert!(rows().ends_with(&["Kalulu 99.0.0".into(), format!("Kalulu {current}"), "Kalulu 2.9.0".into()]));
+    assert!(rows().windows(3).any(|w| w == ["Kalulu 99.0.0".into(), format!("Kalulu {current}"), "Kalulu 2.9.0".into()]));
     // Toccando una versione se ne leggono le novità.
     prefs.invoke_pressed("release:2.9.0".into());
     assert_eq!((nav.get_dialog(), update.get_news().row_count()), (Dialog::News, 1));
@@ -107,6 +143,9 @@ fn news_come_once_after_an_update() {
         assert_eq!(std::fs::read_dir(image.parent().unwrap()).unwrap().count(), 1);
         stage.rest(500);
         stage.shot("aggiornato");
+        // Disinstallando spariscono il file e la voce, non i dati.
+        prefs.invoke_pressed("uninstall-app".into());
+        assert!(!image.exists() && !data.join("applications/kalulu.desktop").exists() && data.join("kalulu/kalulu.db").is_file());
     }
     kalulu_app::close();
 }

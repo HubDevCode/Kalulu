@@ -46,7 +46,7 @@ chmod +x Kalulu-*-linux-x86_64.AppImage
 ./Kalulu-*-linux-x86_64.AppImage
 ```
 
-Put it wherever you like: the first time you open it, Kalulu adds itself to your list of applications. If you move the file, open it once from its new place; if you delete it, the entry goes away too.
+The first time you open it, choose **Install Kalulu**: it moves itself to `~/Applications/Kalulu.AppImage` and shows up in your list of applications, so you can empty your downloads. If you'd rather leave it where it is, it works all the same. To remove it: Settings → App update → Uninstall Kalulu; your settings and music stay.
 
 Signing in to your accounts inside the app needs WebKitGTK (`webkit2gtk-4.1`), which many distributions already have.
 

@@ -1,6 +1,6 @@
 //! Il mouse sul computer: ciò che sul telefono si fa col dito. Senza finestra né rete.
 
-use kalulu_app::{App, Catalog, Cinema, CoverStyle, Fresh, Look, Mini, MiniKind, Nav, Page, Player};
+use kalulu_app::{App, Catalog, Cinema, CoverStyle, Fresh, Library, Look, Mini, MiniKind, Nav, Page, Player};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
@@ -155,6 +155,27 @@ fn il_mouse() {
     mouse.rest(400);
     mouse.shot("aggiorna");
     fresh.set_busy(false);
+
+    // Il play sulle copertine: ci si va sopra e resta fermo lì, e il clic suona invece di aprire.
+    player.on_start({ let heard = heard.clone(); move |item| heard.borrow_mut().push(format!("start {}", item.song.title)) });
+    nav.set_page(Page::Library);
+    app.global::<Library>().set_grid(true);
+    mouse.rest(400);
+    mouse.to(360.0, 230.0);
+    mouse.rest(100);
+    mouse.shot("play-copertina");
+    for step in 0..12 {
+        mouse.to(430.0 + (step % 3) as f32, 325.0);
+        mouse.rest(30);
+        mouse.shot(&format!("play-{step}"));
+        mouse.press();
+        mouse.release();
+        let said = said();
+        assert!(said.len() == 1 && said[0].starts_with("start "), "{step}: {said:?}");
+    }
+    assert_eq!(nav.get_page(), Page::Library);
+    mouse.click(360.0, 230.0);
+    assert!(said().is_empty() && nav.get_page() != Page::Library, "il clic sulla copertina non apre");
 
     // Sopra a un brano compaiono «Suona dopo» e «Metti in coda», e se ne vanno col mouse.
     let album = app.global::<Catalog>().get_shelves().row_data(3).unwrap().items.row_data(1).unwrap();

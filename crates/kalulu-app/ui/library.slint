@@ -127,9 +127,10 @@ component Line inherits Rectangle {
     tap := HoldArea {
         tapped => { Nav.show(root.item); }
         menu(x, y) => { Nav.open-menu-at(root.item, x, y); }
+        // Qui dentro, come in Card.
+        if tap.hovered && !Library.manual: PlayButton { x: root.width - 100px; size: 40px; clicked => { Player.start(root.item); } }
+        if !Library.manual: IconButton { x: root.width - 48px; label: @tr("More"); icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
     }
-    if tap.hovered && !Library.manual: PlayButton { x: root.width - 100px; size: 40px; clicked => { Player.start(root.item); } }
-    if !Library.manual: IconButton { x: root.width - 48px; label: @tr("More"); icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
 }
 
 export component LibraryPage inherits Rectangle {

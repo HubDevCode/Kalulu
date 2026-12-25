@@ -113,12 +113,13 @@ export component Carousel inherits Rectangle {
             tap := HoldArea {
                 tapped => { Nav.show(item); }
                 menu(x, y) => { Nav.open-menu-at(item, x, y); }
-            }
-            if tap.hovered && parent.width > root.side * 0.8: PlayButton {
-                x: parent.width - self.width - 8px;
-                y: root.side - self.height - 8px;
-                size: 42px;
-                clicked => { Player.start(item); }
+                // Qui dentro, come in Card.
+                if tap.hovered && tap.width > root.side * 0.8: PlayButton {
+                    x: parent.width - self.width - 8px;
+                    y: root.side - self.height - 8px;
+                    size: 42px;
+                    clicked => { Player.start(item); }
+                }
             }
         }
     }

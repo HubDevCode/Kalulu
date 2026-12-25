@@ -163,7 +163,7 @@ impl Row {
     }
 
     /// Prima di fare si chiede.
-    fn asks(mut self, question: &str) -> Self {
+    pub(super) fn asks(mut self, question: &str) -> Self {
         self.data.confirm = question.into();
         self
     }
@@ -268,6 +268,8 @@ pub(super) fn sample(app: &App) {
 
 pub(super) fn connect(app: &App) {
     show_root(app);
+    #[cfg(target_os = "linux")]
+    setup::connect(app);
     let prefs = app.global::<crate::Prefs>();
     prefs.on_show(|page| with(|e| e.open_prefs(&page)));
     prefs.on_find(|spot| with(|e| e.go_to_row(&spot)));

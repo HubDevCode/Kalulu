@@ -549,12 +549,38 @@ impl Engine {
             let row = Row::action(&format!("release:{}", release.version), &format!("Kalulu {}", release.version), &dated(release.published_at.as_deref()), move |e| e.show_news(release.clone()));
             if own { row.shows(tr("Installed")) } else { row }
         });
-        page("updates", tr("App update"), "", vec![
+        #[allow(unused_mut)]
+        let mut all = vec![
             group("", vec![Row::widget("w:update", tr("App update"), tr("Check for updates"))]),
             group("", vec![Row::info(tr("Kalulu version"), current), Row::info(tr("Last successful update check"), &when)]),
             group(tr("General"), general),
             group(tr("Changelogs"), releases.collect()),
-        ])
+        ];
+        #[cfg(target_os = "linux")]
+        if kalulu_desktop::appimage::is_installed() {
+            let gone = tr("Kalulu closes and leaves your computer. Your settings, library and downloads stay, for when you come back.");
+            all.push(group(tr("On this computer"), vec![Row::action("uninstall-app", tr("Uninstall Kalulu"), tr("Removes the program and its entry in the applications"), |e| {
+                match kalulu_desktop::appimage::uninstall() {
+                    Ok(()) => log("quit", slint::quit_event_loop()).unwrap_or_default(),
+                    Err(why) => {
+                        eprintln!("uninstall: {why}");
+                        e.toast(tr("Couldn't uninstall Kalulu"));
+                    }
+                }
+            })
+            .asks(gone)]));
+        } else if kalulu_desktop::appimage::file().is_some() {
+            all.push(group(tr("On this computer"), vec![Row::action("install-app", tr("Install Kalulu"), tr("Moves it to the Applications folder, so you can empty your downloads"), |_| {
+                work(kalulu_desktop::appimage::install, |e, done| {
+                    if let Err(why) = &done {
+                        eprintln!("install: {why}");
+                    }
+                    e.toast(if done.is_ok() { tr("Kalulu is installed") } else { tr("Couldn't install Kalulu") });
+                    e.refresh_prefs();
+                });
+            })]));
+        }
+        page("updates", tr("App update"), "", all)
     }
 }
 

@@ -498,12 +498,13 @@ export component Card inherits Rectangle {
     touch := HoldArea {
         tapped => { root.clicked(); }
         menu(x, y) => { root.menu(x, y); }
-    }
-    if touch.hovered: PlayButton {
-        x: root.width - self.width - 14px;
-        y: root.side - self.height + 2px;
-        size: 44px;
-        clicked => { root.start(); }
+        // Qui dentro: accanto, il mouse sul tasto non sarebbe più sulla copertina e il tasto sparirebbe.
+        if touch.hovered: PlayButton {
+            x: root.width - self.width - 14px;
+            y: root.side - self.height + 2px;
+            size: 44px;
+            clicked => { root.start(); }
+        }
     }
 }
 

@@ -6,6 +6,8 @@ mod register;
 
 #[cfg(not(any(windows, target_os = "android")))]
 pub(crate) use register::icon;
+#[cfg(target_os = "linux")]
+pub(crate) use register::unlist;
 pub use register::{register, set_icon};
 use std::net::SocketAddrV4;
 use url::Url;

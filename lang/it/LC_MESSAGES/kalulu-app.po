@@ -3957,6 +3957,14 @@ msgid "Setup complete. Start listening."
 msgstr "Configurazione completata. Comincia ad ascoltare."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
+msgid "Install Kalulu"
+msgstr "Installa Kalulu"
+
+#: crates/kalulu-app/src/engine/prefs/setup.rs
+msgid "One click, and Kalulu is on your computer like any other app."
+msgstr "Un clic e Kalulu è sul tuo computer come tutte le altre app."
+
+#: crates/kalulu-app/src/engine/prefs/setup.rs
 msgid "Content language"
 msgstr "Lingua dei contenuti"
 
@@ -4623,6 +4631,34 @@ msgstr "Ultimo controllo riuscito"
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Changelogs"
 msgstr "Novità delle versioni"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Kalulu closes and leaves your computer. Your settings, library and downloads stay, for when you come back."
+msgstr "Kalulu si chiude e lascia il tuo computer. Impostazioni, libreria e musica scaricata restano, per quando torni."
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Uninstall Kalulu"
+msgstr "Disinstalla Kalulu"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Removes the program and its entry in the applications"
+msgstr "Toglie il programma e la sua voce tra le applicazioni"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Couldn't uninstall Kalulu"
+msgstr "Non sono riuscito a disinstallare Kalulu"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Moves it to the Applications folder, so you can empty your downloads"
+msgstr "Lo sposta nella cartella Applications, così puoi svuotare i download"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Kalulu is installed"
+msgstr "Kalulu è installato"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Couldn't install Kalulu"
+msgstr "Non sono riuscito a installare Kalulu"
 
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Kalulu {} is ready"
@@ -8367,6 +8403,38 @@ msgstr "Intensità"
 #: crates/kalulu-app/ui/settings.slint
 msgid "How strong the bass swap, filters and echo are"
 msgstr "Forza dello scambio dei bassi, dei filtri e dell'eco"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "You find it in your applications, with its icon"
+msgstr "Lo trovi tra le tue applicazioni, con la sua icona"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "You update it from inside, and it stays in its place"
+msgstr "Lo aggiorni da dentro, e resta al suo posto"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "You can empty your downloads without losing it"
+msgstr "Puoi svuotare i download senza perderlo"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Installing…"
+msgstr "Installo…"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Installed! You find Kalulu in your applications."
+msgstr "Installato! Trovi Kalulu tra le tue applicazioni."
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "I couldn't install it. Try again, or leave it where it is."
+msgstr "Non sono riuscito a installarlo. Riprova, oppure lascialo dov'è."
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "It stays where it is: you can install it later from settings"
+msgstr "Resta dov'è: puoi installarlo più tardi dalle impostazioni"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "No thanks, leave it where it is"
+msgstr "No grazie, lascialo dov'è"
 
 #: crates/kalulu-app/ui/setup.slint
 msgid "Your song"
