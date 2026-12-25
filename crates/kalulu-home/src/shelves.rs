@@ -33,7 +33,7 @@ impl Titles {
             forgotten_favorites: "Preferiti dimenticati".into(),
             new_releases: "Nuove uscite".into(),
             charts: "Video musicali più visti".into(),
-            album_charts: "Album".into(),
+            album_charts: "§Album".into(),
             editorial_playlists: "Playlist in primo piano".into(),
             recap_playlists: "Playlist di recap".into(),
             podcasts: "Podcast per te".into(),

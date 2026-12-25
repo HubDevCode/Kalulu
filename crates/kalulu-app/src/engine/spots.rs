@@ -9,7 +9,7 @@ pub(super) const ALL: [(&str, &str, &str); 19] = [
     ("home", "Home", "Scopri"),
     ("search", "Cerca", "Scopri"),
     ("radio", "Radio", "Scopri"),
-    ("podcasts", "Podcast", "Scopri"),
+    ("podcasts", "§Podcast", "Scopri"),
     ("queue", "Coda", "La tua musica"),
     ("dj", "DJ Mixer", "La tua musica"),
     ("equalizer", "Equalizzatore", "La tua musica"),

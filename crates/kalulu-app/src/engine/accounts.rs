@@ -586,7 +586,7 @@ impl Engine {
                 _ if likes.pending > 0 => format!("{} mi piace da mandare", likes.pending).into(),
                 _ => SharedString::new(),
             });
-            let mut kinds = ["Tutto", "Brani", "Video", "Album", "Artisti", "Playlist", "Podcast"].to_vec();
+            let mut kinds = ["Tutto", "Brani", "Video", "§Album", "Artisti", "§Playlist", "§Podcast"].to_vec();
             if !secrets.spotify_name.is_empty() {
                 kinds.push("Spotify");
             }

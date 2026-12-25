@@ -157,7 +157,7 @@ export component LibraryPage inherits Rectangle {
             padding-left: root.edge; padding-right: root.edge;
             height: 36px;
             if Library.filter != 2 && Library.filter != 3: ChipRow {
-                options: Library.spotify ? ["Playlist", "Artisti", "Album", "Podcast", "Scaricati", "Mi piace", "Brani", "Spotify"] : ["Playlist", "Artisti", "Album", "Podcast", "Scaricati", "Mi piace", "Brani"];
+                options: Library.spotify ? ["§Playlist", "Artisti", "§Album", "§Podcast", "Scaricati", "§Mi piace", "Brani", "Spotify"] : ["§Playlist", "Artisti", "§Album", "§Podcast", "Scaricati", "§Mi piace", "Brani"];
                 selected: Library.filter;
                 picked(i) => { Library.filter = Library.filter == i ? -1 : i; Library.changed(); }
             }

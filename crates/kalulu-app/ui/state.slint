@@ -192,7 +192,7 @@ export global Catalog {
     callback search(string);
     // Che cosa cercare: tutto, brani, video, album, artisti, playlist, podcast, e Spotify se è collegato.
     in-out property <int> kind;
-    in property <[string]> kinds: ["Tutto", "Brani", "Video", "Album", "Artisti", "Playlist", "Podcast"];
+    in property <[string]> kinds: ["Tutto", "Brani", "Video", "§Album", "Artisti", "§Playlist", "§Podcast"];
     in property <[Item]> podcasts;
     in property <bool> searching-podcasts;
     callback search-podcasts(string);

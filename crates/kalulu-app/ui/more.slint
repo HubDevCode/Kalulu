@@ -298,10 +298,10 @@ export component StatsPage inherits ScrollView {
             spacing: 12px;
             Ranking { title: "Brani"; list: Stats.songs; kind: Kind.song; }
             Ranking { title: "Artisti"; list: Stats.artists; round: true; kind: Kind.artist; }
-            Ranking { title: "Album"; list: Stats.albums; kind: Kind.album; }
+            Ranking { title: "§Album"; list: Stats.albums; kind: Kind.album; }
         }
         if Look.compact: Ranking { title: "Brani"; list: Stats.songs; kind: Kind.song; }
         if Look.compact: Ranking { title: "Artisti"; list: Stats.artists; round: true; kind: Kind.artist; }
-        if Look.compact: Ranking { title: "Album"; list: Stats.albums; kind: Kind.album; }
+        if Look.compact: Ranking { title: "§Album"; list: Stats.albums; kind: Kind.album; }
     }
 }

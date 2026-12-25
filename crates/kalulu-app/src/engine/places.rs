@@ -103,7 +103,7 @@ impl Reader {
                     songs,
                     card: Some(card),
                     cards: vec![
-                        row("Album", info.albums.iter().map(Card::from).collect()),
+                        row("§Album", info.albums.iter().map(Card::from).collect()),
                         row("Artisti simili", info.related.iter().map(Card::from).collect()),
                     ],
                     ..Default::default()

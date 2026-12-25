@@ -229,12 +229,12 @@ export component PodcastsPage inherits Rectangle {
             padding-bottom: root.edge + Look.under;
             spacing: 12px;
             alignment: start;
-            PageTitle { title: "Podcast"; }
+            PageTitle { title: "§Podcast"; }
             search := Field { hint: "Cerca podcast ed episodi"; edited(text) => { Catalog.search-podcasts(text); } }
 
             if root.searching && Catalog.podcasts.length == 0 && Catalog.searching-podcasts: SkeletonShelf { side: scroll.visible-width / root.columns - 24px; }
             if root.searching && Catalog.podcasts.length == 0 && Podcasts.found.length == 0 && !Catalog.searching-podcasts: Muted { height: 120px; horizontal-alignment: center; text: "Nessun risultato"; }
-            if root.searching && Catalog.podcasts.length > 0: Section { text: "Podcast"; }
+            if root.searching && Catalog.podcasts.length > 0: Section { text: "§Podcast"; }
             if root.searching: FlexboxLayout {
                 for item in Catalog.podcasts: Card {
                     width: (scroll.visible-width - root.edge * 2) / root.columns - 0.5px;
@@ -264,7 +264,7 @@ export component PodcastsPage inherits Rectangle {
                 spacing: 3px;
                 for one[i] in Podcasts.going: EpisodeRow { episode: one; first: i == 0; last: i == Podcasts.going.length - 1; play => { root.begin(1, i); } details => { root.look-at(one, 1, i); } }
             }
-            if !root.searching && (root.all || Podcasts.tab == 0) && Podcasts.shows.length > 0: Section { text: "Podcast"; }
+            if !root.searching && (root.all || Podcasts.tab == 0) && Podcasts.shows.length > 0: Section { text: "§Podcast"; }
             if !root.searching && (root.all || Podcasts.tab == 0): FlexboxLayout {
                 spacing: 8px;
                 for item in Podcasts.shows: ShowRow { width: root.cell - 0.5px; item: item; }
