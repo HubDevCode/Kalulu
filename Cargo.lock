@@ -3135,6 +3135,7 @@ version = "3.0.0"
 dependencies = [
  "bindgen 0.72.1",
  "kalulu-dj",
+ "kalulu-windows",
  "kalulu-youtube",
  "pipewire",
  "pkg-config",
@@ -3144,6 +3145,8 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "ureq",
+ "windows",
+ "windows-core",
  "zbus",
 ]
 
@@ -3263,12 +3266,16 @@ name = "kalulu-token"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "image",
  "kalulu-phone",
  "kalulu-youtube",
  "libloading",
  "regex",
  "serde_json",
+ "tempfile",
  "ureq",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]
@@ -3287,6 +3294,14 @@ dependencies = [
  "unicode-normalization",
  "ureq",
  "url",
+]
+
+[[package]]
+name = "kalulu-windows"
+version = "3.0.0"
+dependencies = [
+ "tempfile",
+ "windows",
 ]
 
 [[package]]
@@ -6870,6 +6885,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "webview2-com"
+version = "0.39.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6"
+dependencies = [
+ "webview2-com-macros",
+ "webview2-com-sys",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "webview2-com-macros"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67a921c1b6914c367b2b823cd4cde6f96beec77d30a939c8199bb377cf9b9b54"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "webview2-com-sys"
+version = "0.39.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb"
+dependencies = [
+ "thiserror 2.0.24",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7039,7 +7088,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

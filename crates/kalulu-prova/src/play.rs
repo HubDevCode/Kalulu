@@ -2,7 +2,7 @@
 
 use kalulu_dj::Mode;
 use kalulu_player::{
-    Event, SystemOutput, Mpris, Online, Output, Player, Settings, Silent, cache::AudioCache,
+    Event, SystemOutput, Controls, Online, Output, Player, Settings, Silent, cache::AudioCache,
 };
 use kalulu_youtube::pages::Song;
 use kalulu_youtube::{Locale, YouTube, video_id};
@@ -29,7 +29,7 @@ pub fn run(mode: &str, output: &str, songs: &[&str]) -> crate::Res<()> {
         _ => Mode::Off,
     };
     let player = Player::new(library, output, settings);
-    let _mpris = Mpris::start(player.clone(), || {}, || std::process::exit(0));
+    let _controls = Controls::start(player.clone(), || {}, || std::process::exit(0));
     let songs = songs.iter().map(|s| {
         video_id(s).map(|id| Song {
             id: id.into(),

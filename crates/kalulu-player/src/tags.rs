@@ -24,9 +24,13 @@ impl Drop for Input {
 }
 
 fn c_path(path: &Path) -> Option<CString> {
-    use std::os::unix::ffi::OsStrExt;
+    // Su Windows FFmpeg vuole UTF-8, altrove i byte così come sono.
+    #[cfg(windows)]
+    let name = path.to_str()?.as_bytes();
+    #[cfg(unix)]
+    let name = std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str());
     // `file:` evita che un nome strano venga preso per un indirizzo.
-    CString::new([b"file:", path.as_os_str().as_bytes()].concat()).ok()
+    CString::new([b"file:", name].concat()).ok()
 }
 
 fn check(code: c_int) -> Result<c_int, String> {

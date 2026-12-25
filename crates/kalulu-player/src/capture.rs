@@ -7,8 +7,11 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "android")]
 #[path = "capture/aaudio.rs"]
 mod system;
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
 #[path = "capture/pipewire.rs"]
+mod system;
+#[cfg(windows)]
+#[path = "capture/wasapi.rs"]
 mod system;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

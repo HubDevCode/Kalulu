@@ -2,28 +2,15 @@
 //! dentro di sé e rimanda clic e tasti. Appena si è entrati si leggono i cookie.
 //! Non tiene niente sul disco: chiusa la pagina, resta solo ciò che si è chiesto.
 
+use crate::messages::{COOKIE, COPIED, FRAME, PLACE_AT, RETURN, RETURNED, SAME_WINDOW, proven, tell};
 use crate::page::{NO_WEBKIT, Pointer, function};
 use crate::sites::{GOOGLE, SPOTIFY, Site};
 use libloading::Library;
 use serde_json::Value;
-use std::io::{BufRead, Write};
+use std::io::BufRead;
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_ulong};
 use std::ptr;
-
-/// Le finestre che il sito vorrebbe aprire restano in questa, e ciò che si copia arriva a Kalulu:
-/// senza finestra gli appunti non funzionano.
-const SAME_WINDOW: &CStr = c"window.open = function(url) { if (typeof url === 'string' && url) window.location.assign(url); return window; };
-document.addEventListener('click', function(e) { var a = e.target.closest && e.target.closest('a[target=_blank]'); if (a && a.href) { e.preventDefault(); window.location.assign(a.href); } }, true);
-(function() {
-  var tell = function(text) { if (text) window.webkit.messageHandlers.kalulu.postMessage(String(text)); };
-  if (navigator.clipboard) navigator.clipboard.writeText = function(text) { tell(text); return Promise.resolve(); };
-  document.addEventListener('copy', function() {
-    var field = document.activeElement, chosen = String(window.getSelection());
-    if (field && field.type !== 'password' && typeof field.selectionStart === 'number') chosen = field.value.slice(field.selectionStart, field.selectionEnd) || chosen;
-    tell(chosen);
-  }, true);
-})();";
 
 thread_local! {
     static LIBRARY: RefCell<Option<Library>> = const { RefCell::new(None) };
@@ -94,30 +81,6 @@ extern "C" fn on_cookies(manager: Pointer, result: Pointer, _: Pointer) {
             std::process::exit(0);
         }
     });
-}
-
-/// La riga dei cookie, se tra loro c'è quello che prova l'accesso.
-fn proven(found: &[(String, String)], proof: &[&str]) -> Option<String> {
-    let entered = found.iter().any(|(name, value)| proof.contains(&name.as_str()) && !value.is_empty());
-    entered.then(|| found.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("; "))
-}
-
-pub(crate) const FRAME: u8 = b'F';
-pub(crate) const PLACE_AT: u8 = b'P';
-pub(crate) const COOKIE: u8 = b'C';
-pub(crate) const COPIED: u8 = b'T';
-pub(crate) const RETURNED: u8 = b'R';
-/// L'indirizzo a cui Discord rimanda: nessun sito lo apre, è un messaggio per Kalulu.
-const RETURN: &str = "kalulu-auth://";
-
-/// Un messaggio per Kalulu: che cos'è, quanto è lungo, i suoi pezzi.
-fn tell(kind: u8, parts: &[&[u8]]) {
-    let length = parts.iter().map(|p| p.len()).sum::<usize>() as u32;
-    let mut out = std::io::stdout().lock();
-    let sent = out.write_all(&[kind]).and_then(|()| out.write_all(&length.to_le_bytes()));
-    if sent.and_then(|()| parts.iter().try_for_each(|p| out.write_all(p))).and_then(|()| out.flush()).is_err() {
-        std::process::exit(0);
-    }
 }
 
 /// Prima di andare a un indirizzo WebKit chiede: quello del ritorno non si apre, si consegna.
@@ -426,7 +389,8 @@ pub fn open(name: &str) -> ! {
         function::<unsafe extern "C" fn(Pointer, c_int)>(&library, "webkit_settings_set_hardware_acceleration_policy")(settings, 2);
         let content = function::<unsafe extern "C" fn(Pointer) -> Pointer>(&library, "webkit_web_view_get_user_content_manager")(view);
         type NewScript = unsafe extern "C" fn(*const c_char, c_int, c_int, Pointer, Pointer) -> Pointer;
-        let script = function::<NewScript>(&library, "webkit_user_script_new")(SAME_WINDOW.as_ptr(), 0, 0, ptr::null_mut(), ptr::null_mut());
+        let same = CString::new(SAME_WINDOW).expect("è scritto qui sopra");
+        let script = function::<NewScript>(&library, "webkit_user_script_new")(same.as_ptr(), 0, 0, ptr::null_mut(), ptr::null_mut());
         function::<unsafe extern "C" fn(Pointer, Pointer)>(&library, "webkit_user_content_manager_add_script")(content, script);
         function::<unsafe extern "C" fn(Pointer, c_int, c_int)>(&library, "gtk_widget_set_size_request")(view, 480, 720);
         function::<unsafe extern "C" fn(Pointer, Pointer)>(&library, "gtk_container_add")(window, view);
@@ -504,13 +468,5 @@ mod tests {
         assert_eq!((offset_of!(Mouse, x), offset_of!(Mouse, button), offset_of!(Mouse, device), offset_of!(Mouse, y_root)), (24, 52, 56, 72));
         assert_eq!((offset_of!(Wheel, direction), offset_of!(Wheel, device), offset_of!(Wheel, delta_y)), (44, 48, 80));
         assert_eq!((offset_of!(Key, value), offset_of!(Key, text), offset_of!(Key, code), offset_of!(Focus, inside)), (28, 40, 48, 18));
-    }
-
-    #[test]
-    fn only_a_proven_login_counts() {
-        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
-        assert_eq!(proven(&[pair("VISITOR", "x")], GOOGLE.proof), None);
-        assert_eq!(proven(&[pair("sp_t", "1"), pair("sp_dc", "")], SPOTIFY.proof), None);
-        assert_eq!(proven(&[pair("sp_t", "1"), pair("sp_dc", "abc")], SPOTIFY.proof).unwrap(), "sp_t=1; sp_dc=abc");
     }
 }

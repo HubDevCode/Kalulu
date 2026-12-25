@@ -2,19 +2,29 @@
 //! `page.rs`, in un processo a parte, che parte quando serve e si chiude dopo un po' che non serve più.
 
 mod challenge;
-#[cfg(not(target_os = "android"))]
+#[cfg(any(windows, all(test, target_os = "linux")))]
+mod chromium;
+#[cfg(target_os = "linux")]
 mod login;
 #[cfg(not(target_os = "android"))]
+mod messages;
+#[cfg(target_os = "linux")]
 mod page;
 #[cfg(target_os = "android")]
 mod phone;
 mod sites;
+#[cfg(windows)]
+mod webview;
 
 #[cfg(target_os = "android")]
 pub use phone::Browser;
 #[cfg(target_os = "android")]
 use phone::{Page, agent};
 
+#[cfg(target_os = "linux")]
+use page::NO_WEBKIT;
+#[cfg(windows)]
+use webview::NO_WEBKIT;
 use kalulu_youtube::catalog::TokenKind;
 use kalulu_youtube::{TokenProvider, Tokens};
 use serde_json::{Value, json};
@@ -30,7 +40,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-#[cfg(not(target_os = "android"))]
+#[cfg(windows)]
+const AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
+#[cfg(target_os = "linux")]
 const AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 const REQUEST_KEY: &str = "O43z0dpjhgX20SCx4KAo";
 /// Chiave pubblica scritta nelle pagine di YouTube, uguale per tutti.
@@ -40,6 +52,12 @@ const SCRIPT_LIMIT: Duration = Duration::from_secs(17);
 /// Un token pronto si riusa per questo tempo.
 const KEEP: Duration = Duration::from_secs(600);
 const IDLE: Duration = Duration::from_secs(120);
+
+/// Ciò che ci vuole per aprire una pagina, col nome da cercare per installarlo.
+#[cfg(windows)]
+pub const NEEDED: &str = "WebView2 Runtime di Microsoft";
+#[cfg(not(windows))]
+pub const NEEDED: &str = "WebKitGTK 4.1";
 
 type Made<T> = Result<T, String>;
 
@@ -107,7 +125,7 @@ impl Page {
 
     /// Si è chiusa perché su questo computer non si può.
     fn impossible(&mut self) -> bool {
-        self.child.try_wait().ok().flatten().and_then(|s| s.code()) == Some(page::NO_WEBKIT)
+        self.child.try_wait().ok().flatten().and_then(|s| s.code()) == Some(NO_WEBKIT)
     }
 }
 
@@ -155,7 +173,7 @@ pub enum Seen {
     Closed,
     /// L'ha chiusa chi la guardava.
     Left,
-    /// Su questo computer non si può: manca WebKitGTK.
+    /// Su questo computer non si può: manca [`NEEDED`].
     Unavailable,
 }
 
@@ -169,11 +187,17 @@ static SERVES: AtomicBool = AtomicBool::new(false);
 
 #[cfg(not(target_os = "android"))]
 /// Da chiamare per prima cosa in `main`: se questo processo è stato lanciato per una pagina, fa solo quella.
-/// GTK e WebKit restano così fuori dal processo della musica: se cadono, quella va avanti.
+/// GTK e WebKit, o WebView2, restano così fuori dal processo della musica: se cadono, quella va avanti.
 pub fn serve_if_asked() {
     let mut words = std::env::args().skip(1);
     match (words.next().as_deref(), words.next()) {
+        #[cfg(windows)]
+        (Some(HIDDEN), Some(agent)) => webview::hidden(&agent),
+        #[cfg(windows)]
+        (Some(ENTER), Some(site)) => webview::visit(&site),
+        #[cfg(target_os = "linux")]
         (Some(HIDDEN), Some(agent)) => page::open(&agent),
+        #[cfg(target_os = "linux")]
         (Some(ENTER), Some(site)) => login::open(&site),
         _ => SERVES.store(true, Relaxed),
     }
@@ -187,12 +211,17 @@ pub fn can_login() -> bool {
 
 #[cfg(not(target_os = "android"))]
 fn beside_app() -> PathBuf {
+    #[cfg(windows)]
+    if SERVES.load(Relaxed) {
+        return std::env::current_exe().unwrap_or_default();
+    }
+    #[cfg(target_os = "linux")]
     if SERVES.load(Relaxed) {
         // Vale anche se intanto il file è stato sostituito da una versione nuova.
         let own = PathBuf::from("/proc/self/exe");
         return if own.exists() { own } else { std::env::current_exe().unwrap_or_default() };
     }
-    std::env::current_exe().unwrap_or_default().with_file_name("kalulu-token")
+    std::env::current_exe().unwrap_or_default().with_file_name(format!("kalulu-token{}", std::env::consts::EXE_SUFFIX))
 }
 
 #[cfg(not(target_os = "android"))]
@@ -224,7 +253,7 @@ impl Browser {
             }
             let code = mine.lock().unwrap().wait().ok().and_then(|s| s.code());
             if !entered {
-                seen(if code == Some(page::NO_WEBKIT) { Seen::Unavailable } else { Seen::Closed });
+                seen(if code == Some(NO_WEBKIT) { Seen::Unavailable } else { Seen::Closed });
             }
         });
         Some(Self { child, input: Mutex::new(input) })
@@ -298,7 +327,7 @@ fn next_seen(from: &mut impl Read) -> Option<Seen> {
     from.read_exact(&mut body).ok()?;
     let text = |body: &[u8]| String::from_utf8_lossy(body).into_owned();
     Some(match head[0] {
-        login::FRAME => {
+        messages::FRAME => {
             let number = |at: usize| Some(u32::from_le_bytes(body.get(at..at + 4)?.try_into().ok()?));
             let (width, height) = (number(0)?, number(4)?);
             let pixels = body.split_off(8);
@@ -307,10 +336,10 @@ fn next_seen(from: &mut impl Read) -> Option<Seen> {
             }
             Seen::Frame { width, height, pixels }
         }
-        login::PLACE_AT => Seen::Place(text(&body)),
-        login::RETURNED => Seen::Returned(text(&body)),
-        login::COPIED => Seen::Copied(text(&body)),
-        login::COOKIE => Seen::Cookie(text(&body)),
+        messages::PLACE_AT => Seen::Place(text(&body)),
+        messages::RETURNED => Seen::Returned(text(&body)),
+        messages::COPIED => Seen::Copied(text(&body)),
+        messages::COOKIE => Seen::Cookie(text(&body)),
         _ => return None,
     })
 }
@@ -321,7 +350,7 @@ mod browser_tests {
 
     #[test]
     fn messages_come_back_whole() {
-        let mut sent = vec![login::PLACE_AT, 3, 0, 0, 0, b'a', b'b', b'c', login::FRAME, 14, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 4, 5, 6];
+        let mut sent = vec![messages::PLACE_AT, 3, 0, 0, 0, b'a', b'b', b'c', messages::FRAME, 14, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 4, 5, 6];
         let mut read = sent.as_slice();
         assert_eq!(next_seen(&mut read), Some(Seen::Place("abc".into())));
         assert_eq!(next_seen(&mut read), Some(Seen::Frame { width: 2, height: 1, pixels: vec![1, 2, 3, 4, 5, 6] }));
@@ -430,7 +459,7 @@ impl PageTokens {
         ));
         if snapshot.is_err() && page.impossible() {
             self.broken.store(true, Relaxed);
-            return Err("manca WebKitGTK 4.1".into());
+            return Err(format!("manca {NEEDED}"));
         }
         let answer = self
             .agent
@@ -571,7 +600,7 @@ mod tests {
             .unwrap()
             .parent()
             .unwrap()
-            .with_file_name("kalulu-token");
+            .with_file_name(format!("kalulu-token{}", std::env::consts::EXE_SUFFIX));
         let tokens = PageTokens::new(program);
         assert_eq!(tokens.kinds(), [TokenKind::Page]);
         for id in ["fJ9rUzIMcZQ", "dQw4w9WgXcQ", "fJ9rUzIMcZQ"] {

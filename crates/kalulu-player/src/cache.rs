@@ -175,6 +175,10 @@ pub fn write_whole(path: &Path, data: &[u8]) -> io::Result<()> {
     fs::rename(part, path)
 }
 
+#[cfg(windows)]
+use kalulu_windows::free_space;
+
+#[cfg(unix)]
 fn free_space(dir: &Path) -> Option<u64> {
     let stat = rustix::fs::statvfs(dir).ok()?;
     Some(stat.f_bavail * stat.f_frsize)

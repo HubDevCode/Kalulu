@@ -1,5 +1,5 @@
 //! Uscita audio. Il motore scrive in un anello, il sistema legge senza mai aspettare:
-//! PipeWire sul computer, AAudio su Android.
+//! PipeWire su Linux, WASAPI su Windows, AAudio su Android.
 
 use crate::decoder::RATE;
 use kalulu_dj::Frame;
@@ -10,8 +10,11 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "android")]
 #[path = "output/aaudio.rs"]
 pub(crate) mod system;
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
 #[path = "output/pipewire.rs"]
+pub(crate) mod system;
+#[cfg(windows)]
+#[path = "output/wasapi.rs"]
 pub(crate) mod system;
 
 pub use system::SystemOutput;

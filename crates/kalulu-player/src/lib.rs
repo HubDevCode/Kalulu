@@ -6,7 +6,7 @@ pub mod equalizer;
 pub mod film;
 pub mod gain;
 pub mod library;
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
 pub mod mpris;
 pub mod output;
 pub mod player;
@@ -15,6 +15,8 @@ pub mod record;
 pub mod recovery;
 pub mod silence;
 pub mod sleep;
+#[cfg(windows)]
+pub mod smtc;
 pub mod speaker;
 pub mod split;
 pub mod tags;
@@ -25,8 +27,10 @@ mod web;
 
 pub use equalizer::{Equalizer, Spectrum};
 pub use library::{Library, More, Online, OpenError, Opened, Preferences};
-#[cfg(not(target_os = "android"))]
-pub use mpris::Mpris;
+#[cfg(target_os = "linux")]
+pub use mpris::Mpris as Controls;
+#[cfg(windows)]
+pub use smtc::Smtc as Controls;
 pub use output::{Output, Silent, SystemOutput};
 pub use player::{Continuation, DjStatus, Event, Player, Position, Repeat, Separation, Session, Settings, State, Status};
 pub use queue::{Entry, Queue};

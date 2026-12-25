@@ -1,10 +1,12 @@
-//! Genera i collegamenti a FFmpeg dalla versione installata, così seguono i suoi aggiornamenti.
+//! Genera i collegamenti a FFmpeg: su Linux dalla versione installata, così seguono i suoi aggiornamenti; su
+//! Android e Windows da quella costruita apposta, messa dentro all'app.
 
 use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-changed=src/ffmpeg.h");
-    let android = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "android");
+    let system = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let (android, windows) = (system == "android", system == "windows");
     let mut include = Vec::new();
     if android {
         // Quella ridotta di `android/ffmpeg.sh`, messa dentro all'app.
@@ -26,8 +28,22 @@ fn main() {
         println!("cargo:rerun-if-changed={}", folder.join("lib/libavcodec.a").display());
         include.push(folder.join("include"));
     }
+    if windows {
+        let folder = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../target/windows/ffmpeg");
+        assert!(folder.join("lib/libavcodec.a").exists(), "prima serve: windows/ffmpeg.sh");
+        println!("cargo:rustc-link-search=native={}", folder.join("lib").display());
+        for lib in ["avformat", "avcodec", "swresample", "swscale", "avutil", "x264", "dav1d"] {
+            println!("cargo:rustc-link-lib=static={lib}");
+        }
+        // Rete cifrata, numeri a caso e misure del processore: sono di Windows.
+        for lib in ["ws2_32", "secur32", "ncrypt", "crypt32", "bcrypt", "ole32", "user32"] {
+            println!("cargo:rustc-link-lib={lib}");
+        }
+        println!("cargo:rerun-if-changed={}", folder.join("ricetta").display());
+        include.push(folder.join("include"));
+    }
     for lib in ["libavformat", "libavcodec", "libswresample", "libswscale", "libavutil"] {
-        if android {
+        if android || windows {
             break;
         }
         let found =

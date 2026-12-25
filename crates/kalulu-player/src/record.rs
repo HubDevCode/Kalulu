@@ -1,5 +1,5 @@
 //! Scrive un filmato mp4: H.264 e AAC, con gli encoder che ci sono. Sul telefono l'H.264 lo fa il suo
-//! processore video (MediaCodec), sul computer quello che offre la FFmpeg del sistema.
+//! processore video (MediaCodec), su Linux quello che offre la FFmpeg del sistema, su Windows x264.
 
 use crate::decoder::{EOF, Error, RATE, ff, message};
 use kalulu_dj::Frame;
