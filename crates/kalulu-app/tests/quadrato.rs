@@ -1,5 +1,5 @@
 //! I telefoni con lo schermo quadrato e la tastiera vera sotto: `target/schermate/quadrato-*.png`.
-//! `QUADRATO=480` disegna quelli grandi (Titan 2, 1440 per 1440), senza niente i piccoli (Q25, 720 per 720).
+//! `QUADRATO=480` disegna quelli grandi (Titan 2, 480 punti per lato), senza niente i piccoli (Q25, 360 punti).
 
 use kalulu_app::{App, Catalog, CoverStyle, Dialog, Kind, Item, Library, Look, Lyrics, Mini, MiniKind, Nav, Page, Player, Prefs, Start};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
@@ -98,7 +98,8 @@ impl Phone {
 #[test]
 fn schermo_quadrato() {
     let side: u32 = std::env::var("QUADRATO").ok().and_then(|s| s.parse().ok()).unwrap_or(360);
-    let scale = if side > 400 { 3 } else { 2 };
+    // Al doppio anche i grandi: al triplo disegnare è così lento che i gesti di prova si perdono.
+    let scale = 2;
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Here(window.clone(), Instant::now()))).unwrap();
     let app: App = kalulu_app::example().unwrap();

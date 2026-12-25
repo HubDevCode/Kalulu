@@ -182,6 +182,8 @@ export component StageKeys inherits HorizontalLayout {
 export component CanvasBack inherits Rectangle {
     // A destra ci sono testo o coda.
     in property <bool> busy;
+    // Il testo passa davanti a tutto, in mezzo.
+    in property <bool> veiled;
     // Il trascinamento, in larghezze: lo sfondo segue il dito e accanto arriva quello dell'altro brano.
     in property <float> shift;
     in property <int> side;
@@ -203,6 +205,7 @@ export component CanvasBack inherits Rectangle {
     }
     Image { x: root.width * root.shift; width: 100%; height: 100%; source: Player.canvas.width == 0 ? Player.song.cover : Player.canvas-tall && Player.canvas-alone && !Look.compact ? Player.canvas-soft : Player.canvas; image-fit: cover; image-rendering: smooth; }
     Rectangle { background: @linear-gradient(180deg, #000000a6 0%, #00000073 12%, #00000033 30%, #00000033 48%, #000000a6 64%, #000000cc 100%); }
+    if root.veiled: Rectangle { background: #0000004d; }
     if root.busy: Rectangle { background: @linear-gradient(90deg, transparent 38%, #00000080 58%, #00000099 100%); }
 }
 
@@ -212,6 +215,8 @@ export component CoverSlide inherits Slide {
     property <bool> framed: root.hollow && Player.canvas.width > 0 && Player.canvas-tall && !Look.compact;
     property <bool> filming: Player.video-on && Player.video.width > 0;
     in property <bool> arm: true;
+    // Davanti ci scorre il testo.
+    in property <bool> veiled;
     in property <length> size: min(root.width, root.height);
     property <length> gap: (root.width - root.size) / 2;
     // Dal vinile parte il tondo al centro, dalla copertina la copertina.
@@ -275,6 +280,7 @@ export component CoverSlide inherits Slide {
         drop-shadow-color: #00000090;
         clip: true;
         Image { width: 100%; height: 100%; source: Player.canvas; image-fit: cover; }
+        if root.veiled: Rectangle { background: #00000080; }
     }
     if root.filming: Rectangle {
         property <float> shape: Player.video.width / max(1, Player.video.height);

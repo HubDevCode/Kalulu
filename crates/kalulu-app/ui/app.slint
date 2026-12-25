@@ -304,7 +304,10 @@ component FullPlayer inherits Rectangle {
     callback close;
     callback open-dj;
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
-    property <bool> split: !Nav.alone && !root.bare;
+    // Il solo Canvas, senza copertina, lascia libero il centro: il testo ci va davanti e il player resta in
+    // mezzo, come quando il testo è chiuso.
+    property <bool> stacked: Player.canvas-alone && !Nav.alone && !Nav.queue && !root.bare;
+    property <bool> split: !Nav.alone && !root.bare && !root.stacked;
     // Senza Canvas la copertina è piccola come nel concept; col Canvas prende il posto che c'è.
     property <bool> sung: Nav.alone && !root.bare && Look.line-shown && Lyrics.synced;
     property <length> room: max(120px, root.height - (root.sung ? 80px : 0px) - (root.bare ? 450px : left.width < 410px ? 560px : left.width < 600px ? 510px : 470px));
@@ -312,7 +315,7 @@ component FullPlayer inherits Rectangle {
     Backdrop { width: 100%; height: 100%; visible: !film.covers; }
     // Fermi davanti al solo Canvas, i comandi se ne vanno come sul telefono; muovendo il mouse tornano.
     property <bool> by-itself;
-    property <bool> quiet: Player.canvas-on && Player.playing && !root.split && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open;
+    property <bool> quiet: Player.canvas-on && Player.playing && !root.split && !root.stacked && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open;
     property <length> last-x;
     property <length> last-y;
     function stir(x: length, y: length) {
@@ -328,7 +331,7 @@ component FullPlayer inherits Rectangle {
     property <bool> woke;
     Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
     idle := Timer { interval: 5s; running: root.quiet && !Player.canvas-bare; triggered => { root.by-itself = true; Player.canvas-bare = true; } }
-    film := CanvasBack { width: 100%; height: 100%; busy: root.split; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
+    film := CanvasBack { width: 100%; height: 100%; busy: root.split; veiled: root.stacked; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
     TouchArea { mouse-cursor: root.by-itself ? none : default; pointer-event(e) => { if e.kind == PointerEventKind.move { root.stir(self.mouse-x, self.mouse-y); } } }
     VerticalLayout {
         padding: 20px;
@@ -352,7 +355,9 @@ component FullPlayer inherits Rectangle {
                 spacing: 16px;
                 Rectangle { vertical-stretch: 2; }
                 if root.sung && Look.line-above: SungLine { }
-                slide := CoverSlide { height: root.stage; stirred(x, y) => { root.stir(x, y); } tapped => { root.by-itself = false; if root.woke { root.woke = false; } else if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } } }
+                slide := CoverSlide { height: root.stage; veiled: root.stacked; stirred(x, y) => { root.stir(x, y); } tapped => { root.by-itself = false; if root.woke { root.woke = false; } else if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } }
+                    if root.stacked: LyricsView { width: 100%; height: 100%; }
+                }
                 Rectangle { vertical-stretch: 1; }
                 if root.sung && !Look.line-above: SungLine { }
                 if root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: Label { text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
