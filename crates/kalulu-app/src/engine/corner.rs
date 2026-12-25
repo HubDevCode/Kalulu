@@ -226,7 +226,7 @@ impl Engine {
             _ => "Restando aperto la musica continua. Per chiuderlo davvero usa Esci nel menu dell'icona",
         };
         group("Finestra e icona di sistema", vec![
-            Row::switch("tray", "Icona di sistema", "Mostra Kalulu accanto all'orologio, col brano in ascolto e i comandi", icon, |e, on| {
+            Row::switch("tray", "Icona di sistema", "Finché Kalulu è aperto sta accanto all'orologio, col brano in ascolto e i comandi", icon, |e, on| {
                 e.choose(|s| {
                     s.choices.tray_icon = Some(on);
                     s.choices.tray &= on;

@@ -167,7 +167,7 @@ pub(super) struct Choices {
     pub bottom_bar: bool,
     /// Chiusa la finestra, Kalulu resta accanto all'orologio.
     pub tray: bool,
-    /// L'icona di sistema. Manca a chi viene da quando c'era solo `tray`, che diceva tutte e due le cose.
+    /// L'icona di sistema: c'è sempre finché Kalulu è aperto, a meno che non la si spenga da qui.
     #[serde(default)]
     pub tray_icon: Option<bool>,
     /// Gli è già stato detto dove va a finire.
@@ -256,7 +256,7 @@ pub(super) struct Phone {
 #[cfg(not(target_os = "android"))]
 impl Choices {
     pub fn has_tray(&self) -> bool {
-        self.tray_icon.unwrap_or(self.tray)
+        self.tray_icon.unwrap_or(true)
     }
 }
 
@@ -954,14 +954,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_old_tray_choice_keeps_its_meaning() {
+    fn the_tray_icon_is_there_unless_turned_off() {
         let read = |text: &str| -> (bool, bool) {
             let c: Choices = serde_json::from_str(text).unwrap();
             (c.has_tray(), c.tray)
         };
-        assert_eq!(read(r#"{"tray":false}"#), (false, false));
+        // Chi viene da prima trova l'icona, e chiudendo la finestra succede quello che succedeva.
+        assert_eq!(read(r#"{"tray":false}"#), (true, false));
         assert_eq!(read(r#"{"tray":true}"#), (true, true));
-        assert_eq!(read(r#"{"tray":false,"tray_icon":true}"#), (true, false));
+        assert_eq!(read(r#"{"tray":false,"tray_icon":false}"#), (false, false));
         // Chi comincia adesso ha l'icona, e chiudendo la finestra chiude tutto.
         let new = Choices::default();
         assert!(new.has_tray() && !new.tray);
