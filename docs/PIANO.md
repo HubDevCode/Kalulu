@@ -114,3 +114,18 @@ Manca:
 - [ ] Riconoscere ciò che suonano le altre app: Android non lo permette così
 - [ ] Discord senza account (vuole il programma del computer), widget, Android Auto, aggiornamento da dentro l'app
 - [ ] Chiave definitiva di firma: per ora è una chiave di prova, tenuta fuori dal repository
+
+## Schermi quadrati piccoli (telefoni con la tastiera sotto)
+
+`Look.square` si accende da solo quando la finestra è stretta e quasi quadrata (Unihertz Titan, Clicks/Q25…). Le voci
+della barra passano in una colonna a sinistra, le testate si abbassano, il mini player è più basso, il player ha la
+copertina a sinistra con titolo e tasti di fianco, finestre e configurazione iniziale scorrono. Con una tastiera vera
+si comincia a scrivere da qualunque pagina e si apre Cerca. Prova: `tests/quadrato.rs` (`QUADRATO=480` per quelli
+grandi) e un emulatore con `wm size 720x720`, `wm density 320`.
+
+## Player grande del computer
+
+- Solo Canvas a tutto sfondo, col testo aperto: tutto in mezzo, testo sopra e comandi sotto. Col Canvas stretto, che fa
+  da copertina, il testo resta di fianco.
+- Fermi tre secondi mentre suona, tasti e icone svaniscono (`Nav.resting`): restano Canvas, copertina, titolo, testo e
+  barra. Il mouse li riporta; il primo clic senza muoversi li riporta soltanto.
