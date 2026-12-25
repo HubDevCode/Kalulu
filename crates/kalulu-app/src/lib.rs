@@ -18,6 +18,8 @@ mod menu;
 pub mod phone;
 mod poster;
 mod shapes;
+mod story;
+pub use story::pose_story;
 mod theme;
 mod visualizer;
 

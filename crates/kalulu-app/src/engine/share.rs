@@ -22,6 +22,8 @@ pub(super) struct Sharing {
     address: String,
     words: bool,
     cover: Option<Arc<image::RgbImage>>,
+    /// Una scheda del racconto dell'anno, che si disegna da sola.
+    still: Option<crate::story::Still>,
     tint: [u8; 3],
     shade: [u8; 3],
     /// Si sta disegnando; vero dentro se intanto è cambiato qualcosa.
@@ -233,6 +235,23 @@ impl Engine {
         self.ui(|app| app.global::<Nav>().set_dialog(Dialog::Share));
     }
 
+    /// Una scheda del racconto dell'anno: si sceglie solo se verticale o quadrata.
+    pub(super) fn share_picture(&self, still: crate::story::Still, title: String) {
+        let turn = self.sharing.borrow().turn.wrapping_add(1);
+        self.sharing.replace(Sharing { title, still: Some(still), turn, ..Default::default() });
+        self.ui(|app| {
+            let p = app.global::<Poster>();
+            p.set_fixed(true);
+            p.set_story(true);
+            p.set_address("".into());
+            p.set_phone("".into());
+            p.set_preview(Default::default());
+            p.set_busy(true);
+            app.global::<Nav>().set_dialog(Dialog::Share);
+        });
+        self.draw_poster();
+    }
+
     fn share_words(&self) {
         let Some(app) = self.app.upgrade() else { return };
         let song = app.global::<Player>().get_song();
@@ -255,6 +274,7 @@ impl Engine {
         let style = self.saved.borrow().poster.clone();
         self.ui(|app| {
             let p = app.global::<Poster>();
+            p.set_fixed(false);
             p.set_story(style.story);
             p.set_layout(style.layout as i32);
             p.set_back(style.back as i32);
@@ -330,6 +350,16 @@ impl Engine {
         Some((poster, style_of(&app.global::<Poster>())))
     }
 
+    /// Chi disegna l'immagine com'è scelta adesso, largo quanto gli si chiede.
+    fn drawer(&self) -> Option<Box<dyn Fn(u32) -> Option<image::RgbaImage> + Send>> {
+        if let Some(still) = self.sharing.borrow().still.clone() {
+            let story = self.app.upgrade()?.global::<Poster>().get_story();
+            return Some(Box::new(move |width| still(story, width)));
+        }
+        let (poster, style) = self.poster()?;
+        Some(Box::new(move |width| poster.draw(&style, width)))
+    }
+
     fn shared_lines(&self) -> Vec<String> {
         let Some(app) = self.app.upgrade() else { return Vec::new() };
         let lyrics = app.global::<Lyrics>();
@@ -338,6 +368,9 @@ impl Engine {
     }
 
     fn keep_poster(&self) {
+        if self.sharing.borrow().still.is_some() {
+            return;
+        }
         if let Some((_, style)) = self.poster() {
             self.saved.borrow_mut().poster = style;
             self.apply_soon(600);
@@ -350,12 +383,12 @@ impl Engine {
             *again = true;
             return;
         }
-        let Some((poster, style)) = self.poster() else { return };
+        let Some(draw) = self.drawer() else { return };
         let turn = self.sharing.borrow().turn;
         self.sharing.borrow_mut().drawing = Some(false);
         let real = self.sharing.borrow().phone.is_some();
         work(
-            move || (poster.draw(&style, PREVIEW), real.then(|| poster.draw(&style, REAL)).flatten().map(|p| png(&p))),
+            move || (draw(PREVIEW), real.then(|| draw(REAL)).flatten().map(|p| png(&p))),
             move |e, (picture, full)| {
                 if e.sharing.borrow().turn != turn {
                     return;
@@ -381,9 +414,9 @@ impl Engine {
 
     /// Disegna l'immagine vera e la consegna.
     fn real_poster(&self, done: impl FnOnce(&Rc<Engine>, image::RgbaImage) + Send + 'static) {
-        let Some((poster, style)) = self.poster() else { return };
+        let Some(draw) = self.drawer() else { return };
         work(
-            move || poster.draw(&style, REAL),
+            move || draw(REAL),
             |e, picture| match picture {
                 Some(picture) => done(e, picture),
                 None => e.toast("Non riesco a fare l'immagine"),

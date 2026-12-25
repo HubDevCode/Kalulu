@@ -460,6 +460,11 @@ impl Player {
         }
     }
 
+    /// Un effetto breve sopra a ciò che suona: `sides` è quanto va in ogni orecchio.
+    pub fn effect(&self, sound: Arc<[[f32; 2]]>, sides: [f32; 2]) {
+        self.shared.engine.effect(sound, sides);
+    }
+
     /// Le frequenze della musica, da disegnare dietro all'equalizzatore.
     pub fn spectrum(&self) -> Arc<Spectrum> {
         self.shared.engine.spectrum().clone()

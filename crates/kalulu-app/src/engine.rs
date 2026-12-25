@@ -205,7 +205,8 @@ pub struct Engine {
     /// Il volume prima di togliere l'audio.
     loud: Cell<f32>,
     /// Il riepilogo aperto, la coda da rimettere alla fine e il brano che fa sentire.
-    told: RefCell<Option<kalulu_core::Recap>>,
+    told: RefCell<Option<recap::Told>>,
+    fade: recap::Fade,
     before_recap: RefCell<Option<(sound::Session, bool)>>,
     recap_song: RefCell<Option<String>>,
     /// I nomi degli artisti cambiati a mano.
@@ -544,6 +545,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         colors: Default::default(),
         loud: Cell::new(1.0),
         told: Default::default(),
+        fade: Default::default(),
         before_recap: Default::default(),
         recap_song: Default::default(),
         aliases: RefCell::new(log("nomi degli artisti", data.aliases()).unwrap_or_default()),
@@ -1468,9 +1470,6 @@ impl Engine {
             }
             if app.global::<Player>().get_cover().size().width == 0 {
                 self.show_cover(app);
-            }
-            for chapter in app.global::<Recap>().get_chapters().iter() {
-                repaint(&chapter.list, |one| self.paint(&mut one.song));
             }
         });
         self.portrait_arrived();

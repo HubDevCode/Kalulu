@@ -190,6 +190,10 @@ impl Engine {
         &self.spectrum
     }
 
+    pub fn effect(&self, sound: Arc<[Frame]>, sides: Frame) {
+        self.ring.effect(sound, sides);
+    }
+
     pub fn set_volume(&self, volume: f32) {
         self.ring.set_volume(volume);
     }

@@ -33,6 +33,7 @@ pub struct Ring {
     /// Ritardo del sistema e della scheda, in istanti.
     delay: AtomicU64,
     pub underruns: AtomicU64,
+    effects: Mutex<Vec<Effect>>,
 }
 
 fn pack(f: Frame) -> u64 {
@@ -54,6 +55,7 @@ impl Default for Ring {
             volume: AtomicU32::new(1f32.to_bits()),
             delay: AtomicU64::new(0),
             underruns: AtomicU64::new(0),
+            effects: Mutex::default(),
         }
     }
 }
@@ -96,6 +98,33 @@ impl Ring {
         self.space() == RING
     }
 
+    /// Un effetto breve sopra alla musica, forte `sides` in ogni orecchio. Non passa dalla coda: si sente subito,
+    /// anche mentre la musica cambia.
+    pub fn effect(&self, sound: Arc<[Frame]>, sides: Frame) {
+        let mut all = self.effects.lock().unwrap();
+        // Tanti insieme sarebbero solo confusione.
+        if all.len() < EFFECTS {
+            all.push(Effect { sound, sides, at: 0, born: Instant::now() });
+        }
+    }
+
+    /// Somma gli effetti. Chi suona non può aspettare: se la lista è occupata tocca al giro dopo.
+    fn sprinkle(&self, out: &mut [Frame]) {
+        let Ok(mut all) = self.effects.try_lock() else { return };
+        // Chi aspettava da un pezzo, con l'uscita spenta, non c'entra più con ciò che si vede.
+        all.retain(|e| e.at > 0 || e.born.elapsed() < LATE);
+        for effect in all.iter_mut() {
+            let left = &effect.sound[effect.at..];
+            for (frame, add) in out.iter_mut().zip(left) {
+                for c in 0..2 {
+                    frame[c] = (frame[c] + add[c] * effect.sides[c]).clamp(-1.0, 1.0);
+                }
+            }
+            effect.at += left.len().min(out.len());
+        }
+        all.retain(|e| e.at < e.sound.len());
+    }
+
     /// Butta l'audio pronto e non ancora suonato.
     pub fn flush(&self) {
         self.discard.store(self.written.load(Relaxed), Release);
@@ -121,7 +150,7 @@ impl Ring {
             at = discard;
         }
         let written = self.written.load(Acquire);
-        for frame in out {
+        for frame in &mut *out {
             let open = playing && at < written;
             // In pausa si finisce di chiudere il volume leggendo ancora, poi ci si ferma.
             let fading = !playing && voice.level > 0.0 && at < written;
@@ -146,7 +175,19 @@ impl Ring {
             voice.last = *frame;
         }
         self.read.store(at, Release);
+        self.sprinkle(out);
     }
+}
+
+/// Quanti effetti insieme, e quanto può tardare uno.
+const EFFECTS: usize = 24;
+const LATE: Duration = Duration::from_millis(400);
+
+struct Effect {
+    sound: Arc<[Frame]>,
+    sides: Frame,
+    at: usize,
+    born: Instant,
 }
 
 /// Stato del volume nel thread del sistema.
@@ -236,6 +277,19 @@ mod tests {
         let mut out = vec![[0.0; 2]; n];
         ring.pull(&mut out, voice);
         out
+    }
+
+    #[test]
+    fn an_effect_is_heard_over_the_music_and_then_goes_away() {
+        let (ring, mut voice) = (Ring::default(), Voice::default());
+        ring.effect(vec![[0.5, 0.5]; 15].into(), [1.0, 0.0]);
+        // Si sente anche senza musica, e continua da dov'era.
+        assert_eq!(pull(&ring, &mut voice, 10), vec![[0.5, 0.0]; 10]);
+        let rest = pull(&ring, &mut voice, 10);
+        assert_eq!((rest[4], rest[5]), ([0.5, 0.0], [0.0, 0.0]));
+        assert!(ring.effects.lock().unwrap().is_empty());
+        ring.effect(vec![[2.0, 2.0]; 4].into(), [1.0, 1.0]);
+        assert_eq!(pull(&ring, &mut voice, 1), [[1.0, 1.0]]);
     }
 
     #[test]

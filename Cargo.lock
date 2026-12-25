@@ -3275,6 +3275,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-wrapped"
+version = "3.0.0"
+dependencies = [
+ "image",
+ "material-colors",
+ "resvg",
+ "ttf-parser",
+]
+
+[[package]]
 name = "kalulu-youtube"
 version = "3.0.0"
 dependencies = [

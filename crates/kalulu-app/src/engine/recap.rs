@@ -1,30 +1,44 @@
-//! Il riepilogo dell'anno, raccontato un capitolo alla volta.
+//! Il racconto dell'anno: raccoglie gli ascolti, apre la storia e le mette sotto la musica e gli effetti.
 
 use super::*;
+use crate::story::{self, Ears};
 use chrono::Datelike;
-use kalulu_core::{Chapter as Part, Recap as Told, card_due, listens};
+use kalulu_core::{Recap as Counted, card_due, listens};
 use kalulu_data::Listen;
 use kalulu_services::scrobble::Service;
-use stats::{lasting, relative};
+use kalulu_wrapped::sounds::{self, Cue, Sound};
+use kalulu_wrapped::tale::{Age, Diary, Play, Tale, Track, day_of};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 
 const DISMISSED: &str = "recap_dismissed";
-const TOP: usize = 5;
-pub(super) const MONTHS: [&str; 12] = [
-    "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
-];
+pub(super) const MONTHS: [&str; 12] = kalulu_wrapped::tale::MONTHS;
+/// Le copertine dei protagonisti, da avere prima di cominciare, e quanto si aspettano al massimo.
+const FIRST_COVERS: usize = 14;
+const WAIT: Duration = Duration::from_secs(5);
+/// Quanto dura ogni passo di una dissolvenza, e quanti sono per scendere e per salire.
+const FADE_STEP: Duration = Duration::from_millis(30);
+const FADE_OUT: u32 = 7;
+const FADE_IN: u32 = 16;
 
-/// `2026-12-24` come `24 dicembre`.
-fn long_day(day: &str) -> String {
-    let mut parts = day.split('-').skip(1).map(|p| p.parse::<usize>().unwrap_or(1));
-    let (month, day) = (parts.next().unwrap_or(1), parts.next().unwrap_or(1));
-    format!("{day} {}", MONTHS[(month.max(1) - 1).min(11)])
+/// Ciò che si sta raccontando.
+pub(super) struct Told {
+    tale: Arc<Tale>,
+    /// I brani del diario, con lo stesso posto.
+    songs: Vec<kalulu_youtube::pages::Song>,
+    sounds: HashMap<Sound, Vec<Arc<[[f32; 2]]>>>,
 }
 
-fn plays(n: u32) -> String {
-    format!("{n} {}", if n == 1 { "ascolto" } else { "ascolti" })
+/// Una dissolvenza in corso: il volume da rimettere e che cosa fare quando è tutto in silenzio.
+#[derive(Default)]
+pub(super) struct Fade {
+    timer: Timer,
+    full: Cell<Option<f32>>,
+    step: Cell<u32>,
+    then: RefCell<Option<Box<dyn FnOnce(&Rc<Engine>)>>>,
 }
 
 pub(super) fn connect(app: &App) {
+    story::connect(app);
     let recap = app.global::<Recap>();
     recap.on_start(|| with(|e| e.load_recap()));
     recap.on_dismiss(|| {
@@ -34,6 +48,75 @@ pub(super) fn connect(app: &App) {
         })
     });
     recap.on_turned(|| with(|e| e.recap_turned()));
+    recap.on_share(|| {
+        with(|e| {
+            if let Some((draw, name)) = story::poster() {
+                e.share_picture(draw, name);
+            }
+        })
+    });
+}
+
+/// Gli ascolti come li vuole il racconto.
+fn diary(told: &Counted, found: &kalulu_data::Diary) -> Diary {
+    let year = told.year as i32;
+    let number = |day: &str| {
+        let mut parts = day.split('-').skip(1).map(|p| p.parse::<u32>().unwrap_or(1));
+        let (month, day) = (parts.next().unwrap_or(1), parts.next().unwrap_or(1));
+        day_of(year, month.clamp(1, 12), day)
+    };
+    let today = chrono::Local::now().date_naive();
+    Diary {
+        year,
+        today: if today.year() == year { today.ordinal0() as u16 } else { day_of(year, 12, 31) },
+        tracks: found
+            .songs
+            .iter()
+            .map(|s| Track {
+                title: s.title.clone(),
+                artists: s.artists.iter().map(|a| a.name.clone()).collect(),
+                album: s.album.as_ref().map(|a| a.name.clone()),
+                cover: s.thumbnail.clone().filter(|t| !t.is_empty()),
+                playable: !s.id.starts_with("lastfm:") && !s.unavailable,
+            })
+            .collect(),
+        plays: found.plays.iter().map(|p| Play { track: p.song, day: number(&p.day), hour: p.hour, ms: p.heard_ms.clamp(0, i64::from(u32::MAX)) as u32 }).collect(),
+        knows_before: found.knows_before,
+        old_tracks: found.old_songs.iter().copied().collect(),
+        old_artists: found.old_artists.iter().cloned().collect(),
+        age: told.age.map(|a| Age { age: a.age, average: a.average_year, decade: a.decade }),
+    }
+}
+
+/// Quanto pesano i bassi in un pezzo di suono, da 0 a 1.
+fn bass(sound: &[f32]) -> f32 {
+    // Un filtro semplice: passa ciò che sta sotto ai 150 Hz.
+    let mut low = 0.0;
+    let power: f32 = sound.iter().map(|x| {
+        low += (x - low) * 0.02;
+        low * low
+    }).sum();
+    ((power / sound.len().max(1) as f32).sqrt() * 4.0).min(1.0)
+}
+
+fn beat() -> f32 {
+    let mut force = 0.0;
+    with(|e| force = bass(&e.player.spectrum().recent(1024)));
+    force
+}
+
+fn play_cues(cues: Vec<Cue>) {
+    with(|e| {
+        let told = e.told.borrow();
+        let Some(told) = &*told else { return };
+        // Forti quanto la musica: chi tiene basso li vuole bassi anche loro.
+        let volume = e.fade.full.get().unwrap_or(e.saved.borrow().volume);
+        for (i, cue) in cues.into_iter().enumerate() {
+            let Some(all) = told.sounds.get(&cue.sound) else { continue };
+            let sound = &all[((cue.at * 1000.0) as usize + i) % all.len()];
+            e.player.effect(sound.clone(), cue.sides().map(|s| s * volume));
+        }
+    });
 }
 
 impl Engine {
@@ -95,150 +178,104 @@ impl Engine {
             return;
         }
         self.ui(|app| app.global::<Recap>().set_loading(true));
-        let (data, youtube, listens) = (self.data.clone(), self.youtube.clone(), self.lastfm_listens());
+        let (data, youtube, listens, folder) = (self.data.clone(), self.youtube.clone(), self.lastfm_listens(), self.covers.borrow().folder());
         work(
             move || {
                 let now = kalulu_data::now_ms();
-                let year = i64::from(chrono::Local::now().year());
-                let from = data.days_range((year - 1, 12, 31), (year, 1, 1)).map_or(now, |r| r.0);
+                // Il primo gennaio si racconta ancora l'anno prima.
+                let start = i64::from(chrono::Local::now().year()) - 1;
+                let from = data.days_range((start, 1, 1), (start, 1, 1)).map_or(0, |r| r.0);
                 let heard = listens(from, now);
-                log("riepilogo", Told::build(&data, Some(&youtube), &heard, now)).flatten()
+                let told = log("riepilogo", Counted::build(&data, Some(&youtube), &heard, now)).flatten()?;
+                let (from, to) = log("riepilogo", data.days_range((told.year, 1, 1), (told.year, 12, 31)))?;
+                let to = to.min(now);
+                let heard: Vec<Listen> = heard.into_iter().filter(|l| (from..=to).contains(&l.at)).collect();
+                let found = log("riepilogo", data.diary(from, to, &heard))?;
+                let tale = Arc::new(Tale::new(&diary(&told, &found))?);
+                let sounds = Sound::ALL.into_iter().map(|s| (s, (0..3).map(|i| sounds::render(s, i).into()).collect())).collect();
+                let covers = gather(folder, tale.covers());
+                Some((Told { tale, songs: found.songs, sounds }, covers))
             },
-            |e, told| {
+            |e, ready| {
                 e.ui(|app| app.global::<Recap>().set_loading(false));
-                match told {
-                    Some(told) => e.tell(told),
+                match ready {
+                    Some((told, covers)) => e.tell(told, covers),
                     None => e.toast("Quest'anno non hai ancora ascoltato niente"),
                 }
             },
         );
     }
 
-    fn tell(&self, told: Told) {
-        self.ui(|app| {
-            let recap = app.global::<Recap>();
-            recap.set_year(told.year as i32);
-            recap.set_chapters(list(told.chapters.iter().map(|c| self.chapter(&told, *c)).collect()));
-            recap.set_at(0);
-            recap.set_open(true);
-        });
+    fn tell(&self, told: Told, covers: Vec<Found>) {
         // La coda di chi ascolta torna com'era alla fine.
         let free = self.deck.remote().is_none() && !self.state.borrow().locked && !self.state.borrow().in_room;
         self.before_recap.replace(free.then(|| (self.player.session(), self.state.borrow().playing)));
+        let tale = told.tale.clone();
         self.told.replace(Some(told));
-        self.recap_turned();
+        let font = self.saved.borrow().choices.font.clone();
+        self.ui(|app| {
+            story::open(app, tale, &font, free.then_some(Ears { beat, play: play_cues }));
+            covers.into_iter().for_each(|(url, picture, tint)| story::hang(url, picture, tint));
+        });
+        self.pace();
     }
 
-    fn chapter(&self, told: &Told, part: Part) -> Chapter {
-        let stats = &told.stats;
-        let ranked = |all: &[kalulu_data::Stat]| {
-            let rows = all.iter().take(TOP).map(|s| {
-                if let Some(url) = &s.thumbnail {
-                    self.covers.borrow_mut().ask(url, SMALL, true);
-                }
-                Ranked { song: self.look("", &s.name, String::new(), s.thumbnail.as_deref()), note: lasting(s.heard_ms).into(), part: 1.0 }
-            });
-            list(rows.collect())
-        };
-        let first = |all: &[kalulu_data::Stat]| all.first().map(|a| a.name.clone()).unwrap_or_default();
-        let (mut title, mut big, mut note) = (String::new(), String::new(), String::new());
-        let mut page = Chapter::default();
-        match part {
-            Part::Cover => {
-                title = "Il tuo anno in musica".into();
-                big = told.year.to_string();
-                note = "Tocca a destra per andare avanti".into();
+    /// Abbassa la musica, fa una cosa nel silenzio e la rialza piano.
+    fn fade(&self, then: impl FnOnce(&Rc<Engine>) + 'static) {
+        let fade = &self.fade;
+        // Una dissolvenza nuova prende il posto di quella di prima, dal punto in cui era.
+        fade.then.replace(Some(Box::new(then)));
+        if fade.full.get().is_none() {
+            fade.full.set(Some(self.saved.borrow().volume));
+            fade.step.set(0);
+        } else if fade.step.get() > FADE_OUT {
+            let up = (fade.step.get() - FADE_OUT) as f32 / FADE_IN as f32;
+            fade.step.set(((1.0 - up) * FADE_OUT as f32) as u32);
+        }
+        fade.timer.start(TimerMode::Repeated, FADE_STEP, || with(|e| e.fade_step()));
+    }
+
+    fn fade_step(self: &Rc<Self>) {
+        let fade = &self.fade;
+        let Some(full) = fade.full.get() else { return fade.timer.stop() };
+        let step = fade.step.get() + 1;
+        fade.step.set(step);
+        if step <= FADE_OUT {
+            self.player.set_volume(full * (1.0 - step as f32 / FADE_OUT as f32));
+        }
+        if step == FADE_OUT {
+            let then = fade.then.take();
+            if let Some(then) = then {
+                then(self);
             }
-            Part::Time => {
-                title = "Hai ascoltato musica per".into();
-                let minutes = stats.heard_ms / 60_000;
-                big = format!("{minutes} minuti");
-                let days = minutes as f64 / 1440.0;
-                note = if days >= 1.0 { format!("Sono {days:.1} giorni interi").replace('.', ",") } else { lasting(stats.heard_ms) };
-            }
-            Part::Hours => {
-                title = "Le tue ore preferite".into();
-                page.bars = list(relative(told.hours.iter().map(|h| stats.hours[*h])));
-                page.first = format!("{}:00", told.hours.first().unwrap_or(&0)).into();
-                page.last = format!("{}:00", told.hours.last().unwrap_or(&0)).into();
-                let top = (0..24).rev().max_by_key(|h| stats.hours[*h]).unwrap_or(0);
-                note = format!("Il momento migliore: le {top}:00");
-            }
-            Part::Songs => {
-                title = "I brani che non hai mollato".into();
-                let rows = stats.songs.iter().take(TOP).map(|s| {
-                    self.ask(&s.song);
-                    Ranked { song: self.song(&s.song), note: format!("{} · {}", s.song.artist_names(), plays(s.plays)).into(), part: 1.0 }
-                });
-                page.list = list(rows.collect());
-            }
-            Part::Streak => {
-                if let Some((from, to, days)) = &told.streak {
-                    title = "Il periodo senza mai fermarti".into();
-                    big = format!("{days} {}", if *days == 1 { "giorno" } else { "giorni di fila" });
-                    note = if from == to { long_day(from) } else { format!("Dal {} al {}", long_day(from), long_day(to)) };
-                }
-                if let Some(session) = &stats.longest_session {
-                    note += &format!("\nLa volta più lunga: {} di seguito", lasting(session.heard_ms));
-                }
-            }
-            Part::Artists => {
-                title = "Gli artisti del tuo anno".into();
-                page.list = ranked(&stats.artists);
-            }
-            Part::Mix => {
-                title = "In tutto hai ascoltato".into();
-                big = format!("{} artisti", stats.artists.len());
-                let names: Vec<_> = stats.artists.iter().skip(TOP).take(8).map(|a| a.name.as_str()).collect();
-                note = if names.is_empty() { String::new() } else { format!("Anche {}", names.join(", ")) };
-            }
-            Part::Day => {
-                if let Some((day, count)) = &told.biggest_day {
-                    title = "Il giorno più musicale".into();
-                    big = long_day(day);
-                    note = plays(*count);
-                }
-            }
-            Part::Albums => {
-                title = "Gli album sul piatto".into();
-                page.list = ranked(&stats.albums);
-            }
-            Part::ListeningAge => {
-                if let Some(age) = told.age {
-                    title = "I tuoi gusti hanno".into();
-                    big = format!("{} anni", age.age);
-                    note = format!("La tua musica è in media del {}, e il decennio che preferisci è quello del {}", age.average_year, age.decade);
-                }
-            }
-            Part::Summary => {
-                title = format!("Il tuo {}", told.year);
-                big = lasting(stats.heard_ms);
-                let song = stats.songs.first().map(|s| s.song.title.clone()).unwrap_or_default();
-                let lines = [("Brano", song), ("Artista", first(&stats.artists)), ("Album", first(&stats.albums))];
-                let lines: Vec<_> = lines.into_iter().filter(|l| !l.1.is_empty()).map(|(what, name)| format!("{what}: {name}")).collect();
-                note = lines.join("\n");
+        } else if step > FADE_OUT {
+            self.player.set_volume(full * ((step - FADE_OUT) as f32 / FADE_IN as f32).min(1.0));
+            if step >= FADE_OUT + FADE_IN {
+                fade.timer.stop();
+                fade.full.set(None);
             }
         }
-        (page.title, page.big, page.note) = (title.into(), big.into(), note.into());
-        page
     }
 
-    /// La colonna sonora segue il capitolo; alla fine torna la musica di prima.
+    /// La colonna sonora segue la scheda; alla fine torna la musica di prima.
     fn recap_turned(&self) {
         let Some(app) = self.app.upgrade() else { return };
         let recap = app.global::<Recap>();
         if !recap.get_open() {
+            story::close(&app);
             self.told.take();
             if let Some((session, playing)) = self.before_recap.take()
                 && self.recap_song.take().is_some()
             {
-                self.player.stop();
-                self.player.restore_session(session);
-                if playing {
-                    self.player.resume();
-                }
+                self.fade(move |e| {
+                    e.player.stop();
+                    e.player.restore_session(session);
+                    if playing {
+                        e.player.resume();
+                    }
+                });
             }
-            return;
+            return self.pace();
         }
         if self.before_recap.borrow().is_none() {
             return;
@@ -246,18 +283,62 @@ impl Engine {
         if !recap.get_music() {
             return self.player.pause();
         }
-        let told = self.told.borrow();
-        let part = told.as_ref().and_then(|t| t.chapters.get(recap.get_at().max(0) as usize));
-        let song = part.and_then(|p| told.as_ref()?.soundtrack.iter().find(|s| s.0 == *p)).map(|s| s.1.clone());
-        let Some(song) = song else { return };
-        if self.recap_song.replace(Some(song.id.clone())).as_ref() == Some(&song.id) {
-            return self.player.resume();
+        let song = {
+            let told = self.told.borrow();
+            told.as_ref().and_then(|t| story::card()?.tune(&t.tale).map(|i| t.songs[i].clone())).filter(|s| !s.id.starts_with("lastfm:") && !s.unavailable)
+        };
+        let playing = self.recap_song.borrow().clone();
+        match song {
+            Some(song) if playing.as_ref() != Some(&song.id) => {
+                self.recap_song.replace(Some(song.id.clone()));
+                // Dopo l'introduzione, dove di solito c'è il pezzo più bello.
+                let from = u64::from(song.duration.unwrap_or(0)) * 1000 * 3 / 10;
+                self.fade(move |e| {
+                    e.player.play(vec![song], 0, None);
+                    e.player.seek(from);
+                });
+            }
+            _ if playing.is_some() => self.player.resume(),
+            _ => {}
         }
-        // Dopo l'introduzione, dove di solito c'è il pezzo più bello.
-        let from = u64::from(song.duration.unwrap_or(0)) * 1000 * 3 / 10;
-        self.player.play(vec![song], 0, None);
-        self.player.seek(from);
     }
+}
+
+type Found = (String, kalulu_wrapped::Picture, [u8; 3]);
+
+/// Cerca le copertine, sei alla volta: torna con le prime, le altre arrivano mentre si racconta.
+fn gather(folder: std::path::PathBuf, urls: Vec<String>) -> Vec<Found> {
+    let first: HashSet<String> = urls.iter().take(FIRST_COVERS).cloned().collect();
+    let wanted = first.len();
+    let queue = Arc::new(Mutex::new(urls.into_iter().enumerate().collect::<std::collections::VecDeque<_>>()));
+    let (sender, found) = channel::<Found>();
+    for _ in 0..6 {
+        let (queue, sender, folder) = (queue.clone(), sender.clone(), folder.clone());
+        std::thread::spawn(move || {
+            loop {
+                let next = queue.lock().unwrap().pop_front();
+                let Some((i, url)) = next else { return };
+                let Some((image, tint)) = crate::covers::picture(&folder, &url) else { continue };
+                let picture = story::sized(&image, if i < FIRST_COVERS { 480 } else { 224 });
+                // Se la storia è già cominciata non aspetta più nessuno: va dritta sul palco.
+                if let Err(late) = sender.send((url, picture, tint)) {
+                    let (url, picture, tint) = late.0;
+                    on_screen(move |_| story::hang(url, picture, tint));
+                }
+            }
+        });
+    }
+    drop(sender);
+    let end = Instant::now() + WAIT;
+    let mut all: Vec<Found> = Vec::new();
+    while all.iter().filter(|f| first.contains(&f.0)).count() < wanted {
+        match found.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            Ok(one) => all.push(one),
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    all.extend(found.try_iter());
+    all
 }
 
 #[cfg(test)]
@@ -265,9 +346,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn days_are_written_in_words() {
-        assert_eq!(long_day("2026-12-24"), "24 dicembre");
-        assert_eq!(long_day("2026-01-01"), "1 gennaio");
-        assert_eq!((plays(1), plays(7)), ("1 ascolto".into(), "7 ascolti".into()));
+    fn only_the_bass_counts() {
+        let wave = |hz: f32| (0..1024).map(|i| (i as f32 / 48_000.0 * hz * std::f32::consts::TAU).sin() * 0.8).collect::<Vec<_>>();
+        assert!(bass(&wave(70.0)) > 0.8 && bass(&wave(4_000.0)) < 0.1);
+        assert_eq!(bass(&[]), 0.0);
     }
 }

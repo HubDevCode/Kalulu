@@ -290,7 +290,7 @@ impl Engine {
             let sound = app.global::<Sound>();
             let playing = self.state.borrow().playing;
             let show = app.global::<Show>().get_watched();
-            let hear = playing && (sound.get_watched() || show);
+            let hear = playing && (sound.get_watched() || show || app.global::<Recap>().get_open());
             self.player.spectrum().show(hear);
             self.pace_show();
             if !hear {

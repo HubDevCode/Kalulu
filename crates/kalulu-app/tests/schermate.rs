@@ -256,12 +256,14 @@ fn schermate() {
     shot("avviso");
     nav.set_toast("".into());
     let recap = app.global::<kalulu_app::Recap>();
-    recap.set_open(true);
-    for i in 0..3 {
-        recap.set_at(i);
-        shot(&format!("riepilogo-{}", i + 1));
+    recap.invoke_start();
+    slint::platform::update_timers_and_animations();
+    for i in 0..recap.get_count() {
+        kalulu_app::pose_story(&app, i as usize, 5.0);
+        shot(&format!("riepilogo-{:02}", i + 1));
     }
     recap.set_open(false);
+    recap.invoke_turned();
     let library = app.global::<kalulu_app::Library>();
     library.set_grid(true);
     library.set_manual(true);

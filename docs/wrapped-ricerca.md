@@ -45,5 +45,13 @@ non sono stati copiati. Dove una cosa viene da un articolo e non dal servizio st
 | Tipografia *emphasized* | [Typography](https://github.com/material-components/material-components-android/blob/master/docs/theming/Typography.md) | Titoli pesanti che si gonfiano, note leggere |
 | Colori tonali | [Wear, applicare Material 3](https://developer.android.com/design/ui/wear/guides/get-started/apply) | Ogni scheda ha la tavolozza della sua copertina, in tre vesti: notte, piena, giorno |
 
+## I suoni
+
+Ogni movimento ha il suo effetto, con gli stessi tempi della scena: le ruote dei minuti scattano a ogni cifra che
+passa, i fogli del calendario frusciano, le copertine si posano con un tonfo, la puntina scende sul vinile, i
+coriandoli scoppiano piano, il quiz ticchetta quando il tempo stringe. Sono tutti generati da
+`crates/kalulu-wrapped/src/sounds.rs` con rumore filtrato, **senza note**: non possono stonare con la canzone sotto
+(c'è una prova che lo controlla). Seguono il volume della musica e tacciono con il tasto dei suoni.
+
 Slint non ha la prospettiva: le scene sono calcolate da `crates/kalulu-wrapped` (matrici, profondità, luce,
 spessori, ombre) e disegnate in un'immagine da un filo a parte; le scritte restano testi veri dell'app.

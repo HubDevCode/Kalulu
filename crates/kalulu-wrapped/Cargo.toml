@@ -1,0 +1,12 @@
+[package]
+name = "kalulu-wrapped"
+description = "Il racconto dell'anno: i conti, le scene in tre dimensioni e le immagini da condividere"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+material-colors = { version = "0.5", features = ["quantize"] }
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "raster-images"] }
+ttf-parser = "0.25"

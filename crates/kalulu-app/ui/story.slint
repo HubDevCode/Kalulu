@@ -1,0 +1,154 @@
+// Il racconto dell'anno a tutto schermo. La scena la disegna Rust, le scritte sono testi veri sopra di lei.
+import { Look } from "theme.slint";
+import { Nav, Dialog } from "state.slint";
+import { Icon } from "widgets.slint";
+import { Puller } from "pull.slint";
+import { Recap } from "extra.slint";
+
+// Un comando sopra alla scena, coi colori della scheda.
+component Knob inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    // Spento: una riga sopra all'icona.
+    in property <bool> off;
+    // Con la scritta accanto, pieno.
+    in property <bool> full;
+    callback clicked;
+    height: root.full ? 48px : 44px;
+    width: root.full ? inside.preferred-width : 44px;
+    // Premuto si stringe negli angoli, come i pulsanti di Material 3.
+    border-radius: tap.pressed ? 12px : self.height / 2;
+    animate border-radius { duration: 200ms; easing: ease-out-back; }
+    background: root.full ? Recap.paper : Recap.ink.with-alpha(tap.has-hover ? 24% : 14%);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    inside := HorizontalLayout {
+        padding-left: root.full ? 18px : 0px; padding-right: root.full ? 22px : 0px;
+        spacing: 10px;
+        alignment: center;
+        VerticalLayout { alignment: center; Icon { width: 22px; height: 22px; source: root.icon; tint: root.full ? Recap.on-paper : Recap.ink.with-alpha(root.off ? 50% : 100%); } }
+        if root.full: Text { text: root.label; font-size: 15px; font-weight: 700; vertical-alignment: center; color: Recap.on-paper; }
+    }
+    if root.off: Path {
+        width: 22px; height: 22px;
+        viewbox-width: 22; viewbox-height: 22;
+        stroke: Recap.ink; stroke-width: 2px;
+        MoveTo { x: 2; y: 2; } LineTo { x: 20; y: 20; }
+    }
+}
+
+export component RecapStory inherits Rectangle {
+    // Quanto l'ha tirato giù il dito.
+    property <length> pulled;
+    property <bool> pulling;
+    property <float> away: clamp(root.pulled / max(root.height, 1px), 0, 1);
+    animate pulled { duration: root.pulling ? 0ms : 350ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    // Con una finestra sopra si aspetta.
+    property <bool> stopped: Nav.dialog != Dialog.none;
+    property <bool> whole: root.pulled <= 0px;
+    changed whole => { Recap.whole = root.whole; }
+    function close() { Recap.open = false; Recap.turned(); }
+    function measure() { Recap.room(root.width / 1px, root.height / 1px, (Look.top + 66px) / 1px, (Look.bottom + 76px) / 1px); }
+    background: black.with-alpha(1 - root.away);
+    init => { Recap.whole = true; root.measure(); keys.focus(); }
+    changed width => { root.measure(); }
+    changed height => { root.measure(); }
+    changed stopped => { Recap.hold(root.stopped); if !root.stopped { keys.focus(); } }
+    // Si torna all'app dopo averla lasciata.
+    property <bool> asleep: Look.asleep;
+    changed asleep => { if !root.asleep { Recap.hold(root.stopped); } }
+    keys := FocusScope {
+        property <bool> paused;
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.close(); return accept; }
+            if e.text == Key.RightArrow || e.text == Key.Return { Recap.step(1); return accept; }
+            if e.text == Key.LeftArrow { Recap.step(-1); return accept; }
+            if e.text == " " { self.paused = !self.paused; Recap.hold(self.paused); return accept; }
+            if e.text == "m" { Recap.music = !Recap.music; Recap.turned(); return accept; }
+            if Recap.asking && (e.text == "1" || e.text == "2" || e.text == "3" || e.text == "4") { Recap.pick(e.text.to-float() - 1); return accept; }
+            return reject;
+        }
+    }
+    page := Rectangle {
+        y: root.pulled;
+        width: 100%; height: 100%;
+        transform-scale: 1 - root.away * 0.16;
+        border-radius: root.away > 0 ? 32px : 0px;
+        clip: root.away > 0;
+        background: black;
+        Image { width: 100%; height: 100%; source: Recap.scene; image-fit: fill; }
+        for line in Recap.lines: Text {
+            x: line.x * 1px; y: line.y * 1px;
+            width: line.w * 1px;
+            height: line.size * 1.2px;
+            text: line.text;
+            font-size: line.size * 1px;
+            font-weight: line.weight;
+            color: line.ink;
+            horizontal-alignment: line.align == 0 ? left : line.align == 1 ? center : right;
+            vertical-alignment: center;
+            transform-scale: line.scale;
+            transform-origin: { x: line.align == 0 ? 0px : line.align == 1 ? self.width / 2 : self.width, y: self.height / 2 };
+        }
+        Puller {
+            width: 100%; height: 100%;
+            handle-swipe-left: true;
+            handle-swipe-right: true;
+            handle-swipe-down: true;
+            property <length> before;
+            dragged => {
+                if self.axis == 1 {
+                    Recap.drag(self.by-x / 1px, self.by-y / 1px, (self.by-x - self.before) / 1px);
+                    self.before = self.by-x;
+                } else {
+                    root.pulling = true;
+                    root.pulled = max(0px, self.by-y);
+                }
+            }
+            let-go => {
+                self.before = 0px;
+                if self.axis == 1 {
+                    Recap.release();
+                    // La carta col dito si gira, non si cambia.
+                    if !Recap.twirl && (abs(self.by-x / 1px) > 70 || abs(self.speed) > self.fling) { Recap.step(self.by-x < 0px ? 1 : -1); }
+                } else {
+                    root.pulling = false;
+                    if root.pulled > 140px || self.speed > self.fling { root.close(); } else { root.pulled = 0px; }
+                }
+            }
+            touch := TouchArea {
+                property <duration> since;
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: Recap.spoken;
+                accessible-action-default => { Recap.step(1); }
+                changed pressed => {
+                    if self.pressed { self.since = animation-tick(); }
+                    keys.paused = false;
+                    Recap.hold(self.pressed || root.stopped);
+                }
+                // Tenuto premuto ferma e basta.
+                clicked => { if animation-tick() - self.since < 350ms { Recap.tap(self.mouse-x / 1px, self.mouse-y / 1px); } }
+            }
+        }
+        // Una barretta per scheda: quella in corso si allarga e le altre si stringono.
+        for i in Recap.count: Rectangle {
+            property <length> room: page.width - 32px - Look.left - Look.right;
+            property <length> gap: Recap.count > 12 ? 3px : 5px;
+            property <length> one: (self.room - (Recap.count - 1) * self.gap) / (Recap.count + 1.6);
+            x: 16px + Look.left + i * (self.one + self.gap) + (i > Recap.at ? self.one * 1.6 : 0px);
+            y: Look.top + 10px;
+            width: i == Recap.at ? self.one * 2.6 : self.one;
+            height: i == Recap.at ? 6px : 4px;
+            animate x, width, height { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            border-radius: self.height / 2;
+            background: Recap.ink.with-alpha(28%);
+            Rectangle { x: 0; height: 100%; border-radius: self.height / 2; width: parent.width * (i < Recap.at ? 1 : i == Recap.at ? Recap.progress : 0); background: Recap.ink; }
+        }
+        Knob { x: page.width - 16px - Look.right - 44px; y: Look.top + 24px; label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
+        Knob { x: page.width - 16px - Look.right - 96px; y: Look.top + 24px; label: Recap.music ? "Senza suoni" : "Con i suoni"; off: !Recap.music; icon: @image-url("../assets/icons/volume.svg"); clicked => { Recap.music = !Recap.music; Recap.turned(); } }
+        Knob { x: page.width - self.width - 20px - Look.right; y: page.height - self.height - 16px - Look.bottom; full: true; label: "Condividi"; icon: @image-url("../assets/icons/share.svg"); clicked => { Recap.share(); } }
+    }
+}

@@ -29,6 +29,8 @@ opt-level = 3
 
 [profile.dev.package.kalulu-dj]
 opt-level = 2
+[profile.dev.package.kalulu-wrapped]
+opt-level = 3
 [profile.dev.package.kalulu-stems]
 opt-level = 2
 [profile.dev.package.kalulu-player]

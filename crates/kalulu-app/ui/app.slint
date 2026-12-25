@@ -27,7 +27,8 @@ import { Poster, Swatch } from "poster.slint";
 import { HistoryPage, Past, Day, Played } from "past.slint";
 import { CoverSlide, StageKeys, CanvasBack } from "slide.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
-import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap, RecapStory } from "extra.slint";
+import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap } from "extra.slint";
+import { RecapStory } from "story.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
 import { QueuePage, QueueList, DownloadsPage, StatsPage, Stats, Ranked } from "more.slint";
 import { Podcasts, Episode, PodcastShelf, PodcastsPage, PodcastPage } from "podcasts.slint";
@@ -38,7 +39,7 @@ export { Clock, Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
 export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup }
 
-export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, Chapter, Recap }
+export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap }
 
 export { Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Swatch, Library, Match, Past, Day, Played }
 
@@ -488,7 +489,7 @@ export component App inherits Window {
     }
     if root.compact: Rectangle { background: Theme.surface; }
     // Sotto al player aperto non si disegna niente: ogni fotogramma ridisegna tutta la finestra.
-    property <bool> covered: Show.full || (root.compact ? Nav.risen || root.prefs >= 1 || (Nav.setup && !Nav.starting) : Nav.expanded);
+    property <bool> covered: Show.full || (Recap.open && Recap.whole) || (root.compact ? Nav.risen || root.prefs >= 1 || (Nav.setup && !Nav.starting) : Nav.expanded);
     property <float> prefs: Prefs.open ? 1 : 0;
     animate prefs { duration: 320ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
     // Resta solo il Canvas: spariscono anche l'ora e le icone di sistema, e tornano con i comandi.

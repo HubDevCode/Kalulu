@@ -301,18 +301,25 @@ fn more(app: &App, songs: &[Song]) {
     let recap = app.global::<Recap>();
     recap.set_year(2026);
     recap.set_invited(true);
-    recap.set_chapters(list([
-        Chapter { title: "Hai ascoltato musica per".into(), big: "38412 minuti".into(), note: "Sono 26,7 giorni interi".into(), ..Default::default() },
-        Chapter { title: "I brani che non hai mollato".into(), list: ranked(0), ..Default::default() },
-        Chapter {
-            title: "Le tue ore preferite".into(),
-            bars: list((0..14).map(|h| ((h as f32) / 4.5).sin().abs())),
-            first: "8:00".into(),
-            last: "21:00".into(),
-            note: "Il momento migliore: le 18:00".into(),
-            ..Default::default()
-        },
-    ]));
+    let songs: Vec<Song> = all.iter().collect();
+    recap.on_start({
+        let app = app.as_weak();
+        move || {
+            if let Some(app) = app.upgrade() {
+                tell(&app, &songs);
+            }
+        }
+    });
+    crate::story::connect(app);
+    // Senza motore chi chiude la storia deve anche liberarla.
+    recap.on_turned({
+        let app = app.as_weak();
+        move || {
+            if let Some(app) = app.upgrade().filter(|app| !app.global::<Recap>().get_open()) {
+                crate::story::close(&app);
+            }
+        }
+    });
     let devices = app.global::<Devices>();
     let device = |id: &str, name: &str, note: &str, kind, active| Device {
         id: id.into(),
@@ -447,4 +454,32 @@ fn sample_podcasts(app: &App) {
     p.set_has_author(true);
     p.set_about("Ogni settimana una storia di mare e di musica, raccontata da chi c'era. Un'ora di voci, onde e canzoni registrate in un vecchio faro. Con ospiti, letture e le lettere di chi ascolta, da tutte le coste d'Italia e anche da più lontano. Nuovi episodi ogni venerdì mattina, prima dell'alba.".into());
     p.set_episodes(list(episodes));
+}
+
+/// Un anno finto fatto coi brani della prova, per il racconto.
+fn tell(app: &App, songs: &[Song]) {
+    use kalulu_wrapped::tale::{Age, Diary, Play, Tale, Track};
+    let chance = |seed: usize| kalulu_wrapped::motion::chance(seed as u32);
+    let count = songs.len();
+    let tracks = songs.iter().map(|s| Track { title: s.title.to_string(), artists: vec![s.artist.to_string()], album: Some(format!("{} e altre storie", s.title)), cover: Some(s.id.to_string()), playable: false });
+    let mut plays: Vec<Play> = (0..3600)
+        .map(|i| Play {
+            track: (chance(i * 4).powf(1.8) * count as f32) as usize % count,
+            day: if i % 50 == 0 { 171 } else { (chance(i * 4 + 1) * 355.0) as u16 },
+            hour: Some(((20.0 + 8.0 * (chance(i * 4 + 2) - 0.5) + 6.0 * (chance(i * 4 + 3) - 0.5)) as u8) % 24),
+            ms: 190_000,
+        })
+        .collect();
+    plays.sort_by_key(|p| (p.day, p.hour));
+    let diary = Diary { year: 2026, today: 358, tracks: tracks.collect(), plays, knows_before: true, age: Some(Age { age: 27, average: 2011, decade: 2010 }), ..Default::default() };
+    let Some(tale) = Tale::new(&diary) else { return };
+    crate::story::rehearse(app, tale.into());
+    for song in songs {
+        if let Some(pixels) = song.cover.to_rgba8() {
+            let image = image::RgbImage::from_raw(pixels.width(), pixels.height(), pixels.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect());
+            if let Some(image) = image {
+                crate::story::hang(song.id.to_string(), crate::story::sized(&image, 320), [song.tint.red(), song.tint.green(), song.tint.blue()]);
+            }
+        }
+    }
 }

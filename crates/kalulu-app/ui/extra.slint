@@ -89,16 +89,10 @@ export global Help {
     callback clear-reports();
 }
 
-export struct Chapter {
-    title: string,
-    big: string,
-    note: string,
-    list: [Ranked],
-    bars: [float],
-    first: string,
-    last: string,
-}
+// Una riga di testo del racconto, com'è in questo istante. Le misure sono in punti.
+export struct StoryLine { text: string, x: float, y: float, w: float, size: float, weight: int, ink: color, align: int, scale: float }
 
+// Il racconto dell'anno: la storia sta in Rust, qui c'è ciò che se ne vede.
 export global Recap {
     in property <int> year;
     // L'invito nella home, a dicembre.
@@ -108,13 +102,37 @@ export global Recap {
     in property <string> teaser;
     in property <bool> loading;
     in-out property <bool> open;
-    in property <[Chapter]> chapters;
-    in-out property <int> at;
+    // Copre tutto: sotto non serve disegnare. Falso mentre il dito lo tira giù.
+    in-out property <bool> whole: true;
+    // La scheda che si vede, quante sono e a che punto è.
+    in property <int> at;
+    in property <int> count;
+    in property <float> progress;
+    in property <image> scene;
+    in property <[StoryLine]> lines;
+    // Tutto ciò che c'è scritto, per chi ascolta lo schermo.
+    in property <string> spoken;
+    // I colori dei comandi, che cambiano con la scheda.
+    in property <color> ink: white;
+    in property <color> paper: white;
+    in property <color> on-paper: black;
+    // Il quiz aspetta una risposta; la carta si gira col dito.
+    in property <bool> asking;
+    in property <bool> twirl;
+    // Canzoni ed effetti.
     in-out property <bool> music: true;
     callback start();
     callback dismiss();
-    // Si è cambiato capitolo, si è spenta la musica o si è chiuso.
+    // Si è cambiata scheda, si sono spenti i suoni o si è chiuso.
     callback turned();
+    callback room(/* largo */ float, /* alto */ float, /* coperto in cima */ float, /* e in fondo */ float);
+    callback tap(float, float);
+    callback hold(bool);
+    callback step(int);
+    callback pick(int);
+    callback drag(/* da quando è sceso */ float, float, /* ora */ float);
+    callback release();
+    callback share();
 }
 
 component Group inherits Muted { height: 24px; vertical-alignment: center; font-weight: 600; }
@@ -296,123 +314,4 @@ export component RecapCard inherits Rectangle {
         }
     }
     if root.removable: IconButton { x: root.width - 46px; y: 6px; label: "Togli dalla home"; filled: true; width: 36px; height: 36px; icon: @image-url("../assets/icons/close.svg"); clicked => { Recap.dismiss(); } }
-}
-
-// Una riga in classifica nel riepilogo.
-component Place inherits Rectangle {
-    in property <Ranked> one;
-    in property <int> at;
-    property <float> shown;
-    init => { root.shown = 1; }
-    animate shown { duration: 500ms; delay: root.at * 110ms; easing: ease-out-back; }
-    height: 68px;
-    opacity: clamp(root.shown, 0, 1);
-    HorizontalLayout {
-        padding-left: (1 - root.shown) * 60px;
-        spacing: 16px;
-        Label { width: 36px; text: root.at + 1; font-size: 26px; font-weight: 700; color: Theme.primary; }
-        VerticalLayout { alignment: center; Art { width: 56px; height: 56px; song: one.song; } }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
-            Label { text: one.song.title; font-size: 18px; font-weight: 700; }
-            Muted { text: one.note; }
-        }
-    }
-}
-
-// Il riepilogo dell'anno: un capitolo alla volta, che va avanti da solo.
-export component RecapStory inherits Rectangle {
-    property <Chapter> chapter: Recap.chapters[Recap.at];
-    property <int> last: Recap.chapters.length - 1;
-    property <float> time;
-    property <bool> held: left.pressed || right.pressed;
-    background: Theme.surface;
-    function go(to: int) {
-        if to > root.last { root.close(); } else if to >= 0 {
-            Recap.at = to;
-            root.time = 0;
-            Recap.turned();
-        }
-    }
-    function close() { Recap.open = false; Recap.turned(); }
-    init => { root.time = 0; keys.focus(); }
-    Timer {
-        interval: 50ms;
-        running: !root.held;
-        triggered => {
-            if root.time < 1 { root.time += 50 / 8000; } else if Recap.at < root.last { root.go(Recap.at + 1); }
-        }
-    }
-    keys := FocusScope {
-        key-pressed(e) => {
-            if e.text == Key.Escape { root.close(); return accept; }
-            if e.text == Key.RightArrow || e.text == " " { root.go(Recap.at + 1); return accept; }
-            if e.text == Key.LeftArrow { root.go(Recap.at - 1); return accept; }
-            return reject;
-        }
-    }
-    // Macchie di colore che si spostano a ogni capitolo.
-    for i in 3: Rectangle {
-        property <angle> turn: (Recap.at * 97deg) + i * 120deg;
-        animate turn { duration: 1200ms; easing: ease-in-out; }
-        width: max(root.width, root.height) * 75%;
-        height: self.width;
-        x: (root.width - self.width) / 2 + cos(self.turn) * root.width * 38%;
-        y: (root.height - self.height) / 2 + sin(self.turn) * root.height * 38%;
-        border-radius: self.width / 2;
-        background: @radial-gradient(circle, (i == 0 ? Theme.primary : i == 1 ? Theme.tertiary : Theme.primary-container).with-alpha(38%) 0%, transparent 70%);
-    }
-    left := TouchArea { x: 0; width: 30%; clicked => { root.go(Recap.at - 1); } }
-    right := TouchArea { x: 30% * parent.width; width: 70%; clicked => { root.go(Recap.at + 1); } }
-    HorizontalLayout {
-        x: 20px; y: 16px + Look.top;
-        width: parent.width - 40px;
-        height: 4px;
-        spacing: 6px;
-        for i in Recap.chapters.length: Rectangle {
-            horizontal-stretch: 1;
-            border-radius: 2px;
-            background: Theme.on-surface.with-alpha(25%);
-            Rectangle { x: 0; height: 100%; border-radius: 2px; width: parent.width * (i < Recap.at ? 1 : i == Recap.at ? clamp(root.time, 0, 1) : 0); background: Theme.on-surface; }
-        }
-    }
-    for index in [Recap.at]: VerticalLayout {
-        property <float> shown;
-        init => { self.shown = 1; }
-        animate shown { duration: 600ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-        width: min(root.width - 48px, 720px);
-        x: (root.width - self.width) / 2;
-        height: 100%;
-        padding-top: 72px + Look.top + (1 - self.shown) * 40px;
-        padding-bottom: 40px + Look.bottom;
-        opacity: self.shown;
-        alignment: center;
-        spacing: 18px;
-        Label { text: chapter.title; font-size: Look.compact ? 20px : 26px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
-        if chapter.big != "": Label { text: chapter.big; font-size: Look.compact ? 44px : 84px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; color: Theme.primary; }
-        if chapter.bars.length > 0: Rectangle {
-            height: 200px;
-            for value[i] in chapter.bars: Rectangle {
-                property <length> step: parent.width / chapter.bars.length;
-                x: i * self.step;
-                y: parent.height - self.height;
-                width: self.step - 6px;
-                height: max(6px, parent.height * value);
-                border-radius: min(self.width / 2, 12px);
-                background: value >= 0.999 ? Theme.primary : Theme.primary.with-alpha(45%);
-            }
-        }
-        if chapter.bars.length > 0: HorizontalLayout { Muted { text: chapter.first; } Rectangle { } Muted { text: chapter.last; } }
-        if chapter.list.length > 0: VerticalLayout { for one[i] in chapter.list: Place { one: one; at: i; } }
-        if chapter.note != "": Label { text: chapter.note; font-size: Look.compact ? 16px : 20px; horizontal-alignment: center; wrap: word-wrap; color: Theme.on-surface-variant; }
-    }
-    HorizontalLayout {
-        x: root.width - self.width - 16px; y: 28px + Look.top;
-        width: self.preferred-width; height: 40px;
-        spacing: 4px;
-        IconButton { label: Recap.music ? "Senza musica" : "Con la musica"; selected: Recap.music; icon: @image-url("../assets/icons/volume.svg"); clicked => { Recap.music = !Recap.music; Recap.turned(); } }
-        IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
-    }
 }

@@ -29,6 +29,7 @@ kalulu-token = { path = "../kalulu-token" }
 kalulu-dj.workspace = true
 kalulu-player = { path = "../kalulu-player" }
 kalulu-visuals = { path = "../kalulu-visuals" }
+kalulu-wrapped = { path = "../kalulu-wrapped" }
 kalulu-youtube.workspace = true
 material-colors = { version = "0.5", features = ["quantize"] }
 qrcode = { version = "0.15", default-features = false }

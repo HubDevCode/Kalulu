@@ -180,10 +180,12 @@ fn the_last_features_talk_to_the_engine() {
     let recap = app.global::<Recap>();
     recap.invoke_start();
     stage.wait("riepilogo", 25, || recap.get_open());
-    assert!(recap.get_chapters().row_count() > 5);
+    // Due ascolti: poche schede, ma tutte vere.
+    assert!(recap.get_count() >= 4, "{}", recap.get_count());
+    stage.wait("scena", 10, || recap.get_scene().size().width > 0);
     stage.wait("colonna sonora", 15, || player.get_songs().row_data(0).is_some_and(|s| s.id != before[0]) || queue().len() != before.len());
-    recap.set_at(3);
-    recap.invoke_turned();
+    recap.invoke_step(1);
+    assert_eq!(recap.get_at(), 1);
     stage.shot("riepilogo");
     stage.rest(900);
     stage.shot("riepilogo");

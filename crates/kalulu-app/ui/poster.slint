@@ -24,6 +24,8 @@ export global Poster {
     in-out property <string> ink;
     in-out property <string> second;
     in property <[Swatch]> swatches;
+    // Una scheda del racconto dell'anno: è già finita, si sceglie solo la forma.
+    in property <bool> fixed;
     // Il collegamento, se ce n'è uno.
     in property <string> address;
     // Il codice da inquadrare col telefono, e che cosa apre.
@@ -186,6 +188,7 @@ export component ShareCard inherits VerticalLayout {
             }
             FlexboxLayout {
                 spacing: 8px;
+                if Poster.fixed: Button { text: Look.phone ? "Manda" : "Manda al telefono"; icon: @image-url("../assets/icons/share.svg"); clicked => { Poster.to-phone(); } }
                 Button { text: "Salva"; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { Poster.save(); } }
                 Button { text: "Copia immagine"; tonal: true; icon: @image-url("../assets/icons/album.svg"); clicked => { Poster.copy-image(); } }
                 if root.words: Button { text: "Copia parole"; tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Poster.copy-text(); } }
@@ -200,19 +203,22 @@ export component ShareCard inherits VerticalLayout {
                 IconButton { label: "Più righe"; enabled: Lyrics.count < 10; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.count += 1; Poster.changed(); } }
             }
             HorizontalLayout { alignment: center; ButtonGroup { options: ["Quadrata", "Storia"]; selected: Poster.story ? 1 : 0; picked(i) => { Poster.story = i == 1; Poster.changed(); } } }
-            Label { text: "Stile"; font-weight: 600; }
-            ChipRow { options: ["Scheda", "Pagina", "Copertina", "Vinile", "Nota"]; selected: Poster.layout; picked(i) => { Poster.layout = i; Poster.changed(); } }
-            Label { text: "Sfondo"; font-weight: 600; }
-            ChipRow { options: ["Copertina sfocata", "Tinta unita", "Sfumatura", "Aurora", "Righe"]; selected: Poster.back; picked(i) => { Poster.back = i; Poster.changed(); } }
-            Swatches { title: "Colore dello sfondo"; chosen <=> Poster.back-color; picked => { Poster.changed(); } }
-            Swatches { title: "Colore del testo"; chosen <=> Poster.ink; picked => { Poster.changed(); } }
-            Swatches { title: "Colore secondario"; chosen <=> Poster.second; picked => { Poster.changed(); } }
-            Label { text: "Allineamento"; font-weight: 600; }
-            ChipRow { options: ["A sinistra", "Al centro", "A destra"]; selected: Poster.align; picked(i) => { Poster.align = i; Poster.changed(); } }
-            Amount { name: "Grandezza del testo"; from: 0.5; to: 1.6; value <=> Poster.text; moved => { Poster.changed(); } }
-            Amount { name: "Grandezza del riquadro"; from: 0.6; to: 1.1; value <=> Poster.size; moved => { Poster.changed(); } }
-            HorizontalLayout { Label { text: "Copertina accanto al titolo"; horizontal-stretch: 1; } Switch { label: "Copertina accanto al titolo"; on <=> Poster.cover; toggled => { Poster.changed(); } } }
-            HorizontalLayout { Label { text: "Scritta Kalulu"; horizontal-stretch: 1; } Switch { label: "Scritta Kalulu"; on <=> Poster.logo; toggled => { Poster.changed(); } } }
+            if !Poster.fixed: VerticalLayout {
+                spacing: 16px;
+                Label { text: "Stile"; font-weight: 600; }
+                ChipRow { options: ["Scheda", "Pagina", "Copertina", "Vinile", "Nota"]; selected: Poster.layout; picked(i) => { Poster.layout = i; Poster.changed(); } }
+                Label { text: "Sfondo"; font-weight: 600; }
+                ChipRow { options: ["Copertina sfocata", "Tinta unita", "Sfumatura", "Aurora", "Righe"]; selected: Poster.back; picked(i) => { Poster.back = i; Poster.changed(); } }
+                Swatches { title: "Colore dello sfondo"; chosen <=> Poster.back-color; picked => { Poster.changed(); } }
+                Swatches { title: "Colore del testo"; chosen <=> Poster.ink; picked => { Poster.changed(); } }
+                Swatches { title: "Colore secondario"; chosen <=> Poster.second; picked => { Poster.changed(); } }
+                Label { text: "Allineamento"; font-weight: 600; }
+                ChipRow { options: ["A sinistra", "Al centro", "A destra"]; selected: Poster.align; picked(i) => { Poster.align = i; Poster.changed(); } }
+                Amount { name: "Grandezza del testo"; from: 0.5; to: 1.6; value <=> Poster.text; moved => { Poster.changed(); } }
+                Amount { name: "Grandezza del riquadro"; from: 0.6; to: 1.1; value <=> Poster.size; moved => { Poster.changed(); } }
+                HorizontalLayout { Label { text: "Copertina accanto al titolo"; horizontal-stretch: 1; } Switch { label: "Copertina accanto al titolo"; on <=> Poster.cover; toggled => { Poster.changed(); } } }
+                HorizontalLayout { Label { text: "Scritta Kalulu"; horizontal-stretch: 1; } Switch { label: "Scritta Kalulu"; on <=> Poster.logo; toggled => { Poster.changed(); } } }
+            }
         }
     }
 }
