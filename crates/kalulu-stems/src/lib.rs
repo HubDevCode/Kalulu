@@ -167,13 +167,28 @@ fn separate(session: &mut Session, mix: &[Frame], go: &dyn Fn() -> bool) -> Resu
     Ok(out)
 }
 
+#[cfg(not(windows))]
+fn runtime() -> Result<ort::environment::EnvironmentBuilder, String> {
+    Ok(ort::init())
+}
+
+/// La libreria sta accanto al programma, ma le servono quelle di Visual C++, che non tutti i Windows hanno.
+#[cfg(windows)]
+fn runtime() -> Result<ort::environment::EnvironmentBuilder, String> {
+    let library = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("onnxruntime.dll");
+    if !library.is_file() {
+        return Err("manca onnxruntime.dll accanto a Kalulu".into());
+    }
+    ort::init_from(&library).map_err(|_| "manca Visual C++ Redistributable: si scarica gratis dal sito di Microsoft".into())
+}
+
 fn open(path: &Path) -> ort::Result<Session> {
     // Al massimo un terzo dei processori: la musica e il resto del computer vengono prima.
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 3).clamp(1, 6);
     // Una sola per programma, condivisa da tutte le sessioni.
     static ENVIRONMENT: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
     let environment = ENVIRONMENT
-        .get_or_init(|| ort::init().with_name("kalulu").with_telemetry(false).build().map_err(|e| e.to_string()));
+        .get_or_init(|| runtime().and_then(|r| r.with_name("kalulu").with_telemetry(false).build().map_err(|e| e.to_string())));
     let environment = environment.as_ref().map_err(ort::Error::new)?;
     // Preparare in anticipo i conti fissi porta la memoria da 1,4 a 8 GB: Linux arrivava a chiudere Kalulu.
     Session::builder(environment)?

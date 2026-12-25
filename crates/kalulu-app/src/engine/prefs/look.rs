@@ -91,7 +91,7 @@ impl Engine {
 
         let mut theme = vec![Row::choice("mode", "Modalità tema", "", &["Automatica", "Chiaro", "Scuro", "Nero puro"], c.mode, |s, i| s.choices.mode = i)];
         {
-            let note = if cfg!(target_os = "android") { "Il telefono può metterci qualche secondo a cambiarla" } else { "Accanto all'orologio e nella finestra, dove il desktop la mostra" };
+            let note = if cfg!(target_os = "android") { "Il telefono può metterci qualche secondo a cambiarla" } else if cfg!(windows) { "Accanto all'orologio e nella barra delle applicazioni" } else { "Accanto all'orologio e nella finestra, dove il desktop la mostra" };
             let chosen = ICONS.iter().position(|i| i.0 == c.phone.icon).unwrap_or(0);
             let names = ICONS.map(|i| i.1);
             theme.push(Row::choice("app-icon", "Icona dell'app", note, &names, chosen as i32, |s, i| s.choices.phone.icon = ICONS[(i as usize).min(ICONS.len() - 1)].0.into()));

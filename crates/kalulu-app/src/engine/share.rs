@@ -7,7 +7,7 @@ use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::AtomicU64;
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 
 /// Larghezza degli stili in piccolo, dell'anteprima e dell'immagine vera.
@@ -122,22 +122,15 @@ fn destination(to: i32, text: &str, address: &str) -> String {
 pub(super) fn open_outside(address: &str) -> bool {
     #[cfg(target_os = "android")]
     return !kalulu_phone::ask("open", address).is_empty();
-    #[cfg(not(target_os = "android"))]
+    #[cfg(windows)]
+    return kalulu_windows::open(address);
+    #[cfg(target_os = "linux")]
     launch(address)
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
 fn launch(address: &str) -> bool {
-    let mut command = if cfg!(target_os = "macos") {
-        Command::new("open")
-    } else if cfg!(windows) {
-        let mut c = Command::new("rundll32");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else {
-        Command::new("xdg-open")
-    };
-    match command.arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+    match Command::new("xdg-open").arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
         Ok(mut child) => {
             std::thread::spawn(move || child.wait());
             true
@@ -146,14 +139,20 @@ fn launch(address: &str) -> bool {
     }
 }
 
-/// Mette un'immagine negli appunti, con lo strumento che c'è.
 #[cfg(target_os = "android")]
 fn copy_picture(png: &[u8]) -> bool {
     crate::phone::give_picture("copy-picture", png)
 }
 
+#[cfg(windows)]
+fn copy_picture(png: &[u8]) -> bool {
+    let Some(picture) = log("appunti", image::load_from_memory(png)) else { return false };
+    let picture = picture.into_rgba8();
+    log("appunti", kalulu_windows::clipboard::put_image(png, &picture, picture.width(), picture.height())).is_some()
+}
+
 /// Mette un'immagine negli appunti, con lo strumento che c'è.
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
 fn copy_picture(png: &[u8]) -> bool {
     let tools: [(&str, &[&str]); 2] = [("wl-copy", &["--type", "image/png"]), ("xclip", &["-selection", "clipboard", "-t", "image/png"])];
     tools.iter().any(|(tool, options)| {
@@ -687,7 +686,7 @@ impl Engine {
     }
 
     fn save_poster(&self) {
-        let name = format!("{}.png", self.sharing.borrow().title.replace('/', "-"));
+        let name = format!("{}.png", kalulu_files::disk_name(&self.sharing.borrow().title));
         self.real_poster(move |_, picture| {
             work(
                 move || {
@@ -707,7 +706,10 @@ impl Engine {
         self.real_poster(move |_, picture| {
             work(
                 move || copy_picture(&png(&picture)),
-                move |e, copied| e.toast(if copied { text } else { "Per copiare le immagini serve wl-copy o xclip: intanto puoi salvarla" }),
+                move |e, copied| {
+                    let failed = if cfg!(windows) { "Un altro programma sta usando gli appunti: riprova, o salvala" } else { "Per copiare le immagini serve wl-copy o xclip: intanto puoi salvarla" };
+                    e.toast(if copied { text } else { failed });
+                },
             );
         });
     }

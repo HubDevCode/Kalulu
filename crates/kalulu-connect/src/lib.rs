@@ -11,6 +11,8 @@ mod port;
 mod remote;
 mod socket;
 mod store;
+#[cfg_attr(windows, path = "wake/windows.rs")]
+mod wake;
 mod wire;
 
 pub use crate::core::{PairedDevice, Peer, PeerState, Request, State};

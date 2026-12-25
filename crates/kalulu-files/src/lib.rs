@@ -1,7 +1,7 @@
 pub mod downloads;
 pub mod local;
 
-pub use downloads::{Downloads, State};
+pub use downloads::{Downloads, State, disk_name};
 pub use local::LocalFiles;
 
 use kalulu_data::{Data, LocalAudio};

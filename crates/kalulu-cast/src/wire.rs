@@ -11,8 +11,21 @@ const CONNECT: Duration = Duration::from_secs(8);
 /// Ogni apparecchio risponde ai ping: oltre questo silenzio non c'è più.
 const SILENCE: Duration = Duration::from_secs(30);
 
-pub trait Stream: Read + Write + Send {}
-impl<T: Read + Write + Send> Stream for T {}
+pub trait Stream: Read + Write + Send {
+    fn socket(&self) -> &TcpStream;
+}
+
+impl Stream for TcpStream {
+    fn socket(&self) -> &TcpStream {
+        self
+    }
+}
+
+impl Stream for rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
+    fn socket(&self) -> &TcpStream {
+        &self.sock
+    }
+}
 
 pub struct Wire {
     stream: Box<dyn Stream>,
@@ -29,14 +42,13 @@ impl Wire {
         stream.set_nodelay(true)?;
         stream.set_write_timeout(Some(CONNECT))?;
         stream.set_read_timeout(Some(CONNECT))?;
-        let timeout = stream.try_clone()?;
         let stream: Box<dyn Stream> = if tls {
             Box::new(secure(stream, to)?)
         } else {
             Box::new(stream)
         };
         // Da qui si legge solo quello che c'è già.
-        timeout.set_read_timeout(Some(Duration::from_millis(1)))?;
+        stream.socket().set_read_timeout(Some(Duration::from_millis(1)))?;
         Ok(Self {
             stream,
             big_endian,
@@ -67,7 +79,12 @@ impl Wire {
 
     /// Il prossimo pacchetto, se è già arrivato.
     pub fn next(&mut self) -> io::Result<Option<Vec<u8>>> {
+        // Su Windows, dopo una lettura scaduta, un collegamento può perdere pezzi: lì si legge senza aspettare.
+        #[cfg(windows)]
+        self.stream.socket().set_nonblocking(true)?;
         let result = self.read();
+        #[cfg(windows)]
+        self.stream.socket().set_nonblocking(false)?;
         self.alive &= result.is_ok();
         result
     }

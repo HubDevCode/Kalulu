@@ -203,6 +203,7 @@ impl Engine {
     }
 
     /// Segue i colori scritti da Matugen, se c'è il suo file.
+    #[cfg(unix)]
     pub(super) fn watch_colors(&self) {
         let file = dir("XDG_CONFIG_HOME", ".config").join("matugen.properties");
         let watch = kalulu_desktop::matugen::watch(&file, |palette| {

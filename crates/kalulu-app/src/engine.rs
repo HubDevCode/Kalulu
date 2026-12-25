@@ -63,7 +63,7 @@ use kalulu_youtube::{Error, YouTube};
 use serde::{Deserialize, Serialize};
 use slint::{Color, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 #[cfg(not(target_os = "android"))]
-use kalulu_player::Mpris;
+use kalulu_player::Controls;
 #[cfg(not(target_os = "android"))]
 use kalulu_stems as stems;
 
@@ -206,6 +206,7 @@ pub struct Engine {
     remote: kalulu_remote::Remote,
     crashes: kalulu_desktop::Crashes,
     shortcuts: RefCell<kalulu_desktop::Shortcuts>,
+    #[cfg(unix)]
     colors: RefCell<Option<kalulu_desktop::matugen::Watch>>,
     /// Il volume prima di togliere l'audio.
     loud: Cell<f32>,
@@ -306,7 +307,7 @@ pub struct Engine {
     tray: RefCell<Option<Tray>>,
     timers: RefCell<Vec<Timer>>,
     #[cfg(not(target_os = "android"))]
-    _mpris: Option<Mpris>,
+    _controls: Option<Controls>,
     #[cfg(not(target_os = "android"))]
     habits: habits::Habits,
 }
@@ -345,6 +346,13 @@ fn log<T, E: std::fmt::Display>(what: &str, result: Result<T, E>) -> Option<T> {
 
 fn dir(variable: &str, fallback: &str) -> PathBuf {
     let base = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
+    #[cfg(windows)]
+    if base.is_none() {
+        use kalulu_windows::{Folder, folder};
+        // Le impostazioni possono seguire l'utente da un computer all'altro, il resto no.
+        let own = folder(if variable == "XDG_CONFIG_HOME" { Folder::Roaming } else { Folder::Local }).unwrap_or_default().join("Kalulu");
+        return if variable == "XDG_CACHE_HOME" { own.join("cache") } else { own };
+    }
     base.unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(fallback)).join("kalulu")
 }
 
@@ -434,7 +442,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(target_os = "android"))]
     let raise = app.as_weak();
     #[cfg(not(target_os = "android"))]
-    let mpris = Mpris::start(
+    let controls = Controls::start(
         player.clone(),
         move || {
             raise.upgrade_in_event_loop(|app| app.window().set_minimized(false)).ok();
@@ -549,6 +557,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         remote,
         crashes,
         shortcuts: Default::default(),
+        #[cfg(unix)]
         colors: Default::default(),
         loud: Cell::new(1.0),
         told: Default::default(),
@@ -628,7 +637,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         tray: Default::default(),
         timers: Default::default(),
         #[cfg(not(target_os = "android"))]
-        _mpris: log("controlli del desktop", mpris),
+        _controls: log("controlli del desktop", controls),
         #[cfg(not(target_os = "android"))]
         habits: Default::default(),
     });
@@ -646,6 +655,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     }
     app.global::<Sound>().set_levels(engine.levels.clone().into());
     app.global::<Catalog>().set_shelves(engine.home_rows.clone().into());
+    #[cfg(unix)]
     engine.watch_colors();
     engine.fill(app);
     engine.fill_motion(app);
@@ -701,6 +711,8 @@ pub fn called(link: Option<String>) {
         e.ui(|app| {
             log("finestra", app.show());
             app.window().set_minimized(false);
+            #[cfg(windows)]
+            kalulu_windows::window::raise();
         });
         if let Some(link) = link {
             match kalulu_desktop::Link::parse(&link) {
@@ -976,6 +988,8 @@ impl Engine {
             with(|e| {
                 e.ui(|app| {
                     log("finestra", app.show());
+                    #[cfg(windows)]
+                    kalulu_windows::window::raise();
                 })
             })
         });

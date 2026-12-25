@@ -233,9 +233,9 @@ impl Engine {
         self.close_site();
         self.ui(|app| app.global::<Accounts>().set_window(false));
         if self.sites.who.get() == Some(Dialog::Discord) {
-            self.toast("Qui la pagina non si apre: serve WebKitGTK 4.1");
+            self.toast(&format!("Qui la pagina non si apre: serve {}", kalulu_token::NEEDED));
         }
-        self.waiting(false, "Qui la pagina non si apre: serve WebKitGTK 4.1. Intanto puoi incollare il cookie");
+        self.waiting(false, &format!("Qui la pagina non si apre: serve {}. Intanto puoi incollare il cookie", kalulu_token::NEEDED));
     }
 
     fn close_site(&self) {

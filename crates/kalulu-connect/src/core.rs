@@ -1071,7 +1071,10 @@ impl Core {
 }
 
 fn host_name() -> String {
+    #[cfg(windows)]
+    let name = kalulu_windows::computer_name();
     // Su Android il nome non si legge: lo scrive l'app all'avvio.
+    #[cfg(unix)]
     let name = if cfg!(target_os = "android") { std::env::var("HOSTNAME") } else { std::fs::read_to_string("/proc/sys/kernel/hostname").map_err(|_| std::env::VarError::NotPresent) };
     let name = name.unwrap_or_default();
     let name = net::clean_name(&name);

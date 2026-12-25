@@ -8,9 +8,15 @@ license.workspace = true
 [dependencies]
 kalulu-dj.workspace = true
 kalulu-player = { path = "../kalulu-player" }
-ort = "=2.0.0-rc.15"
 sha2 = "0.10"
 ureq = "3"
+
+[target.'cfg(not(windows))'.dependencies]
+ort = "=2.0.0-rc.15"
+
+# Su Windows ONNX Runtime è una libreria a parte, accanto al programma.
+[target.'cfg(windows)'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31"] }
 
 [dev-dependencies]
 kalulu-dj = { path = "../kalulu-dj" }

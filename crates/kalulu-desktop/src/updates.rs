@@ -191,7 +191,7 @@ impl Published {
         } else {
             "x64"
         };
-        let end = format!("-linux-{arch}.AppImage");
+        let end = if cfg!(windows) { format!("-windows-{arch}.exe") } else { format!("-linux-{arch}.AppImage") };
         let ours = |a: &&Asset| a.state == "uploaded" && a.name.ends_with(&end);
         self.assets.iter().find(ours)
     }
@@ -365,7 +365,7 @@ mod tests {
             "html_url": format!("https://github.com/x/y/releases/tag/{tag}"),
             "assets": [
                 { "name": "Kalulu-windows.zip", "state": "uploaded", "digest": null, "browser_download_url": "no" },
-                { "name": format!("Kalulu-linux-{arch}.AppImage"), "state": "uploaded",
+                { "name": if cfg!(windows) { format!("Kalulu-windows-{arch}.exe") } else { format!("Kalulu-linux-{arch}.AppImage") }, "state": "uploaded",
                   "digest": digest, "browser_download_url": "https://pacchetto" },
             ],
         })

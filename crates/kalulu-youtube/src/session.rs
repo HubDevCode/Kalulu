@@ -17,11 +17,13 @@ pub struct Locale {
 }
 
 impl Locale {
-    /// Dalla lingua del sistema (`it_IT.UTF-8`).
+    /// Dalla lingua del sistema (`it_IT.UTF-8`, o `it-IT` su Windows).
     pub fn system() -> Self {
         let tag = ["LC_ALL", "LC_MESSAGES", "LANG"]
             .iter()
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
+        #[cfg(windows)]
+        let tag = tag.or_else(kalulu_windows::language);
         Self::parse(&tag.unwrap_or_default())
     }
 

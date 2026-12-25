@@ -2,11 +2,10 @@
 
 use crate::core::Msg;
 use crate::net;
+use crate::wake::{self, Wake};
 use crate::wire::MAX_FRAME;
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, Ipv6Addr, Shutdown, SocketAddr, SocketAddrV6, TcpListener, TcpStream};
-use std::os::fd::AsRawFd;
-use std::os::unix::net::UnixStream;
+use std::net::{IpAddr, Shutdown, SocketAddr, SocketAddrV6, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
@@ -29,7 +28,7 @@ enum Out {
 /// Il capo del collegamento che tiene chi comanda. Lasciandolo cadere si chiude, dopo aver spedito tutto.
 pub struct Handle {
     out: Sender<Out>,
-    wake: UnixStream,
+    wake: Wake,
 }
 
 impl Handle {
@@ -116,7 +115,7 @@ fn start(
 ) {
     let run = move || {
         let ready = open().and_then(|socket| {
-            let (wake, waker) = UnixStream::pair()?;
+            let (wake, waker) = wake::pair()?;
             wake.set_nonblocking(true)?;
             waker.set_nonblocking(true)?;
             Ok((socket, wake, waker))
@@ -145,14 +144,11 @@ fn start(
 fn talk(
     id: u64,
     mut socket: WebSocket<TcpStream>,
-    mut wake: &UnixStream,
+    mut wake: &Wake,
     outgoing: &Receiver<Out>,
     core: &Sender<Msg>,
 ) -> Result<(), Error> {
-    // Si legge solo quando c'è qualcosa: questo serve per i messaggi arrivati a metà.
-    socket
-        .get_ref()
-        .set_read_timeout(Some(Duration::from_millis(1)))?;
+    wake::prepare(socket.get_ref())?;
     loop {
         loop {
             match outgoing.try_recv() {
@@ -168,6 +164,7 @@ fn talk(
                 }
             }
         }
+        wake::reading(socket.get_ref(), true)?;
         loop {
             match socket.read() {
                 Ok(Message::Text(text)) => {
@@ -186,27 +183,10 @@ fn talk(
                 Err(e) => return Err(e),
             }
         }
-        wait(socket.get_ref(), wake)?;
+        wake::reading(socket.get_ref(), false)?;
+        wake::wait(socket.get_ref(), wake)?;
         while wake.read(&mut [0; 64]).is_ok_and(|n| n > 0) {}
     }
-}
-
-/// Dorme finché non arriva qualcosa dalla rete o da chi comanda.
-fn wait(stream: &TcpStream, wake: &UnixStream) -> io::Result<()> {
-    let watch = |fd| libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let mut fds = [watch(stream.as_raw_fd()), watch(wake.as_raw_fd())];
-    // SAFETY: i due descrittori restano aperti per tutta la chiamata e la lunghezza è quella giusta.
-    if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
-        let error = io::Error::last_os_error();
-        if error.kind() != io::ErrorKind::Interrupted {
-            return Err(error);
-        }
-    }
-    Ok(())
 }
 
 /// Chiudendo di colpo, quello che l'altro non ha ancora letto andrebbe perso.
@@ -226,7 +206,7 @@ pub struct Server {
 
 impl Server {
     pub fn start(port: u16, core: Sender<Msg>) -> io::Result<Self> {
-        let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port))
+        let listener = wake::listen_everywhere(port)
             .or_else(|_| TcpListener::bind(("0.0.0.0", port)))?;
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));

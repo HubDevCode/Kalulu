@@ -5,8 +5,8 @@ use crate::discovery::DeviceKind;
 use crate::link::Account;
 use crate::net;
 use serde::{Deserialize, Serialize};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
+use std::path::Path;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -60,6 +60,26 @@ impl Paired {
     }
 }
 
+#[cfg(windows)]
+use kalulu_windows::secret::{read as read_secret, write as write_secret};
+
+#[cfg(unix)]
+fn read_secret(path: &Path) -> std::io::Result<Vec<u8>> {
+    std::fs::read(path)
+}
+
+#[cfg(unix)]
+fn write_secret(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let new = path.with_extension("nuovo");
+    std::fs::remove_file(&new).ok();
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
+    file.write_all(data)?;
+    file.sync_all()?;
+    std::fs::rename(&new, path)
+}
+
 pub struct Store {
     path: PathBuf,
     pub saved: Saved,
@@ -67,7 +87,7 @@ pub struct Store {
 
 impl Store {
     pub fn open(path: PathBuf) -> Self {
-        let read = std::fs::read(&path).ok();
+        let read = read_secret(&path).ok();
         let mut saved: Saved = read
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
@@ -82,16 +102,7 @@ impl Store {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let new = self.path.with_extension("nuovo");
-        std::fs::remove_file(&new).ok();
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&new)?;
-        file.write_all(&serde_json::to_vec(&self.saved)?)?;
-        file.sync_all()?;
-        std::fs::rename(&new, &self.path)
+        write_secret(&self.path, &serde_json::to_vec(&self.saved)?)
     }
 
     pub fn secret(&self, id: &str, account: &Account) -> Option<Key> {
@@ -170,7 +181,6 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn ricorda_i_dispositivi_di_ogni_account() {
@@ -183,8 +193,14 @@ mod tests {
         s.pair("due", "Tablet", &anna, &[3; 32]).unwrap();
         s.used("due", &anna);
         let id = s.saved.id.clone();
-        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        #[cfg(windows)]
+        assert!(!String::from_utf8_lossy(&std::fs::read(&path).unwrap()).contains("Telefono"));
 
         let mut s = Store::open(path);
         assert_eq!(s.saved.id, id);

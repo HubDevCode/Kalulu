@@ -7,10 +7,29 @@ use kalulu_services::lastfm::Keys;
 use kalulu_services::scrobble::{Account as Scrobble, Service};
 use kalulu_spotify::{Link, Session};
 use kalulu_youtube::{Account, AudioQuality, Locale};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
+use std::path::Path;
 use std::sync::Mutex;
 
+#[cfg(windows)]
+use kalulu_windows::secret::{read as read_secret, write as write_secret};
+
+#[cfg(unix)]
+fn read_secret(path: &Path) -> std::io::Result<Vec<u8>> {
+    std::fs::read(path)
+}
+
+#[cfg(unix)]
+fn write_secret(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let new = path.with_extension("nuovo");
+    std::fs::remove_file(&new).ok();
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
+    file.write_all(data)?;
+    file.sync_all()?;
+    std::fs::rename(new, path)
+}
 
 /// Tutto ciò che permette di entrare in un account. Sta in un file suo, fuori dalle copie di sicurezza.
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -46,7 +65,7 @@ pub(super) struct Access(Arc<(PathBuf, Mutex<Secrets>)>);
 
 impl Access {
     pub fn load(path: PathBuf) -> Self {
-        let secrets = std::fs::read(&path).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+        let secrets = read_secret(&path).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
         Self(Arc::new((path, Mutex::new(secrets))))
     }
 
@@ -66,14 +85,7 @@ impl Access {
     fn change(&self, change: impl FnOnce(&mut Secrets)) {
         let mut secrets = self.0.1.lock().unwrap();
         change(&mut secrets);
-        let save = || -> std::io::Result<()> {
-            let new = self.0.0.with_extension("nuovo");
-            std::fs::remove_file(&new).ok();
-            let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
-            file.write_all(&serde_json::to_vec(&*secrets)?)?;
-            file.sync_all()?;
-            std::fs::rename(new, &self.0.0)
-        };
+        let save = || write_secret(&self.0.0, &serde_json::to_vec(&*secrets)?);
         log("accessi", save());
     }
 
@@ -926,7 +938,6 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn a_token_goes_out_and_comes_back() {
@@ -954,7 +965,13 @@ mod tests {
         let path = std::env::temp_dir().join(format!("kalulu-accessi-{}.json", std::process::id()));
         let access = Access::load(path.clone());
         access.change(|s| s.spotify_name = "prova".into());
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        #[cfg(windows)]
+        assert!(!String::from_utf8_lossy(&std::fs::read(&path).unwrap()).contains("prova"));
         assert_eq!(Access::load(path.clone()).link(), Link::Connected("prova".into()));
         std::fs::remove_file(path).unwrap();
     }

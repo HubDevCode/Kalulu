@@ -153,7 +153,7 @@ impl Engine {
     }
 
     pub(super) fn export(self: &Rc<Self>, item: &Item) {
-        let name = item.song.title.replace('/', "-");
+        let name = kalulu_files::disk_name(&item.song.title);
         self.gather(item, move |e, songs| {
             let data = e.data.clone();
             work(

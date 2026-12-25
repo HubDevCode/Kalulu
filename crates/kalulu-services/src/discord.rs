@@ -11,8 +11,10 @@ use kalulu_youtube::pages::Song;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+#[cfg(windows)]
+use kalulu_windows::pipe::Stream;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as Stream;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -218,7 +220,29 @@ fn activity(options: &Options, playing: &Playing, now_ms: u64) -> Value {
     out
 }
 
-fn sockets() -> Vec<PathBuf> {
+/// Quanto può metterci Discord a rispondere.
+const ANSWER: Duration = Duration::from_secs(5);
+
+/// Prova uno alla volta i posti dove può ascoltare Discord.
+#[cfg(windows)]
+fn streams() -> impl Iterator<Item = Stream> {
+    (0..10).filter_map(|n| Stream::connect(&format!(r"\\.\pipe\discord-ipc-{n}"), ANSWER).ok())
+}
+
+/// Prova uno alla volta i posti dove può ascoltare Discord.
+#[cfg(unix)]
+fn streams() -> impl Iterator<Item = Stream> {
+    sockets().into_iter().filter_map(|path| {
+        let stream = Stream::connect(path).ok()?;
+        stream.set_read_timeout(Some(ANSWER)).ok()?;
+        stream.set_write_timeout(Some(ANSWER)).ok()?;
+        Some(stream)
+    })
+}
+
+#[cfg(unix)]
+fn sockets() -> Vec<std::path::PathBuf> {
+    use std::path::PathBuf;
     let base = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(|| "/tmp".into(), PathBuf::from);
     let folders = [
         "",
@@ -294,15 +318,8 @@ impl<S: Read + Write> Channel<S> {
     }
 }
 
-fn connect(application: &str) -> Option<Channel<UnixStream>> {
-    sockets().into_iter().find_map(|path| {
-        let stream = UnixStream::connect(path).ok()?;
-        stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-        stream
-            .set_write_timeout(Some(Duration::from_secs(5)))
-            .ok()?;
-        Channel(stream).hello(application).ok()
-    })
+fn connect(application: &str) -> Option<Channel<Stream>> {
+    streams().find_map(|stream| Channel(stream).hello(application).ok())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -495,7 +512,7 @@ const SEARCH: Duration = Duration::from_secs(15);
 /// Il programma di Discord su questo computer.
 #[derive(Default)]
 struct Local {
-    channel: Option<Channel<UnixStream>>,
+    channel: Option<Channel<Stream>>,
     shown: Option<Value>,
     sent: Option<Instant>,
     tried: Option<Instant>,
@@ -636,7 +653,15 @@ mod tests {
 
     #[test]
     fn parla_con_discord() {
-        let (ours, theirs) = UnixStream::pair().unwrap();
+        #[cfg(unix)]
+        let (ours, theirs) = Stream::pair().unwrap();
+        #[cfg(windows)]
+        let (ours, theirs) = {
+            let name = format!(r"\\.\pipe\kalulu-prova-discord-{}", std::process::id());
+            let mut listener = kalulu_windows::pipe::Listener::bind(&name).unwrap();
+            let ours = Stream::connect(&name, ANSWER).unwrap();
+            (ours, listener.accept(ANSWER).unwrap())
+        };
         let fake = std::thread::spawn(move || {
             let mut discord = Channel(theirs);
             let hello = discord.receive().unwrap();

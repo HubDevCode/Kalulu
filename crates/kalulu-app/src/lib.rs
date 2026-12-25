@@ -87,6 +87,11 @@ pub fn close() {
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let link = std::env::args().nth(1);
     let folder = std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::PathBuf::from(d).join("kalulu"));
+    #[cfg(windows)]
+    let folder = folder.or_else(|| Some(engine::data_folder()));
+    // Raggruppa le finestre e dice ai comandi multimediali chi suona.
+    #[cfg(windows)]
+    kalulu_windows::window::name_process("Kalulu");
     // Una copia sola: la seconda passa il link alla prima e si chiude.
     let instance = match &folder {
         Some(folder) => match kalulu_desktop::Instance::claim(folder, link.as_deref()) {

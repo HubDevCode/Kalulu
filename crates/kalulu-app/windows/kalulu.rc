@@ -1,0 +1,27 @@
+#pragma code_page(65001)
+1 ICON "kalulu.ico"
+1 24 "kalulu.manifest"
+1 VERSIONINFO
+FILEVERSION NUMERI
+PRODUCTVERSION NUMERI
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041004B0"
+    BEGIN
+      VALUE "FileDescription", "Kalulu"
+      VALUE "ProductName", "Kalulu"
+      VALUE "InternalName", "kalulu"
+      VALUE "OriginalFilename", "kalulu.exe"
+      VALUE "LegalCopyright", "GPL-3.0"
+      VALUE "FileVersion", "VERSIONE"
+      VALUE "ProductVersion", "VERSIONE"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0410, 1200
+  END
+END

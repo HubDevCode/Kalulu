@@ -55,6 +55,33 @@ fn connect(url: &str) -> Result<tungstenite::WebSocket<MaybeTlsStream<TcpStream>
     Err(last)
 }
 
+fn plain(socket: &tungstenite::WebSocket<MaybeTlsStream<TcpStream>>) -> Option<&TcpStream> {
+    match socket.get_ref() {
+        MaybeTlsStream::Plain(stream) => Some(stream),
+        MaybeTlsStream::Rustls(stream) => Some(&stream.sock),
+        _ => None,
+    }
+}
+
+/// Su Windows, dopo una lettura scaduta, un collegamento può perdere pezzi: lì si legge senza aspettare,
+/// e se non c'è niente si aspetta a parte.
+#[cfg(windows)]
+fn read(socket: &mut tungstenite::WebSocket<MaybeTlsStream<TcpStream>>) -> Result<Message, Error> {
+    let at_once = |socket: &tungstenite::WebSocket<_>, on| plain(socket).map_or(Ok(()), |s| s.set_nonblocking(on));
+    at_once(socket, true)?;
+    let message = socket.read();
+    at_once(socket, false)?;
+    if matches!(&message, Err(Error::Io(e)) if e.kind() == io::ErrorKind::WouldBlock) {
+        std::thread::sleep(POLL);
+    }
+    message
+}
+
+#[cfg(unix)]
+fn read(socket: &mut tungstenite::WebSocket<MaybeTlsStream<TcpStream>>) -> Result<Message, Error> {
+    socket.read()
+}
+
 /// Resta collegato finché chi manda i messaggi non sparisce o cade la linea.
 pub fn run(
     url: &str,
@@ -62,10 +89,8 @@ pub fn run(
     mut incoming: impl FnMut(Vec<u8>) -> bool,
 ) -> Result<(), Error> {
     let mut socket = connect(url)?;
-    match socket.get_ref() {
-        MaybeTlsStream::Plain(stream) => stream.set_read_timeout(Some(POLL))?,
-        MaybeTlsStream::Rustls(stream) => stream.sock.set_read_timeout(Some(POLL))?,
-        _ => {}
+    if let Some(stream) = plain(&socket) {
+        stream.set_read_timeout(Some(POLL))?;
     }
     loop {
         loop {
@@ -78,7 +103,7 @@ pub fn run(
                 }
             }
         }
-        match socket.read() {
+        match read(&mut socket) {
             Ok(Message::Binary(bytes)) => {
                 if !incoming(bytes.into()) {
                     return Ok(());

@@ -13,6 +13,7 @@ thread_local! {
 }
 
 /// I colori scelti da Matugen; `None` se non ci sono più.
+#[cfg(unix)]
 pub fn set_system(palette: Option<kalulu_desktop::Palette>) {
     SYSTEM.set(palette);
 }

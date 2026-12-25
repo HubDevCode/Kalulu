@@ -1,3 +1,6 @@
+// Le versioni finite non aprono la finestra nera della riga di comando.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 #[cfg(target_os = "android")]
 fn main() {}
 

@@ -6,7 +6,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-inotify = { version = "0.11", default-features = false }
 kalulu-data = { path = "../kalulu-data" }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
@@ -16,5 +15,21 @@ thiserror = "2"
 ureq = { version = "3", features = ["json"] }
 url = "2"
 
+[target.'cfg(unix)'.dependencies]
+inotify = { version = "0.11", default-features = false }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
+
+[target.'cfg(windows)'.dependencies]
+kalulu-windows = { path = "../kalulu-windows" }
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Power",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+windows-core = "0.62"

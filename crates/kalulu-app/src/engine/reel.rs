@@ -474,7 +474,7 @@ impl Engine {
     }
 
     pub(super) fn save_film(self: &Rc<Self>) {
-        let name = format!("{}.mp4", self.sharing.borrow().title.replace('/', "-"));
+        let name = format!("{}.mp4", kalulu_files::disk_name(&self.sharing.borrow().title));
         self.make_film(move |_, film| {
             work(
                 move || {

@@ -17,6 +17,13 @@ const MAX_FILES: usize = 20_000;
 const MIN_MS: u64 = 20_000;
 
 /// La cartella Musica scelta nel sistema.
+#[cfg(windows)]
+pub fn music_folders() -> Vec<PathBuf> {
+    kalulu_windows::folder(kalulu_windows::Folder::Music).filter(|f| f.is_dir()).into_iter().collect()
+}
+
+/// La cartella Musica scelta nel sistema.
+#[cfg(unix)]
 pub fn music_folders() -> Vec<PathBuf> {
     let Some(home) = std::env::home_dir() else {
         return Vec::new();
@@ -193,7 +200,12 @@ impl LocalFiles {
 
     /// Un file solo, anche fuori dalle cartelle guardate.
     pub fn song_at(&self, path: &Path) -> kalulu_data::Result<Option<Song>> {
-        let Ok(path) = path.canonicalize() else {
+        #[cfg(unix)]
+        let path = path.canonicalize();
+        // Su Windows diventerebbe `\\?\C:\…`, che non è il nome trovato guardando nelle cartelle.
+        #[cfg(windows)]
+        let path = path.metadata().and_then(|_| std::path::absolute(path));
+        let Ok(path) = path else {
             return Ok(None);
         };
         let id = id_of(&path);

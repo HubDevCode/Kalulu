@@ -115,11 +115,27 @@ fn file_name(song: &Song) -> String {
         .collect();
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     let name = name[..name.floor_char_boundary(180)].trim_matches(['.', ' ']);
-    if name.is_empty() {
-        song.id.clone()
-    } else {
-        name.into()
-    }
+    let name = if name.is_empty() { song.id.clone() } else { name.into() };
+    if cfg!(windows) { unreserved(name) } else { name }
+}
+
+/// Un nome proposto per un file da salvare.
+pub fn disk_name(name: &str) -> String {
+    if cfg!(windows) { windows_name(name) } else { name.replace('/', "-") }
+}
+
+fn windows_name(name: &str) -> String {
+    let name: String = name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '-' } else { c }).collect();
+    let name = name[..name.floor_char_boundary(180)].trim_matches(['.', ' ']);
+    if name.is_empty() { "Kalulu".into() } else { unreserved(name.into()) }
+}
+
+/// Windows tiene per sé alcuni nomi, anche con un'estensione dietro.
+fn unreserved(name: String) -> String {
+    let start = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
+    let numbered = |s: &str| start.strip_prefix(s).is_some_and(|n| matches!(n, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"));
+    let taken = matches!(start.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered("COM") || numbered("LPT");
+    if taken { format!("_{name}") } else { name }
 }
 
 /// Un nome libero, già occupato da un file vuoto.
@@ -645,6 +661,23 @@ mod tests {
     use kalulu_player::More;
     use kalulu_player::cache::Meta;
     use std::time::Instant;
+
+    #[test]
+    fn names_windows_accepts() {
+        for (from, to) in [
+            ("AC/DC: Live?", "AC-DC- Live-"),
+            ("CON", "_CON"),
+            ("nul.mp3", "_nul.mp3"),
+            ("Com1 .x", "_Com1 .x"),
+            ("Contro", "Contro"),
+            ("LPT12", "LPT12"),
+            ("...", "Kalulu"),
+            ("Fine. ", "Fine"),
+        ] {
+            assert_eq!(windows_name(from), to);
+        }
+        assert_eq!(windows_name(&"è".repeat(200)).len(), 180);
+    }
 
     /// Una libreria finta che legge da un file, dopo qualche errore.
     struct Fake {

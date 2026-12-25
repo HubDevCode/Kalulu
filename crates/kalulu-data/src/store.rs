@@ -289,7 +289,6 @@ mod tests {
             a: i32,
             b: String,
         }
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("k/impostazioni.json");
         let file = SettingsFile::<Demo>::new(path.clone());
@@ -300,10 +299,11 @@ mod tests {
         })
         .unwrap();
         assert_eq!(file.load().a, 3);
-        assert_eq!(
-            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         fs::write(&path, r#"{"a":5,"vecchio":1}"#).unwrap();
         assert_eq!(
             file.load(),

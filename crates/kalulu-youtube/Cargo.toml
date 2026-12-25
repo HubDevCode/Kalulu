@@ -19,3 +19,6 @@ url = "2"
 # Per Android i collegamenti a QuickJS non sono già pronti: si generano.
 [target.'cfg(target_os = "android")'.dependencies]
 rquickjs = { version = "0.9", default-features = false, features = ["bindgen"] }
+
+[target.'cfg(windows)'.dependencies]
+kalulu-windows = { path = "../kalulu-windows" }

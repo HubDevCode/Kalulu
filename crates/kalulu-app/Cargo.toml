@@ -44,7 +44,13 @@ ureq = "3"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 kalulu-stems = { path = "../kalulu-stems" }
+rfd = { version = "0.15", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+
+[target.'cfg(windows)'.dependencies]
+kalulu-windows = { path = "../kalulu-windows" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 kalulu-phone = { path = "../kalulu-phone" }

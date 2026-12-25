@@ -51,9 +51,12 @@ static OPAQUE: LazyLock<Regex> = LazyLock::new(|| regex(r"[A-Za-z0-9_\-+=%]{40,}
 static PIECE: LazyLock<Regex> = LazyLock::new(|| regex(r"^[A-Za-z0-9_\-+=%.]{24,}$"));
 static NUMBERS: LazyLock<Regex> = LazyLock::new(|| regex(r"[0-9A-Za-z_:.]{3,}"));
 
+/// La cartella dell'utente, che ha il suo nome.
+const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+
 /// Toglie chiavi, indirizzi firmati, indirizzi di rete e il nome dell'utente dai percorsi.
 pub fn redact(text: &str) -> String {
-    let text = match std::env::var("HOME") {
+    let text = match std::env::var(HOME) {
         Ok(home) if home.len() > 1 => text.replace(&home, "~"),
         _ => text.into(),
     };
@@ -178,7 +181,7 @@ mod tests {
     #[test]
     fn toglie_i_segreti() {
         let long = "a".repeat(45);
-        let home = std::env::var("HOME").unwrap_or_default();
+        let home = std::env::var(HOME).unwrap_or_default();
         for (before, after) in [
             ("Cookie: SID=abc; HSID=def", "Cookie: <tolto>".to_string()),
             (

@@ -11,12 +11,18 @@ fastrand = "2"
 if-addrs = "0.15"
 kalulu-player = { path = "../kalulu-player" }
 kalulu-youtube.workspace = true
-libc = "0.2"
 mdns-sd = "0.21"
 ring = "0.17"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 tungstenite = "0.29"
+
+[target.'cfg(windows)'.dependencies]
+kalulu-windows = { path = "../kalulu-windows" }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Networking_WinSock"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

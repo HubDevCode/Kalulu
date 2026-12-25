@@ -252,6 +252,16 @@ impl Account {
     /// Legge ciò che è arrivato e si fa sentire. L'errore è il codice della chiusura.
     fn listen(&mut self, tell: &Sender<Event>) -> Result<(), u16> {
         let Some(line) = &mut self.line else { return Ok(()) };
+        at_once(&line.socket, true);
+        let heard = self.drain(tell);
+        if let Some(line) = &self.line {
+            at_once(&line.socket, false);
+        }
+        heard
+    }
+
+    fn drain(&mut self, tell: &Sender<Event>) -> Result<(), u16> {
+        let Some(line) = &mut self.line else { return Ok(()) };
         loop {
             let text = match line.socket.read() {
                 Ok(Message::Text(text)) => text,
@@ -407,6 +417,18 @@ fn presence(activity: Option<&Value>) -> Value {
 }
 
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
+
+/// Su Windows, dopo una lettura scaduta, un collegamento può perdere pezzi: lì si legge senza aspettare.
+fn at_once(socket: &Socket, on: bool) {
+    #[cfg(windows)]
+    match socket.get_ref() {
+        MaybeTlsStream::Plain(stream) => stream.set_nonblocking(on).unwrap_or_default(),
+        MaybeTlsStream::Rustls(stream) => stream.sock.set_nonblocking(on).unwrap_or_default(),
+        _ => {}
+    }
+    #[cfg(unix)]
+    let _ = (socket, on);
+}
 
 fn say(socket: &mut Socket, frame: &Value) -> Result<(), Error> {
     socket.send(Message::text(frame.to_string()))
