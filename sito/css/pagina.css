@@ -272,12 +272,12 @@ span.k-acceso { background: var(--secondary-container); color: var(--on-secondar
 .k-disco:active { scale: .97; }
 .k-disco i { position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, #0c0a0b 0 5.4%, #453a38 5.55% 5.75%, #0c0a0b 5.9% 6.2%); transition: opacity .3s, scale .5s var(--molla); } .k-disco span { position: absolute; inset: 0; rotate: var(--giro, 0deg); }
 .k-disco span > * { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; scale: .44; transition: scale .5s var(--molla), border-radius .5s var(--molla); } .k-disco span::after { content: ""; position: absolute; left: 48.5%; top: 48.5%; width: 3%; height: 3%; border-radius: 50%; background: #0c0a0b; }
-.k-film { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.k-film { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; opacity: 0; transition: opacity .35s; pointer-events: none; }
 .k-sorgente { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .app .k-braccio { position: absolute; right: calc(-30 * var(--u)); top: calc(20 * var(--u)); width: calc(80 * var(--u)); height: calc(160 * var(--u)); transform-origin: 72% 11%; rotate: -14deg; transition: rotate .6s var(--molla), opacity .3s; } .k-puntina { fill: var(--primary); }
 .quadrata .k-disco, .app[data-aspect="canvas"] .k-disco { border-radius: calc(32 * var(--u)); } .app[data-aspect="video"] .k-disco { border-radius: calc(22 * var(--u)); }
 .quadrata .k-disco i, .app[data-aspect="canvas"] .k-disco i, .app[data-aspect="video"] .k-disco i { opacity: 0; scale: .6; }
-.quadrata .k-disco span, .app[data-aspect="canvas"] .k-disco span, .app[data-aspect="video"] .k-disco span { rotate: 0deg; opacity: 0; }
+.quadrata .k-disco span { rotate: 0deg; } .app[data-aspect="canvas"] .k-disco span, .app[data-aspect="video"] .k-disco span { rotate: 0deg; opacity: 0; }
 .quadrata .k-disco span > * { scale: 1; border-radius: calc(32 * var(--u)); }
 .quadrata .k-disco span::after { display: none; }
 .quadrata .k-braccio, .app[data-aspect="canvas"] .k-braccio, .app[data-aspect="video"] .k-braccio { opacity: 0; }
@@ -291,7 +291,7 @@ span.k-acceso { background: var(--secondary-container); color: var(--on-secondar
 .k-testo { padding: calc(10 * var(--u)) 0 calc(4 * var(--u)); text-align: center; font-weight: 600; flex: none; } .k-testo p { height: calc(30 * var(--u)); margin: 0 0 calc(2 * var(--u)); line-height: calc(30 * var(--u)); color: var(--on-surface-variant); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 calc(40 * var(--u)); } .k-testo .viva { opacity: 1; border-radius: calc(15 * var(--u)); background: var(--secondary-container); color: var(--on-secondary-container); }
 .k-coda-testa { display: flex; align-items: center; justify-content: space-between; height: calc(36 * var(--u)); flex: none; } .k-coda-testa b { font-size: calc(16 * var(--u)); font-weight: 600; } .k-coda-testa button { display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(14 * var(--u)); border-radius: calc(18 * var(--u)); font-weight: 600; } .k-coda-testa button:hover { background: var(--high); } .k-coda-testa svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
 .k-coda { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-flow: column wrap; } .app .k-coda .k-riga { height: calc(62 * var(--u)); background: none; border-radius: calc(16 * var(--u)); padding-left: calc(8 * var(--u)); } .app .k-coda .k-riga:hover { background: var(--high); } .k-coda .k-foto { width: calc(50 * var(--u)); height: calc(50 * var(--u)); } .k-coda .k-riga b { font-size: calc(14 * var(--u)); }
-.k-visual { width: 100%; height: calc(150 * var(--u)); flex: none; border-radius: calc(26 * var(--u)); margin-top: calc(8 * var(--u)); }
+.k-visual { object-fit: cover; width: 100%; height: calc(150 * var(--u)); flex: none; border-radius: calc(26 * var(--u)); margin-top: calc(8 * var(--u)); }
 /* Foglio dei testi sincronizzati, che sale dal basso con il manico M3 */
 .k-foglio { position: absolute; inset: 0; z-index: 8; background: #0008; backdrop-filter: blur(calc(2 * var(--u))); }
 .k-foglio[hidden], .k-sheet[hidden] { display: none; }
