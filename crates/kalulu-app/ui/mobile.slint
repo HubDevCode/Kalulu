@@ -74,7 +74,7 @@ export global Bars {
     out property <length> nav: 64px;
     out property <length> side: 12px;
     // C'è qualcosa da far suonare: altrimenti la pastiglia non serve.
-    out property <bool> on: Player.song.title != "";
+    out property <bool> on: Player.songs.length > 0;
     out property <length> all: root.nav + (root.on ? root.mini + root.gap : 0px) + Look.bottom;
 }
 

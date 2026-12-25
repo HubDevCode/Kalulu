@@ -240,6 +240,14 @@ fn il_dito() {
     assert!(!nav.get_expanded(), "chiudendolo si apre il player");
     // La musica d'esempio non si ferma: torna su da solo.
     phone.rest(1500);
+    // Fermata davvero, non resta niente a dire che non c'è musica.
+    let songs = player.get_songs();
+    player.set_songs(Default::default());
+    phone.rest(500);
+    phone.shot("mini-niente");
+    assert!(look.get_under() < 100.0, "senza musica il mini player c'è ancora");
+    player.set_songs(songs);
+    phone.rest(500);
 
     // Il mini player sale col dito e finisce da solo.
     nav.invoke_go(Page::Home);

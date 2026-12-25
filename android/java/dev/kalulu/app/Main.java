@@ -72,6 +72,8 @@ public final class Main extends NativeActivity {
 
     /** L'inclinazione, per la copertina 3D. */
     private Lean lean;
+    /** Il videoclip è a tutto schermo. */
+    private boolean turned;
 
     @Override
     protected void onStart() {
@@ -172,8 +174,11 @@ public final class Main extends NativeActivity {
                 icon(text);
                 return "ok";
             case "turn":
-                runOnUiThread(() -> setRequestedOrientation(text.isEmpty()
-                        ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+                runOnUiThread(() -> {
+                    turned = !text.isEmpty();
+                    setRequestedOrientation(turned
+                            ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                });
                 return "ok";
             case "tilt":
                 runOnUiThread(() -> {
@@ -263,6 +268,7 @@ public final class Main extends NativeActivity {
     /** Nasconde l'ora e le icone in cima, o le rimette. Scorrendo dal bordo tornano per un momento. */
     @SuppressWarnings("deprecation")
     private void bars(boolean hide) {
+        // Col video a tutto schermo se ne va anche la barra dei gesti.
         if (Build.VERSION.SDK_INT >= 30) {
             android.view.WindowInsetsController bars = getWindow().getInsetsController();
             if (bars == null) {
@@ -270,9 +276,9 @@ public final class Main extends NativeActivity {
             }
             if (hide) {
                 bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                bars.hide(android.view.WindowInsets.Type.statusBars());
+                bars.hide(turned ? android.view.WindowInsets.Type.systemBars() : android.view.WindowInsets.Type.statusBars());
             } else {
-                bars.show(android.view.WindowInsets.Type.statusBars());
+                bars.show(android.view.WindowInsets.Type.systemBars());
             }
             return;
         }
