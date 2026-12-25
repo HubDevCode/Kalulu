@@ -156,16 +156,6 @@ fn show(controls: &SystemMediaTransportControls, old: &State, new: &State, all: 
         controls.SetIsNextEnabled(any)?;
         controls.SetIsPreviousEnabled(any)?;
     }
-    if all || old.repeat != new.repeat {
-        controls.SetAutoRepeatMode(match new.repeat {
-            Repeat::Off => MediaPlaybackAutoRepeatMode::None,
-            Repeat::All => MediaPlaybackAutoRepeatMode::List,
-            Repeat::One => MediaPlaybackAutoRepeatMode::Track,
-        })?;
-    }
-    if all || old.queue.is_shuffled() != new.queue.is_shuffled() {
-        controls.SetShuffleEnabled(new.queue.is_shuffled())?;
-    }
     if all || old.song != new.song {
         let display = controls.DisplayUpdater()?;
         display.ClearAll()?;
@@ -181,6 +171,16 @@ fn show(controls: &SystemMediaTransportControls, old: &State, new: &State, all: 
             }
         }
         display.Update()?;
+    }
+    if all || old.repeat != new.repeat {
+        controls.SetAutoRepeatMode(match new.repeat {
+            Repeat::Off => MediaPlaybackAutoRepeatMode::None,
+            Repeat::All => MediaPlaybackAutoRepeatMode::List,
+            Repeat::One => MediaPlaybackAutoRepeatMode::Track,
+        })?;
+    }
+    if all || old.queue.is_shuffled() != new.queue.is_shuffled() {
+        controls.SetShuffleEnabled(new.queue.is_shuffled())?;
     }
     Ok(())
 }
@@ -249,8 +249,10 @@ mod tests {
         let mut queue = Queue::default();
         queue.set(vec![song.clone()], 0);
         let new = State { song: Some(song), queue: Arc::new(queue), duration_ms: 2000, playing: true, status: Status::Loading, ..Default::default() };
-        show(&controls, &State::default(), &new, true).unwrap();
+        let all = show(&controls, &State::default(), &new, true);
         assert_eq!(controls.PlaybackStatus().unwrap(), MediaPlaybackStatus::Playing);
         assert!(controls.IsNextEnabled().unwrap());
+        // Wine 11 accetta tutto fino a titolo e copertina: gli mancano ripetizione e ordine casuale.
+        all.unwrap();
     }
 }

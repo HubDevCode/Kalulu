@@ -75,6 +75,41 @@ fn collect(
 mod tests {
     use super::*;
 
+    /// Suona piano un tono e lo riascolta mentre esce. Da lanciare con un'uscita finta.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "suona sull'uscita di Windows"]
+    fn windows_hears_what_it_plays() {
+        use crate::output::{Output, SystemOutput};
+        let output = SystemOutput::open(None).unwrap();
+        let ring = output.ring().clone();
+        ring.set_volume(1.0);
+        ring.set_playing(true);
+        let (stop, stopped) = channel::<()>();
+        let playing = std::thread::spawn(move || {
+            let mut at = 0u32;
+            while stopped.try_recv().is_err() {
+                let n = ring.space().min(4800) as u32;
+                let tone = |i: u32| (i as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.2;
+                ring.write(&(at..at + n).map(|i| [tone(i); 2]).collect::<Vec<_>>());
+                at = (at + n) % 48_000;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        std::thread::sleep(Duration::from_millis(500));
+        let heard = record(&Source::System, 16_000, Duration::from_secs(2), |_| true);
+        let silence = record(&Source::Microphone, 16_000, Duration::from_secs(1), |_| false);
+        stop.send(()).unwrap();
+        playing.join().unwrap();
+        assert!(silence.unwrap().is_none());
+        let heard = heard.unwrap().unwrap();
+        assert_eq!(heard.len(), 32_000);
+        // Il tono passa per lo zero 880 volte al secondo.
+        let turns = heard[8_000..24_000].windows(2).filter(|p| (p[0] < 0) != (p[1] < 0)).count();
+        assert!((870..=890).contains(&turns), "{turns}");
+        assert!(output.ring().heard() > 48_000);
+    }
+
     /// Serve un nodo di prova che non suona: `KALULU_NODO=nome cargo test … -- --ignored`
     #[test]
     #[ignore = "usa PipeWire"]
