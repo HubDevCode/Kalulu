@@ -99,11 +99,11 @@ mod tests {
         for (id, artist, day) in [("a", "Marea", 3), ("b", "Nadir", 1), ("a", "Marea", 9)] {
             data.record_play(&song(id, artist), noon(2026, 2, day), 90_000, None).unwrap();
         }
-        let listen = Listen { title: "Altro".into(), artist: "Vera".into(), album: None, thumbnail: None, at: noon(2026, 2, 5) };
+        let listen = Listen { title: "More".into(), artist: "Vera".into(), album: None, thumbnail: None, at: noon(2026, 2, 5) };
         let diary = data.diary(noon(2026, 1, 1), noon(2026, 12, 1), &[listen]).unwrap();
         let days: Vec<&str> = diary.plays.iter().map(|p| p.day.as_str()).collect();
         assert_eq!(days, ["2026-02-01", "2026-02-03", "2026-02-05", "2026-02-09"]);
-        assert_eq!(diary.songs.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Brano b", "Brano a", "Altro"]);
+        assert_eq!(diary.songs.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Brano b", "Brano a", "More"]);
         assert!(diary.knows_before && diary.old_songs == HashSet::from([1]));
         assert!(diary.old_artists.contains("marea") && !diary.old_artists.contains("nadir"));
         assert!(diary.plays.iter().all(|p| p.hour.is_some()));

@@ -1,5 +1,6 @@
 //! Copertine animate, videoclip e filmati degli artisti.
 
+use kalulu_lang::{tr, trf};
 use super::pulse::Late;
 use super::*;
 use kalulu_player::film::{Film, Picture};
@@ -84,13 +85,13 @@ impl Reel {
         let reel = Self { url: clip.url.clone(), stop: Default::default(), paused: Default::default(), canvas: false };
         let (stop, paused) = (reel.stop.clone(), reel.paused.clone());
         std::thread::spawn(move || {
-            let played = source().ok_or_else(|| "non scaricato".to_owned()).and_then(|source| {
+            let played = source().ok_or_else(|| tr("not downloaded").to_owned()).and_then(|source| {
                 run(&source, &clip, side, &stop, &paused, show).map_err(|e| e.to_string())
             });
             if let Err(e) = played
                 && !stop.load(Relaxed)
             {
-                eprintln!("filmato: {e}");
+                eprintln!("clip: {e}");
                 failed();
             }
         });
@@ -221,7 +222,7 @@ pub(super) fn connect(app: &App) {
             let visuals = e.visuals.clone();
             work(move || visuals.clear(), |e, ()| {
                 e.show_motion_space();
-                e.toast("Spazio liberato");
+                e.toast(tr("Space freed"));
             });
         })
     });
@@ -353,13 +354,13 @@ impl Engine {
             }
             let problem = match found {
                 Ok(Some((clip, map))) => follow(&clip, &map, height, &beat, &stop).err().map(|e| {
-                    eprintln!("videoclip: {e}");
-                    "Non riesco ad aprire il videoclip"
+                    eprintln!("music video: {e}");
+                    tr("Couldn't open the music video")
                 }),
-                Ok(None) => Some("Nessun video musicale disponibile per questo brano"),
+                Ok(None) => Some(tr("No music video available for this song")),
                 Err(e) => {
-                    eprintln!("videoclip: {e}");
-                    Some("Non riesco a trovare il videoclip")
+                    eprintln!("music video: {e}");
+                    Some(tr("Couldn't find the music video"))
                 }
             };
             let Some(text) = problem.filter(|_| !stop.load(Relaxed)) else { return };
@@ -402,7 +403,7 @@ impl Engine {
 
     fn show_motion_space(&self) {
         let used = self.visuals.disk_used() / 1_000_000;
-        self.ui(|app| app.global::<Motion>().set_space(format!("{used} MB di filmati salvati").into()));
+        self.ui(|app| app.global::<Motion>().set_space(trf!("{used} MB of saved clips", used = used).into()));
     }
 
     /// Cerca il filmato del brano in ascolto, ma solo se la copertina si vede.
@@ -442,7 +443,7 @@ impl Engine {
         }
         .cloned();
         if state.pending.is_empty() && state.song.is_some() && self.asked_canvas.take() && state.backdrop().is_none() {
-            self.toast("Nessun Canvas disponibile per questo brano");
+            self.toast(tr("No Canvas available for this song"));
         }
         let player = app.global::<Player>();
         // Il posto si tiene solo finché un Canvas può ancora arrivare.

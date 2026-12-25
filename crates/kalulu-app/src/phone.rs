@@ -1,5 +1,6 @@
 //! Kalulu sul telefono: dove stanno i file, l'avvio, la scelta dei file e ciò che si passa alle altre app.
 
+use kalulu_lang::tr;
 use kalulu_phone::ask;
 use serde_json::{Value, json};
 use slint::ComponentHandle;
@@ -23,14 +24,14 @@ pub(crate) fn step_aside() {
 pub fn host(android: AndroidApp) {
     i_slint_backend_android_activity::host(android, |android| {
         if let Err(e) = run(android) {
-            eprintln!("Kalulu non parte: {e}");
+            eprintln!("Kalulu won't start: {e}");
         }
     });
 }
 
 /// Apre Kalulu e resta finché non si chiude davvero.
 fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
-    let home = android.internal_data_path().ok_or("Android non dà una cartella")?;
+    let home = android.internal_data_path().ok_or(tr("Android isn't giving a folder"))?;
     let cache = home.with_file_name("cache");
     std::fs::create_dir_all(&cache)?;
     // Il resto di Kalulu cerca le cartelle qui, come sul computer.
@@ -69,7 +70,7 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     let result = app.run();
     crate::close();
     if let Err(e) = result {
-        eprintln!("Kalulu si ferma: {e}");
+        eprintln!("Kalulu is stopping: {e}");
     }
     // Slint non riparte due volte nello stesso processo: la prossima volta se ne fa uno nuovo.
     std::process::exit(0)
@@ -150,10 +151,10 @@ fn folder(name: &str) -> Option<PathBuf> {
 
 /// Porta il file appena scritto dove si è scelto di salvarlo.
 pub fn deliver(path: &Path) -> Result<(), String> {
-    let place = PLACE.lock().unwrap().take().filter(|(p, _)| p == path).ok_or("il posto non c'è più")?;
+    let place = PLACE.lock().unwrap().take().filter(|(p, _)| p == path).ok_or(tr("the place is gone"))?;
     let done = ask("deliver", &json!({ "from": path, "to": place.1 }).to_string());
     std::fs::remove_file(path).ok();
-    if done.is_empty() { Err("Android non lo lascia scrivere".into()) } else { Ok(()) }
+    if done.is_empty() { Err(tr("Android won't let it be written").into()) } else { Ok(()) }
 }
 
 /// Un file di `condivisi` a un'altra app: quale lo sceglie chi usa il telefono.

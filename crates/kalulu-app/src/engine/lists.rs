@@ -1,5 +1,6 @@
 //! Menu, playlist, coda, scarichi e avvisi.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_core::{Duplicates, PlaylistError, Playlists, Undo as Change};
 use kalulu_files::downloads::State as Kept;
@@ -23,7 +24,7 @@ pub(super) fn connect(app: &App) {
                 return;
             }
             let removed = e.player.remove(vec![at.max(0) as usize]);
-            e.toast_with("Tolto dalla coda", "Annulla", move |e| {
+            e.toast_with(tr("Removed from the queue"), tr("Cancel"), move |e| {
                 if let Ok(removal) = removed.recv_timeout(Duration::from_secs(1)) {
                     e.player.restore(removal);
                 }
@@ -75,12 +76,12 @@ pub(super) fn connect(app: &App) {
 }
 
 pub(super) fn quantity(songs: usize) -> String {
-    if songs == 1 { "1 brano".into() } else { format!("{songs} brani") }
+    if songs == 1 { tr("1 song").into() } else { trf!("{songs} songs", songs = songs) }
 }
 
 fn size(bytes: u64) -> String {
     let mega = bytes as f64 / 1e6;
-    if mega >= 1000.0 { format!("{:.1} GB", mega / 1000.0).replace('.', ",") } else { format!("{mega:.0} MB") }
+    if mega >= 1000.0 { kalulu_lang::decimal(format!("{:.1} GB", mega / 1000.0)) } else { format!("{mega:.0} MB") }
 }
 
 /// L'indirizzo da mandare a qualcuno.
@@ -229,18 +230,18 @@ impl Engine {
                 }
             }),
             Action::PlayNext => self.gather(&item, |e, songs| {
-                e.toast(&format!("Dopo questo: {}", quantity(songs.len())));
+                e.toast(&trf!("After this one: {}", quantity(songs.len())));
                 e.deck.play_next(songs);
             }),
             Action::Enqueue => self.gather(&item, |e, songs| {
-                e.toast(&format!("In coda: {}", quantity(songs.len())));
+                e.toast(&trf!("Queued: {}", quantity(songs.len())));
                 e.deck.add_to_queue(songs);
             }),
             Action::Like => self.gather(&item, |e, songs| songs.first().into_iter().for_each(|s| e.like(s))),
             Action::Download => self.download(&item, &place),
             Action::Share => match address(&place).map(|a| self.shared(&place, a)) {
                 Some(address) => self.share(&item, address),
-                None => self.toast("Questo non ha un collegamento"),
+                None => self.toast(tr("This has no link")),
             },
             Action::Artist => {
                 let artists = match &found {
@@ -259,27 +260,27 @@ impl Engine {
             }
             Action::Pin => match found {
                 Some(found) if self.data.is_pinned(found.id()).unwrap_or(false) => {
-                    log("accesso rapido", self.home.unpin(found.id()));
-                    self.toast("Tolto dall'accesso rapido");
+                    log("quick access", self.home.unpin(found.id()));
+                    self.toast(tr("Removed from quick access"));
                 }
                 Some(found) => {
-                    log("accesso rapido", self.home.pin(&found));
-                    self.toast("Lo trovi in cima alla home");
+                    log("quick access", self.home.pin(&found));
+                    self.toast(tr("You'll find it at the top of home"));
                 }
-                None => self.toast("Le cose di Spotify non si possono fissare"),
+                None => self.toast(tr("Spotify items can't be pinned")),
             },
             Action::Hide if self.app.upgrade().is_some_and(|app| app.global::<Nav>().get_page() == Page::Library) => self.hide_from_library(&item),
             Action::Hide => {
                 let hidden = found.is_some_and(|f| filter::hide_from_home(&self.data, &f).unwrap_or(false));
                 self.home.contents_changed();
-                self.toast(if hidden { "Non comparirà più nella home" } else { "Si possono nascondere solo artisti e podcast" });
+                self.toast(if hidden { tr("It won't show on home anymore") } else { tr("Only artists and podcasts can be hidden") });
             }
             Action::BlockSong => {
                 let Some(song) = song else { return };
-                log("non mi piace", self.votes.set_disliked(&song, true));
+                log("dislike", self.votes.set_disliked(&song, true));
                 self.blocks_changed();
-                self.toast_with("Non te lo consiglio più", "Annulla", move |e| {
-                    log("non mi piace", e.votes.set_disliked(&song, false));
+                self.toast_with(tr("I won't recommend it again"), tr("Cancel"), move |e| {
+                    log("dislike", e.votes.set_disliked(&song, false));
                     e.blocks_changed();
                 });
             }
@@ -291,10 +292,10 @@ impl Engine {
                     _ => None,
                 };
                 let Some((id, name)) = artist else { return };
-                log("artista", filter::block_artist(&self.data, &Hidden { id: id.clone(), name: name.clone(), ..Default::default() }));
+                log("artist", filter::block_artist(&self.data, &Hidden { id: id.clone(), name: name.clone(), ..Default::default() }));
                 self.blocks_changed();
-                self.toast_with(&format!("Non ti consiglio più {name}"), "Annulla", move |e| {
-                    log("artista", filter::unblock_artist(&e.data, &id));
+                self.toast_with(&trf!("I won't recommend {name} again", name = name), tr("Cancel"), move |e| {
+                    log("artist", filter::unblock_artist(&e.data, &id));
                     e.blocks_changed();
                 });
             }
@@ -309,13 +310,13 @@ impl Engine {
                 let (Some(list), Some(song)) = (list, song) else { return };
                 let entries = self.data.playlist_songs(&list).unwrap_or_default();
                 if let Some(entry) = entries.iter().find(|e| e.song.id == song.id) {
-                    self.remove_from(list, vec![entry.entry], "Tolto dalla playlist".into());
+                    self.remove_from(list, vec![entry.entry], tr("Removed from the playlist").into());
                 }
             }
             Action::Export => self.export(&item),
             Action::Convert => {
                 let name = item.song.title.to_string();
-                self.toast("Cerco i brani su YouTube Music");
+                self.toast(tr("Looking for the songs on YouTube Music"));
                 self.gather(&item, move |e, songs| e.create_playlist(name, songs));
             }
             Action::Details => self.show_details(song),
@@ -349,7 +350,7 @@ impl Engine {
 
     pub(super) fn like(&self, song: &yt::Song) {
         let liked = !self.data.is_liked(&song.id).unwrap_or(false);
-        log("mi piace", self.votes.set_liked(song, liked));
+        log("likes", self.votes.set_liked(song, liked));
         if *self.playing.borrow() == song.id {
             self.ui(|app| app.global::<Player>().set_liked(liked));
             #[cfg(not(target_os = "android"))]
@@ -359,7 +360,7 @@ impl Engine {
             self.downloads.add(std::slice::from_ref(song));
         }
         self.load_library();
-        self.toast(if liked { "Aggiunto ai brani che ti piacciono" } else { "Tolto dai brani che ti piacciono" });
+        self.toast(if liked { tr("Added to your liked songs") } else { tr("Removed from your liked songs") });
     }
 
     pub(super) fn blocks_changed(&self) {
@@ -368,17 +369,17 @@ impl Engine {
 
     fn show_details(&self, song: Option<yt::Song>) {
         let Some(song) = song else { return };
-        let mut facts = vec![("Titolo", song.title.clone()), ("Artista", song.artist_names())];
+        let mut facts = vec![(tr("Title"), song.title.clone()), (tr("Artist"), song.artist_names())];
         let mut add = |name, value: Option<String>| facts.extend(value.filter(|v| !v.is_empty()).map(|v| (name, v)));
-        add("Album", song.album.as_ref().map(|a| a.name.clone()));
-        add("Durata", song.duration.map(|d| tone::clock(d.into())));
-        add("Ascolti", song.plays.clone());
+        add(tr("Album"), song.album.as_ref().map(|a| a.name.clone()));
+        add(tr("Duration"), song.duration.map(|d| tone::clock(d.into())));
+        add(tr("Plays"), song.plays.clone());
         let file = self.data.local_audio(&song.id).ok().flatten();
         if *self.playing.borrow() == song.id {
-            add("Qualità", self.state.borrow().quality.as_ref().map(|(kind, bits)| format!("{kind} · {} kbps", bits / 1000)));
+            add(tr("Quality"), self.state.borrow().quality.as_ref().map(|(kind, bits)| format!("{kind} · {} kbps", bits / 1000)));
         }
-        add("File", file.map(|f| f.path.display().to_string()));
-        add("Codice", Some(song.id));
+        add(tr("File"), file.map(|f| f.path.display().to_string()));
+        add(tr("Code"), Some(song.id));
         let facts = facts.into_iter().map(|(name, value)| Fact { name: name.into(), value: value.into() });
         self.ui(|app| {
             app.global::<Lists>().set_facts(list(facts.collect()));
@@ -405,7 +406,7 @@ impl Engine {
                 e.playlists_changed();
                 match result {
                     Ok(made) => done(e, made),
-                    Err(why) => e.toast(&format!("Non ci riesco: {why}")),
+                    Err(why) => e.toast(&trf!("That didn't work: {why}", why = why)),
                 }
             },
         );
@@ -413,7 +414,7 @@ impl Engine {
 
     /// Un avviso con cui tornare indietro.
     fn toast_undo(&self, text: &str, undo: Change) {
-        self.toast_with(text, "Annulla", move |e| {
+        self.toast_with(text, tr("Cancel"), move |e| {
             e.edit_playlists(move |p| p.undo(&undo), |e, ()| e.reopen());
         });
     }
@@ -434,10 +435,10 @@ impl Engine {
                 move |p| p.add(&id, &songs, Duplicates::Skip, |_, _| true),
                 move |e, added| {
                     if added.entries.is_empty() {
-                        return e.toast(&format!("In {name} c'è già"));
+                        return e.toast(&trf!("It's already in {name}", name = name));
                     }
-                    let wait = if added.waiting > 0 { ", su YouTube appena torna la rete" } else { "" };
-                    e.toast_undo(&format!("Aggiunto a {name}: {}{wait}", quantity(added.entries.len())), added.undo());
+                    let wait = if added.waiting > 0 { tr(", on YouTube as soon as the network is back") } else { "" };
+                    e.toast_undo(&trf!("Added to {name}: {}{wait}", name = name, quantity(added.entries.len()), wait = wait), added.undo());
                 },
             );
         });
@@ -463,11 +464,11 @@ impl Engine {
             move |p| p.delete(&id),
             |e, ()| match kept {
                 // Da YouTube non si torna indietro.
-                Some(kept) if kept.remote_id.is_none() => e.toast_with("Playlist eliminata", "Annulla", move |e| {
+                Some(kept) if kept.remote_id.is_none() => e.toast_with(tr("Playlist deleted"), tr("Cancel"), move |e| {
                     log("playlist", e.data.put_playlist(&kept, Some(&songs)));
                     e.playlists_changed();
                 }),
-                _ => e.toast("Playlist eliminata"),
+                _ => e.toast(tr("Playlist deleted")),
             },
         );
     }
@@ -507,7 +508,7 @@ impl Engine {
             } else {
                 aliases.rename(&artist.id, &now, name);
             }
-            log("nome dell'artista", self.data.set_aliases(&aliases));
+            log("artist name", self.data.set_aliases(&aliases));
             aliases.resolve(Some(&artist.id), &artist.title)
         };
         self.ui(|app| {
@@ -521,7 +522,7 @@ impl Engine {
         self.show_cells();
         self.show_songs();
         self.home.contents_changed();
-        self.toast(if name.is_empty() { "Rimesso il nome vero" } else { "Nome cambiato" });
+        self.toast(if name.is_empty() { tr("Original name restored") } else { tr("Name changed") });
     }
 
     pub(super) fn playlists_changed(&self) {
@@ -542,17 +543,17 @@ impl Engine {
         {
             if self.downloads.state(&song.id) == Kept::None {
                 self.downloads.add(std::slice::from_ref(song));
-                self.toast("Lo scarico");
+                self.toast(tr("Downloading it"));
             } else {
                 self.downloads.remove(&song.id);
-                self.toast("Scarico tolto");
+                self.toast(tr("Download removed"));
             }
             return;
         }
         if let Place::Track(_) = place {
             return self.gather(item, |e, songs| {
                 e.downloads.add(&songs);
-                e.toast("Lo scarico");
+                e.toast(tr("Downloading it"));
             });
         }
         self.keep(place, &item.song.title);
@@ -562,7 +563,7 @@ impl Engine {
         if let Place::Spotify(source, _) = place {
             let (all, source, title) = (self.spotify_downloads.clone(), source.clone(), title.to_owned());
             let kept = all.is_kept(&source);
-            self.toast(if kept { "Scarichi tolti" } else { "Cerco i brani e li scarico" });
+            self.toast(if kept { tr("Downloads removed") } else { tr("Finding the songs and downloading them") });
             return work(
                 move || {
                     if kept {
@@ -582,12 +583,12 @@ impl Engine {
         if self.downloads.is_kept(&id) {
             self.downloads.drop_list(&id);
             self.show_kept();
-            return self.toast("Scarichi tolti");
+            return self.toast(tr("Downloads removed"));
         }
         self.gather_place(place.clone(), move |e, songs| {
             e.downloads.keep_list(&id, &title, &songs);
             e.show_kept();
-            e.toast(&format!("Scarico {}", quantity(songs.len())));
+            e.toast(&trf!("Downloading {}", quantity(songs.len())));
         });
     }
 
@@ -685,8 +686,8 @@ mod tests {
     }
 
     #[test]
-    fn sizes_and_quantities_are_in_italian() {
-        assert_eq!([size(4_200_000), size(2_340_000_000)], ["4 MB", "2,3 GB"]);
-        assert_eq!([quantity(1), quantity(3)], ["1 brano", "3 brani"]);
+    fn sizes_and_quantities_in_words() {
+        assert_eq!([size(4_200_000), size(2_340_000_000)], ["4 MB", "2.3 GB"]);
+        assert_eq!([quantity(1), quantity(3)], ["1 song", "3 songs"]);
     }
 }

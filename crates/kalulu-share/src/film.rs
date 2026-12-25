@@ -1,6 +1,7 @@
 //! Gli stili dei video, fotogramma per fotogramma. Si muovono nello spazio del racconto dell'anno; il primo
 //! fotogramma è già completo, perché è quello che si vede nelle anteprime delle chat.
 
+use kalulu_lang::mark;
 use crate::pages::{cassette_svg, gleam, grooves, reel_svg};
 use crate::pulse::{BANDS, FPS, Pulse};
 use crate::sheet::{Area, Sheet, clock, soften};
@@ -52,18 +53,18 @@ const fn film(name: &'static str, need: Need, back: bool, play: fn(&mut Film, &m
 
 pub const FILMS: [FilmStyle; 13] = [
     FilmStyle { sized: false, ..film("Canvas", Need::Clip, false, canvas) },
-    film("Vinile", Need::Nothing, true, vinyl),
-    film("Copertina 3D", Need::Nothing, true, card),
-    FilmStyle { sized: false, ..film("Testo", Need::Words, true, verses) },
-    FilmStyle { sized: false, ..film("Parole", Need::Words, false, words) },
-    film("Forme", Need::Nothing, false, shapes),
+    film(mark("Vinyl"), Need::Nothing, true, vinyl),
+    film(mark("3D cover"), Need::Nothing, true, card),
+    FilmStyle { sized: false, ..film(mark("Lyrics"), Need::Words, true, verses) },
+    FilmStyle { sized: false, ..film(mark("Words"), Need::Words, false, words) },
+    film(mark("Shapes"), Need::Nothing, false, shapes),
     FilmStyle { titled: true, ..film("Tunnel", Need::Nothing, false, tunnel) },
-    film("Giostra", Need::Nothing, true, carousel),
-    film("Cassetta", Need::Nothing, true, cassette),
-    film("Spettro", Need::Nothing, true, spectrum),
-    film("Cornice", Need::Clip, true, frame),
-    film("Busta", Need::Nothing, true, sleeve),
-    film("Pioggia", Need::Nothing, true, rain),
+    film(mark("Carousel"), Need::Nothing, true, carousel),
+    film(mark("Cassette"), Need::Nothing, true, cassette),
+    film(mark("Spectrum"), Need::Nothing, true, spectrum),
+    film(mark("Frame"), Need::Clip, true, frame),
+    film(mark("Envelope"), Need::Nothing, true, sleeve),
+    film(mark("Rain"), Need::Nothing, true, rain),
 ];
 
 /// Un filmato che fa da scena, già sul disco.
@@ -83,7 +84,7 @@ struct Moving {
 
 impl Moving {
     fn open(clip: &Clip, side: u32) -> Option<Self> {
-        let reader = Reader::open(clip.0.to_str()?, &[], side).map_err(|e| eprintln!("filmato: {e}")).ok()?;
+        let reader = Reader::open(clip.0.to_str()?, &[], side).map_err(|e| eprintln!("clip: {e}")).ok()?;
         Some(Self { reader, now: None, next: None, base: 0, asked: 0, last: 0 })
     }
 

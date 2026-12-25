@@ -1,5 +1,6 @@
 //! Una diretta: i suoi pezzi letti uno dopo l'altro, come un file senza fine.
 
+use kalulu_lang::{tr, trf};
 use crate::hls::{Master, Media, Segment};
 use crate::media::Failure;
 use crate::player::Tracking;
@@ -107,7 +108,7 @@ impl Source {
                 Ok(bytes) => return Ok(bytes),
                 Err(ureq::Error::StatusCode(403 | 410)) => return Err(Failure::Forbidden),
                 Err(ureq::Error::StatusCode(code)) if attempt >= ATTEMPTS => {
-                    return Err(Failure::Other(format!("la diretta ha risposto {code}")));
+                    return Err(Failure::Other(trf!("the live stream answered {code}", code = code)));
                 }
                 Err(e) if attempt >= ATTEMPTS => return Err(Failure::Network(e.to_string())),
                 Err(_) => {}
@@ -125,7 +126,7 @@ impl Source {
 }
 
 fn broken() -> Failure {
-    Failure::Other("la playlist della diretta non si legge".into())
+    Failure::Other(tr("the live stream's playlist can't be read").into())
 }
 
 impl LiveReader {

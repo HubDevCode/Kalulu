@@ -95,10 +95,15 @@ fn painter(busy: Arc<AtomicBool>) -> Sender<Job> {
     sender
 }
 
-pub(super) fn connect(app: &App) {
+pub(super) fn name_scenes(app: &App) {
     let show = app.global::<Show>();
-    show.set_styles(list(STYLES.map(SharedString::from).to_vec()));
-    show.set_palettes(list(PALETTES.map(SharedString::from).to_vec()));
+    show.set_styles(list(STYLES.map(|s| tr(s).into()).to_vec()));
+    show.set_palettes(list(PALETTES.map(|s| tr(s).into()).to_vec()));
+}
+
+pub(super) fn connect(app: &App) {
+    name_scenes(app);
+    let show = app.global::<Show>();
     show.on_room(|w, h| {
         with(|e| {
             e.theatre.room.set((w, h));

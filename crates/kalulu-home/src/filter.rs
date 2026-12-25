@@ -404,7 +404,7 @@ mod tests {
         .unwrap();
         let filter = Filter::load(&data, Options::default()).unwrap();
         let blocked = |id, artist, name| filter.blocks_song(&song(id, artist, name));
-        assert!(blocked("a", Some("UC1"), "Altro"));
+        assert!(blocked("a", Some("UC1"), "More"));
         assert!(blocked("a", None, " MUSE "));
         assert!(
             !blocked("a", Some("UC2"), "Muse"),

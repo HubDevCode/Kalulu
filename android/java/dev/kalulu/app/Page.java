@@ -58,7 +58,7 @@ final class Page {
             public boolean onRenderProcessGone(WebView from, RenderProcessGoneDetail why) {
                 if (from == view) {
                     close();
-                    Bridge.say("page", "{\"error\":\"la pagina si è chiusa\"}");
+                    Bridge.say("page", "{\"error\":\"the page closed\"}");
                 }
                 return true;
             }
@@ -68,7 +68,7 @@ final class Page {
 
     static void run(String script) {
         if (view == null) {
-            Bridge.say("page", "{\"error\":\"nessuna pagina\"}");
+            Bridge.say("page", "{\"error\":\"no page\"}");
         } else if (!loaded) {
             waiting.add(script);
         } else {

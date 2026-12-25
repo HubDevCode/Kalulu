@@ -1,6 +1,7 @@
 //! Scrive un filmato mp4: H.264 e AAC, con gli encoder che ci sono. Sul telefono l'H.264 lo fa il suo
 //! processore video (MediaCodec), su Linux quello che offre la FFmpeg del sistema, su Windows x264.
 
+use kalulu_lang::tr;
 use crate::decoder::{EOF, Error, RATE, ff, message};
 use kalulu_dj::Frame;
 use std::ffi::{CStr, CString, c_int};
@@ -103,7 +104,7 @@ unsafe fn sounder() -> Result<*mut ff::AVCodecContext, Error> {
     unsafe {
         let codec = ff::avcodec_find_encoder_by_name(c"aac".as_ptr());
         if codec.is_null() {
-            return Err(Error::Decode("manca l'encoder AAC".into()));
+            return Err(Error::Decode(tr("the AAC encoder is missing").into()));
         }
         let mut context = ff::avcodec_alloc_context3(codec);
         let c = context.as_mut().ok_or_else(missing)?;
@@ -136,14 +137,14 @@ impl Writer {
             heard: 0,
             waiting: Vec::new(),
         };
-        let place = CString::new(path.to_string_lossy().as_bytes()).map_err(|_| Error::Decode("percorso non valido".into()))?;
+        let place = CString::new(path.to_string_lossy().as_bytes()).map_err(|_| Error::Decode(tr("invalid path").into()))?;
         // SAFETY: tutto ciò che si crea resta in `w`, che lo libera anche se qualcosa fallisce.
         unsafe {
             ff::av_log_set_level(ff::AV_LOG_FATAL as c_int);
             // Quasi tutti vogliono il colore intrecciato, qualcuno solo separato.
             let layouts = [ff::AVPixelFormat_AV_PIX_FMT_NV12, ff::AVPixelFormat_AV_PIX_FMT_YUV420P];
             let ready = ENCODERS.iter().find_map(|name| layouts.iter().find_map(|layout| encoder(name, *layout, size)));
-            w.video = ready.ok_or_else(|| Error::Decode("qui non c'è un encoder H.264".into()))?;
+            w.video = ready.ok_or_else(|| Error::Decode(tr("there's no H.264 encoder here").into()))?;
             w.audio = sounder()?;
             check(ff::avformat_alloc_output_context2(&mut w.format, ptr::null(), c"mp4".as_ptr(), place.as_ptr()))?;
             for codec in [w.video, w.audio] {
@@ -248,7 +249,7 @@ impl Writer {
                 loop {
                     match ff::avcodec_receive_packet(codec, self.packet) {
                         EOF if frame.is_null() => return Ok(()),
-                        EOF => return Err(Error::Decode("l'encoder si è fermato prima della fine".into())),
+                        EOF => return Err(Error::Decode(tr("the encoder stopped before the end").into())),
                         AGAIN => break,
                         code => check(code)?,
                     }
@@ -296,7 +297,7 @@ impl Writer {
                 }
             }
         }
-        Err(Error::Decode("l'encoder non finisce".into()))
+        Err(Error::Decode(tr("the encoder won't finish").into()))
     }
 
     /// Scrive ciò che resta e chiude il file.
@@ -343,7 +344,7 @@ mod tests {
         let file = tempfile::Builder::new().suffix(".mp4").tempfile().unwrap();
         let size = Size { width: 180, height: 320, rate: 30 };
         let Ok(mut writer) = Writer::create(file.path(), size) else {
-            return eprintln!("qui non c'è un encoder H.264");
+            return eprintln!("there's no H.264 encoder here");
         };
         for n in 0..45u32 {
             let shade = if n < 15 { [220, 30, 30, 255] } else { [30, 30, 220, 255] };

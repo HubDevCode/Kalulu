@@ -1,12 +1,13 @@
 //! Contenuti, privacy, spazio, copie e informazioni.
 
+use kalulu_lang::{mark, tr, trf};
 use super::*;
 use kalulu_home::filter;
 
 /// Lingue e paesi dei contenuti di YouTube Music. Vuoto è quello del sistema.
 const LANGUAGES: [(&str, &str); 14] = [
-    ("", "Predefinita del sistema"),
-    ("it", "Italiano"),
+    ("", mark("System default")),
+    ("it", mark("Italian")),
     ("en", "English"),
     ("es", "Español"),
     ("fr", "Français"),
@@ -21,38 +22,38 @@ const LANGUAGES: [(&str, &str); 14] = [
     ("ko", "한국어"),
 ];
 const COUNTRIES: [(&str, &str); 24] = [
-    ("", "Predefinito del sistema"),
-    ("IT", "Italia"),
+    ("", mark("System default")),
+    ("IT", mark("Italy")),
     ("AR", "Argentina"),
     ("AU", "Australia"),
-    ("AT", "Austria"),
-    ("BE", "Belgio"),
-    ("BR", "Brasile"),
-    ("CA", "Canada"),
-    ("KR", "Corea del Sud"),
-    ("FR", "Francia"),
-    ("DE", "Germania"),
-    ("JP", "Giappone"),
+    ("AT", mark("Austria")),
+    ("BE", mark("Belgium")),
+    ("BR", mark("Brazil")),
+    ("CA", mark("Canada")),
+    ("KR", mark("South Korea")),
+    ("FR", mark("France")),
+    ("DE", mark("Germany")),
+    ("JP", mark("Japan")),
     ("IN", "India"),
-    ("IE", "Irlanda"),
-    ("MX", "Messico"),
-    ("NL", "Paesi Bassi"),
-    ("PL", "Polonia"),
-    ("PT", "Portogallo"),
-    ("GB", "Regno Unito"),
-    ("RO", "Romania"),
-    ("ES", "Spagna"),
-    ("US", "Stati Uniti"),
-    ("CH", "Svizzera"),
-    ("TR", "Turchia"),
+    ("IE", mark("Ireland")),
+    ("MX", mark("Mexico")),
+    ("NL", mark("Netherlands")),
+    ("PL", mark("Poland")),
+    ("PT", mark("Portugal")),
+    ("GB", mark("United Kingdom")),
+    ("RO", mark("Romania")),
+    ("ES", mark("Spain")),
+    ("US", mark("United States")),
+    ("CH", mark("Switzerland")),
+    ("TR", mark("Turkey")),
 ];
 /// Limiti in MB; l'ultimo vuol dire nessun limite.
 const LIMITS: [u32; 8] = [0, 256, 512, 1024, 2048, 4096, 8192, u32::MAX];
 
 fn limit_name(mb: u32) -> String {
     match mb {
-        0 => "Disattivata".into(),
-        u32::MAX => "Illimitata".into(),
+        0 => tr("Off").into(),
+        u32::MAX => tr("Unlimited").into(),
         mb if mb >= 1024 => format!("{} GB", mb / 1024),
         mb => format!("{mb} MB"),
     }
@@ -60,7 +61,7 @@ fn limit_name(mb: u32) -> String {
 
 fn weight(bytes: u64) -> String {
     let mb = bytes as f64 / f64::from(1 << 20);
-    if mb >= 1024.0 { format!("{:.1} GB", mb / 1024.0).replace('.', ",") } else { format!("{mb:.0} MB") }
+    if mb >= 1024.0 { kalulu_lang::decimal(format!("{:.1} GB", mb / 1024.0)) } else { format!("{mb:.0} MB") }
 }
 
 /// Una scelta di spazio. Ridurla sotto a quanto è già occupato cancella: si fa solo dicendolo.
@@ -68,7 +69,7 @@ fn limit_row(id: &str, title: &str, now: u32, from: usize, used: u64, set: impl 
     let names: Vec<String> = LIMITS[from..].iter().map(|l| limit_name(*l)).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let at = LIMITS[from..].iter().position(|l| *l == now).unwrap_or(0) as i32;
-    let note = format!("In uso: {}. Se scegli meno dello spazio in uso si tolgono i file più vecchi", weight(used));
+    let note = trf!("In use: {}. If you pick less than the space in use, the oldest files are removed", weight(used));
     Row::pick(id, title, &note, &names, at, move |e, i| set(e, LIMITS[(from + i).min(LIMITS.len() - 1)]))
 }
 
@@ -100,39 +101,40 @@ impl Engine {
             e.choose(|s| change(&mut s.choices, on));
             e.load_library();
         };
-        page("content", "Contenuti", "", vec![
-            group("Account", vec![Row::widget("w:accounts", "Account Spotify e YouTube Music", "Accedi, esci, cambia account")]),
-            group("Lingua e area geografica", vec![
-                Row::pick("content-language", "Lingua dei contenuti predefinita", "", &LANGUAGES.map(|l| l.1), place(&LANGUAGES, &c.language), |e, i| e.relocate(|c| c.language = LANGUAGES[i.min(LANGUAGES.len() - 1)].0.into())),
-                Row::pick("content-country", "Paese predefinito", "", &COUNTRIES.map(|l| l.1), place(&COUNTRIES, &c.country), |e, i| e.relocate(|c| c.country = COUNTRIES[i.min(COUNTRIES.len() - 1)].0.into())),
+        page("content", tr("Content"), "", vec![
+            group(tr("Account"), vec![Row::widget("w:accounts", tr("Spotify and YouTube Music accounts"), tr("Sign in, sign out, switch account"))]),
+            group(tr("Language and region"), vec![
+                Row::pick("app-language", tr("App language"), "", &kalulu_lang::all().map(|l| l.1).collect::<Vec<_>>(), kalulu_lang::all().position(|l| l.0 == kalulu_lang::chosen()).unwrap_or(0) as i32, |e, i| e.change_language(i)),
+                Row::pick("content-language", tr("Default content language"), "", &LANGUAGES.map(|l| tr(l.1)), place(&LANGUAGES, &c.language), |e, i| e.relocate(|c| c.language = LANGUAGES[i.min(LANGUAGES.len() - 1)].0.into())),
+                Row::pick("content-country", tr("Default country"), "", &COUNTRIES.map(|l| tr(l.1)), place(&COUNTRIES, &c.country), |e, i| e.relocate(|c| c.country = COUNTRIES[i.min(COUNTRIES.len() - 1)].0.into())),
             ]),
-            group("Filtri dei contenuti", vec![
-                Row::action("library-hidden", "Mostra di nuovo ciò che hai nascosto dalla libreria", "", |e| e.show_hidden_cells()),
-                Row::toggle("hide-explicit", "Nascondi contenuti espliciti", "Nascondi i brani espliciti da navigazione, ricerca e riproduzione", f.hide_explicit, |s, on| s.choices.filter.hide_explicit = on).when(!f.explicit_only),
-                Row::toggle("explicit-only", "Solo brani espliciti", "Nascondi i brani non contrassegnati come espliciti", f.explicit_only, |s, on| s.choices.filter.explicit_only = on).when(!f.hide_explicit),
-                Row::toggle("hide-ai", "Nascondi la musica generata dall'IA", "Usa un elenco pubblico di artisti riconosciuti", f.hide_ai_music, |s, on| s.choices.filter.hide_ai_music = on),
-                Row::toggle("hide-videos", "Nascondi brani video", "Nascondi la versione video dei brani nella ricerca e nelle playlist", f.hide_videos, |s, on| s.choices.filter.hide_videos = on),
-                Row::toggle("hide-other", "Nascondi video non musicali", "Mantieni i video musicali ufficiali e nascondi gli altri contenuti video, come vlog e trailer", f.hide_other_videos, |s, on| s.choices.filter.hide_other_videos = on),
-                Row::toggle("hide-short", "Nascondi i brani brevi", "Nascondi anteprime, audio degli Shorts e altri brani più brevi della durata impostata", f.hide_short_songs, |s, on| s.choices.filter.hide_short_songs = on),
-                Row::slider("shortest", "Durata minima dei brani", "", f.shortest_song as f32, 30.0, (15.0, 180.0, 5.0), format!("{} s", f.shortest_song), |s, v| s.choices.filter.shortest_song = v as u32).when(f.hide_short_songs),
-                Row::toggle("hide-podcasts", "Nascondi podcast", "Nascondi podcast ed episodi durante l'esplorazione, la ricerca e la riproduzione", f.hide_podcasts, |s, on| s.choices.filter.hide_podcasts = on),
+            group(tr("Content filters"), vec![
+                Row::action("library-hidden", tr("Show what you hid from the library again"), "", |e| e.show_hidden_cells()),
+                Row::toggle("hide-explicit", tr("Hide explicit content"), tr("Hide explicit songs from browsing, search and playback"), f.hide_explicit, |s, on| s.choices.filter.hide_explicit = on).when(!f.explicit_only),
+                Row::toggle("explicit-only", tr("Explicit songs only"), tr("Hide songs not marked as explicit"), f.explicit_only, |s, on| s.choices.filter.explicit_only = on).when(!f.hide_explicit),
+                Row::toggle("hide-ai", tr("Hide AI-generated music"), tr("Uses a public list of known artists"), f.hide_ai_music, |s, on| s.choices.filter.hide_ai_music = on),
+                Row::toggle("hide-videos", tr("Hide video songs"), tr("Hide the video version of songs in search and playlists"), f.hide_videos, |s, on| s.choices.filter.hide_videos = on),
+                Row::toggle("hide-other", tr("Hide non-music videos"), tr("Keep official music videos and hide other video content, such as vlogs and trailers"), f.hide_other_videos, |s, on| s.choices.filter.hide_other_videos = on),
+                Row::toggle("hide-short", tr("Hide short songs"), tr("Hide previews, Shorts audio and other songs shorter than the chosen length"), f.hide_short_songs, |s, on| s.choices.filter.hide_short_songs = on),
+                Row::slider("shortest", tr("Minimum song length"), "", f.shortest_song as f32, 30.0, (15.0, 180.0, 5.0), format!("{} s", f.shortest_song), |s, v| s.choices.filter.shortest_song = v as u32).when(f.hide_short_songs),
+                Row::toggle("hide-podcasts", tr("Hide podcasts"), tr("Hide podcasts and episodes while browsing, searching and playing"), f.hide_podcasts, |s, on| s.choices.filter.hide_podcasts = on),
             ]),
-            group("Condividi", vec![Row::choice(
+            group(tr("Share"), vec![Row::choice(
                 "song-link",
-                "Link brano",
-                "song.link apre una pagina con il brano su altri servizi musicali. Gli episodi podcast usano sempre YouTube Music",
+                tr("Song links"),
+                tr("song.link opens a page with the song on other music services. Podcast episodes always use YouTube Music"),
                 &["YouTube Music", "song.link"],
                 i32::from(c.song_link),
                 |s, i| s.choices.song_link = i == 1,
             )]),
-            noted("Playlist automatiche", "Le playlist che Kalulu mostra da solo nella libreria.", vec![
-                Row::switch("show-liked", "Brani che ti piacciono", "", c.show_liked, move |e, on| playlists(e, |c, on| c.show_liked = on, on)),
-                Row::switch("show-downloaded", "Brani scaricati", "", c.show_downloaded, move |e, on| playlists(e, |c, on| c.show_downloaded = on, on)),
-                Row::switch("show-top", "La mia top 100", "", c.show_top, move |e, on| playlists(e, |c, on| c.show_top = on, on)),
-                Row::switch("show-cached", "Cache", "I brani già sentiti, pronti da riascoltare", c.show_cached, move |e, on| playlists(e, |c, on| c.show_cached = on, on)),
-                Row::switch("show-uploaded", "Caricati", "I brani che hai caricato su YouTube Music", c.show_uploaded, move |e, on| playlists(e, |c, on| c.show_uploaded = on, on)),
+            noted(tr("Automatic playlists"), tr("The playlists Kalulu shows in your library by itself."), vec![
+                Row::switch("show-liked", tr("Liked songs"), "", c.show_liked, move |e, on| playlists(e, |c, on| c.show_liked = on, on)),
+                Row::switch("show-downloaded", tr("Downloaded songs"), "", c.show_downloaded, move |e, on| playlists(e, |c, on| c.show_downloaded = on, on)),
+                Row::switch("show-top", tr("My top 100"), "", c.show_top, move |e, on| playlists(e, |c, on| c.show_top = on, on)),
+                Row::switch("show-cached", tr("Cache"), tr("Songs you've already heard, ready to play again"), c.show_cached, move |e, on| playlists(e, |c, on| c.show_cached = on, on)),
+                Row::switch("show-uploaded", tr("Uploaded"), tr("Songs you uploaded to YouTube Music"), c.show_uploaded, move |e, on| playlists(e, |c, on| c.show_uploaded = on, on)),
             ]),
-            noted("Sezioni Home", "Scegli quali sezioni far apparire nella pagina iniziale.", sections.collect::<Vec<_>>()),
+            noted(tr("Home sections"), tr("Choose which sections show on the home page."), sections.collect::<Vec<_>>()),
         ])
     }
 
@@ -150,31 +152,31 @@ impl Engine {
         let artists = filter::blocked_artists(&self.data).unwrap_or_default();
         let hidden = filter::hidden_items(&self.data).unwrap_or_default();
         let count = |n: usize| if n == 0 { String::new() } else { n.to_string() };
-        let main = page("privacy", "Privacy", "", vec![
-            group("Cronologia di ascolto", vec![
-                Row::toggle("pause-history", "Sospendi la cronologia di ascolto", "I brani non finiscono in cronologia e statistiche", c.pause_history, |s, on| s.choices.pause_history = on),
-                Row::slider("history-seconds", "Durata cronologia", "Tempo di riproduzione minimo prima di salvare nella cronologia", c.history_seconds as f32, 30.0, (5.0, 60.0, 5.0), format!("{} secondi", c.history_seconds), |s, v| s.choices.history_seconds = v as u32),
-                Row::toggle("report", "Racconta gli ascolti a YouTube Music", "Con l'account collegato i consigli seguono i tuoi gusti", c.report, |s, on| s.choices.report = on),
-                Row::action("clear-history", "Cancella cronologia di ascolto", "", |e| {
+        let main = page("privacy", tr("Privacy"), "", vec![
+            group(tr("Listening history"), vec![
+                Row::toggle("pause-history", tr("Pause listening history"), tr("Songs don't go into history and statistics"), c.pause_history, |s, on| s.choices.pause_history = on),
+                Row::slider("history-seconds", tr("History threshold"), tr("Minimum playback time before saving to history"), c.history_seconds as f32, 30.0, (5.0, 60.0, 5.0), trf!("{} seconds", c.history_seconds), |s, v| s.choices.history_seconds = v as u32),
+                Row::toggle("report", tr("Report plays to YouTube Music"), tr("With your account connected, recommendations follow your taste"), c.report, |s, on| s.choices.report = on),
+                Row::action("clear-history", tr("Clear listening history"), "", |e| {
                     let done = log("cronologia", e.data.clear_history()).is_some();
-                    e.toast(if done { "Cronologia cancellata" } else { "Non riesco a cancellare la cronologia" });
+                    e.toast(if done { tr("History cleared") } else { tr("Couldn't clear the history") });
                 })
-                .asks("Questa azione rimuove tutta la cronologia da questo computer e non può essere annullata."),
+                .asks(tr("This removes all history from this computer and can't be undone.")),
             ]),
-            group("Cronologia ricerche", vec![
-                Row::toggle("pause-searches", "Sospendi cronologia ricerche", "", c.pause_searches, |s, on| s.choices.pause_searches = on),
-                Row::toggle("hide-searches", "Nascondi «Dalle ricerche recenti»", "", c.hide_searches, |s, on| s.choices.hide_searches = on),
-                Row::action("clear-searches", "Cancella cronologia ricerche", "Rimuovi le ricerche salvate da questo dispositivo", |e| {
+            group(tr("Search history"), vec![
+                Row::toggle("pause-searches", tr("Pause search history"), "", c.pause_searches, |s, on| s.choices.pause_searches = on),
+                Row::toggle("hide-searches", tr("Hide “From recent searches”"), "", c.hide_searches, |s, on| s.choices.hide_searches = on),
+                Row::action("clear-searches", tr("Clear search history"), tr("Remove saved searches from this device"), |e| {
                     let done = log("ricerche", e.data.forget_search(None)).is_some();
                     e.ui(|app| app.global::<Catalog>().set_suggestions(ModelRc::default()));
-                    e.toast(if done { "Ricerche cancellate" } else { "Non riesco a cancellare le ricerche" });
+                    e.toast(if done { tr("Searches cleared") } else { tr("Couldn't clear the searches") });
                 })
-                .asks("Questa azione rimuove tutte le ricerche salvate e non può essere annullata."),
+                .asks(tr("This removes all saved searches and can't be undone.")),
             ]),
-            group("Elenchi bloccati", vec![
-                Row::link("blocked-songs", "Brani bloccati", "Ripristina i brani contrassegnati con «Non mi piace» o bloccati").shows(count(songs.len())),
-                Row::link("blocked-artists", "Artisti bloccati", "Artisti esclusi da code, consigli e statistiche").shows(count(artists.len())),
-                Row::link("hidden-home", "Nascosto dalla Home", "Mostra nuovamente artisti e podcast nascosti dalla Home").shows(count(hidden.len())),
+            group(tr("Blocklists"), vec![
+                Row::link("blocked-songs", tr("Blocked songs"), tr("Restore songs marked “Don't like” or blocked")).shows(count(songs.len())),
+                Row::link("blocked-artists", tr("Blocked artists"), tr("Artists left out of queues, recommendations and statistics")).shows(count(artists.len())),
+                Row::link("hidden-home", tr("Hidden from Home"), tr("Show artists and podcasts hidden from Home again")).shows(count(hidden.len())),
             ]),
         ]);
         let back = |id: String, name: &str, note: &str, free: fn(&Data, &str) -> kalulu_data::Result<()>, done: &'static str| {
@@ -186,16 +188,16 @@ impl Engine {
         };
         let list = |rows: Vec<Row>| {
             let empty = rows.is_empty();
-            vec![group("", if empty { vec![Row::info("Non c'è niente", "")] } else { rows })]
+            vec![group("", if empty { vec![Row::info(tr("There's nothing here"), "")] } else { rows })]
         };
-        let songs = songs.into_iter().map(|s| back(s.id.clone(), &s.title, &format!("{} · tocca per sbloccare", s.artist_names()), filter::unblock_song, "Brano sbloccato"));
-        let artists = artists.into_iter().map(|a| back(a.id, &a.name, "Tocca per sbloccare", filter::unblock_artist, "Artista sbloccato"));
-        let hidden = hidden.into_iter().map(|h| back(h.id, &h.name, "Mostra nella Home", filter::show_in_home, "Torna nella Home"));
+        let songs = songs.into_iter().map(|s| back(s.id.clone(), &s.title, &trf!("{} · tap to unblock", s.artist_names()), filter::unblock_song, tr("Song unblocked")));
+        let artists = artists.into_iter().map(|a| back(a.id, &a.name, tr("Tap to unblock"), filter::unblock_artist, tr("Artist unblocked")));
+        let hidden = hidden.into_iter().map(|h| back(h.id, &h.name, tr("Show on Home"), filter::show_in_home, tr("Back on Home")));
         vec![
             main,
-            page("blocked-songs", "Brani bloccati", "privacy", list(songs.collect())),
-            page("blocked-artists", "Artisti bloccati", "privacy", list(artists.collect())),
-            page("hidden-home", "Nascosto dalla Home", "privacy", list(hidden.collect())),
+            page("blocked-songs", tr("Blocked songs"), "privacy", list(songs.collect())),
+            page("blocked-artists", tr("Blocked artists"), "privacy", list(artists.collect())),
+            page("hidden-home", tr("Hidden from Home"), "privacy", list(hidden.collect())),
         ]
     }
 
@@ -207,16 +209,16 @@ impl Engine {
         #[cfg(not(target_os = "android"))]
         let folder = self.download_folder();
         let films = u32::try_from(saved.motion.disk_bytes >> 20).unwrap_or(u32::MAX);
-        let storage = page("storage", "Archiviazione", "", vec![
-            group("", vec![Row::info("Spazio usato da Kalulu", "Download, cache dei brani, immagini e video").shows(weight(total))]),
-            group("Download", vec![
-                Row::info("Brani scaricati", "Si gestiscono dalla pagina Scaricati").shows(weight(space.downloads)),
+        let storage = page("storage", tr("Storage"), "", vec![
+            group("", vec![Row::info(tr("Space used by Kalulu"), tr("Downloads, song cache, images and videos")).shows(weight(total))]),
+            group(tr("Downloads"), vec![
+                Row::info(tr("Downloaded songs"), tr("Managed from the Downloaded page")).shows(weight(space.downloads)),
                 // Sul telefono la cartella è quella che Android dà a Kalulu.
                 #[cfg(not(target_os = "android"))]
-                Row::action("folder", "Posizione download", &folder.to_string_lossy(), |e| {
+                Row::action("folder", tr("Download location"), &folder.to_string_lossy(), |e| {
                     let now = e.download_folder();
                     work(
-                        move || crate::FileDialog::new().set_title("Posizione download").set_directory(now).pick_folder(),
+                        move || crate::FileDialog::new().set_title(tr("Download location")).set_directory(now).pick_folder(),
                         |e, folder| {
                             if let Some(folder) = folder {
                                 e.move_downloads(folder.to_string_lossy().into());
@@ -225,62 +227,62 @@ impl Engine {
                     );
                 }),
                 #[cfg(not(target_os = "android"))]
-                Row::action("folder-reset", "Reimposta posizione", "I brani già scaricati restano dove sono", |e| e.move_downloads(String::new())).when(!c.folder.is_empty()),
+                Row::action("folder-reset", tr("Reset location"), tr("Songs already downloaded stay where they are"), |e| e.move_downloads(String::new())).when(!c.folder.is_empty()),
             ]),
-            group("Cache dei brani", vec![
-                limit_row("audio-cache", "Dimensione massima", c.audio_cache, 0, space.songs, |e, mb| {
+            group(tr("Song cache"), vec![
+                limit_row("audio-cache", tr("Maximum size"), c.audio_cache, 0, space.songs, |e, mb| {
                     e.choose(|s| s.choices.audio_cache = mb);
                     let online = e.online.clone();
                     work(move || online.cache.trim(Some(u64::from(mb) << 20)), |e, ()| e.show_cache());
                 }),
-                Row::action("clear-audio", "Svuota cache dei brani", "", |e| {
+                Row::action("clear-audio", tr("Clear song cache"), "", |e| {
                     let online = e.online.clone();
                     work(move || online.cache.clear(), |e, ()| e.freed());
                 })
                 .shows(weight(space.songs))
-                .asks("I brani ascoltati di recente andranno scaricati di nuovo dalla rete. I download restano."),
+                .asks(tr("Songs you played recently will have to be downloaded again. Your downloads stay.")),
             ]),
-            group("Cache delle immagini", vec![
-                limit_row("image-cache", "Dimensione massima", c.image_cache, 1, space.images, |e, mb| {
+            group(tr("Image cache"), vec![
+                limit_row("image-cache", tr("Maximum size"), c.image_cache, 1, space.images, |e, mb| {
                     e.choose(|s| s.choices.image_cache = mb);
                     e.show_cache();
                 }),
-                Row::action("clear-images", "Svuota cache delle immagini", "", |e| {
+                Row::action("clear-images", tr("Clear image cache"), "", |e| {
                     let folder = e.covers.borrow().folder();
                     work(move || crate::covers::clear(&folder), |e, ()| e.freed());
                 })
                 .shows(weight(space.images))
-                .asks("Le copertine si scaricheranno di nuovo quando servono."),
+                .asks(tr("Covers will be downloaded again when needed.")),
             ]),
-            group("Copertine animate e video", vec![
-                limit_row("film-cache", "Dimensione massima", films, 1, space.films, |e, mb| {
+            group(tr("Animated covers and videos"), vec![
+                limit_row("film-cache", tr("Maximum size"), films, 1, space.films, |e, mb| {
                     e.saved.borrow_mut().motion.disk_bytes = u64::from(mb) << 20;
                     e.visuals.set_settings(e.saved.borrow().motion.clone());
                     e.save_settings();
                     e.show_cache();
                 }),
-                Row::action("clear-films", "Svuota copertine animate e video", "", |e| {
+                Row::action("clear-films", tr("Clear animated covers and videos"), "", |e| {
                     let visuals = e.visuals.clone();
                     work(move || visuals.clear(), |e, ()| e.freed());
                 })
                 .shows(weight(space.films))
-                .asks("I filmati si scaricheranno di nuovo quando servono."),
+                .asks(tr("Clips will be downloaded again when needed.")),
             ]),
         ]);
-        let backup = page("backup", "Backup e ripristino", "", vec![
-            group("Backup automatico", vec![Row::choice("auto-backup", "Frequenza", "Una copia nella cartella dei dati di Kalulu, senza gli accessi agli account", &["Mai", "Giornaliero", "Settimanale", "Mensile"], c.auto_backup, |s, i| s.choices.auto_backup = i)]),
-            group("Backup manuale", vec![
-                Row::action("backup-make", "Crea backup", "Libreria, playlist, cronologia e impostazioni in un solo file", |e| e.backup()),
-                Row::action("backup-restore", "Ripristina backup", "Anche quelli fatti con Meld", |e| e.restore()).asks("La libreria e le impostazioni di adesso verranno sostituite con quelle della copia."),
+        let backup = page("backup", tr("Backup and restore"), "", vec![
+            group(tr("Automatic backup"), vec![Row::choice("auto-backup", tr("Frequency"), tr("A copy in Kalulu's data folder, without account sign-ins"), &[tr("Never"), tr("Daily"), tr("Weekly"), tr("Monthly")], c.auto_backup, |s, i| s.choices.auto_backup = i)]),
+            group(tr("Manual backup"), vec![
+                Row::action("backup-make", tr("Create backup"), tr("Library, playlists, history and settings in a single file"), |e| e.backup()),
+                Row::action("backup-restore", tr("Restore backup"), tr("Meld's backups work too"), |e| e.restore()).asks(tr("Your current library and settings will be replaced with those in the backup.")),
             ]),
-            group("Importa", vec![Row::action("import", "Importa playlist", "Da Spotify, YouTube e altri servizi, o da un file", |e| e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Import)))]),
+            group(tr("Import"), vec![Row::action("import", tr("Import playlists"), tr("From Spotify, YouTube and other services, or from a file"), |e| e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Import)))]),
         ]);
         vec![storage, backup]
     }
 
     fn freed(self: &Rc<Self>) {
         self.show_cache();
-        self.toast("Spazio liberato");
+        self.toast(tr("Space freed"));
     }
 
     #[cfg(not(target_os = "android"))]
@@ -297,16 +299,17 @@ impl Engine {
     }
 
     fn about_page(&self) -> Page {
-        page("about", "Informazioni", "", vec![
-            group("", vec![Row::widget("w:brand", "Kalulu", &format!("Versione {} · gratis e open source\nRiscrittura in Rust di Meld", env!("CARGO_PKG_VERSION")))]),
-            group("Aiuto", vec![
-                Row::action("shortcuts", "Scorciatoie da tastiera", "", |e| e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Help))),
-                Row::action("setup", "Rifai la configurazione iniziale", "Lingua, colori, lettore, Canvas, visualizer, testi, passaggi e account", |e| {
+        page("about", tr("About"), "", vec![
+            group("", vec![Row::widget("w:brand", "Kalulu", &trf!("Version {} · free and open source\nRust rewrite of Meld", env!("CARGO_PKG_VERSION")))]),
+            group(tr("Support Kalulu"), vec![Row::action("donate", tr("Donate"), tr("Kalulu is free: if you like it, you can support it with GitHub Sponsors"), |e| e.open_page(updating::SPONSORS)).icon(27)]),
+            group(tr("Help"), vec![
+                Row::action("shortcuts", tr("Keyboard shortcuts"), "", |e| e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Help))),
+                Row::action("setup", tr("Run the first setup again"), tr("Language, colors, player, Canvas, visualizer, lyrics, transitions and accounts"), |e| {
                     e.close_prefs();
                     e.begin_setup();
                 }),
             ]),
-            group("Diagnostica", vec![Row::action("report-errors", "Resoconto degli errori", "Resta su questo computer: decidi tu se mandarlo a qualcuno", |e| {
+            group(tr("Diagnostics"), vec![Row::action("report-errors", tr("Error reports"), tr("It stays on this computer: you decide whether to send it to anyone"), |e| {
                 e.show_report();
                 e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Report));
             })]),
@@ -320,7 +323,7 @@ mod tests {
 
     #[test]
     fn sizes_in_words() {
-        assert_eq!([0, 512, 2048, u32::MAX].map(limit_name), ["Disattivata", "512 MB", "2 GB", "Illimitata"]);
-        assert_eq!([5 << 20, 3 << 29].map(weight), ["5 MB", "1,5 GB"]);
+        assert_eq!([0, 512, 2048, u32::MAX].map(limit_name), ["Off", "512 MB", "2 GB", "Unlimited"]);
+        assert_eq!([5 << 20, 3 << 29].map(weight), ["5 MB", "1.5 GB"]);
     }
 }

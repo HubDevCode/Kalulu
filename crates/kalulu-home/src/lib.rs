@@ -139,7 +139,7 @@ struct Inner {
     youtube: Arc<YouTube>,
     spotify: Option<Library>,
     data: Data,
-    titles: Titles,
+    titles: Mutex<Titles>,
     options: Mutex<Options>,
     state: Mutex<State>,
     /// Cambia a ogni caricamento: le risposte di quello prima si buttano.
@@ -225,7 +225,7 @@ impl Home {
             youtube,
             spotify,
             data,
-            titles,
+            titles: Mutex::new(titles),
             options: Mutex::new(options),
             state: Mutex::new(state),
             turn: AtomicU64::new(0),
@@ -294,7 +294,7 @@ impl Home {
             return;
         }
         if let Some(mut pool) = feed.pool.clone() {
-            let titles = &self.0.titles;
+            let titles = &*self.0.titles.lock().unwrap();
             let keep = shown.shows("keep_listening", &titles.keep_listening);
             let picks = shown.shows("quick_picks", &titles.quick_picks);
             pool.listen_again.iter_mut().for_each(|s| s.visible &= keep);
@@ -342,7 +342,7 @@ impl Home {
         for feed in &mut content.chip_feeds {
             feed.sections = filter.home(std::mem::take(&mut feed.sections));
         }
-        let mut shelves = content.shelves(&self.0.titles, Some(&options.shown));
+        let mut shelves = content.shelves(&self.0.titles.lock().unwrap(), Some(&options.shown));
         let order = &options.spotify_order;
         let mut spotify = if options.spotify {
             state.spotify.clone()
@@ -376,6 +376,12 @@ impl Home {
     }
 
     /// Tutte le righe, anche quelle spente, per le impostazioni.
+    /// Cambiata la lingua, le righe nostre cambiano nome.
+    pub fn set_titles(&self, titles: Titles) {
+        *self.0.titles.lock().unwrap() = titles;
+        self.contents_changed();
+    }
+
     pub fn rows(&self) -> Vec<Row> {
         let shown = self.options().shown;
         let content = self.0.state.lock().unwrap().feed.content.clone();
@@ -386,7 +392,7 @@ impl Home {
             items: s.items.len(),
         };
         content
-            .shelves(&self.0.titles, None)
+            .shelves(&self.0.titles.lock().unwrap(), None)
             .into_iter()
             .map(row)
             .collect()
@@ -1053,7 +1059,7 @@ mod tests {
 
     fn home(data: &Data, options: Options) -> Home {
         let youtube = Arc::new(YouTube::new(Locale::system(), None));
-        Home::new(youtube, None, data.clone(), Titles::italian(), options)
+        Home::new(youtube, None, data.clone(), Titles::current(), options)
     }
 
     fn show(view: &View) -> Vec<String> {
@@ -1074,20 +1080,20 @@ mod tests {
         first.keep();
         first.pin(&songs("p").remove(0)).unwrap();
         let again = home(&data, Options::default());
-        assert_eq!(show(&again.view()), ["Accesso rapido: p a z", "Mix: a b c"]);
+        assert_eq!(show(&again.view()), ["Quick access: p a z", "Mix: a b c"]);
         assert!(again.view().pinned.contains("p"));
         again.pin(&songs("q").remove(0)).unwrap();
         again.move_pin("q", true).unwrap();
-        assert_eq!(show(&again.view())[0], "Accesso rapido: q p a z");
+        assert_eq!(show(&again.view())[0], "Quick access: q p a z");
         again.unpin("p").unwrap();
-        assert_eq!(show(&again.view())[0], "Accesso rapido: q a z");
+        assert_eq!(show(&again.view())[0], "Quick access: q a z");
         // Bloccare e sbloccare vale subito, senza ricaricare.
         let Item::Song(blocked) = songs("a").remove(0) else {
             unreachable!()
         };
         filter::block_song(&data, &blocked).unwrap();
         again.contents_changed();
-        assert_eq!(show(&again.view()), ["Accesso rapido: q z", "Mix: b c"]);
+        assert_eq!(show(&again.view()), ["Quick access: q z", "Mix: b c"]);
         filter::unblock_song(&data, "a").unwrap();
         again.contents_changed();
         assert_eq!(show(&again.view())[1], "Mix: a b c");
@@ -1098,13 +1104,13 @@ mod tests {
     fn le_righe_si_spengono_dalle_impostazioni() {
         let data = Data::in_memory().unwrap();
         let home = home(&data, Options::default());
-        home.change(|s| s.feed.content.sections = vec![row("Mix", "a"), row("Altro", "b")]);
+        home.change(|s| s.feed.content.sections = vec![row("Mix", "a"), row("More", "b")]);
         let rows = home.rows();
         assert_eq!(rows.len(), 2);
         let mut options = Options::default();
         options.shown.0.insert(rows[0].key.clone(), false);
         home.set_options(options);
-        assert_eq!(show(&home.view()), ["Altro: b"]);
+        assert_eq!(show(&home.view()), ["More: b"]);
         assert_eq!(
             home.rows().iter().map(|r| r.shown).collect::<Vec<_>>(),
             [false, true]

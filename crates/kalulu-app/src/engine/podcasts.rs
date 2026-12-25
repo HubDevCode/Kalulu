@@ -1,5 +1,6 @@
 //! I podcast come in Meld: la pagina con raccolte, canali e scaricati, quella di un podcast e la ripresa degli episodi.
 
+use kalulu_lang::tr;
 use super::covered::{LATER, NEW_EPISODES, special};
 use super::*;
 use crate::{Episode, PodcastShelf, Podcasts};
@@ -94,10 +95,10 @@ fn spoken(seconds: u32) -> String {
     let many = |n: u32, one: &str, more: &str| format!("{n} {}", if n == 1 { one } else { more });
     let (hours, minutes) = (seconds / 3600, seconds % 3600 / 60);
     match (hours, minutes) {
-        (0, 0) => many(seconds, "secondo", "secondi"),
-        (0, m) => many(m, "minuto", "minuti"),
-        (h, 0) => many(h, "ora", "ore"),
-        (h, m) => format!("{} {}", many(h, "ora", "ore"), many(m, "minuto", "minuti")),
+        (0, 0) => many(seconds, tr("second"), tr("seconds")),
+        (0, m) => many(m, tr("minute"), tr("minutes")),
+        (h, 0) => many(h, tr("hour"), tr("hours")),
+        (h, m) => format!("{} {}", many(h, tr("hour"), tr("hours")), many(m, tr("minute"), tr("minutes"))),
     }
 }
 
@@ -215,7 +216,7 @@ impl Engine {
                     let title = p.author.clone().unwrap_or_else(|| p.title.clone());
                     let thumbnail = p.thumbnail.clone();
                     seen.insert(p.channel_id.clone().unwrap_or_else(|| p.id.clone())).then(|| match &p.channel_id {
-                        Some(id) => Found::Artist(yt::Artist { id: id.clone(), title, thumbnail, subtitle: Some("Canale".into()), ..Default::default() }),
+                        Some(id) => Found::Artist(yt::Artist { id: id.clone(), title, thumbnail, subtitle: Some(tr("Channel").into()), ..Default::default() }),
                         None => Found::Podcast(p.clone()),
                     })
                 });
@@ -261,7 +262,7 @@ impl Engine {
                 e.ui(|app| app.global::<Podcasts>().set_finding(false));
                 let Some(found) = log("podcast", found) else { return e.shows.asked.set(None) };
                 let shelves = found.iter().map(|s| PodcastShelf {
-                    title: s.title.as_deref().unwrap_or("Podcast").into(),
+                    title: s.title.as_deref().unwrap_or(tr("Podcast")).into(),
                     opens: s.browse_id.is_some(),
                     songs: s.items.iter().all(|i| matches!(i, Found::Song(_) | Found::Episode(_))),
                     items: e.items(&s.items),
@@ -460,7 +461,7 @@ impl Engine {
         match action {
             Action::Podcast => {
                 let Some(id) = song.podcast_id else { return };
-                let title = song.artists.first().map(|a| a.name.clone()).unwrap_or_else(|| "Podcast".into());
+                let title = song.artists.first().map(|a| a.name.clone()).unwrap_or_else(|| tr("Podcast").into());
                 self.show(Found::Podcast(yt::Podcast { id, title, ..Default::default() }));
             }
             Action::Played => {
@@ -469,19 +470,19 @@ impl Engine {
                 // Lo zero dice che si è scelto di risentirlo, anche se per YouTube è finito.
                 let (at, now) = if played { (Some(0), false) } else { (Some(at).filter(|a| *a > 0), true) };
                 log("episodi", self.data.set_progress(&song.id, at, now));
-                self.toast(if now { "Segnato come riprodotto" } else { "Segnato come non riprodotto" });
+                self.toast(if now { tr("Marked as played") } else { tr("Marked as unplayed") });
                 self.show_episodes();
                 self.show_podcasts();
             }
             Action::Later => {
                 let saved = !self.is_for_later(&song);
                 log("episodi", self.data.set_in_library(&song, saved));
-                self.toast(if saved { "Lo trovi tra gli episodi per dopo" } else { "Tolto dagli episodi per dopo" });
+                self.toast(if saved { tr("You'll find it in episodes for later") } else { tr("Removed from episodes for later") });
                 if self.youtube.is_authenticated() {
                     let youtube = self.youtube.clone();
                     work(move || youtube.save_episode(&song.id, saved), |e, done| {
                         if log("episodi", done).is_none() {
-                            e.toast("Fatto qui, ma YouTube Music non ha risposto");
+                            e.toast(tr("Done here, but YouTube Music didn't answer"));
                         }
                     });
                 }
@@ -534,8 +535,8 @@ mod tests {
 
     #[test]
     fn lengths_are_spoken_and_search_reads_descriptions() {
-        assert_eq!(spoken(3900), "1 ora 5 minuti");
-        assert_eq!((spoken(45 * 60), spoken(7200), spoken(1)), ("45 minuti".into(), "2 ore".into(), "1 secondo".into()));
+        assert_eq!(spoken(3900), "1 hour 5 minutes");
+        assert_eq!((spoken(45 * 60), spoken(7200), spoken(1)), ("45 minutes".into(), "2 hours".into(), "1 second".into()));
         let song = yt::Song { description: Some("Si parla di mare".into()), ..episode("b") };
         assert!(matches(&song, "puntata mare") && !matches(&song, "monti"));
     }

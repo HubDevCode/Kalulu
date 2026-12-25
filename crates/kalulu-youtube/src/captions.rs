@@ -1,5 +1,6 @@
 //! Sottotitoli e testi con i tempi.
 
+use kalulu_lang::tr;
 use crate::client::{ANDROID_MUSIC, IOS, WEB, WEB_REMIX};
 use crate::pages::json::*;
 use crate::{Error, YouTube, video_id};
@@ -251,7 +252,7 @@ impl YouTube {
         let (page, query) = caption.url.split_once('?').unwrap_or((&caption.url, ""));
         if !page.starts_with("https://www.youtube.com/") {
             return Err(Error::Unexpected(
-                "indirizzo dei sottotitoli non valido".into(),
+                tr("invalid subtitles address").into(),
             ));
         }
         let query: Vec<&str> = query
@@ -267,7 +268,7 @@ impl YouTube {
             .body_mut()
             .read_to_string()?;
         let response = serde_json::from_str(&text)
-            .map_err(|_| Error::Unexpected("sottotitoli non leggibili".into()))?;
+            .map_err(|_| Error::Unexpected(tr("unreadable subtitles").into()))?;
         Ok(caption_cues(&response))
     }
 

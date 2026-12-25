@@ -51,13 +51,13 @@ export component DiscordAccount inherits VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 3px;
-            Label { text: Presence.signed ? Presence.name : "Collega account"; font-size: 16px; font-weight: 600; }
+            Label { text: Presence.signed ? Presence.name : @tr("Connect account"); font-size: 16px; font-weight: 600; }
             Muted { text: Presence.note; wrap: word-wrap; }
         }
         VerticalLayout {
             alignment: center;
             Button {
-                text: Presence.signed ? "Disconnetti" : "Accedi";
+                text: Presence.signed ? @tr("Disconnect") : @tr("Sign in");
                 tonal: !Presence.signed;
                 enabled: !Presence.busy;
                 icon: Presence.signed ? @image-url("../assets/icons/logout.svg") : @image-url("../assets/icons/link.svg");
@@ -68,12 +68,12 @@ export component DiscordAccount inherits VerticalLayout {
     if Presence.error != "": Label { text: Presence.error; wrap: word-wrap; font-weight: 600; color: Theme.primary; }
     if root.asks && Presence.signed: VerticalLayout {
         spacing: 12px;
-        Label { text: "Verrai disconnesso da Discord e gli amici non vedranno più che cosa ascolti."; wrap: word-wrap; }
+        Label { text: @tr("You'll be disconnected from Discord and your friends will no longer see what you're playing."); wrap: word-wrap; }
         HorizontalLayout {
             alignment: end;
             spacing: 8px;
-            Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.asks = false; } }
-            Button { text: "Disconnetti"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { root.asks = false; Presence.logout(); } }
+            Button { text: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.asks = false; } }
+            Button { text: @tr("Disconnect"); tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { root.asks = false; Presence.logout(); } }
         }
     }
 }
@@ -111,7 +111,7 @@ export component DiscordPreview inherits VerticalLayout {
             Muted { text: Presence.verb; font-size: 12px; }
             Line { id: "name"; text: Presence.title; size: 17px; weight: 700; ink: Theme.on-surface; }
         }
-        VerticalLayout { alignment: center; Button { text: Presence.editing ? "Fatto" : "Modifica"; tonal: Presence.editing; icon: Presence.editing ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/edit.svg"); clicked => { Presence.edit(!Presence.editing); } } }
+        VerticalLayout { alignment: center; Button { text: Presence.editing ? @tr("Done") : @tr("Edit"); tonal: Presence.editing; icon: Presence.editing ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/edit.svg"); clicked => { Presence.edit(!Presence.editing); } } }
     }
     HorizontalLayout {
         spacing: 16px;
@@ -149,7 +149,7 @@ export component DiscordPreview inherits VerticalLayout {
         Label { width: parent.width - 24px; horizontal-alignment: center; text: text; font-weight: 600; }
         TouchArea { enabled: Presence.editing; clicked => { Presence.target = "button" + (i + 1); } }
     }
-    if Presence.editing && Presence.target == "": Muted { text: "Tocca una riga nell'anteprima per modificarla"; wrap: word-wrap; }
+    if Presence.editing && Presence.target == "": Muted { text: @tr("Tap a line in the preview to edit it"); wrap: word-wrap; }
     // Una casella nuova per ogni riga scelta, così parte dal testo giusto.
     for id in Presence.editing && Presence.target != "" ? [Presence.target] : []: VerticalLayout {
         spacing: 8px;
@@ -160,8 +160,8 @@ export component DiscordPreview inherits VerticalLayout {
                 init => { self.text = Presence.template(id); }
                 accepted => { Presence.save(id, self.text); Presence.target = ""; }
             }
-            VerticalLayout { alignment: center; Button { text: "Salva"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Presence.save(id, words.text); Presence.target = ""; } } }
+            VerticalLayout { alignment: center; Button { text: @tr("Save"); tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Presence.save(id, words.text); Presence.target = ""; } } }
         }
-        Muted { text: "Puoi usare {song.name}, {artist.name}, {album.name} e i loro .url. Vuoto torna com'era."; wrap: word-wrap; }
+        Muted { text: @tr("You can use {{song.name}}, {{artist.name}}, {{album.name}} and their .url. Leave empty to go back to the original."); wrap: word-wrap; }
     }
 }

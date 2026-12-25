@@ -186,7 +186,7 @@ fn schermate() {
         ("coda", Page::Queue),
         ("equalizzatore", Page::Equalizer),
         ("podcast", Page::Podcasts),
-        ("ascolti", Page::Stats),
+        ("plays", Page::Stats),
         ("insieme", Page::Together),
         ("scaricati", Page::Downloads),
     ] {
@@ -215,7 +215,7 @@ fn schermate() {
     nav.set_page(Page::Search);
     let found = app.global::<kalulu_app::Match>();
     found.set_song(app.global::<Catalog>().get_songs().row_data(0).unwrap());
-    found.set_album("Mappe".into());
+    found.set_album("Maps".into());
     found.set_playable(true);
     found.set_state(1);
     shot("cerca-trovato");
@@ -293,7 +293,7 @@ fn schermate() {
     shot("finestra-piccola");
     window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
     nav.set_toast("Aggiunto a Corsa: 1 brano".into());
-    nav.set_toast_action("Annulla".into());
+    nav.set_toast_action("Cancel".into());
     shot("avviso");
     nav.set_toast("".into());
     let recap = app.global::<kalulu_app::Recap>();
@@ -393,7 +393,7 @@ fn schermate() {
         ("dj", Page::Dj),
         ("coda", Page::Queue),
         ("equalizzatore", Page::Equalizer),
-        ("ascolti", Page::Stats),
+        ("plays", Page::Stats),
         ("insieme", Page::Together),
         ("scaricati", Page::Downloads),
         ("cronologia", Page::History),
@@ -444,7 +444,7 @@ fn schermate() {
     shot("mobile-menu-player");
     nav.set_menu(false);
     let site = app.global::<kalulu_app::Site>();
-    site.set_title("Accedi a YouTube Music".into());
+    site.set_title("Sign in to YouTube Music".into());
     site.set_place("accounts.google.com".into());
     site.set_open(true);
     app.window().dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(true));

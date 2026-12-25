@@ -113,13 +113,13 @@ fn the_last_features_talk_to_the_engine() {
     // Pagina di un artista, e il suo nome cambiato.
     catalog.set_kind(4);
     catalog.invoke_search("daft punk".into());
-    stage.wait("artista", 20, || catalog.get_results().row_data(0).is_some_and(|i| i.kind == Kind::Artist));
+    stage.wait("artist", 20, || catalog.get_results().row_data(0).is_some_and(|i| i.kind == Kind::Artist));
     let artist = catalog.get_results().row_data(0).unwrap();
     nav.invoke_show(artist.clone());
     stage.wait("pagina dell'artista", 20, || catalog.get_songs().row_count() > 0);
     stage.wait("foto grande", 30, || catalog.get_portrait().size().width > 0 || catalog.get_film().size().width > 0);
     stage.rest(500);
-    stage.shot("artista");
+    stage.shot("artist");
     nav.invoke_open_menu_at(artist, 0.0, 0.0);
     app.global::<Lists>().invoke_rename("I robot".into());
     assert_eq!(nav.get_item().song.title, "I robot");
@@ -131,13 +131,13 @@ fn the_last_features_talk_to_the_engine() {
     // La libreria in ordine scelto a mano.
     let lists = app.global::<Lists>();
     nav.set_subject(kalulu_app::Item { kind: Kind::Song, song: player.get_song() });
-    for name in ["Prima", "Seconda"] {
+    for name in ["Earlier", "Seconda"] {
         lists.invoke_create(name.into());
         stage.wait(name, 5, || app.global::<Library>().get_items().iter().any(|i| i.song.title == name));
     }
     let titles = || app.global::<Library>().get_items().iter().map(|i| i.song.title.to_string()).collect::<Vec<_>>();
     let library = app.global::<Library>();
-    let by_hand = library.get_sorts().iter().position(|s| s == "Ordine manuale").unwrap();
+    let by_hand = library.get_sorts().iter().position(|s| s == "Manual order").unwrap();
     library.invoke_sort_by(by_hand as i32);
     let (before, first) = (titles(), library.get_fixed());
     library.invoke_move(first + 1, first);

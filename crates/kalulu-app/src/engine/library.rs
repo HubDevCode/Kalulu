@@ -1,5 +1,6 @@
 //! La libreria: filtri, ordini e viste di Meld. Playlist, album, artisti e podcast di qui, più quelli di Spotify.
 
+use kalulu_lang::tr;
 use super::covered::special;
 use super::*;
 use kalulu_data::{PlayValues, Playlist};
@@ -48,19 +49,19 @@ fn of_songs(filter: i32) -> bool {
 impl By {
     fn title(self) -> &'static str {
         match self {
-            By::Downloaded => "Data di download",
-            By::Added => "Aggiunti di recente",
-            By::Name => "Nome",
-            By::Updated => "Ultimo aggiornamento",
-            By::Artist => "Artista",
-            By::Year => "Anno",
-            By::Count => "Numero di brani",
-            By::Length => "Durata",
-            By::PlayTime => "Tempo di ascolto",
-            By::Manual => "Ordine manuale",
-            By::MostPlayed => "Più ascoltati",
-            By::LastUsed => "Ultimo utilizzo",
-            By::LastPlayed => "Ascoltati di recente",
+            By::Downloaded => tr("Date downloaded"),
+            By::Added => tr("Recently added"),
+            By::Name => tr("Name"),
+            By::Updated => tr("Last updated"),
+            By::Artist => tr("Artist"),
+            By::Year => tr("Year"),
+            By::Count => tr("Number of songs"),
+            By::Length => tr("Duration"),
+            By::PlayTime => tr("Time played"),
+            By::Manual => tr("Manual order"),
+            By::MostPlayed => tr("Most played"),
+            By::LastUsed => tr("Last used"),
+            By::LastPlayed => tr("Recently played"),
         }
     }
 
@@ -535,7 +536,7 @@ impl Engine {
         self.saved.borrow_mut().library.hidden.insert(key.clone());
         self.save_settings();
         self.show_cells();
-        self.toast_with("Nascosto dalla libreria", "Annulla", move |e| {
+        self.toast_with(tr("Hidden from your library"), tr("Cancel"), move |e| {
             e.saved.borrow_mut().library.hidden.remove(&key);
             e.save_settings();
             e.show_cells();
@@ -546,7 +547,7 @@ impl Engine {
         self.saved.borrow_mut().library.hidden.clear();
         self.save_settings();
         self.show_cells();
-        self.toast("Nella libreria si vede di nuovo tutto");
+        self.toast(tr("Everything shows in your library again"));
     }
 }
 

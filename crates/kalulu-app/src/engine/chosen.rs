@@ -1,5 +1,6 @@
 //! La lista aperta: ordine, ricerca e scelta di più brani insieme. E la finestra piccola.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_spotify::model::Track;
 
@@ -177,7 +178,7 @@ impl Engine {
             if self.deck.remote().is_none() {
                 return self.play_spotify(source, &card.name, c, start);
             }
-            return self.toast("Sull'altro dispositivo avvia tutta la lista dal menu");
+            return self.toast(tr("On the other device, start the whole list from the menu"));
         }
         if let Some(chosen) = seen_songs.get(at - seen_tracks.len().min(at)) {
             let start = songs.iter().position(|i| i == chosen).unwrap_or(0);
@@ -210,7 +211,7 @@ impl Engine {
                 let found = tracks.into_iter().filter_map(|t| reader.all_songs(&Place::Track(t)).ok());
                 found.flatten().chain(songs).collect::<Vec<_>>()
             },
-            |e, songs| if songs.is_empty() { e.toast("Su YouTube Music non li trovo") } else { done(e, songs) },
+            |e, songs| if songs.is_empty() { e.toast(tr("I can't find them on YouTube Music")) } else { done(e, songs) },
         );
     }
 
@@ -225,14 +226,14 @@ impl Engine {
         match action {
             Action::Like => self.gather_chosen(|e, songs| {
                 for song in songs.iter().filter(|s| !e.data.is_liked(&s.id).unwrap_or(false)) {
-                    log("mi piace", e.votes.set_liked(song, true));
+                    log("likes", e.votes.set_liked(song, true));
                 }
                 e.load_library();
-                e.toast("Aggiunti ai brani che ti piacciono");
+                e.toast(tr("Added to your liked songs"));
             }),
             Action::Download => self.gather_chosen(|e, songs| {
                 e.downloads.add(&songs);
-                e.toast(&format!("Scarico {}", lists::quantity(songs.len())));
+                e.toast(&trf!("Downloading {}", lists::quantity(songs.len())));
             }),
             Action::Remove => self.remove_chosen(),
             _ => {
@@ -250,7 +251,7 @@ impl Engine {
         let chosen = self.chosen.borrow().clone();
         let entries = self.data.playlist_songs(&playlist).unwrap_or_default();
         let ids: Vec<i64> = entries.into_iter().filter(|e| chosen.contains(&e.song.id)).map(|e| e.entry).collect();
-        let text = format!("Tolti {}", lists::quantity(ids.len()));
+        let text = trf!("Removed {}", lists::quantity(ids.len()));
         self.remove_from(playlist, ids, text);
     }
 }

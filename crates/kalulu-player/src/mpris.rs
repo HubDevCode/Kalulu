@@ -1,5 +1,6 @@
 //! Controllo dal desktop: tasti multimediali, pannelli e schermata di blocco, con MPRIS.
 
+use kalulu_lang::tr;
 use crate::player::{Event, Player, Repeat, State, Status};
 use kalulu_youtube::pages::Song;
 use std::collections::HashMap;
@@ -125,7 +126,7 @@ impl Remote {
 
     fn open_uri(&self, _uri: String) -> fdo::Result<()> {
         Err(fdo::Error::NotSupported(
-            "Kalulu non apre indirizzi da qui".into(),
+            tr("Kalulu doesn't open addresses from here").into(),
         ))
     }
 
@@ -370,7 +371,7 @@ mod tests {
         }];
         let song = Song {
             id: "abc".into(),
-            title: "Titolo".into(),
+            title: "Title".into(),
             artists,
             ..Default::default()
         };
@@ -386,7 +387,7 @@ mod tests {
         };
         let map = metadata(&state);
         assert_eq!(i64::try_from(&map["mpris:length"]).unwrap(), 2_000_000);
-        assert_eq!(<&str>::try_from(&map["xesam:title"]).unwrap(), "Titolo");
+        assert_eq!(<&str>::try_from(&map["xesam:title"]).unwrap(), "Title");
         assert_eq!(playback_status(&state), "Playing");
         assert_eq!(metadata(&State::default()).len(), 1);
         assert_eq!(playback_status(&State::default()), "Stopped");

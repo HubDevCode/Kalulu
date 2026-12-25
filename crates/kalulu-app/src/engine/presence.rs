@@ -1,5 +1,6 @@
 //! Discord: l'account, com'è messo il collegamento e l'anteprima di ciò che si vedrà.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use crate::Presence;
 use kalulu_services::discord::{self, Attempt, Discord, Event, Options, Playing, Problem, Status, Tokens, User};
@@ -104,7 +105,7 @@ impl Engine {
         self.discords.problem.set(None);
         let address = attempt.address.clone();
         self.discords.attempt.replace(Some(attempt));
-        self.show_site(&address, "Accedi a Discord", Some(Dialog::Discord));
+        self.show_site(&address, tr("Sign in to Discord"), Some(Dialog::Discord));
         self.show_presence();
     }
 
@@ -120,7 +121,7 @@ impl Engine {
                     e.discords.link.set_account(Some(tokens.clone()));
                     e.access.set_discord(Some(DiscordAccount { app: discord::APPLICATION.into(), tokens, user: User::default() }));
                     e.choose(|s| s.choices.discord.enabled = true);
-                    e.toast("Account Discord collegato");
+                    e.toast(tr("Discord account connected"));
                 }
                 Err(problem) => e.discord_failed(problem),
             }
@@ -183,12 +184,12 @@ impl Engine {
         let photo = photo.and_then(|url| self.covers.borrow().get(&url, SMALL).map(|c| c.image.clone())).unwrap_or_default();
         let entering = self.discords.entering.get();
         let note = match (&account, self.discords.status.get()) {
-            _ if entering => "Autorizzazione in corso…".into(),
-            (None, _) => "Mostra la musica che ascolti sul tuo profilo Discord, anche col programma chiuso".into(),
-            (Some(_), _) if !options.enabled => "Rich Presence spenta".into(),
-            (Some(a), Some(Status::Connected)) if a.user.username.is_empty() => "Connesso".into(),
-            (Some(a), Some(Status::Connected)) => format!("@{} · Connesso", a.user.username),
-            _ => "In attesa di Discord".into(),
+            _ if entering => tr("Authorizing…").into(),
+            (None, _) => tr("Show the music you're playing on your Discord profile, even with the program closed").into(),
+            (Some(_), _) if !options.enabled => tr("Rich Presence off").into(),
+            (Some(a), Some(Status::Connected)) if a.user.username.is_empty() => tr("Connected").into(),
+            (Some(a), Some(Status::Connected)) => trf!("@{} · Connected", a.user.username),
+            _ => tr("Waiting for Discord").into(),
         };
         let song = self.state.borrow().song.clone();
         let playing = Playing {
@@ -205,17 +206,17 @@ impl Engine {
             let presence = app.global::<Presence>();
             let text = |value: &serde_json::Value| SharedString::from(value.as_str().unwrap_or_default());
             presence.set_signed(account.is_some());
-            let name = account.map(|a| a.user.name).filter(|n| !n.is_empty()).unwrap_or_else(|| "Accesso effettuato".into());
+            let name = account.map(|a| a.user.name).filter(|n| !n.is_empty()).unwrap_or_else(|| tr("Signed in").into());
             presence.set_name(name.into());
             presence.set_note(note.into());
             presence.set_photo(photo);
             presence.set_busy(entering);
             presence.set_error(self.discords.problem.get().map(|p| p.to_string()).unwrap_or_default().into());
             let verb = match shown["type"].as_u64() {
-                Some(0) => "IN GIOCO A",
-                Some(3) => "GUARDANDO",
-                Some(5) => "IN GARA IN",
-                _ => "IN ASCOLTO DI",
+                Some(0) => tr("PLAYING"),
+                Some(3) => tr("WATCHING"),
+                Some(5) => tr("COMPETING IN"),
+                _ => tr("LISTENING TO"),
             };
             presence.set_verb(verb.into());
             presence.set_title(text(&shown["name"]));
@@ -234,9 +235,9 @@ fn example() -> yt::Song {
     let name = |name: &str| name.to_string();
     yt::Song {
         id: "esempio".into(),
-        title: "Titolo del brano".into(),
-        artists: vec![yt::ArtistRef { id: None, name: name("Artista") }],
-        album: Some(yt::AlbumRef { id: None, name: name("Album") }),
+        title: tr("Song title").into(),
+        artists: vec![yt::ArtistRef { id: None, name: name(tr("Artist")) }],
+        album: Some(yt::AlbumRef { id: None, name: name(tr("Album")) }),
         thumbnail: Some("https://esempio.it/copertina.jpg".into()),
         ..Default::default()
     }

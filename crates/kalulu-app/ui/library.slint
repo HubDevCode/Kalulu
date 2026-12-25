@@ -45,7 +45,7 @@ component SortButton inherits HorizontalLayout {
         border-top-right-radius: left.pressed ? 12px : 4px; border-bottom-right-radius: self.border-top-right-radius;
         background: Theme.secondary-container.mix(Theme.on-secondary-container, left.has-hover ? 92% : 100%);
         accessible-role: button;
-        accessible-label: "Ordina";
+        accessible-label: @tr("Sort");
         accessible-action-default => { root.opened(); }
         HorizontalLayout { padding-left: 18px; padding-right: 14px; Label { text: Library.sorts[Library.sort]; font-weight: 600; color: Theme.on-secondary-container; } }
         left := TouchArea { clicked => { root.opened(); } }
@@ -57,7 +57,7 @@ component SortButton inherits HorizontalLayout {
         border-top-left-radius: right.pressed ? 12px : 4px; border-bottom-left-radius: self.border-top-left-radius;
         background: Theme.secondary-container.mix(Theme.on-secondary-container, right.has-hover ? 92% : 100%);
         accessible-role: button;
-        accessible-label: Library.ascending ? "Metti in ordine decrescente" : "Metti in ordine crescente";
+        accessible-label: Library.ascending ? @tr("Sort descending") : @tr("Sort ascending");
         accessible-action-default => { Library.flip(); }
         Icon {
             source: @image-url("../assets/icons/down.svg");
@@ -81,7 +81,7 @@ component ViewButtons inherits HorizontalLayout {
         border-top-right-radius: i == 1 ? self.out : self.inner; border-bottom-right-radius: self.border-top-right-radius;
         background: self.on ? Theme.primary : Theme.container-highest;
         accessible-role: button;
-        accessible-label: i == 0 ? "Elenco" : "Griglia";
+        accessible-label: i == 0 ? @tr("List") : @tr("Grid");
         accessible-checked: self.on;
         accessible-action-default => { tap.clicked(); }
         Icon { width: 20px; height: 20px; source: i == 0 ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); tint: parent.on ? Theme.on-primary : Theme.on-surface-variant; }
@@ -129,7 +129,7 @@ component Line inherits Rectangle {
         menu(x, y) => { Nav.open-menu-at(root.item, x, y); }
     }
     if tap.hovered && !Library.manual: PlayButton { x: root.width - 100px; size: 40px; clicked => { Player.start(root.item); } }
-    if !Library.manual: IconButton { x: root.width - 48px; label: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
+    if !Library.manual: IconButton { x: root.width - 48px; label: @tr("More"); icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
 }
 
 export component LibraryPage inherits Rectangle {
@@ -148,32 +148,32 @@ export component LibraryPage inherits Rectangle {
     background: Theme.surface;
     VerticalLayout {
         TopBar {
-            title: "La tua libreria";
+            title: @tr("Your library");
             back: true;
-            IconButton { x: parent.width - 48px; y: Look.nudge + Look.over; label: "Importa"; icon: @image-url("../assets/icons/import.svg"); clicked => { Imports.forget(); Nav.dialog = Dialog.import; } }
+            IconButton { x: parent.width - 48px; y: Look.nudge + Look.over; label: @tr("Import"); icon: @image-url("../assets/icons/import.svg"); clicked => { Imports.forget(); Nav.dialog = Dialog.import; } }
         }
         // Scelto album o podcast restano solo quelli, come in Meld.
         HorizontalLayout {
             padding-left: root.edge; padding-right: root.edge;
             height: 36px;
             if Library.filter != 2 && Library.filter != 3: ChipRow {
-                options: Library.spotify ? ["§Playlist", "Artisti", "§Album", "§Podcast", "Scaricati", "§Mi piace", "Brani", "Spotify"] : ["§Playlist", "Artisti", "§Album", "§Podcast", "Scaricati", "§Mi piace", "Brani"];
+                options: Library.spotify ? [@tr("Playlists"), @tr("Artists"), @tr("Albums"), @tr("Podcasts"), @tr("Downloaded"), @tr("Liked"), @tr("Songs"), "Spotify"] : [@tr("Playlists"), @tr("Artists"), @tr("Albums"), @tr("Podcasts"), @tr("Downloaded"), @tr("Liked"), @tr("Songs")];
                 selected: Library.filter;
                 picked(i) => { Library.filter = Library.filter == i ? -1 : i; Library.changed(); }
             }
             if Library.filter == 2: ChipRow {
-                options: ["×  Album", "Salvati", "Dai tuoi brani"];
+                options: [@tr("×  Albums"), @tr("Saved"), @tr("From your songs")];
                 selected: Library.from-songs ? 2 : 1;
                 picked(i) => { if i == 0 { Library.filter = -1; } else { Library.from-songs = i == 2; } Library.changed(); }
             }
-            if Library.filter == 3: ChipRow { options: ["×  Podcast"]; selected: 0; picked(i) => { Library.filter = -1; Library.changed(); } }
+            if Library.filter == 3: ChipRow { options: [@tr("×  Podcasts")]; selected: 0; picked(i) => { Library.filter = -1; Library.changed(); } }
         }
         HorizontalLayout {
             padding: Look.square ? 6px : 12px; padding-left: root.edge; padding-right: root.edge;
             spacing: Look.square ? 8px : 12px;
             sorter := SortButton { opened => { root.choosing = true; } }
             IconButton {
-                label: root.looking ? "Chiudi la ricerca" : "Cerca nella libreria";
+                label: root.looking ? @tr("Close search") : @tr("Search your library");
                 selected: root.looking;
                 filled: true;
                 icon: root.looking ? @image-url("../assets/icons/close.svg") : @image-url("../assets/icons/search.svg");
@@ -182,11 +182,11 @@ export component LibraryPage inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             if !root.songs && !Look.square: ViewButtons { }
             // Uno solo, che passa dall'elenco alla griglia.
-            if !root.songs && Look.square: IconButton { filled: true; label: Library.grid ? "Elenco" : "Griglia"; icon: Library.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); clicked => { Library.grid = !Library.grid; Library.changed(); } }
+            if !root.songs && Look.square: IconButton { filled: true; label: Library.grid ? @tr("List") : @tr("Grid"); icon: Library.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); clicked => { Library.grid = !Library.grid; Library.changed(); } }
         }
         if root.looking: HorizontalLayout {
             padding-left: root.edge; padding-right: root.edge; padding-bottom: 10px;
-            Field { hint: "Cerca nella libreria"; text <=> Library.query; edited => { Library.changed(); } }
+            Field { hint: @tr("Search your library"); text <=> Library.query; edited => { Library.changed(); } }
         }
         if Imports.doing != "": HorizontalLayout {
             padding-left: 16px; padding-right: 8px;
@@ -204,15 +204,15 @@ export component LibraryPage inherits Rectangle {
                     Rectangle { x: 0; width: parent.width * clamp(Imports.progress, 0, 1); height: 100%; border-radius: 2px; background: Theme.primary; animate width { duration: 200ms; } }
                 }
             }
-            VerticalLayout { alignment: center; IconButton { label: "Ferma"; icon: @image-url("../assets/icons/close.svg"); clicked => { Imports.cancel(); } } }
+            VerticalLayout { alignment: center; IconButton { label: @tr("Stop"); icon: @image-url("../assets/icons/close.svg"); clicked => { Imports.cancel(); } } }
         }
         if Library.loading && root.count == 0: VerticalLayout { padding-left: root.edge; padding-right: root.edge; alignment: start; SkeletonRows { count: 8; } }
         if !Library.loading && root.count == 0: VerticalLayout {
             padding: 24px; padding-top: 60px;
             alignment: start;
             spacing: 8px;
-            Heading { text: Library.query != "" ? "Nessun risultato" : "Qui non c'è ancora niente"; horizontal-alignment: center; }
-            Muted { text: Library.query != "" ? "Prova con altre parole." : "Quello che salvi, scarichi o segni con Mi piace compare qui."; horizontal-alignment: center; }
+            Heading { text: Library.query != "" ? @tr("No results") : @tr("Nothing here yet"); horizontal-alignment: center; }
+            Muted { text: Library.query != "" ? @tr("Try other words.") : @tr("Whatever you save, download or like shows up here."); horizontal-alignment: center; }
         }
         if root.count > 0 && root.songs: ListView {
             property <length> now: self.content-y;
@@ -277,12 +277,12 @@ export component LibraryPage inherits Rectangle {
         background: Theme.primary-container.mix(Theme.on-primary-container, fab.has-hover ? 92% : 100%);
         drop-shadow-blur: 14px; drop-shadow-color: #00000070; drop-shadow-offset-y: 4px;
         accessible-role: button;
-        accessible-label: "Nuova playlist";
+        accessible-label: @tr("New playlist");
         accessible-action-default => { root.naming = true; }
         words := HorizontalLayout {
             padding-left: 16px; padding-right: 20px; spacing: 10px;
             VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/add.svg"); tint: Theme.on-primary-container; } }
-            if !Look.square: Label { text: "Nuova playlist"; font-weight: 700; color: Theme.on-primary-container; }
+            if !Look.square: Label { text: @tr("New playlist"); font-weight: 700; color: Theme.on-primary-container; }
         }
         fab := TouchArea { clicked => { root.naming = true; } }
     }
@@ -313,12 +313,12 @@ export component LibraryPage inherits Rectangle {
             TouchArea { }
             VerticalLayout {
                 padding: 24px; spacing: 18px;
-                Heading { text: "Nuova playlist"; }
-                name := Field { hint: "Nome della playlist"; accepted => { if self.text != "" { Library.create(self.text); root.naming = false; } } }
+                Heading { text: @tr("New playlist"); }
+                name := Field { hint: @tr("Playlist name"); accepted => { if self.text != "" { Library.create(self.text); root.naming = false; } } }
                 HorizontalLayout {
                     alignment: end; spacing: 8px;
-                    Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.naming = false; } }
-                    Button { text: "Crea"; tonal: true; enabled: name.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { Library.create(name.text); root.naming = false; } }
+                    Button { text: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.naming = false; } }
+                    Button { text: @tr("Create"); tonal: true; enabled: name.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { Library.create(name.text); root.naming = false; } }
                 }
             }
         }

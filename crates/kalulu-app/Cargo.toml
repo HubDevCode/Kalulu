@@ -10,6 +10,7 @@ name = "kalulu"
 path = "src/main.rs"
 
 [dependencies]
+kalulu-lang = { path = "../kalulu-lang" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 kalulu-cast = { path = "../kalulu-cast" }

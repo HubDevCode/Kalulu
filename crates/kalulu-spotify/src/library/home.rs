@@ -200,18 +200,18 @@ mod tests {
     fn unisce_doppioni_e_righe_corte() {
         let sections = vec![
             section("s0", None, "a b"),
-            section("s1", Some("Per te"), "c d"),
+            section("s1", Some("For you"), "c d"),
             section("s2", Some("Solo uno"), "e"),
-            section("s3", Some(" per te "), "d f"),
-            section("s4", Some("Altro"), "a"),
+            section("s3", Some(" for you "), "d f"),
+            section("s4", Some("More"), "a"),
             section("", Some("Fine"), "g"),
         ];
         let home = Home {
-            greeting: Some("Buonasera".into()),
+            greeting: Some("Good evening".into()),
             sections,
         };
         let rows = shelves(&home);
-        assert_eq!(show(&rows), ["Buonasera|a b", "Per te|c d f", "more|e g"]);
+        assert_eq!(show(&rows), ["Good evening|a b", "For you|c d f", "more|e g"]);
         assert_eq!((rows[0].compact, rows[1].order_name.as_str()), (true, "s1"));
         let album = |id: &str| Album {
             id: id.into(),
@@ -226,10 +226,10 @@ mod tests {
         assert_eq!(
             show(&rows),
             [
-                "Buonasera|a b",
+                "Good evening|a b",
                 "new-releases|n1",
                 "mixes-listened|m",
-                "Per te|c d f",
+                "For you|c d f",
                 "more|e g"
             ]
         );

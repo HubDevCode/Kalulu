@@ -1,5 +1,6 @@
 //! L'uscita di Windows. Se il dispositivo sparisce, o se ne sceglie un altro, si riapre su quello giusto.
 
+use kalulu_lang::tr;
 use super::{Error, Output, Ring, Voice};
 use crate::decoder::RATE;
 use kalulu_dj::Frame;
@@ -134,7 +135,7 @@ impl SystemOutput {
             })
             .map_err(|e| Error(e.to_string()))?;
         let output = Self { ring, shared, thread: Some(thread) };
-        opened.recv_timeout(Duration::from_secs(5)).map_err(|_| Error("l'audio di Windows non risponde".into()))??;
+        opened.recv_timeout(Duration::from_secs(5)).map_err(|_| Error(tr("Windows audio isn't responding").into()))??;
         Ok(output)
     }
 }

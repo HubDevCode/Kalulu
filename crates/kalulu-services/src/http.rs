@@ -1,5 +1,6 @@
 //! Richieste e risposte, con quello che serve per decidere se riprovare.
 
+use kalulu_lang::{tr, trf};
 use serde_json::Value;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ureq::Agent;
@@ -53,7 +54,7 @@ impl From<ureq::Error> for Error {
         } else {
             Kind::Retry
         };
-        Self::new(kind, "il servizio non risponde")
+        Self::new(kind, tr("the service isn't responding"))
     }
 }
 
@@ -109,7 +110,7 @@ pub(crate) fn read(mut response: Response<ureq::Body>) -> Reply {
 impl Reply {
     pub fn error(&self, message: Option<&str>) -> Error {
         let message = message.map_or_else(
-            || format!("il servizio ha risposto {}", self.status.as_u16()),
+            || trf!("the service answered {}", self.status.as_u16()),
             String::from,
         );
         Error {

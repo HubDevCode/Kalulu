@@ -28,7 +28,7 @@ export component SectionTitle inherits HorizontalLayout {
     if root.action > 0: VerticalLayout {
         alignment: center;
         IconButton {
-            label: root.action == 1 ? "Mostra tutto" : root.action == 2 ? "Riproduci tutto" : "Casuale";
+            label: root.action == 1 ? @tr("Show all") : root.action == 2 ? @tr("Play all") : @tr("Shuffle");
             filled: root.action > 1;
             icon: root.action == 1 ? @image-url("../assets/icons/forward.svg") : root.action == 2 ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/shuffle.svg");
             clicked => { root.clicked(); }
@@ -122,8 +122,8 @@ export component Carousel inherits Rectangle {
             }
         }
     }
-    if !Look.compact && root.at > 0.2: IconButton { x: 8px; y: root.side / 2 - 20px; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { glide.leap(-root.large); } }
-    if !Look.compact && root.at < root.end - 0.2: IconButton { x: root.width - 48px; y: root.side / 2 - 20px; label: "Avanti"; filled: true; icon: @image-url("../assets/icons/forward.svg"); clicked => { glide.leap(root.large); } }
+    if !Look.compact && root.at > 0.2: IconButton { x: 8px; y: root.side / 2 - 20px; label: @tr("Back"); filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { glide.leap(-root.large); } }
+    if !Look.compact && root.at < root.end - 0.2: IconButton { x: root.width - 48px; y: root.side / 2 - 20px; label: @tr("Next"); filled: true; icon: @image-url("../assets/icons/forward.svg"); clicked => { glide.leap(root.large); } }
 }
 
 // Pagine di quattro brani, che scorrono di lato.
@@ -255,7 +255,7 @@ export component SpeedDial inherits Rectangle {
             border-radius: Theme.cover;
             background: Theme.secondary-container;
             accessible-role: button;
-            accessible-label: "A sorpresa";
+            accessible-label: @tr("Surprise me");
             accessible-action-default => { shake.clicked(); }
             Rectangle {
                 property <length> size: root.side * (cube.rolling ? 0.5 : 0.44);

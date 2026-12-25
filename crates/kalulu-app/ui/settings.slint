@@ -28,7 +28,7 @@ export global Mix {
     in-out property <bool> mid: true;
     // Chi sceglie il prossimo: 0 la coda, 1 il DJ solo in casuale e consigli, 2 sempre il DJ.
     in-out property <int> pick: 1;
-    in property <string> parts-note: "Mashup veri e mai due voci insieme. Scarica una volta un modello da 166 MB";
+    in property <string> parts-note: @tr("Real mashups and never two voices at once. Downloads a 166 MB model once");
     callback parts-changed();
 
     // Regolazioni: gli stili pronti le impostano da soli.
@@ -93,12 +93,12 @@ component ModeCard inherits Option {
 }
 
 export component TransitionChoice inherits VerticalLayout {
-    property <[string]> about: ["Un brano dopo l'altro, senza pause", "Un brano sfuma nel successivo", "Mixa a tempo, con bassi, filtri ed eco"];
+    property <[string]> about: [@tr("One song after another, no gaps"), @tr("One song fades into the next"), @tr("Beat-matched mixes, with bass, filters and echo")];
     spacing: 10px;
     HorizontalLayout {
         spacing: Look.compact ? 8px : 12px;
-        ModeCard { title: "Nessuna"; text: root.about[0]; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
-        ModeCard { title: "Dissolvenza"; text: root.about[1]; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
+        ModeCard { title: @tr("None"); text: root.about[0]; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
+        ModeCard { title: @tr("Crossfade"); text: root.about[1]; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
         ModeCard { title: "DJ Mixer"; text: root.about[2]; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
     }
     if Look.compact: Muted { horizontal-alignment: center; wrap: word-wrap; text: root.about[Mix.mode == Transition.none ? 0 : Mix.mode == Transition.crossfade ? 1 : 2]; }
@@ -106,7 +106,7 @@ export component TransitionChoice inherits VerticalLayout {
 
 export component CrossfadeLength inherits VerticalLayout {
     spacing: 14px;
-    Label { text: "Durata: " + round(1 + Mix.crossfade * 14) + " secondi"; font-size: 16px; font-weight: 600; }
+    Label { text: @tr("Length: ") + round(1 + Mix.crossfade * 14) + @tr(" seconds"); font-size: 16px; font-weight: 600; }
     Slider { value <=> Mix.crossfade; }
 }
 
@@ -118,7 +118,7 @@ export component StyleChoice inherits Flickable {
     content-height: 40px;
     group := ButtonGroup {
         width: self.preferred-width;
-        options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Club", "Manuale"];
+        options: ["Smooth", "Beat Match", "Long Mix", "Quick Mix", "Club", @tr("Manual")];
         selected <=> Mix.preset;
     }
 }
@@ -128,25 +128,25 @@ export component CoverChoice inherits HorizontalLayout {
     property <length> preview: Look.compact ? 96px : 150px;
     spacing: 12px;
     first := Option {
-        title: "Copertina";
+        title: @tr("Cover");
         selected: Look.cover == CoverStyle.rounded;
         clicked => { Look.cover = CoverStyle.rounded; }
         VerticalLayout {
             padding: 20px;
             spacing: 16px;
             Rectangle { height: root.preview; Art { width: root.preview; height: root.preview; border-radius: Theme.medium; song: root.song; } }
-            Label { text: "Copertina"; font-size: 16px; font-weight: 600; horizontal-alignment: center; color: first.ink; }
+            Label { text: @tr("Cover"); font-size: 16px; font-weight: 600; horizontal-alignment: center; color: first.ink; }
         }
     }
     second := Option {
-        title: "Vinile";
+        title: @tr("Vinyl");
         selected: Look.cover == CoverStyle.vinyl;
         clicked => { Look.cover = CoverStyle.vinyl; }
         VerticalLayout {
             padding: 20px;
             spacing: 16px;
             Vinyl { height: root.preview; song: root.song; playing: true; sample: true; progress: 0.3; }
-            Label { text: "Vinile"; font-size: 16px; font-weight: 600; horizontal-alignment: center; color: second.ink; }
+            Label { text: @tr("Vinyl"); font-size: 16px; font-weight: 600; horizontal-alignment: center; color: second.ink; }
         }
     }
 }
@@ -186,25 +186,25 @@ component SliderRow inherits VerticalLayout {
 // Impostazioni di base dei passaggi, uguali per ogni stile.
 export component MixBasics inherits VerticalLayout {
     spacing: 20px;
-    if Mix.mode == Transition.dj: SwitchRow { title: "Mixa anche a metà canzone"; text: "Solo se i due brani si incastrano: stessa velocità, tonalità vicina, ritornello già sentito e il drop dell'altro al punto giusto"; on <=> Mix.mid; toggled => { Nav.settings-changed(); } }
+    if Mix.mode == Transition.dj: SwitchRow { title: @tr("Mix mid-song too"); text: @tr("Only when the two songs fit: same tempo, close key, chorus already heard and the other's drop in the right place"); on <=> Mix.mid; toggled => { Nav.settings-changed(); } }
     if Mix.mode == Transition.dj: VerticalLayout {
         spacing: 10px;
         VerticalLayout {
             spacing: 2px;
-            Label { text: "Il DJ sceglie il prossimo"; font-size: 16px; font-weight: 600; }
-            Muted { text: ["Si segue sempre l'ordine della coda", "Tra i consigli e in casuale passa avanti il brano più affine. Album e playlist in ordine restano come sono", "Passa avanti il brano più affine anche nelle playlist"][Mix.pick]; wrap: word-wrap; }
+            Label { text: @tr("The DJ picks what's next"); font-size: 16px; font-weight: 600; }
+            Muted { text: [@tr("The queue order is always followed"), @tr("In recommendations and shuffle, the best match goes first. Albums and playlists played in order stay as they are"), @tr("The best match goes first in playlists too")][Mix.pick]; wrap: word-wrap; }
         }
-        ButtonGroup { options: ["Mai", "In casuale", "Sempre"]; selected <=> Mix.pick; chosen => { Nav.settings-changed(); } }
+        ButtonGroup { options: [@tr("Never"), @tr("When shuffling"), @tr("Always")]; selected <=> Mix.pick; chosen => { Nav.settings-changed(); } }
     }
-    if Mix.mode == Transition.dj: SwitchRow { title: "Usa i finali"; text: "Comincia il mix quando il brano si svuota, non solo negli ultimi secondi"; on <=> Mix.outros; toggled => { Nav.settings-changed(); } }
+    if Mix.mode == Transition.dj: SwitchRow { title: @tr("Use outros"); text: @tr("Starts the mix when the song thins out, not just in the last few seconds"); on <=> Mix.outros; toggled => { Nav.settings-changed(); } }
     // Il modello è troppo pesante per un telefono.
-    if Mix.mode == Transition.dj && !Look.phone: SwitchRow { title: "Voce e base separate"; text: Mix.parts-note; on <=> Mix.parts; toggled => { Mix.parts-changed(); } }
-    SwitchRow { title: "Sfuma anche premendo avanti"; text: "Da qualunque punto del brano, invece di staccare di colpo"; on <=> Mix.skip-fade; toggled => { Nav.settings-changed(); } }
-    if Mix.skip-fade: SliderRow { title: "Durata premendo avanti"; text: "Per quanto si sentono insieme i due brani"; shown: round(1 + Mix.skip-length * 14) + " s"; value <=> Mix.skip-length; edited => { Nav.settings-changed(); } }
-    if Mix.skip-fade: SliderRow { title: "Solo dopo un po' di ascolto"; text: Mix.skip-wait == 0 ? "Sfuma sempre, anche se il brano è appena cominciato" : "Se il brano lo hai ascoltato meno di così, avanti cambia subito"; shown: Mix.skip-wait + " s"; value <=> Mix.skip-after; edited => { Nav.settings-changed(); } }
-    SwitchRow { title: "Salta i silenzi"; text: "Toglie il vuoto all'inizio e alla fine dei brani"; on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
-    SwitchRow { title: "Pareggia il volume"; text: "Il brano che entra suona forte come quello che esce"; on <=> Mix.loudness; toggled => { Nav.settings-changed(); } }
-    SwitchRow { title: "Album senza mix"; text: "I brani dello stesso album si attaccano come sul disco"; on <=> Mix.gapless; toggled => { Nav.settings-changed(); } }
+    if Mix.mode == Transition.dj && !Look.phone: SwitchRow { title: @tr("Separate vocals and backing"); text: Mix.parts-note; on <=> Mix.parts; toggled => { Mix.parts-changed(); } }
+    SwitchRow { title: @tr("Fade when skipping too"); text: @tr("From any point in the song, instead of cutting off"); on <=> Mix.skip-fade; toggled => { Nav.settings-changed(); } }
+    if Mix.skip-fade: SliderRow { title: @tr("Length when skipping"); text: @tr("How long the two songs overlap"); shown: round(1 + Mix.skip-length * 14) + " s"; value <=> Mix.skip-length; edited => { Nav.settings-changed(); } }
+    if Mix.skip-fade: SliderRow { title: @tr("Only after listening for a while"); text: Mix.skip-wait == 0 ? @tr("Always fades, even if the song has just started") : @tr("If you've heard less of the song than this, skipping is instant"); shown: Mix.skip-wait + " s"; value <=> Mix.skip-after; edited => { Nav.settings-changed(); } }
+    SwitchRow { title: @tr("Skip silence"); text: @tr("Removes the gap at the start and end of songs"); on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
+    SwitchRow { title: @tr("Match the volume"); text: @tr("The incoming song plays as loud as the outgoing one"); on <=> Mix.loudness; toggled => { Nav.settings-changed(); } }
+    SwitchRow { title: @tr("Albums without mixing"); text: @tr("Songs from the same album run together like on the record"); on <=> Mix.gapless; toggled => { Nav.settings-changed(); } }
 }
 
 // Regolazioni a mano del DJ.
@@ -212,24 +212,24 @@ export component MixTuning inherits VerticalLayout {
     spacing: 24px;
     VerticalLayout {
         spacing: 10px;
-        Label { text: "Tecnica"; font-size: 16px; font-weight: 600; }
-        Muted { text: "Se due brani non reggono quella scelta, decide il DJ"; wrap: word-wrap; }
+        Label { text: @tr("Technique"); font-size: 16px; font-weight: 600; }
+        Muted { text: @tr("If two songs can't handle that choice, the DJ decides"); wrap: word-wrap; }
         Flickable {
             height: 40px;
             content-width: techniques.preferred-width;
             content-height: 40px;
             techniques := ButtonGroup {
                 width: self.preferred-width;
-                options: ["Automatica", "A tempo", "Drop", "Mashup", "Filtro", "Eco", "Dissolvenza", "Scambio di drop"];
+                options: [@tr("Automatic"), @tr("Beat-matched"), "Drop", "Mashup", @tr("Filter"), @tr("Echo"), @tr("Crossfade"), @tr("Drop swap")];
                 selected <=> Mix.technique;
                 chosen => { Mix.tune(); }
             }
         }
     }
-    SliderRow { title: "Durata del mix"; text: "Viene arrotondata a battute intere"; shown: round(4 + Mix.length * 60) + " s"; value <=> Mix.length; edited => { Mix.tune(); } }
-    SwitchRow { title: "Metti a tempo"; text: "Porta il brano che entra alla velocità di quello che esce"; on <=> Mix.beat-match; toggled => { Mix.tune(); } }
-    SliderRow { title: "Cambio di velocità massimo"; text: "Oltre questo limite i brani non vengono messi a tempo"; shown: "±" + round(Mix.tempo * 16) + " %"; value <=> Mix.tempo; edited => { Mix.tune(); } }
-    SwitchRow { title: "Rispetta la tonalità"; text: "Accorcia il mix quando i due brani insieme stonano"; on <=> Mix.harmonic; toggled => { Mix.tune(); } }
-    SwitchRow { title: "Filtri ed eco"; text: "Li usa quando i brani non si possono mettere a tempo"; on <=> Mix.effects; toggled => { Mix.tune(); } }
-    SliderRow { title: "Intensità"; text: "Forza dello scambio dei bassi, dei filtri e dell'eco"; shown: round(Mix.intensity * 100) + " %"; value <=> Mix.intensity; edited => { Mix.tune(); } }
+    SliderRow { title: @tr("Mix length"); text: @tr("Rounded to whole bars"); shown: round(4 + Mix.length * 60) + " s"; value <=> Mix.length; edited => { Mix.tune(); } }
+    SwitchRow { title: @tr("Match the tempo"); text: @tr("Brings the incoming song to the speed of the outgoing one"); on <=> Mix.beat-match; toggled => { Mix.tune(); } }
+    SliderRow { title: @tr("Maximum speed change"); text: @tr("Beyond this limit songs aren't beat-matched"); shown: "±" + round(Mix.tempo * 16) + " %"; value <=> Mix.tempo; edited => { Mix.tune(); } }
+    SwitchRow { title: @tr("Respect the key"); text: @tr("Shortens the mix when the two songs clash"); on <=> Mix.harmonic; toggled => { Mix.tune(); } }
+    SwitchRow { title: @tr("Filters and echo"); text: @tr("Used when the songs can't be beat-matched"); on <=> Mix.effects; toggled => { Mix.tune(); } }
+    SliderRow { title: @tr("Intensity"); text: @tr("How strong the bass swap, filters and echo are"); shown: round(Mix.intensity * 100) + " %"; value <=> Mix.intensity; edited => { Mix.tune(); } }
 }

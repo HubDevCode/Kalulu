@@ -1,5 +1,6 @@
 //! La musica su altri dispositivi: altri Kalulu e Meld in casa, TV e casse.
 
+use kalulu_lang::tr;
 use super::*;
 use kalulu_cast::{Connection, Problem, Protocol};
 use kalulu_connect::{Account, Action as Do, Command, Connect, DeviceKind, PeerState, Playback, RepeatMode, SyncError};
@@ -147,7 +148,7 @@ fn as_state(playback: &Playback, live: &sound::State) -> sound::State {
     }
     sound::State {
         status: match playback.playback_error {
-            Some(_) => Status::Failed("Sull'altro dispositivo non parte".into()),
+            Some(_) => Status::Failed(tr("It won't start on the other device").into()),
             None if !playback.ready => Status::Loading,
             None if playback.playing => Status::Playing,
             None => Status::Paused,
@@ -178,24 +179,24 @@ fn protocol(p: Protocol) -> &'static str {
 
 fn trouble(problem: Problem) -> &'static str {
     match problem {
-        Problem::NoMusic => "Fai partire un brano, poi scegli dove sentirlo",
-        Problem::InRoom => "Insieme ad altri la musica si sente solo da qui",
-        Problem::ConnectionFailed => "Non riesco a collegarmi",
-        Problem::Unsupported => "Questo brano lì non si può sentire",
-        Problem::PlaybackFailed => "L'apparecchio ha smesso di rispondere",
-        Problem::PortBusy => "Un altro programma usa la porta da cui trasmetto",
-        Problem::Unreachable => "L'apparecchio non riesce a prendere il brano: di solito è il firewall, porta 57643",
+        Problem::NoMusic => tr("Play a song, then choose where to hear it"),
+        Problem::InRoom => tr("While listening with others, music only plays from here"),
+        Problem::ConnectionFailed => tr("Couldn't connect"),
+        Problem::Unsupported => tr("This song can't be played there"),
+        Problem::PlaybackFailed => tr("The device stopped responding"),
+        Problem::PortBusy => tr("Another program is using the port I stream from"),
+        Problem::Unreachable => tr("The device can't get the song: it's usually the firewall, port 57643"),
     }
 }
 
 fn refused(error: SyncError) -> &'static str {
     match error {
-        SyncError::Conflict => "Un altro dispositivo comanda già",
-        SyncError::UnshareableQueue => "Nella coda ci sono file che stanno solo qui",
-        SyncError::NotAllowed => "L'altro dispositivo non lo permette",
-        SyncError::StaleQueue => "Intanto la coda è cambiata: riprova",
-        SyncError::TooLarge => "La coda è troppo lunga",
-        SyncError::Unavailable | SyncError::InvalidMessage => "L'altro dispositivo non risponde",
+        SyncError::Conflict => tr("Another device is already in control"),
+        SyncError::UnshareableQueue => tr("The queue has files that are only here"),
+        SyncError::NotAllowed => tr("The other device doesn't allow it"),
+        SyncError::StaleQueue => tr("The queue has changed meanwhile: try again"),
+        SyncError::TooLarge => tr("The queue is too long"),
+        SyncError::Unavailable | SyncError::InvalidMessage => tr("The other device isn't responding"),
     }
 }
 
@@ -233,7 +234,7 @@ pub(super) fn connect(app: &App) {
                     e.deck.connect.play_on(&id)
                 }
                 Some(_) => e.deck.connect.pair(&id),
-                None => e.toast("Aprilo prima sull'altro dispositivo"),
+                None => e.toast(tr("Open it on the other device first")),
             }
         })
     });
@@ -259,7 +260,7 @@ pub(super) fn connect(app: &App) {
     devices.on_connect_to(|address| {
         with(|e| {
             if !e.deck.connect.connect_to(address.trim()) {
-                e.toast("Scrivi l'indirizzo come 192.168.1.5:4000");
+                e.toast(tr("Write the address like 192.168.1.5:4000"));
             }
         })
     });
@@ -324,15 +325,15 @@ impl Engine {
             id: p.id.as_str().into(),
             name: if p.name.is_empty() { p.host.as_str().into() } else { p.name.as_str().into() },
             note: match p.state {
-                _ if target.as_ref() == Some(&p.id) => "La musica si sente qui",
-                PeerState::Connected if state.playback.controllers.contains(&p.id) => if cfg!(target_os = "android") { "Sta comandando questo telefono" } else { "Sta comandando questo computer" },
-                PeerState::Connected => "Pronto",
-                PeerState::Connecting | PeerState::Pairing => "Mi collego…",
-                PeerState::OtherAccount => "Usa un altro account",
-                PeerState::UnknownAccount => "Non so ancora che account usa",
-                PeerState::Failed => "Non risponde",
-                PeerState::Found | PeerState::Disconnected if p.paired => "Tocca per collegarlo",
-                PeerState::Found | PeerState::Disconnected => "Tocca per abbinarlo",
+                _ if target.as_ref() == Some(&p.id) => tr("Music is playing here"),
+                PeerState::Connected if state.playback.controllers.contains(&p.id) => if cfg!(target_os = "android") { tr("It's controlling this phone") } else { tr("It's controlling this computer") },
+                PeerState::Connected => tr("Ready"),
+                PeerState::Connecting | PeerState::Pairing => tr("Connecting…"),
+                PeerState::OtherAccount => tr("Uses another account"),
+                PeerState::UnknownAccount => tr("I don't know which account it uses yet"),
+                PeerState::Failed => tr("Not responding"),
+                PeerState::Found | PeerState::Disconnected if p.paired => tr("Tap to connect it"),
+                PeerState::Found | PeerState::Disconnected => tr("Tap to pair it"),
             }
             .into(),
             kind: if matches!(p.kind, DeviceKind::Desktop | DeviceKind::Unknown) { 0 } else { 1 },
@@ -344,7 +345,7 @@ impl Engine {
         let away = state.paired.iter().filter(|d| !state.peers.iter().any(|p| p.id == d.id)).map(|d| Device {
             id: d.id.as_str().into(),
             name: d.name.as_str().into(),
-            note: "Adesso non c'è".into(),
+            note: tr("Not here right now").into(),
             kind: if d.kind == DeviceKind::Desktop { 0 } else { 1 },
             paired: true,
             ..Default::default()
@@ -358,8 +359,8 @@ impl Engine {
                 id: d.id.as_str().into(),
                 name: d.name.as_str().into(),
                 note: match cast.connection {
-                    Connection::Connecting if chosen => "Mi collego…",
-                    Connection::On if chosen => "La musica si sente qui",
+                    Connection::Connecting if chosen => tr("Connecting…"),
+                    Connection::On if chosen => tr("Music is playing here"),
                     _ => protocol(d.protocol),
                 }
                 .into(),
@@ -376,15 +377,15 @@ impl Engine {
             waiting: !r.needs_answer,
         });
         let elsewhere = match (&target, current) {
-            (Some(id), _) => state.peers.iter().find(|p| p.id == *id).map_or("Altro dispositivo", |p| p.name.as_str()),
+            (Some(id), _) => state.peers.iter().find(|p| p.id == *id).map_or(tr("Other device"), |p| p.name.as_str()),
             (_, Some(d)) if cast.connection == Connection::On => d.name.as_str(),
             _ => "",
         };
         let problem = match (cast.problem, state.playback.error) {
             (Some(p), _) => trouble(p),
             (_, Some(e)) => refused(e),
-            _ if state.server_failed => "Non riesco ad ascoltare la rete: gli altri non possono collegarsi",
-            _ if state.direct_failed => "A quell'indirizzo non risponde nessuno",
+            _ if state.server_failed => tr("Couldn't listen on the network: other devices can't connect"),
+            _ if state.direct_failed => tr("Nobody answers at that address"),
             _ => "",
         };
         let devices = app.global::<Devices>();

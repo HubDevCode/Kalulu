@@ -1,5 +1,6 @@
 //! Le raccolte che si fanno da sole, con le copertine di Meld, e le copertine scelte da chi usa l'app.
 
+use kalulu_lang::{mark, tr, trf};
 use super::*;
 use crate::covers::BUILT_IN;
 
@@ -11,16 +12,16 @@ pub(super) const LATER: &str = "SE";
 
 /// Codice, titolo, spiegazione e copertina.
 pub(super) const COLLECTIONS: [(&str, &str, &str, &str); 10] = [
-    (LIKED, "Brani che ti piacciono", "I tuoi brani preferiti", "liked"),
-    (DOWNLOADED, "Scaricati", "Brani offline", "downloaded"),
-    (TOP, "La mia top 100", "I tuoi brani più ascoltati", "top100"),
-    (CACHED, "Cache", "Brani già sentiti, pronti da riascoltare", "cached"),
-    (UPLOADED, "Caricati", "I tuoi brani caricati su YouTube Music", "uploaded"),
-    (NEW_EPISODES, "Nuovi episodi", "Playlist automatica", "podcasts"),
-    (LATER, "Episodi per dopo", "Playlist automatica", "episodes_for_later"),
-    (places::RADIO, "Radio", "Una stazione per ogni momento", "radio"),
-    (HISTORY, "Cronologia", "Quello che hai ascoltato", "history"),
-    (places::LOCAL, if cfg!(target_os = "android") { "Musica sul telefono" } else { "Musica sul computer" }, "I file che hai già", "local"),
+    (LIKED, mark("Liked songs"), mark("Your favorite songs"), "liked"),
+    (DOWNLOADED, mark("Downloaded"), mark("Offline songs"), "downloaded"),
+    (TOP, mark("My top 100"), mark("Your most played songs"), "top100"),
+    (CACHED, mark("Cache"), mark("Songs you've already heard, ready to replay"), "cached"),
+    (UPLOADED, mark("Uploaded"), mark("The songs you uploaded to YouTube Music"), "uploaded"),
+    (NEW_EPISODES, mark("New episodes"), mark("Automatic playlist"), "podcasts"),
+    (LATER, mark("Episodes for later"), mark("Automatic playlist"), "episodes_for_later"),
+    (places::RADIO, mark("Radio"), mark("A station for every moment"), "radio"),
+    (HISTORY, mark("History"), mark("What you've listened to"), "history"),
+    (places::LOCAL, if cfg!(target_os = "android") { mark("Music on this phone") } else { mark("Music on this computer") }, mark("The files you already have"), "local"),
 ];
 
 /// Il lato più lungo di una copertina scelta: di più non si vede.
@@ -44,8 +45,8 @@ pub(super) fn special(id: &str, count: Option<usize>) -> Found {
         title: title.into(),
         thumbnail: built_in(id),
         subtitle: Some(match count {
-            Some(n) => format!("{about} · {}", lists::quantity(n)),
-            None => about.into(),
+            Some(n) => format!("{} · {}", tr(about), lists::quantity(n)),
+            None => tr(about).into(),
         }),
         ..Default::default()
     })
@@ -55,7 +56,7 @@ pub(super) fn special(id: &str, count: Option<usize>) -> Found {
 pub(super) fn sample(cover: &str) -> Item {
     let (id, title, about, _) = COLLECTIONS.iter().find(|c| c.3 == cover).copied().unwrap_or((LIKED, "", "", ""));
     let (tint, shade) = colors(id);
-    Item { kind: Kind::Playlist, song: Song { id: id.into(), title: title.into(), artist: format!("{about} · 87 brani").into(), art: format!("{BUILT_IN}{cover}").into(), tint, shade, ..Default::default() } }
+    Item { kind: Kind::Playlist, song: Song { id: id.into(), title: tr(title).into(), artist: trf!("{about} · 87 songs", about = tr(about)).into(), art: format!("{BUILT_IN}{cover}").into(), tint, shade, ..Default::default() } }
 }
 
 impl Engine {
@@ -81,17 +82,17 @@ impl Engine {
         let folder = data_folder().join("copertine-scelte");
         work(
             move || {
-                let path = crate::FileDialog::new().set_title("Scegli la copertina").add_filter("Immagini", &["png", "jpg", "jpeg", "webp"]).pick_file()?;
+                let path = crate::FileDialog::new().set_title(tr("Choose the cover")).add_filter(tr("Images"), &["png", "jpg", "jpeg", "webp"]).pick_file()?;
                 Some(keep(&path, &folder).map(|file| (id, file)))
             },
             |e, chosen| match chosen {
                 Some(Ok((id, file))) => {
                     e.use_cover(&id, Some(file));
-                    e.toast_with("Copertina cambiata", "Rimetti quella di prima", move |e| e.use_cover(&id, None));
+                    e.toast_with(tr("Cover changed"), tr("Put the old one back"), move |e| e.use_cover(&id, None));
                 }
                 Some(Err(why)) => {
-                    eprintln!("copertina: {why}");
-                    e.toast("Non riesco a leggere questa immagine");
+                    eprintln!("cover: {why}");
+                    e.toast(tr("Couldn't read this image"));
                 }
                 None => {}
             },

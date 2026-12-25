@@ -88,8 +88,8 @@ export component LoginDialog inherits VerticalLayout {
     }
     if root.site: Muted {
         text: Nav.dialog == Dialog.spotify
-            ? "Kalulu legge la tua libreria di Spotify e trova gli stessi brani su YouTube Music. L'accesso resta su questo " + Look.here + "."
-            : "Con l'account ritrovi i tuoi mi piace, le playlist e consigli fatti per te. L'accesso resta su questo " + Look.here + ".";
+            ? @tr("Kalulu reads your Spotify library and finds the same songs on YouTube Music. Your sign-in stays on this ") + Look.here + "."
+            : @tr("With an account you get your likes, your playlists and picks made for you. Your sign-in stays on this ") + Look.here + ".";
         wrap: word-wrap;
     }
     if root.site && Accounts.window && !root.by-hand: Rectangle {
@@ -104,41 +104,41 @@ export component LoginDialog inherits VerticalLayout {
                 if Accounts.busy: LoadingShape { width: 36px; }
                 if !Accounts.busy: Icon { width: 28px; height: 28px; source: Nav.dialog == Dialog.spotify ? @image-url("../assets/icons/spotify.svg") : @image-url("../assets/icons/artist.svg"); tint: Theme.on-secondary-container; }
             }
-            Label { horizontal-stretch: 1; text: Accounts.busy ? "Un attimo, controllo l'accesso…" : "La pagina di accesso è chiusa"; font-weight: 600; wrap: word-wrap; color: Theme.on-secondary-container; }
-            if !Accounts.busy: VerticalLayout { alignment: center; Button { text: "Riapri"; tonal: true; icon: @image-url("../assets/icons/globe.svg"); clicked => { Accounts.open-window(Nav.dialog); } } }
+            Label { horizontal-stretch: 1; text: Accounts.busy ? @tr("One moment, checking the sign-in…") : @tr("The sign-in page is closed"); font-weight: 600; wrap: word-wrap; color: Theme.on-secondary-container; }
+            if !Accounts.busy: VerticalLayout { alignment: center; Button { text: @tr("Open again"); tonal: true; icon: @image-url("../assets/icons/globe.svg"); clicked => { Accounts.open-window(Nav.dialog); } } }
         }
     }
-    if root.site && !root.by-hand: HorizontalLayout { alignment: start; Button { text: "Altri modi per accedere"; icon: @image-url("../assets/icons/token.svg"); clicked => { root.by-hand = true; } } }
+    if root.site && !root.by-hand: HorizontalLayout { alignment: start; Button { text: @tr("Other ways to sign in"); icon: @image-url("../assets/icons/token.svg"); clicked => { root.by-hand = true; } } }
     if root.site && root.by-hand: Muted {
         text: Nav.dialog == Dialog.spotify
-            ? "Apri open.spotify.com nel browser dove hai già fatto l'accesso, premi F12, Applicazione, Cookie, e copia qui il valore di sp_dc."
-            : "Apri music.youtube.com nel browser dove hai già fatto l'accesso, premi F12, Rete, ricarica, scegli una richiesta \"browse\" e copia qui la riga Cookie.";
+            ? @tr("Open open.spotify.com in the browser where you're already signed in, press F12, Application, Cookies, and paste the value of sp_dc here.")
+            : @tr("Open music.youtube.com in the browser where you're already signed in, press F12, Network, reload, pick a \"browse\" request and paste the Cookie line here.");
         wrap: word-wrap;
     }
-    if root.teal: Muted { text: "Gli ascolti su teal.fm sono pubblici: li può leggere chiunque."; wrap: word-wrap; }
-    if root.lastfm || root.teal: Field { hint: root.teal ? "Nome utente, per esempio nome.bsky.social" : "Nome utente"; edited(t) => { root.name = t; } }
+    if root.teal: Muted { text: @tr("Your plays on teal.fm are public: anyone can read them."); wrap: word-wrap; }
+    if root.lastfm || root.teal: Field { hint: root.teal ? @tr("Username, for example name.bsky.social") : @tr("Username"); edited(t) => { root.name = t; } }
     if !root.site || root.by-hand: Field {
-        hint: root.lastfm ? "Password" : root.teal ? "Password per le app" : root.site ? (Nav.dialog == Dialog.spotify ? "sp_dc" : "Cookie") : root.brainz ? "Token utente ListenBrainz" : "Token di Sonosphere";
+        hint: root.lastfm ? @tr("Password") : root.teal ? @tr("App password") : root.site ? (Nav.dialog == Dialog.spotify ? "sp_dc" : "Cookie") : root.brainz ? @tr("ListenBrainz user token") : @tr("Sonosphere token");
         secret: true;
         edited(t) => { root.word = t; }
         accepted => { root.connect(); }
     }
-    if root.brainz: Field { hint: "Indirizzo del server (facoltativo)"; edited(t) => { root.server = t; } }
+    if root.brainz: Field { hint: @tr("Server address (optional)"); edited(t) => { root.server = t; } }
     if !root.site && !root.lastfm: HorizontalLayout {
         alignment: start;
-        WebLink { text: root.teal ? "Password per le app" : root.brainz ? "Token utente ListenBrainz" : "Token di Sonosphere"; url: root.teal ? "https://bsky.app/settings/app-passwords" : root.brainz ? "https://listenbrainz.org/settings/" : "https://sonosphere.fm/settings/applications"; }
+        WebLink { text: root.teal ? @tr("App password") : root.brainz ? @tr("ListenBrainz user token") : @tr("Sonosphere token"); url: root.teal ? "https://bsky.app/settings/app-passwords" : root.brainz ? "https://listenbrainz.org/settings/" : "https://sonosphere.fm/settings/applications"; }
     }
     if !root.site: HorizontalLayout {
         alignment: start;
-        WebLink { text: "Crea un account"; url: root.lastfm ? "https://www.last.fm/join" : root.teal ? "https://bsky.app/" : root.brainz ? "https://listenbrainz.org/login/musicbrainz/?login_hint=register" : "https://sonosphere.fm/join"; }
+        WebLink { text: @tr("Create an account"); url: root.lastfm ? "https://www.last.fm/join" : root.teal ? "https://bsky.app/" : root.brainz ? "https://listenbrainz.org/login/musicbrainz/?login_hint=register" : "https://sonosphere.fm/join"; }
     }
     if Accounts.error != "": Label { text: Accounts.error; wrap: word-wrap; color: Theme.primary; font-weight: 600; }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
         if Accounts.busy: VerticalLayout { alignment: center; LoadingShape { width: 32px; } }
-        Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Nav.dialog = Dialog.none; } }
-        if !root.site || root.by-hand: Button { text: "Connetti"; tonal: true; enabled: root.ready; icon: @image-url("../assets/icons/check.svg"); clicked => { root.connect(); } }
+        Button { text: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { Nav.dialog = Dialog.none; } }
+        if !root.site || root.by-hand: Button { text: @tr("Connect"); tonal: true; enabled: root.ready; icon: @image-url("../assets/icons/check.svg"); clicked => { root.connect(); } }
     }
 }
 
@@ -203,7 +203,7 @@ export component AccountCard inherits VerticalLayout {
                     }
                     TouchArea {
                         accessible-role: button;
-                        accessible-label: root.google ? "Cambia canale YouTube" : "Accedi";
+                        accessible-label: root.google ? @tr("Switch YouTube channel") : @tr("Sign in");
                         accessible-action-default => { self.clicked(); }
                         clicked => { if root.google { Nav.dialog = Dialog.channels; } else { Nav.dialog = Dialog.google; } }
                     }
@@ -212,15 +212,15 @@ export component AccountCard inherits VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
                     spacing: 2px;
-                    Label { text: root.google ? Accounts.google : "Accedi"; font-size: 22px; font-weight: 700; }
+                    Label { text: root.google ? Accounts.google : @tr("Sign in"); font-size: 22px; font-weight: 700; }
                     if root.google && Accounts.handle != "": Muted { text: Accounts.handle; }
                     if root.spotify-only: Muted { text: "Spotify: " + Accounts.spotify; }
                 }
-                if root.google: VerticalLayout { alignment: center; IconButton { label: "Esci"; icon: @image-url("../assets/icons/logout.svg"); clicked => { root.leaving = true; } } }
+                if root.google: VerticalLayout { alignment: center; IconButton { label: @tr("Sign out"); icon: @image-url("../assets/icons/logout.svg"); clicked => { root.leaving = true; } } }
             }
         }
-        if root.google: AccountLine { small: true; text: "Cambia canale YouTube"; icon: @image-url("../assets/icons/group.svg"); clicked => { Nav.dialog = Dialog.channels; } }
-        AccountLine { small: true; last: true; text: root.google ? "Tocca per vedere o modificare i token" : "Accedi con il token"; icon: @image-url("../assets/icons/token.svg"); clicked => { Nav.dialog = Dialog.token; } }
+        if root.google: AccountLine { small: true; text: @tr("Switch YouTube channel"); icon: @image-url("../assets/icons/group.svg"); clicked => { Nav.dialog = Dialog.channels; } }
+        AccountLine { small: true; last: true; text: root.google ? @tr("Tap to see or edit the tokens") : @tr("Sign in with a token"); icon: @image-url("../assets/icons/token.svg"); clicked => { Nav.dialog = Dialog.token; } }
     }
     if root.leaving: Rectangle {
         border-radius: 24px;
@@ -228,27 +228,27 @@ export component AccountCard inherits VerticalLayout {
         VerticalLayout {
             padding: 18px;
             spacing: 10px;
-            Label { text: "Vuoi disconnetterti?"; font-size: 16px; font-weight: 700; color: Theme.on-tertiary-container; }
-            Label { text: "Verrai disconnesso dal tuo account YouTube Music su questo dispositivo. I contenuti locali e scaricati rimarranno disponibili."; wrap: word-wrap; color: Theme.on-tertiary-container; }
+            Label { text: @tr("Sign out?"); font-size: 16px; font-weight: 700; color: Theme.on-tertiary-container; }
+            Label { text: @tr("You'll be signed out of your YouTube Music account on this device. Local and downloaded content stays available."); wrap: word-wrap; color: Theme.on-tertiary-container; }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.leaving = false; } }
-                Button { text: "Esci"; tonal: true; icon: @image-url("../assets/icons/logout.svg"); clicked => { root.leaving = false; Accounts.logout(Dialog.google); } }
+                Button { text: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.leaving = false; } }
+                Button { text: @tr("Sign out"); tonal: true; icon: @image-url("../assets/icons/logout.svg"); clicked => { root.leaving = false; Accounts.logout(Dialog.google); } }
             }
         }
     }
     VerticalLayout {
         spacing: 4px;
-        AccountLine { first: true; text: "Cronologia"; icon: @image-url("../assets/icons/history.svg"); clicked => { root.done(); Nav.go(Page.history); Nav.visited(); } }
-        AccountLine { last: true; text: "Statistiche"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { root.done(); Nav.go(Page.stats); Nav.visited(); } }
+        AccountLine { first: true; text: @tr("History"); icon: @image-url("../assets/icons/history.svg"); clicked => { root.done(); Nav.go(Page.history); Nav.visited(); } }
+        AccountLine { last: true; text: @tr("Statistics"); icon: @image-url("../assets/icons/visualizer.svg"); clicked => { root.done(); Nav.go(Page.stats); Nav.visited(); } }
     }
     VerticalLayout {
         spacing: 4px;
-        AccountLine { first: true; text: "Servizi collegati"; icon: @image-url("../assets/icons/link.svg"); clicked => { root.settings(true); } }
-        AccountLine { last: true; text: "Impostazioni"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.settings(false); } }
+        AccountLine { first: true; text: @tr("Connected services"); icon: @image-url("../assets/icons/link.svg"); clicked => { root.settings(true); } }
+        AccountLine { last: true; text: @tr("Settings"); icon: @image-url("../assets/icons/settings.svg"); clicked => { root.settings(false); } }
     }
-    Muted { text: "Kalulu · software libero, GPL-3.0"; horizontal-alignment: center; font-size: 12px; }
+    Muted { text: @tr("Kalulu · free software, GPL-3.0"); horizontal-alignment: center; font-size: 12px; }
 }
 
 // Tutto l'accesso in un testo: si legge, si copia su un altro computer, si incolla qui.
@@ -256,7 +256,7 @@ export component TokenCard inherits VerticalLayout {
     property <bool> seen;
     spacing: 14px;
     init => { Accounts.error = ""; Accounts.show-token(); text.text = Accounts.token; }
-    Muted { text: "Chi ha questo testo entra nel tuo account: non darlo a nessuno. Puoi incollarci il token di Kalulu o di Meld, oppure la sola riga Cookie di music.youtube.com."; wrap: word-wrap; }
+    Muted { text: @tr("Whoever has this text can get into your account: don't give it to anyone. You can paste a token from Kalulu or Meld here, or just the Cookie line from music.youtube.com."); wrap: word-wrap; }
     Rectangle {
         height: 220px;
         border-radius: 24px;
@@ -280,7 +280,7 @@ export component TokenCard inherits VerticalLayout {
                 selection-background-color: Theme.primary;
                 selection-foreground-color: Theme.on-primary;
                 accessible-role: AccessibleRole.text-input;
-                accessible-label: "Token di accesso";
+                accessible-label: @tr("Access token");
             }
         }
         if text.text == "" && !text.has-focus: Muted { x: 16px; y: 14px; text: "***INNERTUBE COOKIE*** =…"; }
@@ -288,16 +288,16 @@ export component TokenCard inherits VerticalLayout {
             alignment: center;
             spacing: 6px;
             HorizontalLayout { alignment: center; Icon { source: @image-url("../assets/icons/hide.svg"); tint: Theme.on-surface-variant; } }
-            Muted { text: "Nascosto: tocca per vederlo"; horizontal-alignment: center; }
+            Muted { text: @tr("Hidden: tap to see it"); horizontal-alignment: center; }
         }
     }
     if Accounts.error != "": Label { text: Accounts.error; wrap: word-wrap; color: Theme.primary; font-weight: 600; }
     HorizontalLayout {
         spacing: 8px;
-        if Accounts.token != "": Button { text: "Copia"; icon: @image-url("../assets/icons/token.svg"); clicked => { Accounts.copy-token(); } }
+        if Accounts.token != "": Button { text: @tr("Copy"); icon: @image-url("../assets/icons/token.svg"); clicked => { Accounts.copy-token(); } }
         Rectangle { horizontal-stretch: 1; }
         if Accounts.busy: VerticalLayout { alignment: center; LoadingShape { width: 32px; } }
-        Button { text: Accounts.busy ? "Salvo…" : "Salva modifiche"; tonal: true; enabled: !Accounts.busy && text.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.save-token(text.text); } }
+        Button { text: Accounts.busy ? @tr("Saving…") : @tr("Save changes"); tonal: true; enabled: !Accounts.busy && text.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { Accounts.save-token(text.text); } }
     }
 }
 
@@ -357,12 +357,12 @@ export component AccountRow inherits Panel {
             alignment: center;
             spacing: 3px;
             Label { text: root.title; font-size: 16px; font-weight: 600; }
-            Muted { text: root.name != "" ? root.name + (root.note != "" ? " · " + root.note : "") : root.note != "" ? root.note : "Non collegato"; }
+            Muted { text: root.name != "" ? root.name + (root.note != "" ? " · " + root.note : "") : root.note != "" ? root.note : @tr("Not connected"); }
         }
         VerticalLayout {
             alignment: center;
             Button {
-                text: root.name != "" ? "Esci" : "Collega account";
+                text: root.name != "" ? @tr("Sign out") : @tr("Connect account");
                 tonal: root.name == "";
                 icon: root.name != "" ? @image-url("../assets/icons/close.svg") : @image-url("../assets/icons/link.svg");
                 clicked => { if root.name != "" { Accounts.logout(root.kind); } else { Accounts.error = ""; Nav.dialog = root.kind; } }
@@ -376,6 +376,6 @@ export component AccountList inherits VerticalLayout {
     spacing: 10px;
     AccountRow { title: "Spotify"; name: Accounts.spotify; note: Accounts.spotify-note; kind: Dialog.spotify; }
     AccountRow { title: "YouTube Music"; name: Accounts.google; note: Accounts.google-note; kind: Dialog.google; }
-    if root.all: AccountRow { title: "Last.fm"; name: Accounts.lastfm; note: Accounts.lastfm != "" ? "Gli ascolti finiscono sul profilo" : ""; kind: Dialog.lastfm; }
-    if root.all: AccountRow { title: "ListenBrainz"; name: Accounts.listenbrainz; note: Accounts.listenbrainz != "" ? "Gli ascolti finiscono sul profilo" : ""; kind: Dialog.listenbrainz; }
+    if root.all: AccountRow { title: "Last.fm"; name: Accounts.lastfm; note: Accounts.lastfm != "" ? @tr("Your plays go to the profile") : ""; kind: Dialog.lastfm; }
+    if root.all: AccountRow { title: "ListenBrainz"; name: Accounts.listenbrainz; note: Accounts.listenbrainz != "" ? @tr("Your plays go to the profile") : ""; kind: Dialog.listenbrainz; }
 }

@@ -133,14 +133,14 @@ export component CoverZoom inherits Rectangle {
         }
         scroll-event(e) => { return accept; }
         accessible-role: button;
-        accessible-label: "Rimpicciolisci la copertina";
+        accessible-label: @tr("Shrink the cover");
         accessible-action-default => { Tilt.open = false; }
     }
     if root.shown > 0.5: IconButton {
         x: 12px + Look.left; y: 12px + Look.top;
         opacity: clamp(root.shown * 2 - 1, 0, 1);
         filled: true;
-        label: "Chiudi";
+        label: @tr("Close");
         icon: @image-url("../assets/icons/close.svg");
         clicked => { Tilt.open = false; }
     }

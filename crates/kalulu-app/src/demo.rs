@@ -1,32 +1,33 @@
 //! Brani, testi e forme d'onda inventati, per le immagini delle schermate.
 
+use kalulu_lang::{mark, tr, trf};
 use crate::*;
 use slint::{ModelRc, VecModel};
 
 const SONGS: [(&str, &str, u32, u32); 12] = [
-    ("Luci di mezzanotte", "Vera Nova", 0xd9583a, 0x3a1420),
-    ("Onde lente", "Marea", 0x2f8fb5, 0x10263f),
+    (mark("Midnight Lights"), "Vera Nova", 0xd9583a, 0x3a1420),
+    (mark("Slow Waves"), "Marea", 0x2f8fb5, 0x10263f),
     ("Neon", "Quartiere 9", 0x9b4de0, 0x1d1040),
-    ("Fuori stagione", "Alba Conti", 0xd8a13a, 0x4a2a10),
-    ("Vetro", "I Satelliti", 0x3aa77a, 0x0f2e2a),
-    ("Corri piano", "Leo Brando", 0xd6457a, 0x36102e),
-    ("Pioggia d'agosto", "Marea", 0x5b78d6, 0x151d45),
-    ("Ultimo metrò", "Quartiere 9", 0xc9c14a, 0x36350f),
-    ("Senza mappa", "Vera Nova", 0xe07b4a, 0x40190f),
-    ("Blu cobalto", "Nadir", 0x3557d1, 0x0d1238),
-    ("Respira", "Alba Conti", 0x58b89a, 0x12352f),
-    ("Domenica", "I Satelliti", 0xb85ac4, 0x2f1238),
+    (mark("Out of Season"), "Alba Conti", 0xd8a13a, 0x4a2a10),
+    (mark("Glass"), "I Satelliti", 0x3aa77a, 0x0f2e2a),
+    (mark("Run Softly"), "Leo Brando", 0xd6457a, 0x36102e),
+    (mark("August Rain"), "Marea", 0x5b78d6, 0x151d45),
+    (mark("Last Train"), "Quartiere 9", 0xc9c14a, 0x36350f),
+    (mark("No Map"), "Vera Nova", 0xe07b4a, 0x40190f),
+    (mark("Cobalt Blue"), "Nadir", 0x3557d1, 0x0d1238),
+    (mark("Breathe"), "Alba Conti", 0x58b89a, 0x12352f),
+    (mark("Sunday"), "I Satelliti", 0xb85ac4, 0x2f1238),
 ];
 
 const LYRICS: [&str; 8] = [
-    "La città si accende piano",
-    "sopra i tetti e le antenne",
-    "Conto i passi sulla strada",
-    "e la notte mi risponde",
-    "Resta ancora un altro giro",
-    "finché il disco non si ferma",
-    "Luci di mezzanotte",
-    "dentro agli occhi, dentro al mare",
+    mark("The city slowly lights up"),
+    mark("over rooftops and antennas"),
+    mark("I count my steps along the road"),
+    mark("and the night answers me"),
+    mark("Stay for just one more spin"),
+    mark("until the record stops turning"),
+    mark("Midnight Lights"),
+    mark("inside your eyes, inside the sea"),
 ];
 
 /// Una copertina inventata: un sole e delle onde nei colori del brano.
@@ -46,7 +47,7 @@ fn picture(tint: u32, shade: u32, side: u32) -> slint::Image {
 pub fn fill(app: &App) {
     let color = |c: u32| Color::from_argb_encoded(0xff00_0000 | c);
     let songs = SONGS.map(|(title, artist, tint, shade)| Song {
-        title: title.into(),
+        title: tr(title).into(),
         artist: artist.into(),
         tint: color(tint),
         shade: color(shade),
@@ -64,40 +65,40 @@ pub fn fill(app: &App) {
     };
     let (player, catalog) = (app.global::<Player>(), app.global::<Catalog>());
     let recent = items(&[
-        (Kind::Album, 4, "Orbite", "I Satelliti"),
-        (Kind::Artist, 0, "Vera Nova", "Artista"),
-        (Kind::Playlist, 6, "Viaggio di notte", "Playlist · 42 brani"),
-        (Kind::Song, 5, "Corri piano", "Leo Brando"),
-        (Kind::Artist, 2, "Quartiere 9", "Artista"),
-        (Kind::Album, 10, "Respiro", "Alba Conti"),
-        (Kind::Playlist, 8, "In viaggio", "Playlist · 18 brani"),
-        (Kind::Song, 7, "Ultimo metrò", "Quartiere 9"),
-        (Kind::Song, 9, "Blu cobalto", "Nadir"),
+        (Kind::Album, 4, tr("Orbits"), "I Satelliti"),
+        (Kind::Artist, 0, "Vera Nova", tr("Artist")),
+        (Kind::Playlist, 6, tr("Night Drive"), tr("Playlist · 42 songs")),
+        (Kind::Song, 5, tr("Run Softly"), "Leo Brando"),
+        (Kind::Artist, 2, "Quartiere 9", tr("Artist")),
+        (Kind::Album, 10, tr("Breath"), "Alba Conti"),
+        (Kind::Playlist, 8, tr("On the go"), tr("Playlist · 18 songs")),
+        (Kind::Song, 7, tr("Last Train"), "Quartiere 9"),
+        (Kind::Song, 9, tr("Cobalt Blue"), "Nadir"),
     ]);
     let news = items(&[
-        (Kind::Playlist, 9, "Mix di nuove uscite", "Per te"),
-        (Kind::Album, 1, "Bassa marea", "Marea"),
-        (Kind::Album, 3, "Fuori stagione", "Alba Conti"),
-        (Kind::Album, 11, "Domenica", "I Satelliti · Singolo"),
-        (Kind::Album, 7, "Linea 9", "Quartiere 9 · EP"),
-        (Kind::Album, 5, "Di corsa", "Leo Brando"),
-        (Kind::Album, 6, "Agosto", "Marea"),
-        (Kind::Album, 8, "Mappe", "Vera Nova"),
+        (Kind::Playlist, 9, tr("New release mix"), tr("For you")),
+        (Kind::Album, 1, tr("Low Tide"), "Marea"),
+        (Kind::Album, 3, tr("Out of Season"), "Alba Conti"),
+        (Kind::Album, 11, tr("Sunday"), tr("I Satelliti · Single")),
+        (Kind::Album, 7, tr("Line 9"), "Quartiere 9 · EP"),
+        (Kind::Album, 5, tr("On the Run"), "Leo Brando"),
+        (Kind::Album, 6, tr("August"), "Marea"),
+        (Kind::Album, 8, tr("Maps"), "Vera Nova"),
     ]);
     let library = app.global::<Library>();
     library.set_loading(false);
-    library.set_sorts(list(["Aggiunti di recente", "Nome", "Ultimo aggiornamento", "Numero di brani", "Tempo di ascolto", "Ordine manuale"].map(slint::SharedString::from).to_vec()));
+    library.set_sorts(list([tr("Recently added"), tr("Name"), tr("Last updated"), tr("Number of songs"), tr("Time played"), tr("Manual order")].map(slint::SharedString::from).to_vec()));
     library.set_fixed(2);
     library.set_songs(list(songs.clone()));
     library.set_items(items(&[
-        (Kind::Playlist, 5, "Brani che ti piacciono", "Playlist · 264 brani"),
-        (Kind::Album, 4, "Orbite", "Album · I Satelliti"),
-        (Kind::Playlist, 6, "Viaggio di notte", "Playlist · 42 brani"),
-        (Kind::Artist, 0, "Vera Nova", "Artista"),
-        (Kind::Album, 1, "Bassa marea", "Album · Marea"),
-        (Kind::Playlist, 10, "Scaricati", "Playlist · 87 brani"),
-        (Kind::Artist, 2, "Quartiere 9", "Artista"),
-        (Kind::Album, 3, "Fuori stagione", "Album · Alba Conti"),
+        (Kind::Playlist, 5, tr("Liked songs"), tr("Playlist · 264 songs")),
+        (Kind::Album, 4, tr("Orbits"), "Album · I Satelliti"),
+        (Kind::Playlist, 6, tr("Night Drive"), tr("Playlist · 42 songs")),
+        (Kind::Artist, 0, "Vera Nova", tr("Artist")),
+        (Kind::Album, 1, tr("Low Tide"), "Album · Marea"),
+        (Kind::Playlist, 10, tr("Downloaded"), tr("Playlist · 87 songs")),
+        (Kind::Artist, 2, "Quartiere 9", tr("Artist")),
+        (Kind::Album, 3, tr("Out of Season"), "Album · Alba Conti"),
     ]));
     // Le raccolte con le loro copertine.
     let own = ["liked", "downloaded", "top100", "cached", "uploaded"].map(|name| {
@@ -119,9 +120,9 @@ pub fn fill(app: &App) {
         (Kind::Playlist, 9, "Hip hop", ""),
         (Kind::Playlist, 0, "Rock", ""),
         (Kind::Playlist, 4, "Relax", ""),
-        (Kind::Playlist, 5, "Festa", ""),
+        (Kind::Playlist, 5, tr("Party"), ""),
         (Kind::Playlist, 3, "Jazz", ""),
-        (Kind::Playlist, 1, "Classifiche", ""),
+        (Kind::Playlist, 1, tr("Charts"), ""),
     ])));
     let large = picture(SONGS[1].2, SONGS[1].3, 700);
     catalog.set_portrait(large.clone());
@@ -144,26 +145,26 @@ pub fn fill(app: &App) {
     let past = app.global::<Past>();
     past.set_covers(all.clone());
     past.set_total(132);
-    past.set_days(list(vec![heard("Oggi", 0, 4, "2 ore fa"), heard("Ieri", 4, 3, "1 giorno fa"), heard("Questa settimana", 7, 5, "3 giorni fa")]));
+    past.set_days(list(vec![heard(tr("Today"), 0, 4, tr("2 hours ago")), heard(tr("Yesterday"), 4, 3, tr("1 day ago")), heard(tr("This week"), 7, 5, tr("3 days ago"))]));
     let shelf = |key: &str, title: &str, style, action, items: ModelRc<Item>| HomeShelf { key: key.into(), title: title.into(), style, action, rows: 4, items, ..Default::default() };
     let picks = list(songs.iter().map(|s| Item { kind: Kind::Song, song: s.clone() }));
     let moods = catalog.get_genres();
     let mut similar = shelf("similar", "Vera Nova", 1, 1, news.clone());
-    (similar.label, similar.thumb, similar.pictured) = ("Simile a".into(), songs[0].clone(), true);
+    (similar.label, similar.thumb, similar.pictured) = (tr("Similar to").into(), songs[0].clone(), true);
     let mut dial: Vec<Item> = library.get_items().iter().collect();
     dial.extend(recent.iter());
     catalog.set_shelves(list(vec![
-        shelf("speed_dial", "Accesso rapido", 0, 0, list(dial)),
-        shelf("keep_listening", "Continua ad ascoltare", 1, 1, recent.clone()),
-        shelf("quick_picks", "Scelte rapide", 2, 2, picks),
-        shelf("new_releases", "Nuove uscite", 1, 1, news.clone()),
+        shelf("speed_dial", tr("Quick access"), 0, 0, list(dial)),
+        shelf("keep_listening", tr("Keep listening"), 1, 1, recent.clone()),
+        shelf("quick_picks", tr("Quick picks"), 2, 2, picks),
+        shelf("new_releases", tr("New releases"), 1, 1, news.clone()),
         similar,
-        shelf("moods", "Umori e generi", 3, 0, moods),
+        shelf("moods", tr("Moods and genres"), 3, 0, moods),
     ]));
     app.global::<Recap>().set_covers(list(songs[..3].to_vec()));
-    app.global::<Recap>().set_teaser("4218 minuti, 312 brani e 96 artisti".into());
+    app.global::<Recap>().set_teaser(tr("4,218 minutes, 312 songs and 96 artists").into());
     catalog.set_songs(all.clone());
-    catalog.set_related(list(vec![Row { title: "Dello stesso artista".into(), items: news }]));
+    catalog.set_related(list(vec![Row { title: tr("From the same artist").into(), items: news }]));
     player.set_songs(all);
     player.set_playing(true);
     player.set_progress(0.38);
@@ -189,9 +190,9 @@ pub fn fill(app: &App) {
     mixing::show(&mixing, Some(&view), Some(&view.as_edit()));
     mixing.set_playhead(0.36);
     mixing.on_shape(move |deck, lane, w, h, _| view.shape(deck as usize, lane, w, h).into());
-    player.set_mix_title("Mix a tempo · 124 → 126 BPM · 8A → 9A · 64 battiti".into());
-    player.set_mix_facts(slint::ModelRc::new(slint::VecModel::from(vec!["Affinità 92 %".into(), "A metà canzone, 2:04".into(), "Voce e base separate".into()])));
-    player.set_mix_note("I bassi si scambiano a metà, poi il brano che esce si assottiglia".into());
+    player.set_mix_title(tr("Beat-matched mix · 124 → 126 BPM · 8A → 9A · 64 beats").into());
+    player.set_mix_facts(slint::ModelRc::new(slint::VecModel::from(vec![tr("Match 92%").into(), tr("Mid-song, 2:04").into(), tr("Separate vocals and backing").into()])));
+    player.set_mix_note(tr("The bass swaps halfway, then the outgoing song thins out").into());
     recolor(app, songs[0].tint);
 }
 
@@ -202,6 +203,7 @@ fn list<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
 fn lyrics(app: &App) {
     let ui = app.global::<Lyrics>();
     let verses = LYRICS.iter().enumerate().map(|(i, text)| {
+        let text = tr(text);
         let (start, count) = (i as i32 * 4000, text.split(' ').count() as i32);
         let word = |(n, w): (usize, &str)| {
             let (from, to) = (start + n as i32 * 3600 / count, start + (n as i32 + 1) * 3600 / count);
@@ -209,12 +211,12 @@ fn lyrics(app: &App) {
             Word { parts: list([part]), start: from, end: to, count: w.chars().count() as i32, space: true, held: false }
         };
         Verse {
-            text: (*text).into(),
+            text: text.into(),
             start,
             end: start + 3600,
             words: list(text.split(' ').enumerate().map(word)),
-            translation: if i == 3 { "and the night answers me".into() } else { Default::default() },
-            echo: if i == 4 { "(ancora un altro giro)".into() } else { Default::default() },
+            translation: if i == 3 { "e la notte mi risponde".into() } else { Default::default() },
+            echo: if i == 4 { tr("(for one more spin)").into() } else { Default::default() },
             ..Default::default()
         }
     });
@@ -257,12 +259,12 @@ fn more(app: &App, songs: &[Song]) {
     lists.set_space("214 MB".into());
     lists.set_loading(list([
         Loading { song: songs[7].clone(), progress: 0.6, failed: Default::default() },
-        Loading { song: songs[8].clone(), progress: 0.0, failed: "Manca la rete".into() },
+        Loading { song: songs[8].clone(), progress: 0.0, failed: tr("No connection").into() },
     ]));
-    lists.set_playlists(list(["Viaggio di notte", "Corsa", "Studio"].iter().enumerate().map(|(i, name)| Choice {
+    lists.set_playlists(list([tr("Night Drive"), tr("Running"), tr("Study")].iter().enumerate().map(|(i, name)| Choice {
         id: (*name).into(),
         name: (*name).into(),
-        note: format!("{} brani", 12 + i * 9).into(),
+        note: trf!("{} songs", 12 + i * 9).into(),
         has: i == 0,
     })));
     let stats = app.global::<Stats>();
@@ -277,7 +279,7 @@ fn more(app: &App, songs: &[Song]) {
     let ranking = |from: usize| {
         list(songs[from..from + 5].iter().enumerate().map(|(i, song)| Ranked {
             song: song.clone(),
-            note: format!("{} ascolti", 42 - i * 6).into(),
+            note: trf!("{} plays", 42 - i * 6).into(),
             part: 1.0 - i as f32 * 0.17,
         }))
     };
@@ -329,19 +331,19 @@ fn more(app: &App, songs: &[Song]) {
         ..Default::default()
     };
     devices.set_enabled(true);
-    devices.set_casts(list([device("1", "Salotto", "Google Cast", 2, false), device("2", "Cucina", "Sonos", 2, false)]));
-    devices.set_near(list([device("3", "Telefono di Alba", "La musica si sente qui", 1, true)]));
-    devices.set_elsewhere("Telefono di Alba".into());
+    devices.set_casts(list([device("1", tr("Living room"), "Google Cast", 2, false), device("2", tr("Kitchen"), "Sonos", 2, false)]));
+    devices.set_near(list([device("3", tr("Alba's phone"), tr("Music is playing here"), 1, true)]));
+    devices.set_elsewhere(tr("Alba's phone").into());
     devices.set_address("192.168.1.5:4000".into());
     let key = |group: &str, name: &str, text: &str| Keys { group: group.into(), name: name.into(), text: text.into() };
-    app.global::<Help>().set_keys(list([key("Riproduzione", "Spazio", "Suona o metti in pausa"), key("", "S", "Casuale"), key("Vista", "F", "Schermo intero")]));
+    app.global::<Help>().set_keys(list([key(tr("Playback"), tr("Space"), tr("Play or pause")), key("", "S", tr("Shuffle")), key(tr("View"), "F", tr("Full screen"))]));
     let outside = app.global::<Outside>();
     outside.set_enabled(true);
     outside.set_note("http://127.0.0.1:8765/api/v1/operations".into());
-    outside.set_clients(list([Choice { id: "1".into(), name: "Script di casa".into(), note: "Mai usato".into(), has: false }]));
+    outside.set_clients(list([Choice { id: "1".into(), name: tr("Home scripts").into(), note: tr("Never used").into(), has: false }]));
     engine::sample_prefs(app);
     engine::sample_spots(app);
-    app.global::<Motion>().set_space("12 MB di filmati salvati".into());
+    app.global::<Motion>().set_space(tr("12 MB of saved clips").into());
     sample_podcasts(app);
     let about = About { liked: true, has_artist: true, has_album: true, ..Default::default() };
     let nav = app.global::<Nav>();
@@ -357,8 +359,8 @@ fn more(app: &App, songs: &[Song]) {
     let song = app.global::<Player>().get_song();
     app.global::<Player>().set_has_video(true);
     let show = app.global::<Show>();
-    show.set_styles(list(crate::visualizer::STYLES.map(Into::into)));
-    show.set_palettes(list(crate::visualizer::PALETTES.map(Into::into)));
+    show.set_styles(list(crate::visualizer::STYLES.map(|s| tr(s).into())));
+    show.set_palettes(list(crate::visualizer::PALETTES.map(|s| tr(s).into())));
     show.on_room({
         let app = app.as_weak();
         move |w, h| {
@@ -383,7 +385,7 @@ fn more(app: &App, songs: &[Song]) {
     accounts.set_handle("@alba".into());
     accounts.set_token("***INNERTUBE COOKIE*** =…".into());
     let channel = |name: &str, note: &str, chosen| Channel { name: name.into(), note: note.into(), photo: song.cover.clone(), chosen };
-    accounts.set_channels(list([channel("Alba", "@alba", true), channel("Alba dal vivo", "@albalive", false)]));
+    accounts.set_channels(list([channel("Alba", "@alba", true), channel(tr("Alba live"), "@albalive", false)]));
     app.global::<Poster>().set_address("https://song.link/y/abc".into());
     nav.set_about(about);
 }
@@ -392,7 +394,7 @@ fn more(app: &App, songs: &[Song]) {
 pub fn sample_share(app: &App, moving: bool) {
     let song = app.global::<Player>().get_song();
     let poster = kalulu_share::Poster {
-        lines: ["Conto i passi sulla strada", "e la notte mi risponde", "Resta ancora un altro giro"].map(Into::into).into(),
+        lines: [tr("I count my steps along the road"), tr("and the night answers me"), tr("Stay for just one more spin")].map(Into::into).into(),
         title: song.title.to_string(),
         artist: song.artist.to_string(),
         cover: song.cover.to_rgb8().and_then(|p| image::RgbImage::from_raw(p.width(), p.height(), p.as_bytes().to_vec())).map(Into::into),
@@ -428,17 +430,17 @@ fn sample_podcasts(app: &App) {
     let named = |at: usize, title: &str, artist: &str| Song { id: format!("episodio{at}").into(), title: title.into(), artist: artist.into(), ..songs[at % songs.len()].clone() };
     let episode = |at: usize, title: &str, stats: &str, part: f32, played: bool| Episode {
         song: named(at, title, "Radio Marea"),
-        about: "Una chiacchierata sul mare d'inverno, le canzoni nate sui traghetti e chi le ha scritte. Ospite in studio Vera Nova, che ci suona due brani mai sentiti prima.".into(),
-        brief: "Una chiacchierata sul mare d'inverno, le canzoni nate sui traghetti e chi le ha scritte. Ospite in studio Vera Nova, che ci suona due brani mai sentiti prima.".into(),
+        about: tr("A chat about the winter sea, the songs born on ferries and the people who wrote them. In the studio with Vera Nova, who plays us two songs never heard before.").into(),
+        brief: tr("A chat about the winter sea, the songs born on ferries and the people who wrote them. In the studio with Vera Nova, who plays us two songs never heard before.").into(),
         stats: stats.into(),
         part,
         played,
     };
     let episodes = vec![
-        episode(1, "Il mare d'inverno", "12.480 ascolti • 2 giorni fa • 1 ora 5 minuti", 0.0, false),
-        episode(2, "Chi scrive le canzoni dei traghetti, e perché nessuno se ne ricorda il nome", "9.310 ascolti • 9 dic • 48 minuti", 0.42, false),
-        episode(3, "Una notte in cabina", "15.020 ascolti • 2 dic • 52 minuti", 1.0, true),
-        episode(4, "Le voci del porto", "7.904 ascolti • 25 nov • 1 ora", 0.0, false),
+        episode(1, tr("The winter sea"), tr("12,480 plays • 2 days ago • 1 hour 5 minutes"), 0.0, false),
+        episode(2, tr("Who writes the songs of the ferries, and why nobody remembers their names"), tr("9,310 plays • Dec 9 • 48 minutes"), 0.42, false),
+        episode(3, tr("A night in the cabin"), tr("15,020 plays • Dec 2 • 52 minutes"), 1.0, true),
+        episode(4, tr("Voices of the harbor"), tr("7,904 plays • Nov 25 • 1 hour"), 0.0, false),
     ];
     let show = |at: usize, title: &str, artist: &str, kind| Item { kind, song: named(at, title, artist) };
     let auto = |name: &str| {
@@ -446,15 +448,15 @@ fn sample_podcasts(app: &App) {
         Item { song: Song { cover: drawn(name), ..item.song }, ..item }
     };
     p.set_lists(list(vec![auto("podcasts"), auto("episodes_for_later")]));
-    let shows = vec![show(5, "Radio Marea", "Alba Conti", Kind::Playlist), show(6, "Storie di binario", "Linea 9", Kind::Playlist), show(7, "Mezz'ora di cielo", "Leo Brando", Kind::Playlist)];
+    let shows = vec![show(5, "Radio Marea", "Alba Conti", Kind::Playlist), show(6, tr("Railway Stories"), tr("Line 9"), Kind::Playlist), show(7, tr("Half an Hour of Sky"), "Leo Brando", Kind::Playlist)];
     app.global::<Catalog>().set_podcasts(list(shows.clone()));
     p.set_shows(list(shows));
-    p.set_channels(list(vec![show(5, "Alba Conti", "Canale", Kind::Artist), show(6, "Linea 9", "Canale", Kind::Artist)]));
+    p.set_channels(list(vec![show(5, "Alba Conti", tr("Channel"), Kind::Artist), show(6, tr("Line 9"), tr("Channel"), Kind::Artist)]));
     p.set_going(list(vec![episodes[1].clone()]));
     p.set_kept(list(vec![episodes[3].clone(), episodes[2].clone()]));
     p.set_author("Alba Conti".into());
     p.set_has_author(true);
-    p.set_about("Ogni settimana una storia di mare e di musica, raccontata da chi c'era. Un'ora di voci, onde e canzoni registrate in un vecchio faro. Con ospiti, letture e le lettere di chi ascolta, da tutte le coste d'Italia e anche da più lontano. Nuovi episodi ogni venerdì mattina, prima dell'alba.".into());
+    p.set_about(tr("A story of sea and music every week, told by the people who were there. An hour of voices, waves and songs recorded in an old lighthouse. With guests, readings and letters from listeners on every coast, and from further away too. New episodes every Friday morning, before dawn.").into());
     p.set_episodes(list(episodes));
 }
 
@@ -463,7 +465,7 @@ fn tell(app: &App, songs: &[Song]) {
     use kalulu_wrapped::tale::{Age, Diary, Play, Tale, Track};
     let chance = |seed: usize| kalulu_wrapped::motion::chance(seed as u32);
     let count = songs.len();
-    let tracks = songs.iter().map(|s| Track { title: s.title.to_string(), artists: vec![s.artist.to_string()], album: Some(format!("{} e altre storie", s.title)), cover: Some(s.id.to_string()), playable: false });
+    let tracks = songs.iter().map(|s| Track { title: s.title.to_string(), artists: vec![s.artist.to_string()], album: Some(trf!("{} and other stories", s.title)), cover: Some(s.id.to_string()), playable: false });
     let mut plays: Vec<Play> = (0..3600)
         .map(|i| Play {
             track: (chance(i * 4).powf(1.8) * count as f32) as usize % count,

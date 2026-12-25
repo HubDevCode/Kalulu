@@ -508,7 +508,7 @@ impl<'a> Sheet<'a> {
             },
             ..Default::default()
         };
-        let tree = Tree::from_str(&svg, &options).map_err(|e| eprintln!("immagine: {e}")).ok()?;
+        let tree = Tree::from_str(&svg, &options).map_err(|e| eprintln!("image: {e}")).ok()?;
         let mut pixels = Pixmap::new(((a.w * scale).round() as u32).max(1), ((a.h * scale).round() as u32).max(1))?;
         resvg::render(&tree, Transform::from_scale(scale, scale), &mut pixels.as_mut());
         Some(pixels)

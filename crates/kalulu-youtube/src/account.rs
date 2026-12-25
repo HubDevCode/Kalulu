@@ -1,6 +1,7 @@
 //! Quello che si può fare con un account: mi piace, iscrizioni, playlist, libreria, cronologia,
 //! podcast e brani caricati. La versione audio o video di un brano funziona anche senza.
 
+use kalulu_lang::tr;
 use crate::client::WEB_REMIX;
 use crate::pages::json::*;
 use crate::pages::*;
@@ -446,7 +447,7 @@ impl YouTube {
         let response = self.as_user("next", json!({ "videoId": video_id(id)? }))?;
         let token = library_token(&response, id, saved);
         let token = token.ok_or_else(|| {
-            Error::Unexpected("YouTube non permette di salvare questo brano".into())
+            Error::Unexpected(tr("YouTube doesn't allow saving this song").into())
         })?;
         self.send_feedback(&[token])
     }
@@ -468,7 +469,7 @@ impl YouTube {
             let results = list(&response["feedbackResponses"]);
             if results.iter().any(|r| r["isProcessed"] == false) {
                 return Err(Error::Unexpected(
-                    "YouTube ha rifiutato la richiesta".into(),
+                    tr("YouTube refused the request").into(),
                 ));
             }
         }
@@ -482,7 +483,7 @@ impl YouTube {
         let body = json!({ "title": title, "privacyStatus": "PRIVATE", "videoIds": songs });
         let response = self.as_user("playlist/create", body)?;
         let id = str_of(&response, "playlistId").map(String::from);
-        id.ok_or_else(|| Error::Unexpected("YouTube non ha creato la playlist".into()))
+        id.ok_or_else(|| Error::Unexpected(tr("YouTube didn't create the playlist").into()))
     }
 
     /// Restituisce i `set_video_id` dei brani aggiunti.
@@ -503,7 +504,7 @@ impl YouTube {
         let body = json!({ "playlistId": plain_playlist(id), "actions": actions });
         let response = self.as_user("browse/edit_playlist", body)?;
         if str_of(&response, "status") != Some("STATUS_SUCCEEDED") {
-            return Err(Error::Unexpected("YouTube ha rifiutato la modifica".into()));
+            return Err(Error::Unexpected(tr("YouTube refused the change").into()));
         }
         let new = |v: &Value| {
             let v = &v["playlistEditVideoAddedResultData"];
@@ -544,7 +545,7 @@ impl YouTube {
             .or(headers.get("X-Guploader-Uploadid"));
         let upload = upload
             .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| Error::Unexpected("copertina non accettata".into()))?;
+            .ok_or_else(|| Error::Unexpected(tr("cover not accepted").into()))?;
         let send = [
             ("X-Goog-Upload-Command", "upload, finalize".into()),
             ("X-Goog-Upload-Offset", "0".into()),
@@ -556,7 +557,7 @@ impl YouTube {
             .body_mut()
             .read_json()?;
         let blob = str_of(&response, "encryptedBlobId")
-            .ok_or_else(|| Error::Unexpected("copertina non accettata".into()))?;
+            .ok_or_else(|| Error::Unexpected(tr("cover not accepted").into()))?;
         let action = json!([{ "action": "ACTION_SET_CUSTOM_THUMBNAIL", "addedCustomThumbnail": { "playlistScottyEncryptedBlobId": blob } }]);
         self.edit(id, action).map(drop)
     }
@@ -651,7 +652,7 @@ impl YouTube {
                 .find(|e| e.id == id)
                 .and_then(|e| e.set_video_id);
             PlaylistEdit::Remove(
-                place.ok_or_else(|| Error::Unexpected("episodio non salvato".into()))?,
+                place.ok_or_else(|| Error::Unexpected(tr("episode not saved").into()))?,
                 id.into(),
             )
         };
@@ -665,7 +666,7 @@ impl YouTube {
         let file = File::open(path).map_err(|e| refused(&e.to_string()))?;
         let size = file.metadata().map_err(|e| refused(&e.to_string()))?.len();
         if size == 0 || size >= MAX_UPLOAD {
-            return Err(refused("il file deve pesare meno di 300 MB"));
+            return Err(refused(tr("the file must be under 300 MB")));
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let user = self.account().map_or(0, |a| a.auth_user);
@@ -684,7 +685,7 @@ impl YouTube {
             .and_then(|v| v.to_str().ok());
         let url = url
             .filter(|u| u.starts_with("https://upload.youtube.com/"))
-            .ok_or_else(|| refused("caricamento non accettato"))?;
+            .ok_or_else(|| refused(tr("upload not accepted")))?;
         let send = [
             ("X-Goog-Upload-Command", "upload, finalize".into()),
             ("X-Goog-Upload-Offset", "0".into()),
@@ -693,7 +694,7 @@ impl YouTube {
         ];
         match self.session.upload(url, &send, &file) {
             Err(Error::Http(ureq::Error::StatusCode(409))) => {
-                Err(refused("questo brano è già stato caricato"))
+                Err(refused(tr("this song has already been uploaded")))
             }
             other => other.map(drop),
         }
@@ -755,13 +756,13 @@ mod tests {
         let row = json!({ "musicResponsiveListItemRenderer": {
             "playlistItemData": { "videoId": "aaaaaaaaaaa" },
             "flexColumns": [
-                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Brano", "navigationEndpoint": { "watchEndpoint": { "videoId": "aaaaaaaaaaa" } } }] } } },
-                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artista" }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Song", "navigationEndpoint": { "watchEndpoint": { "videoId": "aaaaaaaaaaa" } } }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artist" }] } } },
             ],
             "menu": menu("REMOVE_FROM_HISTORY", "defaultServiceEndpoint", "via"),
         }});
         let page = json!({ "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": { "content": { "sectionListRenderer": {
-            "contents": [{ "musicShelfRenderer": { "title": { "runs": [{ "text": "Oggi" }] }, "contents": [row] } }],
+            "contents": [{ "musicShelfRenderer": { "title": { "runs": [{ "text": "Today" }] }, "contents": [row] } }],
             "continuations": [{ "nextContinuationData": { "continuation": "c" } }],
         } } } }] } } });
         let (found, next) = parse_history(&page, "");
@@ -771,7 +772,7 @@ mod tests {
                 found[0].when.as_str(),
                 found[0].token.as_deref()
             ),
-            ("Brano", "Oggi", Some("via"))
+            ("Song", "Today", Some("via"))
         );
         assert_eq!(next[0].0, "c");
     }
@@ -811,7 +812,7 @@ mod tests {
     #[test]
     fn account_e_modifiche() {
         let response = json!({ "x": [{ "accountItem": {
-            "accountName": { "simpleText": "Canale" }, "isSelected": true,
+            "accountName": { "simpleText": "Channel" }, "isSelected": true,
             "serviceEndpoint": { "selectActiveIdentityEndpoint": { "supportedTokens": [{ "pageIdToken": { "pageId": "12" } }] } },
         } }] });
         let found = &parse_accounts(&response)[0];
@@ -821,7 +822,7 @@ mod tests {
                 found.selected,
                 found.page_id.as_deref()
             ),
-            ("Canale", true, Some("12"))
+            ("Channel", true, Some("12"))
         );
         assert_eq!(
             PlaylistEdit::Move("a".into(), None).action()["movedSetVideoIdSuccessor"],

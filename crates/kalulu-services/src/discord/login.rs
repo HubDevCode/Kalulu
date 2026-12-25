@@ -1,6 +1,7 @@
 //! L'accesso a Discord come lo fa Meld: OAuth ufficiale con PKCE, senza mai vedere la password.
 //! Il codice arriva all'indirizzo registrato per l'app di Kalulu, che chi mostra la pagina intercetta.
 
+use kalulu_lang::tr;
 use super::APPLICATION;
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD as BASE64;
@@ -17,15 +18,15 @@ pub(super) const AGENT: &str = concat!("Kalulu/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Problem {
-    #[error("Autorizzazione negata da Discord")]
+    #[error("{}", tr("Discord denied the authorization"))]
     Denied,
-    #[error("Accesso a Discord non riuscito: riprova")]
+    #[error("{}", tr("Discord sign-in failed: try again"))]
     Exchange,
-    #[error("L'accesso a Discord è scaduto: collegalo di nuovo")]
+    #[error("{}", tr("Your Discord sign-in has expired: connect it again"))]
     Expired,
-    #[error("Discord ha rifiutato il collegamento")]
+    #[error("{}", tr("Discord refused the connection"))]
     Refused,
-    #[error("Discord non risponde, riprovo da solo")]
+    #[error("{}", tr("Discord isn't responding, I'll keep trying"))]
     Network,
 }
 

@@ -1,0 +1,6 @@
+[package]
+name = "kalulu-lang"
+description = "La lingua dei testi: inglese nel codice, le altre nei file .po di lang/"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

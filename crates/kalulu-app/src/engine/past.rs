@@ -1,5 +1,6 @@
 //! La cronologia: i brani ascoltati, divisi per giorno come in Meld.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use kalulu_data::HistoryEntry;
@@ -89,25 +90,25 @@ pub(super) fn clock_of(at: i64) -> String {
 pub(super) fn period(at: NaiveDate, today: NaiveDate) -> String {
     let monday = today - chrono::Duration::days(today.weekday().num_days_from_monday().into());
     match (today - at).num_days() {
-        ..=0 => "Oggi".into(),
-        1 => "Ieri".into(),
-        _ if at >= monday => "Questa settimana".into(),
-        _ if at >= monday - chrono::Duration::days(7) => "Settimana scorsa".into(),
+        ..=0 => tr("Today").into(),
+        1 => tr("Yesterday").into(),
+        _ if at >= monday => tr("This week").into(),
+        _ if at >= monday - chrono::Duration::days(7) => tr("Last week").into(),
         _ => {
-            let month = recap::MONTHS[at.month0() as usize];
+            let month = tr(recap::MONTHS[at.month0() as usize]);
             let (first, rest) = month.split_at(1);
             format!("{}{rest} {}", first.to_uppercase(), at.year())
         }
     }
 }
 
-fn ago(ms: i64) -> String {
-    let some = |n: i64, one: &str, many: &str| if n == 1 { format!("1 {one} fa") } else { format!("{n} {many} fa") };
+pub(super) fn ago(ms: i64) -> String {
+    let some = |n: i64, one: &str, many: &str| if n == 1 { trf!("1 {one} ago", one = one) } else { trf!("{n} {many} ago", n = n, many = many) };
     match ms.max(0) {
-        ms if ms < 60_000 => "Adesso".into(),
-        ms if ms < 3_600_000 => some(ms / 60_000, "minuto", "minuti"),
-        ms if ms < 86_400_000 => some(ms / 3_600_000, "ora", "ore"),
-        ms => some(ms / 86_400_000, "giorno", "giorni"),
+        ms if ms < 60_000 => tr("Now").into(),
+        ms if ms < 3_600_000 => some(ms / 60_000, tr("minute"), tr("minutes")),
+        ms if ms < 86_400_000 => some(ms / 3_600_000, tr("hour"), tr("hours")),
+        ms => some(ms / 86_400_000, tr("day"), tr("days")),
     }
 }
 
@@ -201,7 +202,7 @@ impl Engine {
         log("cronologia", self.data.delete_history(&ids));
         self.heard.borrow_mut().all.retain(|h| !ids.contains(&h.id));
         self.show_past();
-        self.toast(if ids.len() == 1 { "Tolto dalla cronologia" } else { "Tolti dalla cronologia" });
+        self.toast(if ids.len() == 1 { tr("Removed from your history") } else { tr("Removed from your history") });
     }
 
     pub(super) fn paint_past(&self, app: &App) {
@@ -225,12 +226,12 @@ mod tests {
         let of = |text| period(day(text), today);
         assert_eq!(
             ["2026-12-24", "2026-12-23", "2026-12-21", "2026-12-20", "2026-12-14", "2026-12-13", "2025-05-02"].map(of),
-            ["Oggi", "Ieri", "Questa settimana", "Settimana scorsa", "Settimana scorsa", "Dicembre 2026", "Maggio 2025"]
+            ["Today", "Yesterday", "This week", "Last week", "Last week", "December 2026", "May 2025"]
         );
     }
 
     #[test]
     fn times_are_told_in_words() {
-        assert_eq!([5_000, 60_000, 7_200_000, 90_000_000].map(ago), ["Adesso", "1 minuto fa", "2 ore fa", "1 giorno fa"]);
+        assert_eq!([5_000, 60_000, 7_200_000, 90_000_000].map(ago), ["Now", "1 minute ago", "2 hours ago", "1 day ago"]);
     }
 }

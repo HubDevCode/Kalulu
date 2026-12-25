@@ -57,8 +57,8 @@ export component StageCard inherits Rectangle {
         HorizontalLayout {
             padding-left: 14px; padding-right: 6px;
             Label { horizontal-stretch: 1; text: Show.styles[Show.style]; color: white; font-weight: 600; }
-            next := IconButton { ink: white; label: "Cambia stile"; icon: @image-url("../assets/icons/next.svg"); clicked => { Show.style = mod(Show.style + 1, Show.styles.length); Show.changed-look(); } }
-            full := IconButton { ink: white; label: "Visualizer a tutto schermo"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { Show.set-full(true); } }
+            next := IconButton { ink: white; label: @tr("Change style"); icon: @image-url("../assets/icons/next.svg"); clicked => { Show.style = mod(Show.style + 1, Show.styles.length); Show.changed-look(); } }
+            full := IconButton { ink: white; label: @tr("Full-screen visualizer"); icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { Show.set-full(true); } }
         }
     }
 }
@@ -92,8 +92,8 @@ export component StageFull inherits Rectangle {
         animate opacity { duration: 350ms; easing: ease-in-out; }
         Rectangle { y: 0; height: 120px; background: @linear-gradient(180deg, #000000a0 0%, transparent 100%); }
         Rectangle { y: parent.height - self.height; height: 180px; background: @linear-gradient(180deg, transparent 0%, #000000c0 100%); }
-        IconButton { x: 20px; y: 20px + Look.top; ink: white; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Show.set-full(false); } }
-        IconButton { x: root.width - self.width - 20px; y: 20px + Look.top; ink: white; label: "Aspetto del visualizer"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.tuning = !root.tuning; root.wake(); } }
+        IconButton { x: 20px; y: 20px + Look.top; ink: white; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Show.set-full(false); } }
+        IconButton { x: root.width - self.width - 20px; y: 20px + Look.top; ink: white; label: @tr("Visualizer look"); icon: @image-url("../assets/icons/settings.svg"); clicked => { root.tuning = !root.tuning; root.wake(); } }
         VerticalLayout {
             x: 28px;
             y: parent.height - self.preferred-height - 24px - Look.bottom;
@@ -107,9 +107,9 @@ export component StageFull inherits Rectangle {
                     Label { text: Player.song.title; font-size: Look.compact ? 20px : 28px; font-weight: 800; color: white; }
                     Label { text: Player.song.artist; font-size: 16px; color: #ffffffb0; }
                 }
-                VerticalLayout { alignment: center; IconButton { ink: white; label: "Precedente"; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } } }
-                VerticalLayout { alignment: center; IconButton { ink: white; label: Player.playing ? "Pausa" : "Riproduci"; icon: Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg"); clicked => { Player.playing = !Player.playing; } } }
-                VerticalLayout { alignment: center; IconButton { ink: white; label: "Successivo"; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
+                VerticalLayout { alignment: center; IconButton { ink: white; label: @tr("Previous"); icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } } }
+                VerticalLayout { alignment: center; IconButton { ink: white; label: Player.playing ? @tr("Pause") : @tr("Play"); icon: Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg"); clicked => { Player.playing = !Player.playing; } } }
+                VerticalLayout { alignment: center; IconButton { ink: white; label: @tr("Next"); icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
             }
         }
         if root.tuning: Rectangle {
@@ -123,13 +123,13 @@ export component StageFull inherits Rectangle {
             options := VerticalLayout {
                 padding: 20px;
                 spacing: 16px;
-                Label { text: "Stile"; color: white; font-weight: 700; }
+                Label { text: @tr("Style"); color: white; font-weight: 700; }
                 ChipRow { options: Show.styles; selected: Show.style; picked(i) => { Show.style = i; Show.changed-look(); } }
-                Label { text: "Colori"; color: white; font-weight: 700; }
+                Label { text: @tr("Colors"); color: white; font-weight: 700; }
                 ChipRow { options: Show.palettes; selected: Show.palette; picked(i) => { Show.palette = i; Show.changed-look(); } }
-                Option { text: "Intensità"; Slider { value: Show.power - 0.5; changed-to(v) => { Show.power = 0.5 + v; Show.changed-look(); } } }
-                Option { text: "Copertina"; Rectangle { } Switch { label: "Copertina al centro"; on <=> Show.cover; toggled => { Show.changed-look(); } } }
-                Option { text: "Particelle"; Rectangle { } Switch { label: "Particelle"; on <=> Show.dust; toggled => { Show.changed-look(); } } }
+                Option { text: @tr("Intensity"); Slider { value: Show.power - 0.5; changed-to(v) => { Show.power = 0.5 + v; Show.changed-look(); } } }
+                Option { text: @tr("Cover"); Rectangle { } Switch { label: @tr("Cover in the center"); on <=> Show.cover; toggled => { Show.changed-look(); } } }
+                Option { text: @tr("Particles"); Rectangle { } Switch { label: @tr("Particles"); on <=> Show.dust; toggled => { Show.changed-look(); } } }
             }
         }
     }

@@ -1,9 +1,23 @@
 //! Scorciatoie, link, colori del sistema e resoconti degli errori.
 
+use kalulu_lang::tr;
 use super::*;
 use kalulu_desktop::shortcuts::{LIST, Modal, Modifiers};
 use kalulu_desktop::{Key, Link, Shortcut};
 use slint::platform::Key as Special;
+
+/// L'elenco delle scorciatoie.
+pub(super) fn show_keys(app: &App) {
+    let help = app.global::<Help>();
+    let keys = LIST.iter().flat_map(|(group, keys)| {
+        keys.iter().enumerate().map(move |(i, (name, text))| Keys {
+            group: if i == 0 { tr(group) } else { "" }.into(),
+            name: tr(name).into(),
+            text: tr(text).into(),
+        })
+    });
+    help.set_keys(list(keys.collect()));
+}
 
 pub(super) fn connect(app: &App) {
     app.global::<Nav>().on_key(|text, modifiers, down| {
@@ -11,19 +25,12 @@ pub(super) fn connect(app: &App) {
         with(|e| ours = e.key(&text, modifiers, down));
         ours
     });
+    show_keys(app);
     let help = app.global::<Help>();
-    let keys = LIST.iter().flat_map(|(group, keys)| {
-        keys.iter().enumerate().map(move |(i, (name, text))| Keys {
-            group: if i == 0 { *group } else { "" }.into(),
-            name: (*name).into(),
-            text: (*text).into(),
-        })
-    });
-    help.set_keys(list(keys.collect()));
     help.on_copy_report(|| {
         with(|e| {
             let report = e.app.upgrade().map(|app| app.global::<Help>().get_report()).unwrap_or_default();
-            e.copy(&report, "Resoconto copiato");
+            e.copy(&report, tr("Report copied"));
         })
     });
     help.on_clear_reports(|| {
@@ -166,7 +173,7 @@ impl Engine {
     }
 
     pub(super) fn open_link(self: &Rc<Self>, link: Link) {
-        let titled = |id: &str| (id.to_owned(), "Apro il link…".to_owned());
+        let titled = |id: &str| (id.to_owned(), tr("Opening the link…").to_owned());
         match link {
             Link::Song { id, start_ms } => {
                 let youtube = self.youtube.clone();
@@ -179,7 +186,7 @@ impl Engine {
                                 e.deck.seek(start_ms);
                             }
                         }
-                        None => e.toast("Questo link non porta a un brano"),
+                        None => e.toast(tr("This link doesn't lead to a song")),
                     },
                 );
             }
@@ -216,7 +223,7 @@ impl Engine {
         self.show_report();
         if self.crashes.pending().is_some() {
             self.crashes.dismiss();
-            self.toast_with("L'ultima volta Kalulu si è chiuso male", "Perché", |e| {
+            self.toast_with(tr("Kalulu closed unexpectedly last time"), tr("Why"), |e| {
                 e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Report));
             });
         }
@@ -233,7 +240,7 @@ impl Engine {
                 e.ui(|app| recolor(app, app.global::<Player>().get_song().tint));
             })
         });
-        self.colors.replace(log("colori del sistema", watch));
+        self.colors.replace(log("system colors", watch));
     }
 }
 

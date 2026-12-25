@@ -133,7 +133,7 @@ component Hero inherits VerticalLayout {
             alignment: center;
             spacing: 8px;
             Text { text: "Listen\nTogether"; font-size: root.small ? 28px : 36px; font-weight: 800; color: Theme.on-surface; }
-            Muted { text: "Ascolta la musica con i tuoi amici in tempo reale."; wrap: word-wrap; }
+            Muted { text: @tr("Listen to music with your friends in real time."); wrap: word-wrap; }
         }
         VerticalLayout {
             alignment: center;
@@ -151,8 +151,8 @@ component Hero inherits VerticalLayout {
         HorizontalLayout {
             padding: 4px;
             spacing: 4px;
-            TabHalf { text: "Host"; selected: !Together.joining; clicked => { Together.joining = false; } }
-            TabHalf { text: "Unisciti"; selected: Together.joining; clicked => { Together.joining = true; } }
+            TabHalf { text: @tr("Host"); selected: !Together.joining; clicked => { Together.joining = false; } }
+            TabHalf { text: @tr("Join"); selected: Together.joining; clicked => { Together.joining = true; } }
         }
     }
 }
@@ -170,10 +170,10 @@ component NameRow inherits VerticalLayout {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                Label { text: Together.name != "" ? Together.name : "Non impostato"; font-size: 16px; font-weight: 600; }
-                Muted { text: "Nome utente"; font-size: 12px; }
+                Label { text: Together.name != "" ? Together.name : @tr("Not set"); font-size: 16px; font-weight: 600; }
+                Muted { text: @tr("Username"); font-size: 12px; }
             }
-            VerticalLayout { alignment: center; Button { text: "Modifica"; tonal: true; icon: @image-url("../assets/icons/edit.svg"); clicked => { Nav.dialog = Dialog.nickname; } } }
+            VerticalLayout { alignment: center; Button { text: @tr("Edit"); tonal: true; icon: @image-url("../assets/icons/edit.svg"); clicked => { Nav.dialog = Dialog.nickname; } } }
         }
     }
     if Together.name-error != "": Label { text: Together.name-error; color: Theme.primary; font-size: 12px; }
@@ -204,7 +204,7 @@ component CodeCells inherits VerticalLayout {
             opacity: 0;
             single-line: true;
             accessible-role: text-input;
-            accessible-label: "Codice stanza";
+            accessible-label: @tr("Room code");
             edited => { Together.code-error = ""; if self.text != Together.tidy(self.text) { self.text = Together.tidy(self.text); } }
             accepted => { root.accepted(); }
         }
@@ -219,14 +219,14 @@ component SettingsCard inherits Rectangle {
     background: Theme.container;
     clip: true;
     accessible-role: button;
-    accessible-label: "Impostazioni di Listen Together";
+    accessible-label: @tr("Listen Together settings");
     accessible-action-default => { tap.clicked(); }
     Rectangle { background: Theme.on-surface.with-alpha(tap.pressed ? 12% : tap.has-hover ? 8% : 0%); }
     HorizontalLayout {
         padding-left: 18px; padding-right: 14px;
         spacing: 16px;
         VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/settings.svg"); tint: Theme.on-surface-variant; } }
-        VerticalLayout { alignment: center; horizontal-stretch: 1; Label { text: "Impostazioni"; font-size: 16px; } Muted { text: "Configura il tuo server e nome utente"; } }
+        VerticalLayout { alignment: center; horizontal-stretch: 1; Label { text: @tr("Settings"); font-size: 16px; } Muted { text: @tr("Set up your server and username"); } }
         VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/chevron.svg"); tint: Theme.on-surface-variant; } }
     }
     tap := TouchArea { clicked => { Prefs.show("s:together"); } }
@@ -238,23 +238,23 @@ component Entry inherits VerticalLayout {
     alignment: start;
     VerticalLayout {
         spacing: 8px;
-        Text { text: Together.joining ? "Immetti il codice stanza" : "Ospita una stanza"; font-size: 28px; font-weight: 800; color: Theme.on-surface; wrap: word-wrap; }
-        Muted { text: Together.joining ? "Chiedi al tuo amico il codice da 8 caratteri." : "Inizia la sessione e condividi il codice. I tuoi amici ascolteranno cosa riproduci, dal vivo."; wrap: word-wrap; }
+        Text { text: Together.joining ? @tr("Enter the room code") : @tr("Host a room"); font-size: 28px; font-weight: 800; color: Theme.on-surface; wrap: word-wrap; }
+        Muted { text: Together.joining ? @tr("Ask your friend for the 8-character code.") : @tr("Start the session and share the code. Your friends will hear what you play, live."); wrap: word-wrap; }
     }
     NameRow { }
     if Together.joining: VerticalLayout {
         spacing: 16px;
         cells := CodeCells { accepted => { if self.text.character-count == 8 { Together.join(self.text); } } }
-        Wide { text: "Unisciti a una stanza"; enabled: !root.busy && cells.text.character-count == 8; clicked => { Together.join(cells.text); } }
+        Wide { text: @tr("Join a room"); enabled: !root.busy && cells.text.character-count == 8; clicked => { Together.join(cells.text); } }
     }
-    if !Together.joining: Wide { text: "Crea una stanza"; enabled: !root.busy; clicked => { Together.create(); } }
+    if !Together.joining: Wide { text: @tr("Create a room"); enabled: !root.busy; clicked => { Together.create(); } }
     if Together.note != "": HorizontalLayout {
         alignment: center;
         spacing: 8px;
         if root.busy: LoadingShape { width: 24px; }
         VerticalLayout { alignment: center; Muted { text: Together.note; } }
     }
-    if root.busy: HorizontalLayout { alignment: center; Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Together.leave(); } } }
+    if root.busy: HorizontalLayout { alignment: center; Button { text: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { Together.leave(); } } }
     SettingsCard { }
 }
 
@@ -264,13 +264,13 @@ component CodeCard inherits Outlined {
     VerticalLayout {
         padding: 20px;
         spacing: 8px;
-        Muted { text: "Codice stanza"; horizontal-alignment: center; }
+        Muted { text: @tr("Room code"); horizontal-alignment: center; }
         Text { text: Together.shown; horizontal-alignment: center; font-family: "monospace"; font-size: 32px; font-weight: 700; letter-spacing: 3px; color: Theme.primary; }
         HorizontalLayout {
             alignment: center;
             spacing: 8px;
-            Button { text: "Copia codice"; tonal: true; icon: @image-url("../assets/icons/token.svg"); clicked => { Together.copy-code(); } }
-            Button { text: "Copia link"; icon: @image-url("../assets/icons/link.svg"); clicked => { Together.copy(); } }
+            Button { text: @tr("Copy code"); tonal: true; icon: @image-url("../assets/icons/token.svg"); clicked => { Together.copy-code(); } }
+            Button { text: @tr("Copy link"); icon: @image-url("../assets/icons/link.svg"); clicked => { Together.copy(); } }
         }
     }
 }
@@ -324,7 +324,7 @@ component Guests inherits Rectangle {
                         }
                     }
                     Label { text: one.name; horizontal-alignment: center; }
-                    if one.host || !one.online: Muted { text: one.online ? "Host" : "Disconnesso"; font-size: 12px; horizontal-alignment: center; }
+                    if one.host || !one.online: Muted { text: one.online ? @tr("Host") : @tr("Disconnected"); font-size: 12px; horizontal-alignment: center; }
                 }
                 tap := TouchArea { enabled: !one.me; clicked => { menu.show(); } }
                 menu := PopupWindow {
@@ -337,9 +337,9 @@ component Guests inherits Rectangle {
                         VerticalLayout {
                             padding-top: 8px; padding-bottom: 8px;
                             HorizontalLayout { padding-left: 14px; padding-bottom: 4px; Muted { text: one.name; font-weight: 600; } }
-                            if Together.host && one.online: MenuLine { crown: true; text: "Trasferisci il controllo"; clicked => { Together.make-host(one.id); } }
-                            if Together.host: MenuLine { text: "Espelli"; icon: @image-url("../assets/icons/logout.svg"); clicked => { Together.kick(one.id); } }
-                            MenuLine { text: "Blocca"; icon: @image-url("../assets/icons/block.svg"); clicked => { Together.block(one.name); } }
+                            if Together.host && one.online: MenuLine { crown: true; text: @tr("Hand over control"); clicked => { Together.make-host(one.id); } }
+                            if Together.host: MenuLine { text: @tr("Kick"); icon: @image-url("../assets/icons/logout.svg"); clicked => { Together.kick(one.id); } }
+                            MenuLine { text: @tr("Block"); icon: @image-url("../assets/icons/block.svg"); clicked => { Together.block(one.name); } }
                         }
                     }
                 }
@@ -382,8 +382,8 @@ component Pending inherits HorizontalLayout {
             VerticalLayout { alignment: center; horizontal-stretch: 1; Label { text: root.title; font-size: 16px; font-weight: 600; } if root.note != "": Muted { text: root.note; } }
         }
     }
-    Verdict { label: "Approva"; icon: @image-url("../assets/icons/check.svg"); background: Theme.secondary-container; ink: Theme.on-secondary-container; clicked => { root.answer(true); } }
-    Verdict { label: "Rifiuta"; icon: @image-url("../assets/icons/close.svg"); background: #8c1d18; ink: #ffdad6; border-top-right-radius: 24px; border-bottom-right-radius: 24px; clicked => { root.answer(false); } }
+    Verdict { label: @tr("Approve"); icon: @image-url("../assets/icons/check.svg"); background: Theme.secondary-container; ink: Theme.on-secondary-container; clicked => { root.answer(true); } }
+    Verdict { label: @tr("Decline"); icon: @image-url("../assets/icons/close.svg"); background: #8c1d18; ink: #ffdad6; border-top-right-radius: 24px; border-bottom-right-radius: 24px; clicked => { root.answer(false); } }
 }
 
 component People inherits VerticalLayout {
@@ -391,17 +391,17 @@ component People inherits VerticalLayout {
     alignment: start;
     VerticalLayout {
         spacing: 6px;
-        HorizontalLayout { Title { text: "Partecipanti"; horizontal-stretch: 1; } Muted { text: Together.note != "" ? Together.note : "Connesso"; vertical-alignment: center; } }
+        HorizontalLayout { Title { text: @tr("Participants"); horizontal-stretch: 1; } Muted { text: Together.note != "" ? Together.note : @tr("Connected"); vertical-alignment: center; } }
         Guests { }
     }
     if Together.host && Together.joins.length > 0: VerticalLayout {
         spacing: 4px;
-        Title { text: "Utenti in attesa"; height: 28px; }
+        Title { text: @tr("Waiting to join"); height: 28px; }
         for one in Together.joins: Pending { title: one.name; answer(yes) => { Together.answer(one.id, yes); } Letter { text: one.letter; } }
     }
     if Together.host && Together.wishes.length > 0: VerticalLayout {
         spacing: 4px;
-        Title { text: "Proposte in attesa"; height: 28px; }
+        Title { text: @tr("Pending suggestions"); height: 28px; }
         for wish in Together.wishes: Pending { title: wish.song.title; note: wish.song.artist + " · " + wish.from; answer(yes) => { Together.answer-wish(wish.id, yes); } Art { width: 44px; height: 44px; border-radius: 10px; song: wish.song; } }
     }
 }
@@ -413,27 +413,27 @@ component Playing inherits VerticalLayout {
         VerticalLayout {
             padding: 20px;
             spacing: 10px;
-            Label { text: Together.host ? "Errore di connessione" : "Connessione persa. Riprova per riprendere la riproduzione della stanza oppure esci per controllare la riproduzione autonomamente."; wrap: word-wrap; }
-            HorizontalLayout { alignment: start; Button { text: "Riprova"; tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { Together.retry(); } } }
+            Label { text: Together.host ? @tr("Connection error") : @tr("Connection lost. Try again to pick up the room's playback, or leave to control playback on your own."); wrap: word-wrap; }
+            HorizontalLayout { alignment: start; Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { Together.retry(); } } }
         }
     }
     for title in Together.proposed: Outlined {
-        VerticalLayout { padding: 20px; spacing: 4px; Title { text: title; } Muted { text: "In attesa che l'host esamini il tuo suggerimento"; wrap: word-wrap; } }
+        VerticalLayout { padding: 20px; spacing: 4px; Title { text: title; } Muted { text: @tr("Waiting for the host to review your suggestion"); wrap: word-wrap; } }
     }
     if Together.failed != "": Outlined {
         VerticalLayout {
             padding: 20px;
             spacing: 8px;
             Title { text: Together.failed; }
-            Muted { text: "Impossibile caricare il brano della stanza"; }
-            HorizontalLayout { alignment: start; Button { text: "Riprova"; tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { Together.retry-song(); } } }
+            Muted { text: @tr("Couldn't load the room's song"); }
+            HorizontalLayout { alignment: start; Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { Together.retry-song(); } } }
         }
     }
     if Together.failed == "" && Together.title != "": Outlined {
         VerticalLayout {
             padding: 20px;
             spacing: 6px;
-            Muted { text: "In riproduzione per tutti"; font-size: 12px; }
+            Muted { text: @tr("Playing for everyone"); font-size: 12px; }
             Label { text: Together.title; font-size: 16px; font-weight: 800; }
             Muted { text: Together.artist; }
             Rectangle {
@@ -447,7 +447,7 @@ component Playing inherits VerticalLayout {
     HorizontalLayout {
         alignment: center;
         padding-top: 8px;
-        Wide { text: Together.host ? "Termina sessione" : "Esci dalla stanza"; icon: @image-url("../assets/icons/logout.svg"); paint: #8c1d18; ink: #ffdad6; clicked => { Together.leave(); } }
+        Wide { text: Together.host ? @tr("End session") : @tr("Leave room"); icon: @image-url("../assets/icons/logout.svg"); paint: #8c1d18; ink: #ffdad6; clicked => { Together.leave(); } }
     }
 }
 
@@ -464,9 +464,9 @@ export component TogetherPage inherits ScrollView {
         alignment: start;
         HorizontalLayout {
             spacing: 8px;
-            IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
-            Label { text: Together.phase == 2 ? "Stanza" : ""; font-size: 22px; font-weight: 600; horizontal-stretch: 1; }
-            if Together.phase == 2: IconButton { label: "Copia link"; icon: @image-url("../assets/icons/share.svg"); clicked => { Together.copy(); } }
+            IconButton { label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+            Label { text: Together.phase == 2 ? @tr("Room") : ""; font-size: 22px; font-weight: 600; horizontal-stretch: 1; }
+            if Together.phase == 2: IconButton { label: @tr("Copy link"); icon: @image-url("../assets/icons/share.svg"); clicked => { Together.copy(); } }
         }
         if root.wide: HorizontalLayout {
             spacing: 32px;
@@ -511,13 +511,13 @@ export component NicknameCard inherits VerticalLayout {
         border-width: 2px;
         border-color: Theme.primary;
         background: Theme.container-highest;
-        input := TextInput { x: 18px; width: parent.width - 36px; height: 100%; vertical-alignment: center; single-line: true; font-size: 16px; color: Theme.on-surface; accessible-role: text-input; accessible-label: "Nome utente"; accepted => { root.save(); } }
+        input := TextInput { x: 18px; width: parent.width - 36px; height: 100%; vertical-alignment: center; single-line: true; font-size: 16px; color: Theme.on-surface; accessible-role: text-input; accessible-label: @tr("Username"); accepted => { root.save(); } }
     }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Nav.dialog = Dialog.none; } }
-        Button { text: "Salva"; tonal: true; enabled: input.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { root.save(); } }
+        Button { text: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { Nav.dialog = Dialog.none; } }
+        Button { text: @tr("Save"); tonal: true; enabled: input.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { root.save(); } }
     }
 }
 
@@ -525,7 +525,7 @@ export component NicknameCard inherits VerticalLayout {
 export component GuestCard inherits VerticalLayout {
     spacing: 14px;
     Label { text: Together.chosen; font-size: 16px; font-weight: 700; wrap: word-wrap; }
-    Muted { text: "Vuoi aggiungere questo brano alla coda della stanza o lasciare la sessione e ascoltarlo da solo?"; wrap: word-wrap; }
-    Wide { text: "Aggiungi alla coda della stanza"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Together.decide(true); Nav.dialog = Dialog.none; } }
-    Wide { text: "Esci e ascoltala da solo"; icon: @image-url("../assets/icons/headphones.svg"); paint: Theme.secondary-container; ink: Theme.on-secondary-container; clicked => { Together.decide(false); Nav.dialog = Dialog.none; } }
+    Muted { text: @tr("Do you want to add this song to the room's queue, or leave the session and listen on your own?"); wrap: word-wrap; }
+    Wide { text: @tr("Add to the room's queue"); icon: @image-url("../assets/icons/queue.svg"); clicked => { Together.decide(true); Nav.dialog = Dialog.none; } }
+    Wide { text: @tr("Leave and listen on my own"); icon: @image-url("../assets/icons/headphones.svg"); paint: Theme.secondary-container; ink: Theme.on-secondary-container; clicked => { Together.decide(false); Nav.dialog = Dialog.none; } }
 }

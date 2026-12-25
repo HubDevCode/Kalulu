@@ -1,6 +1,7 @@
 //! Last.fm: accesso, ascolti, brani preferiti, cronologia e notizie sugli artisti.
 //! Serve una chiave dell'app, da registrare su last.fm/api.
 
+use kalulu_lang::tr;
 use crate::http::{Error, Kind, Reply, agent, read};
 use crate::scrobble::Listen;
 use md5::{Digest, Md5};
@@ -135,7 +136,7 @@ impl LastFm {
 
     fn post(&self, method: &str, mut params: Params) -> Result<Value, Error> {
         if !self.is_configured() {
-            return Err(Error::new(Kind::Permanent, "manca la chiave di Last.fm"));
+            return Err(Error::new(Kind::Permanent, tr("the Last.fm key is missing")));
         }
         params.insert("method", method.into());
         params.insert("api_key", self.keys.key.clone());

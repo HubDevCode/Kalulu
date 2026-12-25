@@ -1,5 +1,6 @@
 //! Il filmato di un brano, senza audio: per la copertina che si muove e per il videoclip.
 
+use kalulu_lang::{tr, trf};
 use crate::catalog::{Hints, Need, Request, Support, Transport, select};
 use crate::media::Origin;
 use crate::player::Reason;
@@ -76,7 +77,7 @@ impl YouTube {
             }
             // Un indirizzo può esserci e non funzionare: meglio scoprirlo qui.
             if self.probe_len(client, &url) != Some(ready.len) {
-                failures.push(format!("{} (non risponde)", profile.id));
+                failures.push(trf!("{} (not responding)", profile.id));
                 if let Some(tokens) = self.tokens().filter(|_| ready.with_token)
                     && profile.media_token.need != Need::None
                 {
@@ -98,7 +99,7 @@ impl YouTube {
             });
         }
         Err(Error::Unplayable(if failures.is_empty() {
-            "nessun client disponibile".into()
+            tr("no client available").into()
         } else {
             failures.join(", ")
         }))

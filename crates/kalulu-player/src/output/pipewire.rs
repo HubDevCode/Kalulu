@@ -1,5 +1,6 @@
 //! L'uscita del computer.
 
+use kalulu_lang::tr;
 use super::{Error, Output, Ring, Voice};
 use crate::decoder::RATE;
 use kalulu_dj::Frame;
@@ -42,7 +43,7 @@ impl SystemOutput {
         };
         opened
             .recv_timeout(Duration::from_secs(5))
-            .map_err(|_| Error("PipeWire non risponde".into()))??;
+            .map_err(|_| Error(tr("PipeWire isn't responding").into()))??;
         Ok(output)
     }
 }
@@ -117,7 +118,7 @@ fn run(
         // Se quel nodo sparisce non si finisce per sbaglio su un'altra uscita.
         props.insert("node.dont-fallback", "true");
     }
-    let stream = pw::stream::StreamRc::new(core, "Musica", props)?;
+    let stream = pw::stream::StreamRc::new(core, tr("Music"), props)?;
     let quit = main_loop.clone();
     let _commands = commands.attach(main_loop.loop_(), {
         let stream = stream.clone();

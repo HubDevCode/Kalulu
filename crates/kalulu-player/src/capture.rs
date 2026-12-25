@@ -1,5 +1,6 @@
 //! Ascolta il microfono, o quello che sta suonando il computer, per riconoscere un brano.
 
+use kalulu_lang::tr;
 use crate::output::Error;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -61,7 +62,7 @@ fn collect(
             }
             Ok(Heard::Failed(error)) => return Err(Error(error)),
             Err(_) if since.elapsed() > Duration::from_secs(5) => {
-                return Err(Error("non arriva nessun suono".into()));
+                return Err(Error(tr("no sound is coming in").into()));
             }
             Err(_) if !level(0.0) => return Ok(None),
             Err(_) => {}

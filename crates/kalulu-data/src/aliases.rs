@@ -99,7 +99,7 @@ mod tests {
         aliases.rename("UC1", "Il Principe", " TAFKAP ");
         assert_eq!(aliases.resolve(Some("UC1"), "Prince"), "TAFKAP");
         assert_eq!(aliases.resolve(None, "Prince"), "TAFKAP");
-        assert_eq!(aliases.resolve(Some("UC2"), "Altro"), "Altro");
+        assert_eq!(aliases.resolve(Some("UC2"), "More"), "More");
         data.set_aliases(&aliases).unwrap();
         assert_eq!(data.aliases().unwrap(), aliases);
         aliases.clear("UC1", "TAFKAP");

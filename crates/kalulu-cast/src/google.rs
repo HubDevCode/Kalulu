@@ -1,5 +1,6 @@
 //! Google Cast: Chromecast, Google Home e TV con Cast dentro.
 
+use kalulu_lang::tr;
 use crate::session::{Media, Now, Session, abandoned, invalid};
 use crate::wire::Wire;
 use serde_json::{Value, json};
@@ -272,7 +273,7 @@ impl Google {
         let state = status["playerState"].as_str().unwrap_or_default();
         let reason = status["idleReason"].as_str().unwrap_or_default();
         if state == "IDLE" && reason == "ERROR" {
-            return Err(io::Error::other("l'apparecchio non riesce a suonare"));
+            return Err(io::Error::other(tr("the device can't play it")));
         }
         let ms = |v: &Value| v.as_f64().map(|s| (s * 1000.0).max(0.0) as u64);
         let position = ms(&status["currentTime"]).unwrap_or_else(|| self.now.position());
@@ -308,7 +309,7 @@ impl Google {
             answer = self.wait(LAUNCH, stop, started)?;
         }
         let (transport, session) =
-            Self::find_app(&answer).ok_or_else(|| invalid("il ricevitore non parte"))?;
+            Self::find_app(&answer).ok_or_else(|| invalid(tr("the receiver won't start")))?;
         self.open_channel(&transport)?;
         (self.transport, self.app_session) = (Some(transport.clone()), session);
         self.app_closed = false;
@@ -362,7 +363,7 @@ impl Session for Google {
         self.loading = false;
         let answer = answer?;
         if answer["type"] != "MEDIA_STATUS" {
-            return Err(invalid("l'apparecchio ha rifiutato il brano"));
+            return Err(invalid(tr("the device refused the song")));
         }
         self.next_status = Instant::now() + STATUS;
         self.on_media(&answer)
@@ -397,7 +398,7 @@ impl Session for Google {
         while self.read()?.is_some() {}
         if self.app_closed && !self.now.ended {
             self.wire.alive = false;
-            return Err(io::Error::other("il ricevitore è stato chiuso"));
+            return Err(io::Error::other(tr("the receiver was closed")));
         }
         if Instant::now() >= self.next_status {
             self.next_status = Instant::now() + STATUS;
@@ -456,8 +457,8 @@ mod tests {
         let media = Media {
             url: "http://10.0.0.2/media/x.m4a".into(),
             mime: "audio/mp4".into(),
-            title: "Titolo".into(),
-            artist: Some("Artista".into()),
+            title: "Title".into(),
+            artist: Some("Artist".into()),
             album: Some("Album".into()),
             cover: Some("https://i/x.jpg".into()),
             duration_ms: 123_456,

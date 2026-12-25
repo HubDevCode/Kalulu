@@ -67,7 +67,7 @@ pub fn handle(operations: &dyn Operations, body: &str) -> Option<Value> {
                     text(&error_json(&message, &details).to_string(), true)
                 }
                 Some(Err(Fault::Internal(cause))) => {
-                    eprintln!("comandi da fuori, {name}: {cause}");
+                    eprintln!("remote control, {name}: {cause}");
                     text(FAILED, true)
                 }
             }

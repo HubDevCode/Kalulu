@@ -1,5 +1,6 @@
 //! Playlist che arrivano da link, elenchi, file e altre app, e quelle che vanno in un file.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_import::{Destination, Error as Refused, Format, Progress, Source};
 
@@ -15,9 +16,9 @@ pub(super) fn connect(app: &App) {
         with(|e| {
             let importer = e.importer.clone();
             e.read_import(move || {
-                let dialog = crate::FileDialog::new().set_title("Apri una playlist");
-                let dialog = dialog.add_filter("Playlist", &["csv", "tsv", "m3u", "m3u8", "json", "txt"]);
-                let path = dialog.add_filter("Tutti i file", &["*"]).pick_file()?;
+                let dialog = crate::FileDialog::new().set_title(tr("Open a playlist"));
+                let dialog = dialog.add_filter(tr("Playlist"), &["csv", "tsv", "m3u", "m3u8", "json", "txt"]);
+                let path = dialog.add_filter(tr("All files"), &["*"]).pick_file()?;
                 Some(importer.read_file(&path))
             });
         })
@@ -32,7 +33,7 @@ pub(super) fn connect(app: &App) {
                 _ => Destination::NewLocal,
             };
             if !e.importer.start(source, name.trim(), place) {
-                e.toast("Aspetta che finisca l'importazione di prima");
+                e.toast(tr("Wait for the previous import to finish"));
             }
         })
     });
@@ -84,7 +85,7 @@ impl Engine {
                 let count = lists::quantity(source.tracks.len());
                 imports.set_title(source.title.as_str().into());
                 imports.set_note(match source.provider {
-                    Some(from) => format!("{count} da {}", from.name()).into(),
+                    Some(from) => trf!("{count} from {}", count = count, from.name()).into(),
                     None => count.into(),
                 });
             }
@@ -96,7 +97,7 @@ impl Engine {
         let data = self.data.clone();
         work(
             move || {
-                let path = crate::FileDialog::new().set_title("Apri la copia di un'altra app").pick_file()?;
+                let path = crate::FileDialog::new().set_title(tr("Open another app's backup")).pick_file()?;
                 Some(data.import_library(&path).map_err(|e| e.to_string()))
             },
             |e, result| {
@@ -107,15 +108,15 @@ impl Engine {
                         let (votes, likes) = (e.votes.clone(), found.likes);
                         std::thread::spawn(move || {
                             for song in &likes {
-                                log("mi piace", votes.set_liked(song, true));
+                                log("likes", votes.set_liked(song, true));
                             }
                         });
                         e.ui(|app| app.global::<Nav>().set_dialog(Dialog::None));
                         e.load_library();
                         e.home.contents_changed();
-                        e.toast(&format!("Da {:?}: {} e {} playlist", found.app, lists::quantity(found.songs), found.playlists));
+                        e.toast(&trf!("From {}: {} and {} playlists", format_args!("{:?}", found.app), lists::quantity(found.songs), found.playlists));
                     }
-                    Some(Err(why)) => e.show_source(&format!("Non riesco a leggere il file: {why}")),
+                    Some(Err(why)) => e.show_source(&trf!("Couldn't read the file: {why}", why = why)),
                     None => {}
                 }
             },
@@ -128,17 +129,17 @@ impl Engine {
             return self.ui(|app| app.global::<Imports>().set_doing(SharedString::new()));
         };
         let (doing, done, total) = match status.progress {
-            Progress::Matching { done, total, title, artist } => (format!("{}: cerco {title} · {artist}", status.title), done, total),
-            Progress::Saving { done, total } => (format!("{}: salvo i brani", status.title), done, total),
+            Progress::Matching { done, total, title, artist } => (trf!("{}: looking for {title} · {artist}", status.title, title = title, artist = artist), done, total),
+            Progress::Saving { done, total } => (trf!("{}: saving the songs", status.title), done, total),
             Progress::Done(outcome) => {
                 self.importer.dismiss();
                 self.load_library();
                 let missing = match outcome.missing.len() {
                     0 => String::new(),
-                    1 => ", 1 non trovato".into(),
-                    n => format!(", {n} non trovati"),
+                    1 => tr(", 1 not found").into(),
+                    n => trf!(", {n} not found", n = n),
                 };
-                return self.toast(&format!("{}: {} su {}{missing}", status.title, outcome.added, outcome.total));
+                return self.toast(&trf!("{}: {} of {}{missing}", status.title, outcome.added, outcome.total, missing = missing));
             }
             Progress::Failed(why) => {
                 self.importer.dismiss();
@@ -158,14 +159,14 @@ impl Engine {
             let data = e.data.clone();
             work(
                 move || {
-                    let dialog = crate::FileDialog::new().set_title("Esporta la playlist").set_file_name(format!("{name}.csv"));
-                    let path = dialog.add_filter("Tabella CSV", &["csv"]).add_filter("Playlist M3U", &["m3u"]).save_file()?;
+                    let dialog = crate::FileDialog::new().set_title(tr("Export playlist")).set_file_name(format!("{name}.csv"));
+                    let path = dialog.add_filter(tr("CSV table"), &["csv"]).add_filter(tr("M3U playlist"), &["m3u"]).save_file()?;
                     let format = if path.extension().is_some_and(|e| e == "m3u") { Format::M3u } else { Format::Csv };
                     Some(kalulu_import::export(&data, &songs, format, &path).map_err(|e| e.to_string()).and_then(|()| crate::deliver(&path)))
                 },
                 |e, saved| match saved {
-                    Some(Ok(())) => e.toast("Playlist esportata"),
-                    Some(Err(why)) => e.toast(&format!("Non riesco a esportarla: {why}")),
+                    Some(Ok(())) => e.toast(tr("Playlist exported")),
+                    Some(Err(why)) => e.toast(&trf!("Couldn't export it: {why}", why = why)),
                     None => {}
                 },
             );

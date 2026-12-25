@@ -68,9 +68,9 @@ export component NavFoot inherits HorizontalLayout {
     Muted { text: "Kalulu " + Nav.version + (Look.compact ? " · open source" : ""); font-size: 12px; horizontal-stretch: 1; }
     // Sul telefono si trascina giù la pagina.
     if !Look.compact: VerticalLayout { alignment: center; padding-right: 6px; IconButton {
-        filled: true; label: "Aggiorna la pagina"; selected: Fresh.busy;
+        filled: true; label: @tr("Refresh page"); selected: Fresh.busy;
         enabled: Nav.page == Page.home || Nav.page == Page.library || Nav.page == Page.collection || Nav.page == Page.podcasts || Nav.page == Page.history || Nav.page == Page.stats;
         icon: @image-url("../assets/icons/refresh.svg"); clicked => { Fresh.start(); }
     } }
-    VerticalLayout { alignment: center; IconButton { filled: true; label: "Scegli le voci del menu"; icon: @image-url("../assets/icons/edit.svg"); clicked => { Nav.drawer = false; Prefs.show("spots"); } } }
+    VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Choose the menu items"); icon: @image-url("../assets/icons/edit.svg"); clicked => { Nav.drawer = false; Prefs.show("spots"); } } }
 }

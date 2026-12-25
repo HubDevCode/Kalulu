@@ -40,7 +40,7 @@ export component BunnyButton inherits Rectangle {
     property <color> fill: Theme.primary-container;
     width: root.size * 1.5; height: root.size * 1.4;
     accessible-role: button;
-    accessible-label: Catalog.hearing > 0 ? "Smetti di ascoltare" : "Riconosci un brano";
+    accessible-label: Catalog.hearing > 0 ? @tr("Stop listening") : @tr("Recognize a song");
     accessible-action-default => { Catalog.recognize(); }
     Timer { interval: 40ms; running: Catalog.hearing == 1; triggered => { root.pulse = root.pulse >= 1 ? 0 : root.pulse + 0.02; } }
     // Le onde partono dal cerchio e seguono il volume.
@@ -97,7 +97,7 @@ export component Greeting inherits Rectangle {
     opacity: root.leave < 0.85 ? 1 : 1 - (root.leave - 0.85) / 0.15;
     clip: true;
     accessible-role: progress-indicator;
-    accessible-label: "Kalulu si sta aprendo";
+    accessible-label: @tr("Kalulu is opening");
     TouchArea { }
     Path {
         property <float> pop: min(1, root.time / 0.35);

@@ -1,5 +1,6 @@
 //! Brani scaricati. La coda sopravvive alla chiusura; ogni file ha dentro titolo e artista.
 
+use kalulu_lang::tr;
 use kalulu_data::{Data, LocalAudio};
 use kalulu_player::library::{Body, OpenError, Opened};
 use kalulu_player::{Library, tags};
@@ -154,7 +155,7 @@ fn reserve(folder: &Path, song: &Song, extension: &str) -> io::Result<PathBuf> {
             Err(e) => return Err(e),
         }
     }
-    Err(io::Error::other("nessun nome libero"))
+    Err(io::Error::other(tr("no free name")))
 }
 
 enum Stop {
@@ -318,7 +319,7 @@ impl Inner {
         let mut from = match &opened.body {
             Body::File(path) => Box::new(File::open(path)?) as Box<dyn Read>,
             Body::Stream(audio) => Box::new(audio.download.reader()),
-            Body::Live(_) => return Err(Stop::Failed("è una diretta".into())),
+            Body::Live(_) => return Err(Stop::Failed(tr("it's a live stream").into())),
         };
         let mut to = File::create(part)?;
         let mut buffer = vec![0; 64 * 1024];
@@ -337,7 +338,7 @@ impl Inner {
             )?;
         }
         if written < 1024 || (opened.meta.len > 0 && written < opened.meta.len) {
-            return Err(Stop::Failed("audio incompleto".into()));
+            return Err(Stop::Failed(tr("incomplete audio").into()));
         }
         Ok(())
     }

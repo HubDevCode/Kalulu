@@ -1,14 +1,15 @@
 //! Le scene del visualizer: dal suono di adesso ai tratti da disegnare.
 //! Non sa niente della finestra: riceve campioni e misure, restituisce tratti o l'immagine già disegnata.
 
+use kalulu_lang::mark;
 use resvg::tiny_skia::{self as skia, Path, PathBuilder, Pixmap};
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use std::collections::VecDeque;
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
-pub const STYLES: [&str; 6] = ["NCS", "Corona", "Barre", "Onda", "Stelle", "Montagne"];
-pub const PALETTES: [&str; 6] = ["Copertina", "NCS", "Neon", "Tramonto", "Oceano", "Bianco"];
+pub const STYLES: [&str; 6] = ["NCS", "Corona", mark("Bars"), mark("Wave"), mark("Stars"), mark("Mountains")];
+pub const PALETTES: [&str; 6] = [mark("Cover"), "NCS", "Neon", mark("Sunset"), mark("Ocean"), mark("White")];
 
 pub const FRAME: usize = 4096;
 const BANDS: usize = 64;

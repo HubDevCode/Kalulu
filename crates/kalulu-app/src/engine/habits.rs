@@ -72,7 +72,7 @@ impl Engine {
         self.habits.icon.replace(Some(name));
         std::thread::spawn(move || {
             if let Err(e) = kalulu_desktop::links::set_icon(&png).and_then(|()| kalulu_desktop::register()) {
-                eprintln!("icona: {e}");
+                eprintln!("icon: {e}");
             }
         });
     }

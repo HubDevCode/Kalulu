@@ -1,5 +1,6 @@
 //! Manda gli ascolti ai servizi collegati. Senza rete li conserva e riprova più tardi.
 
+use kalulu_lang::tr;
 use crate::http::{Error, Kind, agent};
 use crate::lastfm::{Keys, LastFm};
 use crate::{listenbrainz, teal};
@@ -511,7 +512,7 @@ impl Scrobbler {
     /// `root` vuoto è ListenBrainz; [`listenbrainz::SONOSPHERE`] è Sonosphere.
     pub fn login_listenbrainz(&self, root: &str, token: &str) -> Result<Account, Error> {
         let root = listenbrainz::api_root(root)
-            .ok_or_else(|| Error::new(Kind::Permanent, "indirizzo non valido"))?;
+            .ok_or_else(|| Error::new(Kind::Permanent, tr("invalid address")))?;
         let token = token.trim().to_string();
         let name = listenbrainz::user(&self.agent, &root, &token)?;
         Ok(Account::new(Service::ListenBrainz { name, root, token }))

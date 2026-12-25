@@ -551,9 +551,9 @@ mod tests {
         account.sign_in(Some(tokens(0)));
         let (sender, events) = channel();
         let activity = json!({
-            "type": 2, "name": "Kalulu", "details": "Brano", "instance": false,
+            "type": 2, "name": "Kalulu", "details": "Song", "instance": false,
             "assets": { "large_image": "https://a/c.jpg", "large_text": "Disco", "small_image": "https://a/no.jpg" },
-            "buttons": [{ "label": "Ascolta", "url": "https://a/b" }],
+            "buttons": [{ "label": "Listen", "url": "https://a/b" }],
         });
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(8) {
@@ -564,7 +564,7 @@ mod tests {
         let (shown, resumed, once_more, cleared) = fake.join().unwrap();
         let shown = &shown["d"]["activities"][0];
         assert_eq!(shown["assets"], json!({ "large_image": "mp:external/c", "large_text": "Disco" }));
-        assert_eq!((&shown["buttons"], &shown["metadata"]["button_urls"]), (&json!(["Ascolta"]), &json!(["https://a/b"])));
+        assert_eq!((&shown["buttons"], &shown["metadata"]["button_urls"]), (&json!(["Listen"]), &json!(["https://a/b"])));
         assert!(shown["application_id"] == APPLICATION && shown.get("instance").is_none());
         assert_eq!((&resumed["op"], &resumed["d"]["session_id"], &resumed["d"]["seq"]), (&json!(6), &json!("s"), &json!(1)));
         assert_eq!(once_more["d"]["activities"][0], *shown);

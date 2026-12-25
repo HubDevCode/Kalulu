@@ -1,5 +1,6 @@
 //! Le modifiche alle playlist, qui e su YouTube Music. Quello che si aggiunge senza rete parte quando torna.
 
+use kalulu_lang::{tr, trf};
 use kalulu_data::{Data, Playlist, PlaylistEntry};
 use kalulu_youtube::pages::{MAX_PAGES, Song};
 use kalulu_youtube::{Account, Error as RemoteError, PlaylistEdit, YouTube};
@@ -17,19 +18,19 @@ const CHUNK: usize = 100;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlaylistError {
-    #[error("la playlist non c'è più")]
+    #[error("{}", tr("the playlist is gone"))]
     Missing,
-    #[error("questa playlist non si può modificare")]
+    #[error("{}", tr("this playlist can't be edited"))]
     ReadOnly,
-    #[error("per questa playlist serve l'accesso a YouTube Music")]
+    #[error("{}", tr("this playlist needs a YouTube Music sign-in"))]
     SignedOut,
-    #[error("i file del computer non possono andare su YouTube Music")]
+    #[error("{}", tr("files on this computer can't go to YouTube Music"))]
     LocalSong,
-    #[error("la playlist su YouTube Music è cambiata: riprova")]
+    #[error("{}", tr("the playlist changed on YouTube Music: try again"))]
     OutOfDate,
     #[error(transparent)]
     YouTube(#[from] RemoteError),
-    #[error("archivio: {0}")]
+    #[error("{}", trf!("storage: {}", _0))]
     Data(#[from] kalulu_data::Error),
 }
 
@@ -118,7 +119,7 @@ impl Remote for YouTube {
         })?;
         // Una lista tronca farebbe sparire i brani che mancano.
         if pages > MAX_PAGES {
-            return Err(RemoteError::Unexpected("playlist troppo lunga".into()));
+            return Err(RemoteError::Unexpected(tr("playlist too long").into()));
         }
         Ok(songs)
     }

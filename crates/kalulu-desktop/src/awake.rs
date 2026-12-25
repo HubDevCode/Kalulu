@@ -1,5 +1,6 @@
 //! Tiene acceso lo schermo mentre serve, chiedendolo al desktop come fanno i lettori video.
 
+use kalulu_lang::tr;
 use std::sync::mpsc::{Sender, channel};
 use zbus::blocking::Connection;
 
@@ -31,7 +32,7 @@ impl Default for Awake {
 
 fn ask() -> zbus::Result<(Connection, u32)> {
     let desktop = Connection::session()?;
-    let answer = desktop.call_method(Some(PLACE), PATH, Some(PLACE), "Inhibit", &("Kalulu", "Musica in ascolto"))?;
+    let answer = desktop.call_method(Some(PLACE), PATH, Some(PLACE), "Inhibit", &("Kalulu", tr("Music playing")))?;
     let ticket = answer.body().deserialize()?;
     Ok((desktop, ticket))
 }

@@ -137,8 +137,8 @@ component PlayerSample inherits Rectangle {
         x: root.canvas && !root.alone ? 58px : 18px; y: 168px; width: parent.width - self.x - 18px; height: 36px;
         alignment: center;
         spacing: 2px;
-        Label { text: root.song.title != "" ? root.song.title : "Il tuo brano"; font-size: 13px; font-weight: 700; color: root.canvas ? white : Theme.on-surface; }
-        Muted { text: root.song.artist != "" ? root.song.artist : "Il tuo artista"; font-size: 11px; color: root.canvas ? #ffffffb0 : Theme.on-surface-variant; }
+        Label { text: root.song.title != "" ? root.song.title : @tr("Your song"); font-size: 13px; font-weight: 700; color: root.canvas ? white : Theme.on-surface; }
+        Muted { text: root.song.artist != "" ? root.song.artist : @tr("Your artist"); font-size: 11px; color: root.canvas ? #ffffffb0 : Theme.on-surface-variant; }
     }
     Path {
         x: 18px; y: 206px; width: 74px; height: 14px;
@@ -195,8 +195,8 @@ component ThemeSample inherits Rectangle {
                 VerticalLayout { alignment: center; Art { width: 48px; height: 48px; border-radius: 14px; song: root.song; } }
                 VerticalLayout {
                     horizontal-stretch: 1; alignment: center; spacing: 2px;
-                    Label { text: "In riproduzione"; font-size: 15px; font-weight: 700; color: Theme.on-primary-container; }
-                    Muted { text: "Così si vede Kalulu"; color: Theme.on-primary-container.with-alpha(70%); }
+                    Label { text: @tr("Now playing"); font-size: 15px; font-weight: 700; color: Theme.on-primary-container; }
+                    Muted { text: @tr("This is how Kalulu looks"); color: Theme.on-primary-container.with-alpha(70%); }
                 }
                 VerticalLayout { alignment: center; Rectangle { width: 44px; height: 44px; border-radius: Look.square-play ? 14px : 22px; background: Theme.primary; Icon { source: @image-url("../assets/icons/play.svg"); tint: Theme.on-primary; } } }
             }
@@ -294,7 +294,7 @@ export component Setup inherits Rectangle {
                 }
             }
             Rectangle { horizontal-stretch: 1; }
-            if root.step < root.last: VerticalLayout { alignment: center; Button { text: "Salta"; clicked => { root.step = root.last; } } }
+            if root.step < root.last: VerticalLayout { alignment: center; Button { text: @tr("Skip"); clicked => { root.step = root.last; } } }
         }
         for one[i] in Start.steps: cell := Rectangle {
             x: (i - root.at) * parent.width;
@@ -307,12 +307,12 @@ export component Setup inherits Rectangle {
         HorizontalLayout {
             x: card.edge; width: parent.width - card.edge * 2;
             y: parent.height - card.edge - self.height; height: 44px;
-            if root.step > 0: Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.step -= 1; } }
+            if root.step > 0: Button { text: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { root.step -= 1; } }
             Rectangle { horizontal-stretch: 1; }
             Button {
                 // Il testo cambia: con la misura del primo gli altri non ci starebbero.
                 min-width: 136px;
-                text: root.step == 0 ? "Inizia" : root.step == root.last ? "Ascolta" : "Continua";
+                text: root.step == 0 ? @tr("Start") : root.step == root.last ? @tr("Listen") : @tr("Continue");
                 tonal: true;
                 icon: root.step == root.last ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/forward.svg");
                 clicked => { if root.step >= root.last { root.done(); } else { root.step += 1; } }

@@ -85,8 +85,8 @@ export component HistoryPage inherits Rectangle {
                     padding-left: 16px; padding-right: 16px;
                     spacing: 4px;
                     opacity: clamp(1 - root.gone * 1.5, 0, 1);
-                    Text { text: "Cronologia"; font-size: root.wide ? 52px : 38px; font-weight: 850; letter-spacing: -1px; color: Theme.on-surface; }
-                    Muted { font-size: 14px; color: Theme.on-surface.with-alpha(80%); text: Past.total == 0 ? "Gli ultimi brani ascoltati finiscono qui" : Past.total == 1 ? "1 ascolto" : Past.total + (Past.has-more ? "+ ascolti" : " ascolti"); }
+                    Text { text: @tr("History"); font-size: root.wide ? 52px : 38px; font-weight: 850; letter-spacing: -1px; color: Theme.on-surface; }
+                    Muted { font-size: 14px; color: Theme.on-surface.with-alpha(80%); text: Past.total == 0 ? @tr("The songs you play last end up here") : Past.total == 1 ? @tr("1 play") : Past.total + (Past.has-more ? @tr("+ plays") : @tr(" plays")); }
                 }
             }
             Rectangle {
@@ -101,14 +101,14 @@ export component HistoryPage inherits Rectangle {
                     alignment: start;
                     HorizontalLayout {
                         spacing: 8px;
-                        Field { hint: "Cerca nella cronologia"; text <=> Past.query; edited => { Past.arrange(); } }
-                        VerticalLayout { alignment: center; IconButton { label: "Ordina"; filled: true; selected: root.sorting || Past.sort > 0; icon: @image-url("../assets/icons/equalizer.svg"); clicked => { root.sorting = !root.sorting; } } }
-                        VerticalLayout { alignment: center; IconButton { label: "Scegli più ascolti"; filled: true; selected: Past.picking; icon: @image-url("../assets/icons/check.svg"); clicked => { Past.pick-none(); Past.picking = !Past.picking; } } }
+                        Field { hint: @tr("Search your history"); text <=> Past.query; edited => { Past.arrange(); } }
+                        VerticalLayout { alignment: center; IconButton { label: @tr("Sort"); filled: true; selected: root.sorting || Past.sort > 0; icon: @image-url("../assets/icons/equalizer.svg"); clicked => { root.sorting = !root.sorting; } } }
+                        VerticalLayout { alignment: center; IconButton { label: @tr("Select several plays"); filled: true; selected: Past.picking; icon: @image-url("../assets/icons/check.svg"); clicked => { Past.pick-none(); Past.picking = !Past.picking; } } }
                     }
                     if root.sorting: FlexboxLayout {
                         padding-top: 10px;
                         spacing: 8px;
-                        for name[i] in ["Data di ascolto", "Titolo", "Artista", "Tempo di ascolto"]: Rectangle {
+                        for name[i] in [@tr("Date played"), @tr("Title"), @tr("Artist"), @tr("Time played")]: Rectangle {
                             property <bool> on: Past.sort == i;
                             height: 36px;
                             border-radius: self.on ? 12px : 18px;
@@ -130,7 +130,7 @@ export component HistoryPage inherits Rectangle {
                         padding-top: 56px;
                         spacing: 16px;
                         HorizontalLayout { alignment: center; Icon { width: 48px; height: 48px; source: @image-url("../assets/icons/history.svg"); tint: Theme.on-surface-variant.with-alpha(35%); } }
-                        Muted { horizontal-alignment: center; font-size: 16px; text: Past.query != "" ? "Nessun ascolto con queste parole" : "Ancora nessun ascolto"; }
+                        Muted { horizontal-alignment: center; font-size: 16px; text: Past.query != "" ? @tr("No plays match these words") : @tr("No plays yet"); }
                     }
                     for day in Past.days: VerticalLayout {
                         spacing: 2px;
@@ -151,7 +151,7 @@ export component HistoryPage inherits Rectangle {
                             menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: one.song }, x, y); }
                         }
                     }
-                    if Past.has-more && Past.query == "": HorizontalLayout { alignment: center; padding-top: 16px; if !Past.loading: Button { text: "Mostra altri"; tonal: true; icon: @image-url("../assets/icons/down.svg"); clicked => { Past.more(); } } if Past.loading: ContainedLoading { } }
+                    if Past.has-more && Past.query == "": HorizontalLayout { alignment: center; padding-top: 16px; if !Past.loading: Button { text: @tr("Show others"); tonal: true; icon: @image-url("../assets/icons/down.svg"); clicked => { Past.more(); } } if Past.loading: ContainedLoading { } }
                     if Past.picking: Rectangle { height: 72px; }
                 }
             }
@@ -170,10 +170,10 @@ export component HistoryPage inherits Rectangle {
         tools := HorizontalLayout {
             padding: 8px; padding-left: 22px;
             spacing: 4px;
-            Label { text: Past.picked == 1 ? "1 scelto" : Past.picked + " scelti"; font-weight: 700; min-width: 84px; }
-            IconButton { label: "Tutti"; icon: @image-url("../assets/icons/check.svg"); clicked => { Past.pick-all(); } }
-            IconButton { label: "Togli dalla cronologia"; enabled: Past.picked > 0; icon: @image-url("../assets/icons/remove.svg"); clicked => { Past.remove-picked(); } }
-            IconButton { label: "Basta"; icon: @image-url("../assets/icons/close.svg"); clicked => { Past.pick-none(); Past.picking = false; } }
+            Label { text: Past.picked == 1 ? @tr("1 selected") : Past.picked + @tr(" selected"); font-weight: 700; min-width: 84px; }
+            IconButton { label: @tr("All"); icon: @image-url("../assets/icons/check.svg"); clicked => { Past.pick-all(); } }
+            IconButton { label: @tr("Remove from history"); enabled: Past.picked > 0; icon: @image-url("../assets/icons/remove.svg"); clicked => { Past.remove-picked(); } }
+            IconButton { label: @tr("Done"); icon: @image-url("../assets/icons/close.svg"); clicked => { Past.pick-none(); Past.picking = false; } }
         }
     }
     Rectangle {
@@ -181,7 +181,7 @@ export component HistoryPage inherits Rectangle {
         opacity: root.scrolled >= root.tall - 80px - Look.over ? 1 : 0;
         animate opacity { duration: 180ms; }
         background: Theme.container;
-        Label { x: 64px; y: Look.over; width: parent.width - 80px; height: Look.head; text: "Cronologia"; font-size: 22px; font-weight: 600; }
+        Label { x: 64px; y: Look.over; width: parent.width - 80px; height: Look.head; text: @tr("History"); font-size: 22px; font-weight: 600; }
     }
-    IconButton { x: 8px; y: Look.nudge + Look.over; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    IconButton { x: 8px; y: Look.nudge + Look.over; label: @tr("Back"); filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
 }

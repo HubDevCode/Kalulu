@@ -1,5 +1,6 @@
 //! Le operazioni su Spotify, con le stesse richieste che fa il suo sito.
 
+use kalulu_lang::{tr, trf};
 use crate::auth::{APP_VERSION, Auth, Session, Tokens};
 use crate::hashes::{self, Hashes};
 use crate::model::*;
@@ -362,7 +363,7 @@ impl Spotify {
         let id = created["uri"]
             .as_str()
             .and_then(|u| u.strip_prefix("spotify:playlist:"));
-        let id = id.ok_or_else(|| Error::Changed("la playlist creata non ha un codice".into()))?;
+        let id = id.ok_or_else(|| Error::Changed(tr("the created playlist has no code").into()))?;
         self.add_to_root(&username, id)?;
         Ok(id.into())
     }
@@ -425,10 +426,7 @@ impl Spotify {
         let (data, errors) = self.gql(operation, variables, false)?;
         parse(&data).ok_or_else(|| {
             service_failure(&errors).unwrap_or_else(|| {
-                Error::Changed(format!(
-                    "{operation}: risposta diversa {}",
-                    errors.join("; ")
-                ))
+                Error::Changed(trf!("{operation}: different answer {}", operation = operation, errors.join("; ")))
             })
         })
     }
@@ -445,9 +443,7 @@ impl Spotify {
             let candidates = self.0.hashes.lock().unwrap().candidates(operation);
             let Some(hash) = candidates.into_iter().find(|h| !tried.contains(h)) else {
                 if refreshed {
-                    return Err(Error::Changed(format!(
-                        "{operation}: nessun codice noto è accettato"
-                    )));
+                    return Err(Error::Changed(trf!("{operation}: no known code is accepted", operation = operation)));
                 }
                 refreshed = true;
                 self.refresh_hashes();
@@ -588,14 +584,14 @@ fn check(what: &str, response: &Response) -> Result<()> {
     match response.status {
         200..=299 => Ok(()),
         403 => Err(Error::Forbidden(what.into())),
-        status => Err(Error::Changed(format!("{what}: errore {status}"))),
+        status => Err(Error::Changed(trf!("{what}: error {status}", what = what, status = status))),
     }
 }
 
 fn read(what: &str, response: &Response) -> Result<Value> {
     check(what, response)?;
     serde_json::from_str(&response.body)
-        .map_err(|_| Error::Changed(format!("{what}: risposta illeggibile")))
+        .map_err(|_| Error::Changed(trf!("{what}: unreadable answer", what = what)))
 }
 
 /// Un guasto dei server di Spotify raccontato dentro a una risposta "riuscita".
@@ -782,7 +778,7 @@ pub(crate) mod tests {
         assert_eq!(
             script.seen.lock().unwrap().len(),
             1,
-            "durante l'attesa non si chiede"
+            "no requests while waiting"
         );
     }
 

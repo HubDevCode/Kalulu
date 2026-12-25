@@ -1,5 +1,6 @@
 //! Titolo, artista e copertina scritti dentro ai file, e copie con le informazioni giuste.
 
+use kalulu_lang::tr;
 use crate::decoder::{EOF, ff, message};
 use std::ffi::{CStr, CString, c_int};
 use std::path::Path;
@@ -43,7 +44,7 @@ fn check(code: c_int) -> Result<c_int, String> {
 
 impl Input {
     fn open(path: &Path) -> Result<Self, String> {
-        let path = c_path(path).ok_or("nome non valido")?;
+        let path = c_path(path).ok_or(tr("invalid name"))?;
         let mut context = ptr::null_mut();
         // SAFETY: se l'apertura fallisce FFmpeg libera tutto; altrimenti ci pensa `drop`.
         unsafe {
@@ -175,7 +176,7 @@ pub fn copy(from: &Path, to: &Path, tags: &[(&str, String)]) -> Result<(), Strin
     let input = Input::open(from)?;
     let ogg = to.extension().is_some_and(|e| e == "opus");
     let muxer = if ogg { c"ogg" } else { c"ipod" };
-    let path = c_path(to).ok_or("nome non valido")?;
+    let path = c_path(to).ok_or(tr("invalid name"))?;
     // SAFETY: ogni contesto ha il suo `Drop`; i puntatori di FFmpeg valgono finché quelli sono aperti.
     unsafe {
         let index = check(ff::av_find_best_stream(

@@ -1,5 +1,6 @@
 //! L'accesso: dal cookie di chi ascolta ai gettoni che servono alle richieste.
 
+use kalulu_lang::{tr, trf};
 use crate::model::{Error, Result};
 use crate::net::{Request, Response, Transport};
 use serde::{Deserialize, Serialize};
@@ -231,9 +232,7 @@ impl Auth {
             429 => return Err(Error::RateLimited(FAILURE_TTL_MS as u64 / 1000)),
             status @ 500.. => return Err(Error::Unavailable(status)),
             status => {
-                return Err(Error::Changed(format!(
-                    "il gettone ha dato errore {status}"
-                )));
+                return Err(Error::Changed(trf!("the token returned error {status}", status = status)));
             }
         }
         let body: Value = serde_json::from_str(&response.body).unwrap_or_default();
@@ -242,7 +241,7 @@ impl Auth {
         }
         let access = body["accessToken"]
             .as_str()
-            .ok_or_else(|| Error::Changed("nessun gettone nella risposta".into()))?;
+            .ok_or_else(|| Error::Changed(tr("no token in the answer").into()))?;
         Ok((
             access.into(),
             body["accessTokenExpirationTimestampMs"]
@@ -303,16 +302,14 @@ impl Auth {
             429 => return Err(Error::RateLimited(FAILURE_TTL_MS as u64 / 1000)),
             status @ 500.. => return Err(Error::Unavailable(status)),
             status => {
-                return Err(Error::Changed(format!(
-                    "il gettone del client ha dato errore {status}"
-                )));
+                return Err(Error::Changed(trf!("the client token returned error {status}", status = status)));
             }
         }
         let body: Value = serde_json::from_str(&response.body).unwrap_or_default();
         let token = body["granted_token"]["token"].as_str();
         token
             .map(String::from)
-            .ok_or_else(|| Error::Changed("nessun gettone del client".into()))
+            .ok_or_else(|| Error::Changed(tr("no client token").into()))
     }
 }
 

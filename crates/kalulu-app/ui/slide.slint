@@ -115,7 +115,7 @@ export component SmallCover inherits Art {
     TouchArea {
         enabled: Look.cover-zoom;
         accessible-role: button;
-        accessible-label: "Ingrandisci la copertina";
+        accessible-label: @tr("Enlarge the cover");
         accessible-action-default => { self.clicked(); }
         clicked => { Tilt.lift(root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height / 2, root.width, Theme.cover); }
     }
@@ -149,8 +149,8 @@ component ModeButton inherits Rectangle {
 // Copertina o videoclip.
 export component ModeSwitch inherits HorizontalLayout {
     spacing: 2px;
-    ModeButton { label: "Brano"; first: true; on: !Player.video-on; icon: @image-url("../assets/icons/note.svg"); clicked => { if Player.video-on { Player.show-video(false); } } }
-    ModeButton { label: "Video"; last: true; busy: Player.video-on && Player.video-busy; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { if !Player.video-on { Player.show-video(true); } } }
+    ModeButton { label: @tr("Song"); first: true; on: !Player.video-on; icon: @image-url("../assets/icons/note.svg"); clicked => { if Player.video-on { Player.show-video(false); } } }
+    ModeButton { label: @tr("Video"); last: true; busy: Player.video-on && Player.video-busy; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { if !Player.video-on { Player.show-video(true); } } }
 }
 
 // Sul computer: lo sfondo si accende da solo, davanti ci sta una cosa tra copertina, vinile e video.
@@ -170,9 +170,9 @@ export component StageKeys inherits HorizontalLayout {
     ModeButton { label: "Canvas"; first: true; last: true; on: Player.canvas-wanted; icon: @image-url("../assets/icons/image.svg"); clicked => { Player.toggle-canvas(); } }
     HorizontalLayout {
         spacing: 2px;
-        ModeButton { label: "Copertina"; first: true; on: root.still && Look.cover == CoverStyle.rounded; icon: @image-url("../assets/icons/note.svg"); clicked => { root.put(CoverStyle.rounded); } }
-        ModeButton { label: "Vinile"; last: !Player.has-video; on: root.still && Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { root.put(CoverStyle.vinyl); } }
-        if Player.has-video: ModeButton { label: "Video"; last: true; busy: Player.video-on && Player.video-busy; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { Player.show-video(!Player.video-on); } }
+        ModeButton { label: @tr("Cover"); first: true; on: root.still && Look.cover == CoverStyle.rounded; icon: @image-url("../assets/icons/note.svg"); clicked => { root.put(CoverStyle.rounded); } }
+        ModeButton { label: @tr("Vinyl"); last: !Player.has-video; on: root.still && Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { root.put(CoverStyle.vinyl); } }
+        if Player.has-video: ModeButton { label: @tr("Video"); last: true; busy: Player.video-on && Player.video-busy; on: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { Player.show-video(!Player.video-on); } }
     }
 }
 
@@ -296,7 +296,7 @@ export component CoverSlide inherits Slide {
             animate border-radius { duration: Theme.quick; easing: ease-out-back; }
             background: grow.pressed ? #ffffff4d : #ffffff26;
             accessible-role: button;
-            accessible-label: "Schermo intero";
+            accessible-label: @tr("Full screen");
             accessible-action-default => { Cinema.start(); }
             Icon { width: 20px; height: 20px; source: @image-url("../assets/icons/fullscreen.svg"); tint: white; }
             grow := TouchArea { clicked => { Cinema.start(); } }

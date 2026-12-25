@@ -50,13 +50,13 @@ export component SidePane inherits Rectangle {
             alignment: center;
             spacing: 6px;
             Image { height: 19px; image-fit: contain; horizontal-alignment: left; source: @image-url("../assets/logo.png"); }
-            Muted { text: root.who != "" ? root.who : "Nessun account"; color: Theme.on-surface; }
+            Muted { text: root.who != "" ? root.who : @tr("No account"); color: Theme.on-surface; }
         }
         Rectangle { background: Theme.on-surface.with-alpha(me.pressed ? 10% : me.has-hover ? 5% : 0%); border-top-right-radius: root.curve - 8px; border-bottom-right-radius: 12px; }
         me := TouchArea {
             mouse-cursor: pointer;
             accessible-role: button;
-            accessible-label: "Account";
+            accessible-label: @tr("Account");
             accessible-action-default => { self.clicked(); }
             clicked => { Nav.drawer = false; Nav.dialog = Dialog.account; }
         }

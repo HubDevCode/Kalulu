@@ -211,13 +211,13 @@ component Chip inherits Rectangle {
 export component TempoControls inherits VerticalLayout {
     spacing: 16px;
     HorizontalLayout {
-        Label { text: "Velocità"; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+        Label { text: @tr("Speed"); font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
         Label { text: round(Sound.speed * 100) / 100 + "×"; font-size: 16px; font-weight: 700; color: Theme.primary; }
     }
     Slider { value: (Sound.speed - 0.5) / 1.5; changed-to(v) => { Sound.set-speed(round((0.5 + v * 1.5) * 20) / 20); } }
     HorizontalLayout {
-        Label { text: "Tonalità"; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
-        Label { text: (Sound.pitch > 0 ? "+" : "") + round(Sound.pitch * 10) / 10 + " semitoni"; font-size: 16px; font-weight: 700; color: Theme.primary; }
+        Label { text: @tr("Pitch"); font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+        Label { text: (Sound.pitch > 0 ? "+" : "") + round(Sound.pitch * 10) / 10 + @tr(" semitones"); font-size: 16px; font-weight: 700; color: Theme.primary; }
     }
     Slider { value: (Sound.pitch + 12) / 24; changed-to(v) => { Sound.set-pitch(round(v * 24 - 12)); } }
     HorizontalLayout {
@@ -225,14 +225,14 @@ export component TempoControls inherits VerticalLayout {
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
-            Label { text: "Come un disco"; font-weight: 600; }
-            Muted { text: "La tonalità segue la velocità"; wrap: word-wrap; }
+            Label { text: @tr("Like a record"); font-weight: 600; }
+            Muted { text: @tr("Pitch follows speed"); wrap: word-wrap; }
         }
-        VerticalLayout { alignment: center; Switch { label: "Come un disco"; on: Sound.linked; toggled => { Sound.set-linked(self.on); } } }
+        VerticalLayout { alignment: center; Switch { label: @tr("Like a record"); on: Sound.linked; toggled => { Sound.set-linked(self.on); } } }
     }
     FlexboxLayout {
         spacing: 8px;
-        Chip { text: "Normale"; selected: Sound.speed == 1 && Sound.pitch == 0; clicked => { Sound.set-linked(false); Sound.set-speed(1); Sound.set-pitch(0); } }
+        Chip { text: @tr("Normal"); selected: Sound.speed == 1 && Sound.pitch == 0; clicked => { Sound.set-linked(false); Sound.set-speed(1); Sound.set-pitch(0); } }
         Chip { text: "Slowed"; clicked => { Sound.set-linked(true); Sound.set-speed(0.85); } }
         Chip { text: "Nightcore"; clicked => { Sound.set-linked(true); Sound.set-speed(1.25); } }
     }
@@ -402,39 +402,39 @@ export component SleepControls inherits VerticalLayout {
     if root.titled: VerticalLayout {
         spacing: 12px;
         HorizontalLayout { alignment: center; Icon { source: @image-url("../assets/icons/sleep.svg"); tint: Theme.primary; } }
-        Heading { text: "Timer di spegnimento"; horizontal-alignment: center; }
+        Heading { text: @tr("Sleep timer"); horizontal-alignment: center; }
     }
     if root.active: VerticalLayout {
         spacing: 8px;
-        Label { text: Sound.sleep-left == "fine brano" ? "Fine del brano attuale" : Sound.sleep-left == "fine coda" ? "Fine della playlist" : "Rimanente: " + Sound.sleep-left; font-size: 18px; font-weight: 600; horizontal-alignment: center; }
-        if Sound.sleep-fade: Muted { text: "L'audio si attenuerà nell'ultimo minuto"; horizontal-alignment: center; }
+        Label { text: Sound.sleep-left == @tr("end of song") ? @tr("End of the current song") : Sound.sleep-left == @tr("end of queue") ? @tr("End of the playlist") : @tr("Left: ") + Sound.sleep-left; font-size: 18px; font-weight: 600; horizontal-alignment: center; }
+        if Sound.sleep-fade: Muted { text: @tr("The sound will fade during the last minute"); horizontal-alignment: center; }
     }
     if !root.active: HorizontalLayout {
         opacity: root.stop == 0 ? 1 : 0.38;
         animate opacity { duration: 150ms; }
         spacing: 8px;
-        VerticalLayout { spacing: 6px; horizontal-stretch: 1; hours := Wheel { label: "Ore"; count: 24; value <=> root.hours-now; turned => { root.stop = 0; } } Muted { text: "Ore"; horizontal-alignment: center; } }
+        VerticalLayout { spacing: 6px; horizontal-stretch: 1; hours := Wheel { label: @tr("Hours"); count: 24; value <=> root.hours-now; turned => { root.stop = 0; } } Muted { text: @tr("Hours"); horizontal-alignment: center; } }
         Label { text: ":"; font-size: 45px; height: 168px; }
-        VerticalLayout { spacing: 6px; horizontal-stretch: 1; minutes := Wheel { label: "Minuti"; count: 60; value <=> root.minutes-now; turned => { root.stop = 0; } } Muted { text: "Minuti"; horizontal-alignment: center; } }
+        VerticalLayout { spacing: 6px; horizontal-stretch: 1; minutes := Wheel { label: @tr("Minutes"); count: 60; value <=> root.minutes-now; turned => { root.stop = 0; } } Muted { text: @tr("Minutes"); horizontal-alignment: center; } }
     }
     if !root.active: HorizontalLayout {
         spacing: 2px;
-        StopButton { text: "Fine del brano"; first: true; on: root.stop == 1; icon: @image-url("../assets/icons/note.svg"); clicked => { root.stop = root.stop == 1 ? 0 : 1; } }
-        StopButton { text: "Fine della playlist"; on: root.stop == 2; icon: @image-url("../assets/icons/queue.svg"); clicked => { root.stop = root.stop == 2 ? 0 : 2; } }
+        StopButton { text: @tr("End of song"); first: true; on: root.stop == 1; icon: @image-url("../assets/icons/note.svg"); clicked => { root.stop = root.stop == 1 ? 0 : 1; } }
+        StopButton { text: @tr("End of the playlist"); on: root.stop == 2; icon: @image-url("../assets/icons/queue.svg"); clicked => { root.stop = root.stop == 2 ? 0 : 2; } }
     }
     if !root.active: VerticalLayout {
         spacing: 2px;
-        SleepOption { first: true; text: "Finisci il brano"; note: "Allo scadere del tempo lascia finire quello che suona"; enabled: root.stop == 0; on <=> Sound.sleep-finish; }
-        SleepOption { text: "Dissolvenza"; note: "Abbassa piano il volume nell'ultimo minuto"; on <=> Sound.sleep-fade; }
+        SleepOption { first: true; text: @tr("Finish the song"); note: @tr("When time runs out, lets the current song finish"); enabled: root.stop == 0; on <=> Sound.sleep-finish; }
+        SleepOption { text: @tr("Crossfade"); note: @tr("Slowly lowers the volume during the last minute"); on <=> Sound.sleep-fade; }
     }
     HorizontalLayout {
         spacing: 8px;
-        if !root.active: OutlinedButton { text: "Reimposta"; enabled: root.stop != 0 || root.minutes != Sound.sleep-minutes; clicked => { root.stop = 0; root.hours-now = Sound.sleep-minutes / 60; root.minutes-now = mod(Sound.sleep-minutes, 60); } }
+        if !root.active: OutlinedButton { text: @tr("Reset"); enabled: root.stop != 0 || root.minutes != Sound.sleep-minutes; clicked => { root.stop = 0; root.hours-now = Sound.sleep-minutes / 60; root.minutes-now = mod(Sound.sleep-minutes, 60); } }
         Rectangle { horizontal-stretch: 1; }
-        if root.titled: OutlinedButton { text: root.active ? "Chiudi" : "Annulla"; clicked => { root.done(); } }
+        if root.titled: OutlinedButton { text: root.active ? @tr("Close") : @tr("Cancel"); clicked => { root.done(); } }
         OutlinedButton {
             filled: true;
-            text: root.active ? "Annulla timer" : "Avvia";
+            text: root.active ? @tr("Cancel timer") : @tr("Start");
             enabled: root.active || root.stop != 0 || root.minutes > 0;
             clicked => {
                 if root.active { Sound.sleep(0); }
@@ -455,12 +455,12 @@ export component EqualizerPage inherits ScrollView {
         spacing: 20px;
         alignment: start;
         HorizontalLayout {
-            PageTitle { title: "Equalizzatore"; }
-            VerticalLayout { alignment: center; Switch { label: "Equalizzatore"; on: Sound.equalizer; toggled => { Sound.set-equalizer(self.on); } } }
+            PageTitle { title: @tr("Equalizer"); }
+            VerticalLayout { alignment: center; Switch { label: @tr("Equalizer"); on: Sound.equalizer; toggled => { Sound.set-equalizer(self.on); } } }
         }
         FlexboxLayout {
             spacing: 8px;
-            for name[i] in ["Piatto", "In viaggio", "Più bassi", "Più alti", "Voce", "Pop", "Rock", "Elettronica", "Acustica", "Volume basso", "A forma di V"]: Chip {
+            for name[i] in [@tr("Flat"), @tr("On the go"), @tr("Bass boost"), @tr("Treble boost"), @tr("Vocal"), "Pop", "Rock", @tr("Electronic"), @tr("Acoustic"), @tr("Low volume"), @tr("V-shaped")]: Chip {
                 text: name;
                 selected: Sound.equalizer && Sound.preset == i;
                 clicked => { Sound.choose-preset(i); }
@@ -474,24 +474,24 @@ export component EqualizerPage inherits ScrollView {
         Graph { }
         FlexboxLayout {
             spacing: 8px;
-            Button { text: "Aggiungi un punto"; tonal: true; icon: @image-url("../assets/icons/add.svg"); clicked => { Sound.add-band(); } }
-            Button { text: "Annulla le modifiche"; enabled: Sound.edited; icon: @image-url("../assets/icons/history.svg"); clicked => { Sound.reset(); } }
-            Button { text: "Salva profilo"; enabled: Sound.edited; icon: @image-url("../assets/icons/check.svg"); clicked => { Sound.save-profile(""); } }
-            if Sound.preset < 0 && Sound.profile != "": Button { text: "Elimina profilo"; icon: @image-url("../assets/icons/close.svg"); clicked => { Sound.delete-profile(Sound.profile); } }
+            Button { text: @tr("Add a point"); tonal: true; icon: @image-url("../assets/icons/add.svg"); clicked => { Sound.add-band(); } }
+            Button { text: @tr("Undo changes"); enabled: Sound.edited; icon: @image-url("../assets/icons/history.svg"); clicked => { Sound.reset(); } }
+            Button { text: @tr("Save profile"); enabled: Sound.edited; icon: @image-url("../assets/icons/check.svg"); clicked => { Sound.save-profile(""); } }
+            if Sound.preset < 0 && Sound.profile != "": Button { text: @tr("Delete profile"); icon: @image-url("../assets/icons/close.svg"); clicked => { Sound.delete-profile(Sound.profile); } }
         }
-        Muted { text: "Trascina i punti per cambiare il suono. Doppio clic per azzerarne uno, tasto destro per toglierlo."; wrap: word-wrap; }
+        Muted { text: @tr("Drag the points to change the sound. Double-click to zero one, right-click to remove it."); wrap: word-wrap; }
         Panel {
             VerticalLayout {
                 padding: 20px;
                 spacing: 12px;
                 HorizontalLayout {
-                    Label { text: "Volume del profilo"; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+                    Label { text: @tr("Profile volume"); font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
                     Label { text: (Sound.boost > 0 ? "+" : "") + Sound.boost + " dB"; font-size: 16px; font-weight: 700; color: Theme.primary; }
                 }
                 Slider { value: (Sound.boost + 12) / 24; changed-to(v) => { Sound.set-boost(round(v * 48 - 24) / 2); } }
             }
         }
-        Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: "Velocità e tonalità"; } TempoControls { } } }
-        Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: "Timer di spegnimento"; } SleepControls { titled: false; } } }
+        Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: @tr("Speed and pitch"); } TempoControls { } } }
+        Panel { VerticalLayout { padding: 20px; spacing: 16px; Heading { text: @tr("Sleep timer"); } SleepControls { titled: false; } } }
     }
 }

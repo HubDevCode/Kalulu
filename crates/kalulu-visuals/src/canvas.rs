@@ -156,14 +156,14 @@ mod tests {
         };
         let wanted = Query {
             title: "Così è (Official Video)".into(),
-            artists: vec!["Róisín".into(), "Altro".into()],
+            artists: vec!["Róisín".into(), "More".into()],
             album: Some("Uno".into()),
             duration_ms: Some(205_000),
         };
         let ok = |t: &Track| matches(&wanted, wanted.album.as_deref(), t);
-        assert!(ok(&track("Cosi e", &["Roisin", "Altro"], "Uno")));
+        assert!(ok(&track("Cosi e", &["Roisin", "More"], "Uno")));
         assert!(ok(&track("Cosi e", &["Roisin"], "Uno")));
-        assert!(!ok(&track("Cosi e", &["Altro"], "Uno")));
+        assert!(!ok(&track("Cosi e", &["More"], "Uno")));
         assert!(!ok(&track("Cosi e", &["Roisin"], "Due")));
         assert!(matches(&wanted, None, &track("Cosi e", &["Roisin"], "Due")));
         assert!(!ok(&track("Diverso", &["Roisin"], "Uno")));
@@ -216,7 +216,7 @@ mod tests {
         let found = canvas
             .guest
             .search("Blinding Lights The Weeknd", Range::first(5));
-        println!("{} brani", found.unwrap().tracks.items.len());
+        println!("{} songs", found.unwrap().tracks.items.len());
         let url = canvas.find(&wanted, None).unwrap();
         println!("{url:?}");
     }

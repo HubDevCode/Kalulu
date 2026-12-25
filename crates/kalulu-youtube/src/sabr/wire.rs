@@ -1,5 +1,6 @@
 //! Il minimo di Protobuf che serve a SABR.
 
+use kalulu_lang::tr;
 use super::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -13,13 +14,13 @@ impl<'a> Value<'a> {
     pub fn uint(self) -> Result<u64, Error> {
         match self {
             Value::Varint(n) if n <= i64::MAX as u64 => Ok(n),
-            Value::Varint(_) => Err(Error::protocol("numero Protobuf troppo grande")),
+            Value::Varint(_) => Err(Error::protocol(tr("Protobuf number too large"))),
             _ => Err(Error::protocol("tipo Protobuf inatteso")),
         }
     }
 
     pub fn int(self) -> Result<i32, Error> {
-        i32::try_from(self.uint()?).map_err(|_| Error::protocol("numero Protobuf troppo grande"))
+        i32::try_from(self.uint()?).map_err(|_| Error::protocol(tr("Protobuf number too large")))
     }
 
     pub fn flag(self) -> Result<bool, Error> {
@@ -35,7 +36,7 @@ impl<'a> Value<'a> {
 
     pub fn text(self) -> Result<String, Error> {
         String::from_utf8(self.bytes()?.to_vec())
-            .map_err(|_| Error::protocol("testo Protobuf non valido"))
+            .map_err(|_| Error::protocol(tr("invalid Protobuf text")))
     }
 }
 
@@ -64,7 +65,7 @@ impl<'a> Reader<'a> {
                 return Ok(value);
             }
         }
-        Err(Error::protocol("numero Protobuf troppo lungo"))
+        Err(Error::protocol(tr("Protobuf number too long")))
     }
 
     fn take(&mut self, n: u64) -> Result<&'a [u8], Error> {
@@ -86,7 +87,7 @@ impl<'a> Reader<'a> {
         let field = u32::try_from(tag >> 3)
             .ok()
             .filter(|f| (1..1 << 29).contains(f));
-        let field = field.ok_or_else(|| Error::protocol("campo Protobuf non valido"))?;
+        let field = field.ok_or_else(|| Error::protocol(tr("invalid Protobuf field")))?;
         let value = match tag & 7 {
             0 => Value::Varint(self.varint()?),
             1 => self.take(8).map(|_| Value::Fixed)?,

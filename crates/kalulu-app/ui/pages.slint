@@ -42,7 +42,7 @@ export component Problem inherits Panel {
         padding: 16px;
         spacing: 12px;
         VerticalLayout { horizontal-stretch: 1; alignment: center; Label { text: Catalog.problem; wrap: word-wrap; } }
-        VerticalLayout { alignment: center; Button { text: "Riprova"; tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { Catalog.retry(); } } }
+        VerticalLayout { alignment: center; Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { Catalog.retry(); } } }
     }
 }
 
@@ -50,7 +50,7 @@ export component TopBar inherits Rectangle {
     in property <string> title;
     in property <bool> back;
     height: Look.head + Look.over;
-    if root.back: IconButton { x: 8px; y: Look.nudge + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    if root.back: IconButton { x: 8px; y: Look.nudge + Look.over; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
     Heading { x: root.back ? 60px : 16px; y: Look.over; height: Look.head; width: root.width - 76px; text: root.title; }
     @children
 }
@@ -98,7 +98,7 @@ export component SearchPage inherits Rectangle {
         height: root.trip - root.past;
         alignment: center;
         spacing: 24px;
-        Heading { text: Catalog.hearing == 1 ? "Ascolto…" : Catalog.hearing == 2 ? "Lo sto cercando…" : "Tocca per riconoscere un brano"; horizontal-alignment: center; }
+        Heading { text: Catalog.hearing == 1 ? @tr("Listening…") : Catalog.hearing == 2 ? @tr("Looking for it…") : @tr("Tap to recognize a song"); horizontal-alignment: center; }
         HorizontalLayout {
             alignment: center;
             BunnyButton { size: clamp((root.trip - root.past) * 44%, 96px, 230px); }
@@ -106,7 +106,7 @@ export component SearchPage inherits Rectangle {
         // Android non lascia ascoltare le altre app: sul telefono c'è solo il microfono.
         if !Look.phone: HorizontalLayout {
             alignment: center;
-            ButtonGroup { options: ["Microfono", "Dal computer"]; selected: Catalog.hear-computer ? 1 : 0; picked(i) => { Catalog.hear-computer = i == 1; } }
+            ButtonGroup { options: [@tr("Microphone"), @tr("From the computer")]; selected: Catalog.hear-computer ? 1 : 0; picked(i) => { Catalog.hear-computer = i == 1; } }
         }
     }
 
@@ -119,7 +119,7 @@ export component SearchPage inherits Rectangle {
         VerticalLayout { alignment: center; BunnyButton { size: clamp((root.trip - root.past) * 74%, 72px, min(170px, root.width * 34%)); } }
         VerticalLayout {
             alignment: center; horizontal-stretch: 1;
-            Label { text: Catalog.hearing == 1 ? "Ascolto…" : Catalog.hearing == 2 ? "Lo sto cercando…" : "Tocca per riconoscere un brano"; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            Label { text: Catalog.hearing == 1 ? @tr("Listening…") : Catalog.hearing == 2 ? @tr("Looking for it…") : @tr("Tap to recognize a song"); font-size: 16px; font-weight: 600; wrap: word-wrap; }
         }
     }
 
@@ -148,7 +148,7 @@ export component SearchPage inherits Rectangle {
             Rectangle {
                 height: 56px;
                 Rectangle { y: 10px; width: sheet.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(sheet.pulled ? 90% : 50%); animate width, background { duration: 200ms; easing: ease-out-back; } }
-                Label { x: 20px; y: 24px; text: "Sfoglia i generi"; font-size: 16px; font-weight: 600; }
+                Label { x: 20px; y: 24px; text: @tr("Browse genres"); font-size: 16px; font-weight: 600; }
                 TouchArea { clicked => { root.open = !root.open; } }
             }
             genres := ScrollView {
@@ -215,14 +215,14 @@ export component SearchPage inherits Rectangle {
                     clicked => { Nav.show(item); }
                     menu(x, y) => { Nav.open-menu-at(item, x, y); }
                 }
-                if Catalog.results.length == 0 && !Catalog.searching: Muted { height: 80px; horizontal-alignment: center; text: Catalog.problem != "" ? Catalog.problem : "Nessun risultato"; }
+                if Catalog.results.length == 0 && !Catalog.searching: Muted { height: 80px; horizontal-alignment: center; text: Catalog.problem != "" ? Catalog.problem : @tr("No results"); }
             }
         }
     }
 
     if input.text == "" && !root.open && Catalog.suggestions.length > 0: ChipRow { x: 16px; y: root.top; width: root.width - 32px; options: Catalog.suggestions; picked(i) => { input.text = Catalog.suggestions[i]; Catalog.search(input.text); } }
 
-    IconButton { x: Look.square ? 4px : 10px; y: (Look.square ? 11px : 24px) + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { if root.open { root.open = false; } else if input.text != "" { input.text = ""; Catalog.search(""); } else { Nav.back(); } } }
+    IconButton { x: Look.square ? 4px : 10px; y: (Look.square ? 11px : 24px) + Look.over; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { if root.open { root.open = false; } else if input.text != "" { input.text = ""; Catalog.search(""); } else { Nav.back(); } } }
     // Campo di ricerca di Material 3.
     Rectangle {
         x: Look.square ? 46px : 60px;
@@ -243,24 +243,24 @@ export component SearchPage inherits Rectangle {
             selection-background-color: Theme.primary;
             selection-foreground-color: Theme.on-primary;
             accessible-role: text-input;
-            accessible-label: "Cerca";
+            accessible-label: @tr("Search");
             edited => { Catalog.search(self.text); }
             // Con la tastiera vera si comincia a scrivere da qualunque pagina: la prima lettera è già qui. Prima il cursore, poi la tastiera: Android tiene quello che trova.
             init => { if Catalog.typing { Catalog.typing = false; self.set-selection-offsets(9999, 9999); self.focus(); } }
             // Invio sul telefono: la tastiera lascia posto ai risultati.
             accepted => { if Look.phone { self.clear-focus(); } }
         }
-        if input.text == "": Muted { x: 54px; font-size: 16px; text: "Brani, album, artisti"; }
+        if input.text == "": Muted { x: 54px; font-size: 16px; text: @tr("Songs, albums, artists"); }
         if input.text != "": IconButton {
             x: parent.width - 48px;
-            label: "Cancella";
+            label: @tr("Clear");
             icon: @image-url("../assets/icons/close.svg");
             clicked => { input.text = ""; Catalog.search(""); }
         }
     }
-    if input.text == "" && Catalog.hearing == 0: IconButton { x: Look.square ? root.width - 52px : 60px + min(root.width - 76px, 640px) - 48px; y: (Look.square ? 11px : 24px) + Look.over; label: "Brani riconosciuti"; icon: @image-url("../assets/icons/history.svg"); clicked => { Match.past = true; } }
+    if input.text == "" && Catalog.hearing == 0: IconButton { x: Look.square ? root.width - 52px : 60px + min(root.width - 76px, 640px) - 48px; y: (Look.square ? 11px : 24px) + Look.over; label: @tr("Recognized songs"); icon: @image-url("../assets/icons/history.svg"); clicked => { Match.past = true; } }
     if Match.state > 0: MatchPage { width: 100%; height: 100%; }
-    if Match.state > 0: IconButton { x: 10px; y: Look.nudge + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Match.close(); } }
+    if Match.state > 0: IconButton { x: 10px; y: Look.nudge + Look.over; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Match.close(); } }
     if Match.past: MatchHistory { width: 100%; height: 100%; }
 }
 
@@ -275,7 +275,7 @@ component SortChip inherits Rectangle {
     animate border-radius { duration: Theme.quick; easing: ease-out-back; }
     background: root.selected ? Theme.secondary-container : touch.has-hover ? Theme.container-highest : Theme.container-high.with-alpha(70%);
     accessible-role: button;
-    accessible-label: "Ordina: " + root.text;
+    accessible-label: @tr("Sort: ") + root.text;
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
@@ -429,13 +429,13 @@ export component CollectionPage inherits Rectangle {
                         spacing: Look.square ? 5px : 8px;
                         HorizontalLayout {
                             spacing: 2px;
-                            if Catalog.can-save: Pill { place: root.playable ? 0 : 3; labelled: !Look.compact || root.width > 380px; selected: Catalog.saved; text: root.artist ? (Catalog.saved ? "Segui già" : "Segui") : Catalog.saved ? "Salvato" : "Salva"; icon: Catalog.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/add.svg"); clicked => { Catalog.save(); } }
-                            if root.playable: Pill { place: Catalog.can-save ? 1 : 0; strong: true; labelled: root.width > 330px; enabled: Catalog.songs.length > 0; text: "Riproduci"; icon: @image-url("../assets/icons/play.svg"); clicked => { Catalog.play(0); } }
-                            if root.playable: Pill { place: root.width > 340px ? 1 : 2; labelled: root.wide; enabled: Catalog.songs.length > 0; text: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.shuffle); } }
-                            if root.playable && root.width > 340px: Pill { place: 2; labelled: root.wide; enabled: Catalog.songs.length > 0; text: "Radio"; icon: @image-url("../assets/icons/radio.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.radio); } }
+                            if Catalog.can-save: Pill { place: root.playable ? 0 : 3; labelled: !Look.compact || root.width > 380px; selected: Catalog.saved; text: root.artist ? (Catalog.saved ? @tr("Following") : @tr("Follow")) : Catalog.saved ? @tr("Saved") : @tr("Save"); icon: Catalog.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/add.svg"); clicked => { Catalog.save(); } }
+                            if root.playable: Pill { place: Catalog.can-save ? 1 : 0; strong: true; labelled: root.width > 330px; enabled: Catalog.songs.length > 0; text: @tr("Play"); icon: @image-url("../assets/icons/play.svg"); clicked => { Catalog.play(0); } }
+                            if root.playable: Pill { place: root.width > 340px ? 1 : 2; labelled: root.wide; enabled: Catalog.songs.length > 0; text: @tr("Shuffle"); icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.shuffle); } }
+                            if root.playable && root.width > 340px: Pill { place: 2; labelled: root.wide; enabled: Catalog.songs.length > 0; text: @tr("Radio"); icon: @image-url("../assets/icons/radio.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.radio); } }
                         }
-                        if root.playable: Pill { place: 3; labelled: false; selected: Lists.opened-kept; enabled: Catalog.songs.length > 0; text: Lists.opened-kept ? "Togli gli scarichi" : "Scarica"; icon: Lists.opened-kept ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); clicked => { Lists.save-opened(); } }
-                        if root.playable: Pill { place: 3; labelled: false; text: "Altro"; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 56px); } }
+                        if root.playable: Pill { place: 3; labelled: false; selected: Lists.opened-kept; enabled: Catalog.songs.length > 0; text: Lists.opened-kept ? @tr("Remove downloads") : @tr("Download"); icon: Lists.opened-kept ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); clicked => { Lists.save-opened(); } }
+                        if root.playable: Pill { place: 3; labelled: false; text: @tr("More"); icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 56px); } }
                     }
                 }
             }
@@ -454,17 +454,17 @@ export component CollectionPage inherits Rectangle {
                 padding-left: 16px; padding-right: 16px;
                 spacing: 8px;
                 cross-axis-alignment: center;
-                Field { width: min(root.width - 32px, 260px); hint: "Cerca qui dentro"; text <=> Catalog.query; edited => { Catalog.arrange(); } }
-                for name[i] in ["Com'è", "Titolo", "Artista", "Durata"]: SortChip {
+                Field { width: min(root.width - 32px, 260px); hint: @tr("Search in here"); text <=> Catalog.query; edited => { Catalog.arrange(); } }
+                for name[i] in [@tr("Original order"), @tr("Title"), @tr("Artist"), @tr("Duration")]: SortChip {
                     text: name;
                     selected: Catalog.sort == i;
                     reverse: Catalog.reverse;
                     clicked => { if Catalog.sort == i { Catalog.reverse = !Catalog.reverse; } else { Catalog.sort = i; Catalog.reverse = false; } Catalog.arrange(); }
                 }
-                IconButton { label: "Scegli più brani"; selected: Catalog.picking; icon: @image-url("../assets/icons/check.svg"); clicked => { if Catalog.picking { Catalog.pick-none(); } Catalog.picking = !Catalog.picking; } }
+                IconButton { label: @tr("Select several songs"); selected: Catalog.picking; icon: @image-url("../assets/icons/check.svg"); clicked => { if Catalog.picking { Catalog.pick-none(); } Catalog.picking = !Catalog.picking; } }
             }
-            if Catalog.query != "" && Catalog.songs.length == 0 && !Catalog.loading: Muted { height: 80px; horizontal-alignment: center; text: "Qui non c'è"; }
-            if root.artist && Catalog.songs.length > 0: HorizontalLayout { padding-left: 16px; Heading { text: "Brani più ascoltati"; } }
+            if Catalog.query != "" && Catalog.songs.length == 0 && !Catalog.loading: Muted { height: 80px; horizontal-alignment: center; text: @tr("Not here"); }
+            if root.artist && Catalog.songs.length > 0: HorizontalLayout { padding-left: 16px; Heading { text: @tr("Top songs"); } }
             VerticalLayout {
                 padding-left: 8px; padding-right: 8px;
                 spacing: 3px;
@@ -479,7 +479,7 @@ export component CollectionPage inherits Rectangle {
                     clicked => { if Catalog.picking { Catalog.pick(song.id); } else { Catalog.play(i); } }
                     menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: song }, x, y); }
                 }
-                if Catalog.has-more: HorizontalLayout { alignment: center; padding: 12px; Button { text: "Mostra altri"; tonal: true; icon: @image-url("../assets/icons/down.svg"); clicked => { Catalog.more(); } } }
+                if Catalog.has-more: HorizontalLayout { alignment: center; padding: 12px; Button { text: @tr("Show others"); tonal: true; icon: @image-url("../assets/icons/down.svg"); clicked => { Catalog.more(); } } }
             }
             for section in Catalog.related: Strip { title: section.title; items: section.items; }
             if Catalog.picking: Rectangle { height: 72px; }
@@ -502,16 +502,16 @@ export component CollectionPage inherits Rectangle {
             padding: 8px;
             padding-left: Look.compact ? 14px : 22px;
             spacing: Look.compact ? 0px : 4px;
-            Label { text: Look.compact ? Catalog.picked : Catalog.picked == 1 ? "1 scelto" : Catalog.picked + " scelti"; font-weight: 700; min-width: Look.compact ? 24px : 84px; }
-            if !Look.compact: Button { text: "Tutti"; icon: @image-url("../assets/icons/check.svg"); clicked => { Catalog.pick-all(); } }
-            if Look.compact: IconButton { label: "Tutti"; icon: @image-url("../assets/icons/check.svg"); clicked => { Catalog.pick-all(); } }
-            IconButton { label: "Riproduci dopo"; enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/play-next.svg"); clicked => { Catalog.act-picked(Action.play-next); } }
-            IconButton { label: "Aggiungi alla coda"; enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/queue.svg"); clicked => { Catalog.act-picked(Action.enqueue); } }
-            IconButton { label: "Aggiungi a una playlist"; enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Catalog.picked-to-playlist(); } }
-            IconButton { label: "Mi piace"; enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/heart-line.svg"); clicked => { Catalog.act-picked(Action.like); } }
-            IconButton { label: "Scarica"; enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/download.svg"); clicked => { Catalog.act-picked(Action.download); } }
-            if Catalog.own: IconButton { label: "Togli dalla playlist"; enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/remove.svg"); clicked => { Catalog.act-picked(Action.remove); } }
-            IconButton { label: "Basta"; icon: @image-url("../assets/icons/close.svg"); clicked => { Catalog.pick-none(); Catalog.picking = false; } }
+            Label { text: Look.compact ? Catalog.picked : Catalog.picked == 1 ? @tr("1 selected") : Catalog.picked + @tr(" selected"); font-weight: 700; min-width: Look.compact ? 24px : 84px; }
+            if !Look.compact: Button { text: @tr("All"); icon: @image-url("../assets/icons/check.svg"); clicked => { Catalog.pick-all(); } }
+            if Look.compact: IconButton { label: @tr("All"); icon: @image-url("../assets/icons/check.svg"); clicked => { Catalog.pick-all(); } }
+            IconButton { label: @tr("Play next"); enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/play-next.svg"); clicked => { Catalog.act-picked(Action.play-next); } }
+            IconButton { label: @tr("Add to queue"); enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/queue.svg"); clicked => { Catalog.act-picked(Action.enqueue); } }
+            IconButton { label: @tr("Add to a playlist"); enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Catalog.picked-to-playlist(); } }
+            IconButton { label: @tr("Like"); enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/heart-line.svg"); clicked => { Catalog.act-picked(Action.like); } }
+            IconButton { label: @tr("Download"); enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/download.svg"); clicked => { Catalog.act-picked(Action.download); } }
+            if Catalog.own: IconButton { label: @tr("Remove from playlist"); enabled: Catalog.picked > 0; icon: @image-url("../assets/icons/remove.svg"); clicked => { Catalog.act-picked(Action.remove); } }
+            IconButton { label: @tr("Done"); icon: @image-url("../assets/icons/close.svg"); clicked => { Catalog.pick-none(); Catalog.picking = false; } }
         }
     }
     Rectangle {
@@ -521,5 +521,5 @@ export component CollectionPage inherits Rectangle {
         background: Theme.surface;
         Label { x: 64px; y: Look.over; width: parent.width - 80px; height: Look.head; vertical-alignment: center; text: item.song.title; font-size: 22px; font-weight: 600; }
     }
-    IconButton { x: 8px; y: Look.nudge + Look.over; label: "Indietro"; filled: !root.covered; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    IconButton { x: 8px; y: Look.nudge + Look.over; label: @tr("Back"); filled: !root.covered; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
 }

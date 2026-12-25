@@ -1,5 +1,6 @@
 //! teal.fm: gli ascolti finiscono nell'archivio personale dell'utente su AT Protocol.
 
+use kalulu_lang::tr;
 use crate::http::{Error, Kind, iso, read};
 use crate::scrobble::Listen;
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,7 @@ fn server_of(agent: &Agent, did: &str) -> Result<String, Error> {
     } else if let Some(host) = did.strip_prefix("did:web:") {
         format!("https://{host}/.well-known/did.json")
     } else {
-        return Err(refused("account non riconosciuto"));
+        return Err(refused(tr("unknown account")));
     };
     let document = read(agent.get(url).call()?).success()?;
     let services = document["service"].as_array().into_iter().flatten();
@@ -44,7 +45,7 @@ fn server_of(agent: &Agent, did: &str) -> Result<String, Error> {
     let server = server.filter(|s| s.len() > 8 && s.starts_with("https://"));
     server
         .map(Into::into)
-        .ok_or_else(|| refused("l'account non ha un server"))
+        .ok_or_else(|| refused(tr("the account has no server")))
 }
 
 fn sign_in(agent: &Agent, server: &str, did: &str, password: &str) -> Result<Value, Error> {
@@ -66,7 +67,7 @@ fn jwt(session: &Value) -> Result<String, Error> {
 pub(crate) fn login(agent: &Agent, name: &str, password: &str) -> Result<Session, Error> {
     let name = name.trim().trim_start_matches('@');
     if name.is_empty() || password.is_empty() {
-        return Err(refused("servono il nome e la password"));
+        return Err(refused(tr("a username and password are needed")));
     }
     let did = if name.starts_with("did:") {
         name.to_string()
@@ -74,13 +75,13 @@ pub(crate) fn login(agent: &Agent, name: &str, password: &str) -> Result<Session
         let url = "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle";
         let body = read(agent.get(url).query("handle", name).call()?).success()?;
         let did = body["did"].as_str().filter(|d| d.starts_with("did:"));
-        did.ok_or_else(|| refused("nome utente non trovato"))?
+        did.ok_or_else(|| refused(tr("username not found")))?
             .to_string()
     };
     let server = server_of(agent, &did)?;
     let session = sign_in(agent, &server, &did, password)?;
     if session["did"].as_str().is_some_and(|d| d != did) {
-        return Err(refused("l'accesso è di un altro account"));
+        return Err(refused(tr("the sign-in belongs to another account")));
     }
     jwt(&session)?;
     let handle = session["handle"].as_str().unwrap_or(name).to_string();
@@ -204,7 +205,7 @@ fn write(
     if server_of(agent, &session.did)? != session.server {
         return Err(Error::new(
             Kind::SignedOut,
-            "l'account si è spostato su un altro server",
+            tr("the account has moved to another server"),
         ));
     }
     let new = jwt(&sign_in(agent, &session.server, &session.did, password)?)?;

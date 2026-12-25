@@ -1,5 +1,7 @@
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    slint_build::compile("ui/app.slint")?;
+    // Gli stessi file di traduzione li legge `kalulu-lang` per i testi che nascono da Rust.
+    let config = slint_build::CompilerConfiguration::new().with_bundled_translations("../../lang").with_default_translation_context(slint_build::DefaultTranslationContext::None);
+    slint_build::compile_with_config("ui/app.slint", config)?;
     if std::env::var("CARGO_CFG_TARGET_OS")? == "windows" {
         windows_resources()?;
     }

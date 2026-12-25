@@ -61,7 +61,7 @@ final class Site {
         LinearLayout bar = new LinearLayout(context);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(4), dp(4), dp(4), dp(4));
-        bar.addView(key(R.drawable.close, "Chiudi", v -> leave()));
+        bar.addView(key(R.drawable.close, site.optString("close", "Close"), v -> leave()));
         LinearLayout words = new LinearLayout(context);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(8), 0, dp(8), 0);
@@ -75,10 +75,10 @@ final class Site {
         bar.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 
         view = new WebView(context);
-        bar.addView(key(R.drawable.back, "Indietro", v -> view.goBack()));
-        bar.addView(key(R.drawable.reload, "Ricarica", v -> view.reload()));
+        bar.addView(key(R.drawable.back, site.optString("back", "Back"), v -> view.goBack()));
+        bar.addView(key(R.drawable.reload, site.optString("reload", "Reload"), v -> view.reload()));
         if (proof.length() == 0 && !site.optBoolean("returns")) {
-            bar.addView(key(R.drawable.open, "Apri nel browser", v -> {
+            bar.addView(key(R.drawable.open, site.optString("outside", "Open in browser"), v -> {
                 context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(view.getUrl())));
                 leave();
             }));

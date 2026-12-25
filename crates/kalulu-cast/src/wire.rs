@@ -1,5 +1,6 @@
 //! Pacchetti con davanti la lunghezza, su un collegamento TCP o TLS.
 
+use kalulu_lang::tr;
 use crate::session::invalid;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use std::io::{self, Read, Write};
@@ -61,7 +62,7 @@ impl Wire {
 
     pub fn send(&mut self, body: &[u8]) -> io::Result<()> {
         if body.len() > self.max {
-            return Err(invalid("pacchetto troppo lungo"));
+            return Err(invalid(tr("packet too long")));
         }
         let len = body.len() as u32;
         let mut packet = if self.big_endian {
@@ -130,7 +131,7 @@ fn split(buffer: &mut Vec<u8>, big_endian: bool, max: usize) -> io::Result<Optio
         u32::from_le_bytes(*head)
     } as usize;
     if len == 0 || len > max {
-        return Err(invalid("lunghezza non valida"));
+        return Err(invalid(tr("invalid length")));
     }
     if buffer.len() < 4 + len {
         return Ok(None);

@@ -1,5 +1,6 @@
 //! Un file della rete letto a pezzi, per i filmati su Android: lì FFmpeg non ha la rete.
 
+use kalulu_lang::tr;
 use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom};
 use std::time::Duration;
 
@@ -42,7 +43,7 @@ impl Web {
         let mut web = Self { agent, url: url.into(), headers: headers.to_vec(), len: 0, at: 0, piece: Vec::new(), from: 0 };
         if url.split('?').next().is_some_and(|path| path.ends_with(".m3u8")) {
             let list = web.request().call().map_err(failed)?.body_mut().with_config().limit(MAX_LIST).read_to_string().map_err(failed)?;
-            web.url = only_file(&list, url).ok_or_else(|| failed("filmato in più file"))?;
+            web.url = only_file(&list, url).ok_or_else(|| failed(tr("clip split into several files")))?;
         }
         web.fetch()?;
         Ok(web)
@@ -61,7 +62,7 @@ impl Web {
     fn fetch(&mut self) -> Result<()> {
         let mut reply = self.request().header("Range", format!("bytes={}-{}", self.at, self.at + PIECE - 1)).call().map_err(failed)?;
         let total = reply.headers().get("content-range").and_then(|v| v.to_str().ok()?.rsplit('/').next()?.parse().ok());
-        self.len = total.filter(|_| reply.status() == 206).ok_or_else(|| failed("il server non dà pezzi del file"))?;
+        self.len = total.filter(|_| reply.status() == 206).ok_or_else(|| failed(tr("the server doesn't serve parts of the file")))?;
         self.piece.clear();
         reply.body_mut().as_reader().take(PIECE).read_to_end(&mut self.piece)?;
         self.from = self.at;

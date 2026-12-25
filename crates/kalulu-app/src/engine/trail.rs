@@ -90,10 +90,10 @@ mod tests {
     fn it_goes_back_one_page_at_a_time() {
         let mut trail = Trail::default();
         trail.visit(Page::Search, item(""));
-        trail.visit(Page::Collection, item("artista"));
-        trail.visit(Page::Collection, item("artista"));
+        trail.visit(Page::Collection, item("artist"));
+        trail.visit(Page::Collection, item("artist"));
         trail.visit(Page::Collection, item("album"));
-        assert_eq!(trail.back().1.song.id, "artista");
+        assert_eq!(trail.back().1.song.id, "artist");
         assert_eq!(trail.back().0, Page::Search);
         assert_eq!(trail.back().0, Page::Home);
         assert_eq!(trail.back().0, Page::Home);

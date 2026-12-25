@@ -1,5 +1,6 @@
 //! Da dove arriva l'audio: file sul disco, cache o YouTube.
 
+use kalulu_lang::tr;
 use crate::cache::{AudioCache, Meta};
 use crate::decoder::Media;
 use kalulu_youtube::pages::Song;
@@ -11,7 +12,7 @@ use std::sync::Arc;
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum OpenError {
     /// Non è colpa del brano: si riprova quando torna la rete.
-    #[error("manca la connessione")]
+    #[error("{}", tr("no connection"))]
     Network,
     #[error("{0}")]
     Refused(String),

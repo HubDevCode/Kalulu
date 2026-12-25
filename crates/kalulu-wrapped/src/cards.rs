@@ -1,5 +1,6 @@
 //! Le schede del racconto: quali ci sono, quanto durano, che cosa c'è scritto e dove.
 
+use kalulu_lang::{tr, trf};
 use crate::lettering::Lettering;
 use crate::space::Color;
 use crate::tale::{Kind, Named, Tale, thousands};
@@ -323,121 +324,121 @@ pub fn page(card: Card, tale: &Tale, tones: &Tones, letters: &Lettering, area: A
     match card {
         Card::Open => {
             words.middle = true;
-            words.head = vec![say("Kalulu Wrapped".into(), 20.0, 1, 800, quiet, 0.5, Enter::Rise), say("Il tuo anno in musica".into(), 40.0, 2, 900, ink, 0.7, Enter::Grow)];
-            words.foot = vec![say("Tocca a destra per andare avanti, tieni premuto per fermarti".into(), 15.0, 2, 500, quiet, 2.4, Enter::Rise)];
+            words.head = vec![say("Kalulu Wrapped".into(), 20.0, 1, 800, quiet, 0.5, Enter::Rise), say(tr("Your year in music").into(), 40.0, 2, 900, ink, 0.7, Enter::Grow)];
+            words.foot = vec![say(tr("Tap the right side to go on, press and hold to pause").into(), 15.0, 2, 500, quiet, 2.4, Enter::Rise)];
         }
         Card::Minutes if tale.minutes == 0 => {
-            words.head = vec![kick("Quest'anno hai premuto play")];
-            words.foot = vec![head(if tale.plays == 1 { "volta" } else { "volte" }.into(), 1.6)];
+            words.head = vec![kick(tr("This year you pressed play"))];
+            words.foot = vec![head(if tale.plays == 1 { tr("time") } else { tr("times") }.into(), 1.6)];
         }
         Card::Minutes => {
-            words.head = vec![kick("Quest'anno hai ascoltato musica per")];
-                        let days = |n: u64| format!("{n} {}", if n == 1 { "giorno" } else { "giorni" });
-            let hour = |n: u64| format!("{n} {}", if n == 1 { "ora" } else { "ore" });
+            words.head = vec![kick(tr("This year you listened to music for"))];
+                        let days = |n: u64| format!("{n} {}", if n == 1 { tr("day") } else { tr("days") });
+            let hour = |n: u64| format!("{n} {}", if n == 1 { tr("hour") } else { tr("hours") });
             let long = match (tale.minutes / 1440, tale.minutes % 1440 / 60) {
                 (0, 0) => String::new(),
-                (0, h) => format!("{} di seguito, senza mai staccare.", hour(h)),
-                (d, 0) => format!("{} interi, notti comprese.", days(d)),
-                (d, h) => format!("{} e {} di seguito, notti comprese.", days(d), hour(h)),
+                (0, h) => trf!("{} in a row, without a break.", hour(h)),
+                (d, 0) => trf!("{} straight, nights included.", days(d)),
+                (d, h) => trf!("{} and {} in a row, nights included.", days(d), hour(h)),
             };
             let records = tale.minutes / 45;
-            words.foot = vec![head(if tale.minutes == 1 { "minuto" } else { "minuti" }.into(), 1.6), note(long, 2.1)];
+            words.foot = vec![head(if tale.minutes == 1 { tr("minute") } else { tr("minutes") }.into(), 1.6), note(long, 2.1)];
             if records >= 2 {
-                words.foot.push(note(format!("Il tempo di {} vinili da 45 minuti, uno dietro l'altro.", thousands(records)), 2.5));
+                words.foot.push(note(trf!("The time of {} 45-minute records, one after the other.", thousands(records)), 2.5));
             }
         }
         Card::First => {
             let (song, day) = tale.first.as_ref().expect("la scheda c'è solo col primo ascolto");
-            words.head = vec![kick("Il tuo anno è cominciato così")];
-            words.foot = vec![say(song.name.clone(), 34.0, 2, 900, ink, 1.9, Enter::Grow), say(song.by.clone(), 19.0, 1, 600, quiet, 2.1, Enter::Rise), note(format!("Il primo ascolto dell'anno, {}", tale.the_date(*day)), 2.4)];
+            words.head = vec![kick(tr("This is how your year began"))];
+            words.foot = vec![say(song.name.clone(), 34.0, 2, 900, ink, 1.9, Enter::Grow), say(song.by.clone(), 19.0, 1, 600, quiet, 2.1, Enter::Rise), note(trf!("The first play of the year, {}", tale.the_date(*day)), 2.4)];
         }
         Card::Quiz => {
-            words.head = vec![kick("Prima di dirtelo: indovina"), head("Qual è stato il tuo brano numero uno?".into(), 0.25)];
+            words.head = vec![kick(tr("Before I tell you: guess")), head(tr("What was your number one song?").into(), 0.25)];
             let quiz = tale.quiz.as_ref().expect("la scheda c'è solo col quiz");
             words.foot = match answer.picked {
-                None => vec![note("Tocca una copertina".into(), 1.4)],
+                None => vec![note(tr("Tap a cover").into(), 1.4)],
                 Some(i) => {
                     let at = answer.at + 0.35;
                     let title = &tale.songs[0].name;
-                    let (word, text) = if i == quiz.right { ("Esatto!", format!("È proprio «{title}»")) } else if i < 4 { ("Quasi!", format!("Era «{title}»")) } else { ("Tempo scaduto!", format!("Era «{title}»")) };
+                    let (word, text) = if i == quiz.right { (tr("Exactly!"), trf!("It really is “{title}”", title = title)) } else if i < 4 { (tr("Almost!"), trf!("It was “{title}”", title = title)) } else { (tr("Time's up!"), trf!("It was “{title}”", title = title)) };
                     vec![say(word.into(), 34.0, 1, 900, strong, at, Enter::Grow), say(text, 17.0, 2, 600, ink, at + 0.15, Enter::Rise)]
                 }
             };
         }
         Card::TopSong => {
             let song = &tale.songs[0];
-            words.head = vec![kick("Il brano del tuo anno")];
-            let mut detail = count(song.plays, "ascolto", "ascolti");
+            words.head = vec![kick(tr("The song of your year"))];
+            let mut detail = count(song.plays, tr("play"), tr("plays"));
             if song.ms >= 60_000 {
-                detail += &format!(" · {}", count((song.ms / 60_000) as u32, "minuto", "minuti"));
+                detail += &format!(" · {}", count((song.ms / 60_000) as u32, tr("minute"), tr("minutes")));
             }
             words.foot = vec![say(song.name.clone(), 40.0, 2, 900, ink, 1.7, Enter::Grow), say(song.by.clone(), 20.0, 1, 700, strong, 1.9, Enter::Rise), note(detail, 2.3)];
             if let Some(best) = tale.best.as_ref().filter(|b| b.times >= 3) {
                 let day = tale.the_date(best.day);
-                words.foot.push(note(format!("Solo {day} l'hai fatto partire {} volte.", best.times), 2.8));
+                words.foot.push(note(trf!("On {day} alone you played it {} times.", day = day, best.times), 2.8));
             }
         }
-        Card::Songs => words.head = vec![kick("La tua classifica"), head("I brani che non hai mollato".into(), 0.2)],
+        Card::Songs => words.head = vec![kick(tr("Your chart")), head(tr("The songs you couldn't let go").into(), 0.2)],
         Card::Race => {
-            words.head = vec![kick("Mese dopo mese, la corsa dei tuoi artisti"), say(format!("Vince {}", tale.race[0].name), 36.0, 2, 900, ink, RACE_END, Enter::Grow)];
+            words.head = vec![kick(tr("Month by month, the race between your artists")), say(trf!("{} wins", tale.race[0].name), 36.0, 2, 900, ink, RACE_END, Enter::Grow)];
         }
         Card::TopArtist => {
             let artist = &tale.artists[0];
-            let mut detail = count(artist.plays, "ascolto", "ascolti");
+            let mut detail = count(artist.plays, tr("play"), tr("plays"));
             if artist.ms >= 60_000 {
-                detail += &format!(" · {} insieme", count((artist.ms / 60_000) as u32, "minuto", "minuti"));
+                detail += &trf!(" · {} together", count((artist.ms / 60_000) as u32, tr("minute"), tr("minutes")));
             }
-            words.head = vec![kick("L'artista del tuo anno")];
+            words.head = vec![kick(tr("The artist of your year"))];
             words.foot = vec![say(artist.name.clone(), 46.0, 2, 900, ink, 1.0, Enter::Grow), note(detail, 1.4)];
         }
         Card::Albums => {
             let top = &tale.albums[0];
-            words.head = vec![kick("Dallo scaffale, i dischi più girati")];
-            words.foot = vec![say(top.name.clone(), 34.0, 2, 900, ink, SHELF_END, Enter::Grow), say(top.by.clone(), 19.0, 1, 700, strong, SHELF_END + 0.15, Enter::Rise), note(format!("In tutto {}", count(tale.album_count, "album", "album")), SHELF_END + 0.5)];
+            words.head = vec![kick(tr("Off the shelf, your most played records"))];
+            words.foot = vec![say(top.name.clone(), 34.0, 2, 900, ink, SHELF_END, Enter::Grow), say(top.by.clone(), 19.0, 1, 700, strong, SHELF_END + 0.15, Enter::Rise), note(trf!("{} in all", count(tale.album_count, "album", "album")), SHELF_END + 0.5)];
         }
         Card::City => {
             let (day, plays) = tale.record.expect("la scheda c'è solo col record");
-            words.head = vec![kick("Il tuo giorno più musicale"), head(tale.date(day), 1.6), note(format!("{} in un giorno solo. Ogni palazzo è un giorno del tuo {}.", count(plays.into(), "ascolto", "ascolti"), tale.year), 2.0)];
+            words.head = vec![kick(tr("Your most musical day")), head(tale.date(day), 1.6), note(trf!("{} in a single day. Every building is a day of your {}.", count(plays.into(), tr("play"), tr("plays")), tale.year), 2.0)];
         }
         Card::Streak => {
             let (from, to) = tale.streak.expect("la scheda c'è solo con la serie");
-            words.head = vec![kick("Senza mai fermarti")];
-            words.foot = vec![head("giorni di fila".into(), 1.0), note(format!("Dal {} al {}: ogni giorno almeno un brano.", tale.date(from), tale.date(to)), 1.5)];
+            words.head = vec![kick(tr("Without ever stopping"))];
+            words.foot = vec![head(tr("days in a row").into(), 1.0), note(trf!("From {} to {}: at least one song every day.", tale.date(from), tale.date(to)), 1.5)];
         }
         Card::Moment => {
             let hour = best_hour(tale);
-            let what = ["Il tuo momento è la notte", "Il tuo momento è la mattina", "Il tuo momento è il pomeriggio", "Il tuo momento è la sera"][quarter(tale)];
-            let at = if hour == 1 { "All'una".into() } else if hour == 0 { "A mezzanotte".into() } else { format!("Alle {hour}") };
-            words.head = vec![kick("Che ore erano?"), head(what.into(), 0.6), note(format!("{at} hai premuto play più che in ogni altra ora: {}.", count(tale.hours[hour], "volta", "volte")), 1.4)];
+            let what = [tr("Your time is the night"), tr("Your time is the morning"), tr("Your time is the afternoon"), tr("Your time is the evening")][quarter(tale)];
+            let at = if hour == 1 { tr("At 1:00").into() } else if hour == 0 { tr("At midnight").into() } else { trf!("At {hour}:00", hour = hour) };
+            words.head = vec![kick(tr("What time was it?")), head(what.into(), 0.6), note(trf!("{at} you pressed play more than at any other hour: {}.", at = at, count(tale.hours[hour], tr("time"), tr("times"))), 1.4)];
         }
         Card::World => {
             words.head = match &tale.fresh {
                 Some(new) => vec![
-                    kick("Le tue scoperte"),
-                    head(count(new.artists, "artista nuovo", "artisti nuovi"), 0.4),
-                    note(format!("E {} mai sentiti prima. Chi ti ha preso di più: {}.", count(new.tracks, "brano", "brani"), new.best.name), 1.0),
+                    kick(tr("Your discoveries")),
+                    head(count(new.artists, tr("new artist"), tr("new artists")), 0.4),
+                    note(trf!("And {} you'd never heard before. The one who won you over: {}.", count(new.tracks, tr("song"), tr("songs")), new.best.name), 1.0),
                 ],
-                None => vec![kick("Il tuo pianeta"), head(count(tale.artist_count, "artista", "artisti"), 0.4), note("Tutti quelli che hai ascoltato quest'anno, nello stesso cielo.".into(), 1.0)],
+                None => vec![kick(tr("Your planet")), head(count(tale.artist_count, tr("artist"), tr("artists")), 0.4), note(tr("Everyone you listened to this year, in the same sky.").into(), 1.0)],
             };
         }
         Card::Back => {
             let back = tale.back.as_ref().expect("la scheda c'è solo col ritorno");
-            words.head = vec![kick("Certi giri fanno tornare")];
+            words.head = vec![kick(tr("Some grooves bring you back"))];
             words.foot = vec![
                 say(back.artist.name.clone(), 42.0, 2, 900, ink, 1.8, Enter::Grow),
-                note(format!("{} giorni di silenzio, poi {} l'hai ritrovato: {} da allora.", back.away, tale.the_date(back.day), count(back.plays, "ascolto", "ascolti")), 2.2),
+                note(trf!("{} days of silence, then on {} you came back: {} since.", back.away, tale.the_date(back.day), count(back.plays, tr("play"), tr("plays"))), 2.2),
             ];
         }
         Card::Age => {
             let age = tale.age.expect("la scheda c'è solo con l'età");
-            let decade = if age.decade >= 2000 { format!("gli anni {}", age.decade) } else { format!("gli anni '{:02}", age.decade % 100) };
-            words.head = vec![kick("Se i tuoi gusti avessero un'età")];
-            words.foot = vec![head("anni".into(), 2.2), note(format!("La tua musica è uscita in media nel {}. Il tuo decennio: {decade}.", age.average), 2.6)];
+            let decade = if age.decade >= 2000 { trf!("the {}s", age.decade) } else { trf!("the '{}s", format_args!("{:02}", age.decade % 100)) };
+            words.head = vec![kick(tr("If your taste had an age"))];
+            words.foot = vec![head(tr("years old").into(), 2.2), note(trf!("Your music came out in {} on average. Your decade: {decade}.", age.average, decade = decade), 2.6)];
         }
         Card::Persona => {
             let persona = tale.persona.as_ref().expect("la scheda c'è solo con la personalità");
-            words.head = vec![kick("La tua carta da collezione")];
-            words.foot = vec![say(persona.why.clone(), 19.0, 2, 700, ink, 2.0, Enter::Rise), say("Trascinala per girarla".into(), 14.0, 1, 500, quiet, 2.6, Enter::Rise)];
+            words.head = vec![kick(tr("Your collectible card"))];
+            words.foot = vec![say(persona.why.clone(), 19.0, 2, 700, ink, 2.0, Enter::Rise), say(tr("Drag it to turn it").into(), 14.0, 1, 500, quiet, 2.6, Enter::Rise)];
         }
         Card::Summary => {}
     }
@@ -445,7 +446,7 @@ pub fn page(card: Card, tale: &Tale, tones: &Tones, letters: &Lettering, area: A
         return summary(tale, tones, letters, area);
     }
     let mut page = lay(words, letters, area);
-    let helps = ["Tocca ", "Trascinala", "premuto"];
+    let helps = [tr("Tap "), tr("Drag it"), tr("hold")];
     page.lines.iter_mut().filter(|l| l.size < 17.5 * area.unit() * 1.12 && helps.iter().any(|h| l.text.contains(h))).for_each(|l| l.hint = true);
     if card == Card::Songs {
         rows(&mut page, tale, tones, letters, area.unit());
@@ -527,7 +528,7 @@ fn rows(page: &mut Page, tale: &Tale, tones: &Tones, letters: &Lettering, unit: 
         page.lines.push(line((i + 1).to_string(), y - rank * TALL / 2.0, rank, 900, tones.primary, stage.x - stage.rx, x - side / 2.0 - (stage.x - stage.rx) - 6.0 * unit, 1));
         page.lines.push(line(letters.cut(&song.name, size, room), y - size * 1.18, size, 800, tones.ink, left, room, 0));
         let small = size * 0.76;
-        let plays = format!("{} · {} {}", song.by, thousands(song.plays.into()), if song.plays == 1 { "ascolto" } else { "ascolti" });
+        let plays = format!("{} · {} {}", song.by, thousands(song.plays.into()), if song.plays == 1 { tr("play") } else { tr("plays") });
         let plays = if letters.width(&plays) * small <= room { plays } else { letters.cut(&song.by, small, room) };
         page.lines.push(line(plays, y + size * 0.12, small, 500, tones.quiet, left, room, 0));
     }
@@ -557,19 +558,19 @@ fn summary(tale: &Tale, tones: &Tones, letters: &Lettering, area: Area) -> Page 
     let title = step * 1.02;
     let (big, small) = (step * 0.56, step * 0.42);
     let mut y = top;
-    let name = format!("Il mio {} in musica", tale.year);
+    let name = trf!("My {} in music", tale.year);
     let title = title.min(w / (letters.width(&name) * 1.02));
     put(name, x, y, w, title, 900, tones.ink, 0.4, Enter::Grow);
     y += step * 1.42;
     let half = (w - 18.0 * unit) / 2.0;
-    let numbers = if tale.minutes > 0 { [(thousands(tale.minutes), "minuti"), (thousands(tale.artist_count.into()), "artisti")] } else { [(thousands(tale.plays.into()), "ascolti"), (thousands(tale.artist_count.into()), "artisti")] };
+    let numbers = if tale.minutes > 0 { [(thousands(tale.minutes), tr("minutes")), (thousands(tale.artist_count.into()), tr("artists"))] } else { [(thousands(tale.plays.into()), tr("plays")), (thousands(tale.artist_count.into()), tr("artists"))] };
     for (i, (number, what)) in numbers.into_iter().enumerate() {
         let left = x + (half + 18.0 * unit) * i as f32;
         put(what.into(), left, y, half, small, 600, tones.quiet, 0.7 + i as f32 * 0.1, Enter::Rise);
         put(number, left, y + small * 1.2, half, step * 0.9, 900, tones.primary, 0.75 + i as f32 * 0.1, Enter::Grow);
     }
     y += step * 2.0;
-    for (i, (name, all)) in [("Artisti", &tale.artists), ("Brani", &tale.songs)].into_iter().enumerate() {
+    for (i, (name, all)) in [(tr("Artists"), &tale.artists), (tr("Songs"), &tale.songs)].into_iter().enumerate() {
         let left = x + (half + 18.0 * unit) * i as f32;
         put(name.into(), left, y, half, small, 600, tones.quiet, 1.0, Enter::Rise);
         for (n, one) in all.iter().take(5).enumerate() {
@@ -578,10 +579,10 @@ fn summary(tale: &Tale, tones: &Tones, letters: &Lettering, area: Area) -> Page 
     }
     y += small * 1.5 + step * 4.45;
     if let Some(persona) = &tale.persona {
-        put("La mia carta".into(), x, y, w, small, 600, tones.quiet, 1.8, Enter::Rise);
+        put(tr("My card").into(), x, y, w, small, 600, tones.quiet, 1.8, Enter::Rise);
         put(persona.kind.name().into(), x, y + small * 1.3, w, step * 0.74, 900, tones.tertiary, 1.9, Enter::Grow);
     } else if let Some((day, _)) = tale.record {
-        put("Il mio giorno record".into(), x, y, w, small, 600, tones.quiet, 1.8, Enter::Rise);
+        put(tr("My record day").into(), x, y, w, small, 600, tones.quiet, 1.8, Enter::Rise);
         put(tale.date(day), x, y + small * 1.3, w, step * 0.74, 900, tones.tertiary, 1.9, Enter::Grow);
     }
     Page { lines, stage }
@@ -589,7 +590,8 @@ fn summary(tale: &Tale, tones: &Tones, letters: &Lettering, area: Area) -> Page 
 
 /// Il mese, scritto corto per le etichette.
 pub fn short_month(month: usize) -> &'static str {
-    ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"][month % 12]
+    let name = tr(crate::tale::MONTHS[month % 12]);
+    name.char_indices().nth(3).map_or(name, |(end, _)| &name[..end])
 }
 
 /// Tutto ciò che c'è scritto, di fila: per chi ascolta lo schermo.

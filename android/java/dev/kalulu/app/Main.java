@@ -92,6 +92,10 @@ public final class Main extends NativeActivity {
         if (intent == null) {
             return;
         }
+        if (UPDATES.equals(intent.getAction())) {
+            Bridge.say("updates", "");
+            return;
+        }
         String link = null;
         if (Intent.ACTION_VIEW.equals(intent.getAction())) {
             link = intent.getDataString();
@@ -143,8 +147,31 @@ public final class Main extends NativeActivity {
         Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_AUDIO" : Manifest.permission.READ_EXTERNAL_STORAGE,
     };
 
+    /** Dalla notifica di una versione nuova. */
+    static final String UPDATES = "dev.kalulu.app.UPDATES";
+
     String answer(String what, String text) throws Exception {
         switch (what) {
+            case "install":
+                Install.begin(this, new JSONObject(text));
+                return "ok";
+            case "may-install":
+                runOnUiThread(() -> Install.allow(this));
+                return "ok";
+            case "tell-update":
+                Install.announce(this, new JSONObject(text));
+                return "ok";
+            case "notification-settings":
+                return start(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+            case "share-app": {
+                File folder = new File(getCacheDir(), "condivisi");
+                folder.mkdirs();
+                File copy = new File(folder, "Kalulu-" + text + ".apk");
+                try (InputStream from = new FileInputStream(getApplicationInfo().sourceDir); OutputStream to = new java.io.FileOutputStream(copy)) {
+                    copy(from, to);
+                }
+                return answer("share-file", copy.getPath());
+            }
             case "open":
                 return start(new Intent(Intent.ACTION_VIEW, Uri.parse(text)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             case "share":

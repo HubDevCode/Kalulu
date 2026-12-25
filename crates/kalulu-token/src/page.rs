@@ -1,6 +1,7 @@
 //! Una pagina di YouTube senza finestra. Legge uno script per riga e risponde con una riga.
 //! È un processo a parte: se WebKit cade o manca, la musica va avanti lo stesso.
 
+use kalulu_lang::tr;
 use libloading::{Library, Symbol};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -45,7 +46,7 @@ fn evaluate(script: &str, done: Done) {
     WEBKIT.with_borrow(|webkit| {
         let webkit = webkit.as_ref().expect("creato all'avvio");
         let Ok(script) = CString::new(script) else {
-            return answer(&json!({ "error": "script non valido" }));
+            return answer(&json!({ "error": tr("invalid script") }));
         };
         type Evaluate = unsafe extern "C" fn(
             Pointer,
@@ -183,7 +184,7 @@ pub(crate) fn open(agent: &str) -> ! {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
                 match serde_json::from_str::<String>(&line) {
                     Ok(script) => drop(idle(on_script, Box::into_raw(Box::new(script)).cast())),
-                    Err(_) => answer(&json!({ "error": "riga non valida" })),
+                    Err(_) => answer(&json!({ "error": tr("invalid line") })),
                 }
             }
             // Kalulu si è chiuso.

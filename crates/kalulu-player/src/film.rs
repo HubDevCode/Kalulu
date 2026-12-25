@@ -1,5 +1,6 @@
 //! I filmati senza audio che si vedono al posto della copertina: da un file o dalla rete.
 
+use kalulu_lang::tr;
 use crate::decoder::{EOF, Error, ff, message};
 use std::ffi::{CString, c_int};
 use std::ptr;
@@ -44,7 +45,7 @@ fn check(code: c_int) -> Result<(), Error> {
 }
 
 fn text(s: &str) -> Result<CString, Error> {
-    CString::new(s).map_err(|_| Error::Decode("indirizzo non valido".into()))
+    CString::new(s).map_err(|_| Error::Decode(tr("invalid address").into()))
 }
 
 /// La misura con il lato corto di al massimo `side`, senza ingrandire.
@@ -191,7 +192,7 @@ impl Film {
                 ptr::null(),
             );
             if self.scaler.is_null() {
-                return Err(Error::Decode("formato del filmato sconosciuto".into()));
+                return Err(Error::Decode(tr("unknown clip format").into()));
             }
             // I filmati di oggi usano i colori dell'alta definizione: senza dirlo tirerebbero al verde.
             if frame.colorspace == ff::SWS_CS_ITU709 as ff::AVColorSpace {

@@ -1,5 +1,6 @@
 //! Collegamento con InnerTube: lingua, visitatore, account e richieste.
 
+use kalulu_lang::tr;
 use crate::client::{self, Client};
 use crate::{Error, find_visitor};
 use serde_json::Value;
@@ -264,7 +265,7 @@ impl Session {
             .limit(4 << 20)
             .read_to_string()?;
         let config = parse_config(&html).ok_or(Error::Unplayable(
-            "player web non trovato nella pagina".into(),
+            tr("web player not found in the page").into(),
         ))?;
         let mut state = self.state.lock().unwrap();
         if state.visitor.is_none() && state.account.is_none() {
@@ -342,7 +343,7 @@ impl Session {
         }
         let text = self.post_text(client, endpoint, &body, login)?;
         serde_json::from_str(&text)
-            .map_err(|_| Error::Unexpected("risposta di YouTube non leggibile".into()))
+            .map_err(|_| Error::Unexpected(tr("YouTube's answer can't be read").into()))
     }
 
     /// Manda un file o un'immagine a YouTube, sempre con l'account.

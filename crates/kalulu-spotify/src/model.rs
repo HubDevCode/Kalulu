@@ -1,5 +1,6 @@
 //! Le cose di Spotify come servono alla grafica.
 
+use kalulu_lang::{tr, trf};
 use crate::matching::Query;
 use serde::{Deserialize, Serialize};
 
@@ -178,20 +179,20 @@ pub enum HomeItem {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    #[error("Spotify non è collegato")]
+    #[error("{}", tr("Spotify isn't connected"))]
     NotLoggedIn,
-    #[error("l'accesso a Spotify è scaduto")]
+    #[error("{}", tr("your Spotify sign-in has expired"))]
     Expired,
-    #[error("Spotify chiede di aspettare {0} secondi")]
+    #[error("{}", trf!("Spotify asks to wait {} seconds", _0))]
     RateLimited(u64),
-    #[error("Spotify non risponde: {0}")]
+    #[error("{}", trf!("Spotify isn't responding: {}", _0))]
     Offline(String),
-    #[error("Spotify ha un problema (errore {0})")]
+    #[error("{}", trf!("Spotify has a problem (error {})", _0))]
     Unavailable(u16),
-    #[error("Spotify non permette questa operazione: {0}")]
+    #[error("{}", trf!("Spotify doesn't allow this: {}", _0))]
     Forbidden(String),
     /// Spotify è cambiato: è Kalulu a doversi aggiornare.
-    #[error("Spotify è cambiato: {0}")]
+    #[error("{}", trf!("Spotify has changed: {}", _0))]
     Changed(String),
 }
 

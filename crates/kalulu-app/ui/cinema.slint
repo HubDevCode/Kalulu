@@ -150,7 +150,7 @@ export component CinemaView inherits Rectangle {
         IconButton {
             x: 24px + Look.left; y: 16px + Look.top;
             width: 48px; height: 48px;
-            label: "Chiudi"; ink: white;
+            label: @tr("Close"); ink: white;
             icon: @image-url("../assets/icons/down.svg");
             clicked => { Cinema.leave(); }
         }
@@ -166,9 +166,9 @@ export component CinemaView inherits Rectangle {
             y: (parent.height - self.preferred-height) / 2;
             width: self.preferred-width; height: self.preferred-height;
             spacing: 20px;
-            VerticalLayout { alignment: center; Key { width: 56px; height: 56px; border-radius: 28px; first: true; last: true; label: "Precedente"; holds: true; held => { Player.change(-1); } icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } } }
+            VerticalLayout { alignment: center; Key { width: 56px; height: 56px; border-radius: 28px; first: true; last: true; label: @tr("Previous"); holds: true; held => { Player.change(-1); } icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } } }
             PlayButton { size: 72px; playing: Player.playing; waiting: Player.waiting; clicked => { Player.toggle(); } }
-            VerticalLayout { alignment: center; Key { width: 56px; height: 56px; border-radius: 28px; first: true; last: true; label: "Successivo"; holds: true; held => { Player.change(1); } icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
+            VerticalLayout { alignment: center; Key { width: 56px; height: 56px; border-radius: 28px; first: true; last: true; label: @tr("Next"); holds: true; held => { Player.change(1); } icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
         }
         VerticalLayout {
             x: 24px + Look.left;
@@ -178,7 +178,7 @@ export component CinemaView inherits Rectangle {
             spacing: 4px;
             HorizontalLayout {
                 Label { vertical-alignment: bottom; text: root.clock(root.seconds) + " / " + root.clock(Player.seconds); font-size: 14px; font-weight: 500; color: #ffffffcc; horizontal-stretch: 1; }
-                IconButton { width: 40px; height: 32px; label: "Esci da schermo intero"; ink: white; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { Cinema.leave(); } }
+                IconButton { width: 40px; height: 32px; label: @tr("Exit full screen"); ink: white; icon: @image-url("../assets/icons/fullscreen-exit.svg"); clicked => { Cinema.leave(); } }
             }
             WaveBar {
                 value <=> Player.progress;
@@ -196,18 +196,18 @@ export component CinemaView inherits Rectangle {
                 row := HorizontalLayout {
                     width: keys.content-width;
                     spacing: 2px;
-                    Key { first: true; label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
-                    Key { last: true; label: "Condividi"; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } }
+                    Key { first: true; label: @tr("Like"); selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+                    Key { last: true; label: @tr("Share"); icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } }
                     Rectangle { width: 10px; }
-                    Key { first: true; label: "Coda"; selected: Cinema.aside == Aside.queue; icon: @image-url("../assets/icons/queue.svg"); clicked => { Cinema.aside = Cinema.aside == Aside.queue ? Aside.none : Aside.queue; } }
-                    Key { label: "Testo"; selected: Cinema.aside == Aside.lyrics; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Cinema.aside = Cinema.aside == Aside.lyrics ? Aside.none : Aside.lyrics; } }
-                    Key { label: "Casuale"; selected: Player.shuffle; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Player.toggle-shuffle(); } }
-                    Key { label: Player.repeat == 2 ? "Ripeti il brano" : "Ripeti"; selected: Player.repeat > 0; icon: Player.repeat == 2 ? @image-url("../assets/icons/repeat-one.svg") : @image-url("../assets/icons/repeat.svg"); clicked => { Player.cycle-repeat(); } }
-                    Key { label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
-                    Key { label: "Sottotitoli"; selected: Cinema.subtitles; icon: @image-url("../assets/icons/subtitles.svg"); clicked => { Cinema.subtitles = !Cinema.subtitles; } }
-                    Key { last: true; label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
+                    Key { first: true; label: @tr("Queue"); selected: Cinema.aside == Aside.queue; icon: @image-url("../assets/icons/queue.svg"); clicked => { Cinema.aside = Cinema.aside == Aside.queue ? Aside.none : Aside.queue; } }
+                    Key { label: @tr("Lyrics"); selected: Cinema.aside == Aside.lyrics; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Cinema.aside = Cinema.aside == Aside.lyrics ? Aside.none : Aside.lyrics; } }
+                    Key { label: @tr("Shuffle"); selected: Player.shuffle; icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Player.toggle-shuffle(); } }
+                    Key { label: Player.repeat == 2 ? @tr("Repeat song") : @tr("Repeat"); selected: Player.repeat > 0; icon: Player.repeat == 2 ? @image-url("../assets/icons/repeat-one.svg") : @image-url("../assets/icons/repeat.svg"); clicked => { Player.cycle-repeat(); } }
+                    Key { label: @tr("Sleep timer"); selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
+                    Key { label: @tr("Subtitles"); selected: Cinema.subtitles; icon: @image-url("../assets/icons/subtitles.svg"); clicked => { Cinema.subtitles = !Cinema.subtitles; } }
+                    Key { last: true; label: @tr("Devices"); selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
                     Rectangle { horizontal-stretch: 1; min-width: 10px; }
-                    more := IconButton { label: "Altro"; ink: white; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(more.absolute-position.x + 40px, more.absolute-position.y); } }
+                    more := IconButton { label: @tr("More"); ink: white; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(more.absolute-position.x + 40px, more.absolute-position.y); } }
                 }
             }
         }

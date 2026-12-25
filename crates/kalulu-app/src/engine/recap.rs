@@ -1,5 +1,6 @@
 //! Il racconto dell'anno: raccoglie gli ascolti, apre la storia e le mette sotto la musica e gli effetti.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use crate::story::{self, Ears};
 use chrono::Datelike;
@@ -149,7 +150,7 @@ impl Engine {
                         e.song(s)
                     });
                     recap.set_covers(list(covers.collect()));
-                    recap.set_teaser(if n.plays < 5 { SharedString::new() } else { format!("{} minuti, {} brani e {} artisti", n.heard_ms / 60_000, n.songs.len(), n.artists.len()).into() });
+                    recap.set_teaser(if n.plays < 5 { SharedString::new() } else { trf!("{} minutes, {} songs and {} artists", n.heard_ms / 60_000, n.songs.len(), n.artists.len()).into() });
                 })
             },
         );
@@ -165,7 +166,7 @@ impl Engine {
         move |from, to| {
             let Some(name) = name else { return Vec::new() };
             let history = lastfm.history(&name, (from / 1000).max(0) as u64, (to / 1000).max(0) as u64, |page, _| page < 50);
-            log("ascolti di Last.fm", history).map(listens).unwrap_or_default()
+            log("Last.fm plays", history).map(listens).unwrap_or_default()
         }
     }
 
@@ -200,7 +201,7 @@ impl Engine {
                 e.ui(|app| app.global::<Recap>().set_loading(false));
                 match ready {
                     Some((told, covers)) => e.tell(told, covers),
-                    None => e.toast("Quest'anno non hai ancora ascoltato niente"),
+                    None => e.toast(tr("You haven't listened to anything this year yet")),
                 }
             },
         );

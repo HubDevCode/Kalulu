@@ -1,5 +1,6 @@
 //! Le operazioni: ricerca, playlist e riproduzione.
 
+use kalulu_lang::tr;
 use crate::service::{Fault, Operation, Operations};
 use kalulu_core::{Duplicates, PlaylistError, Playlists};
 use kalulu_data::{Data, Playlist};
@@ -474,7 +475,7 @@ impl Operations for Api {
             "play" => self.play(arguments),
             "playback_control" => self.playback_control(arguments),
             "now_playing" => self.now_playing(),
-            _ => Err(internal("operazione senza codice")),
+            _ => Err(internal(tr("operation without a code"))),
         }
     }
 }

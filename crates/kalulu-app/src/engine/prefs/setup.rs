@@ -1,6 +1,7 @@
 //! La configurazione iniziale: le scelte che cambiano di più Kalulu, un passo alla volta. Le righe sono le
 //! stesse delle impostazioni, così ciò che si sceglie qui vale subito e si ritrova là.
 
+use kalulu_lang::{mark, tr};
 use super::*;
 use crate::{SetupStep, Start};
 
@@ -16,22 +17,22 @@ const fn step(kind: &'static str, title: &'static str, text: &'static str, rows:
 }
 
 const STEPS: [Step; 12] = [
-    step("rabbit", "Benvenuto in Kalulu", "Qualche scelta, con l'anteprima di ognuna, e si comincia. Puoi cambiarle quando vuoi dalle impostazioni.", &[]),
-    step("language", "Che musica ti mostro?", "Lingua e paese di titoli, consigli e classifiche. I menu di Kalulu per ora sono solo in italiano.", &["content-language", "content-country"]),
-    step("theme", "Scegli i colori", "Chiaro o scuro, con i colori della copertina che ascolti o con quello che preferisci tu.", &["mode", "material-you", "dynamic", "seed", "palette", "rounder"]),
-    step("player", "Lo stile del lettore", "Tocca le scelte e guarda come cambia.", &["backdrop", "slider", "thickness", "square-play", "mono"]),
-    step("canvas", "Canvas e copertine animate", "I filmati che si muovono dietro al brano. Usano più dati di una copertina ferma.", &["canvas", "canvas-only", "covers"]),
-    step("visualizer", "Il visualizer", "La scena che si muove a tempo con la musica.", &["show-style", "show-palette", "visualizer"]),
-    step("lyrics", "I testi", "Come si accendono le parole mentre si cantano.", &["effect", "align", "ink", "size", "blur"]),
-    step("mix", "Come passi da un brano all'altro?", "Il DJ Mixer sceglie il punto giusto e unisce i due brani a tempo.", &[]),
-    step("sound", "Come vuoi ascoltare", "Qualità, volume e che cosa succede quando finisce la coda.", &["quality", "loudness", "skip-silence", "autoplay"]),
-    step("phone", "Le tue abitudini", "Che cosa si apre per primo e come si comporta Kalulu quando non lo guardi.", &["first-page", "density", "tray", "closing", "stop-on-close", "bluetooth", "like-first", "awake"]),
-    step("accounts", "I tuoi account", "Sono facoltativi: la musica si ascolta anche senza accedere.", &[]),
-    step("rabbit", "È tutto pronto", "Configurazione completata. Comincia ad ascoltare.", &[]),
+    step("rabbit", mark("Welcome to Kalulu"), mark("A few choices, each with a preview, and you're off. You can change them anytime in settings."), &[]),
+    step("language", mark("What music should I show you?"), mark("The language of the app, and the language and country of titles, recommendations and charts."), &["app-language", "content-language", "content-country"]),
+    step("theme", mark("Pick your colors"), mark("Light or dark, with the colors of the cover you're playing or the one you like best."), &["mode", "material-you", "dynamic", "seed", "palette", "rounder"]),
+    step("player", mark("The player's style"), mark("Tap the options and watch it change."), &["backdrop", "slider", "thickness", "square-play", "mono"]),
+    step("canvas", mark("Canvas and animated covers"), mark("The clips that move behind the song. They use more data than a still cover."), &["canvas", "canvas-only", "covers"]),
+    step("visualizer", mark("The visualizer"), mark("The scene that moves to the beat."), &["show-style", "show-palette", "visualizer"]),
+    step("lyrics", mark("The lyrics"), mark("How the words light up as they're sung."), &["effect", "align", "ink", "size", "blur"]),
+    step("mix", mark("How do you go from one song to the next?"), mark("The DJ Mixer picks the right moment and joins the two songs on the beat."), &[]),
+    step("sound", mark("How do you want to listen?"), mark("Quality, volume and what happens when the queue ends."), &["quality", "loudness", "skip-silence", "autoplay"]),
+    step("phone", mark("Your habits"), mark("What opens first and how Kalulu behaves when you're not looking."), &["first-page", "density", "tray", "closing", "stop-on-close", "bluetooth", "like-first", "awake"]),
+    step("accounts", mark("Your accounts"), mark("They're optional: you can listen without signing in."), &[]),
+    step("rabbit", mark("You're all set"), mark("Setup complete. Start listening."), &[]),
 ];
 
 fn show(app: &App, steps: Vec<ModelRc<Setting>>) {
-    let steps = STEPS.iter().zip(steps).map(|(s, rows)| SetupStep { kind: s.kind.into(), title: s.title.into(), text: s.text.into(), rows });
+    let steps = STEPS.iter().zip(steps).map(|(s, rows)| SetupStep { kind: s.kind.into(), title: tr(s.title).into(), text: tr(s.text).into(), rows });
     app.global::<Start>().set_steps(list(steps.collect()));
 }
 
@@ -40,12 +41,12 @@ pub(super) fn sample(app: &App) {
     let rows = |step: &Step| -> Vec<Setting> {
         let choice = |id: &str, title: &str, options: &[&str], chosen| Row::choice(id, title, "", options, chosen, |_, _| {});
         let rows = match step.kind {
-            "language" => vec![choice("content-language", "Lingua dei contenuti", &["Italiano"; 20], 9)],
-            "theme" => vec![choice("mode", "Modalità tema", &["Automatica", "Chiaro", "Scuro", "Nero puro"], 2)],
-            "player" => vec![choice("backdrop", "Sfondo", &["Gradiente", "Copertina sfocata", "Liquido", "Tinta unita"], 2), choice("slider", "Stile cursore", &["Ondulato", "Dritto"], 0)],
-            "canvas" => vec![Row::toggle("canvas", "Canvas", "Il filmato del brano al posto dello sfondo", true, |_, _| {}), Row::toggle("canvas-only", "Solo Canvas", "", false, |_, _| {})],
-            "visualizer" => vec![choice("show-style", "Stile del visualizer", &crate::visualizer::STYLES, 0)],
-            "lyrics" => vec![choice("effect", "Animazione testo per parola", &["Apple Music", "Braccato", "Espressiva", "Semplice", "Nessuna"], 0)],
+            "language" => vec![choice("app-language", tr("App language"), &["English", "Italiano"], i32::from(!kalulu_lang::is_english())), choice("content-language", tr("Content language"), &[tr("Italian"); 20], 9)],
+            "theme" => vec![choice("mode", tr("Theme mode"), &[tr("Automatic"), tr("Light"), tr("Dark"), tr("Pure black")], 2)],
+            "player" => vec![choice("backdrop", tr("Background"), &[tr("Gradient"), tr("Blurred cover"), tr("Liquid"), tr("Solid color")], 2), choice("slider", tr("Slider style"), &[tr("Wavy"), tr("Straight")], 0)],
+            "canvas" => vec![Row::toggle("canvas", "Canvas", tr("The song's clip instead of the background"), true, |_, _| {}), Row::toggle("canvas-only", tr("Canvas only"), "", false, |_, _| {})],
+            "visualizer" => vec![choice("show-style", tr("Visualizer style"), &crate::visualizer::STYLES.map(tr), 0)],
+            "lyrics" => vec![choice("effect", tr("Word-by-word animation"), &["Apple Music", tr("Tight"), tr("Expressive"), tr("Simple"), tr("None")], 0)],
             _ => Vec::new(),
         };
         rows.into_iter().map(|r| r.data).collect()

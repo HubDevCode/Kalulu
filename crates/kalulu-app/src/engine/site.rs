@@ -1,6 +1,7 @@
 //! Il sito vero dentro Kalulu: la pagina gira in un processo a parte, qui se ne mostra l'immagine
 //! e le si mandano dita, mouse e tasti.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_token::{Browser, Seen};
 use slint::platform::Key;
@@ -117,7 +118,7 @@ impl Engine {
 
     /// Il sito per entrare: quando si è entrati si legge il cookie e si va avanti da soli.
     pub(super) fn open_site(&self, which: Dialog) {
-        let (site, title) = if which == Dialog::Spotify { ("spotify", "Accedi a Spotify") } else { ("google", "Accedi a YouTube Music") };
+        let (site, title) = if which == Dialog::Spotify { ("spotify", tr("Sign in to Spotify")) } else { ("google", tr("Sign in to YouTube Music")) };
         self.waiting(false, "");
         self.show_site(site, title, Some(which));
     }
@@ -125,7 +126,7 @@ impl Engine {
     /// Una pagina dei servizi collegati. Se qui non si può, nel browser del computer.
     pub(super) fn visit(&self, address: &str) {
         if self.app.upgrade().is_some_and(|app| app.global::<Accounts>().get_window()) && address.starts_with("https://") {
-            self.show_site(address, "Pagina web", None);
+            self.show_site(address, tr("Web page"), None);
         } else {
             self.open_browser(address);
         }
@@ -133,7 +134,7 @@ impl Engine {
 
     fn open_browser(&self, address: &str) {
         if !share::open_outside(address) {
-            self.copy(address, "Non riesco ad aprire il browser: indirizzo copiato");
+            self.copy(address, tr("Couldn't open the browser: address copied"));
         }
     }
 
@@ -197,7 +198,7 @@ impl Engine {
                 self.close_site();
                 self.back_from_discord(address);
             }
-            Seen::Copied(text) => self.copy(&text, "Copiato"),
+            Seen::Copied(text) => self.copy(&text, tr("Copied")),
             Seen::Cookie(cookie) => {
                 let who = self.sites.who.get();
                 self.close_site();
@@ -213,9 +214,9 @@ impl Engine {
             }
             Seen::Closed => {
                 self.close_site();
-                self.waiting(false, "La pagina si è chiusa da sola: riprova");
+                self.waiting(false, tr("The page closed by itself: try again"));
                 if self.sites.who.get() == Some(Dialog::Discord) {
-                    self.toast("La pagina si è chiusa da sola: riprova");
+                    self.toast(tr("The page closed by itself: try again"));
                 }
             }
             Seen::Unavailable => {
@@ -233,9 +234,9 @@ impl Engine {
         self.close_site();
         self.ui(|app| app.global::<Accounts>().set_window(false));
         if self.sites.who.get() == Some(Dialog::Discord) {
-            self.toast(&format!("Qui la pagina non si apre: serve {}", kalulu_token::NEEDED));
+            self.toast(&trf!("The page can't open here: it needs {}", tr(kalulu_token::NEEDED)));
         }
-        self.waiting(false, &format!("Qui la pagina non si apre: serve {}. Intanto puoi incollare il cookie", kalulu_token::NEEDED));
+        self.waiting(false, &trf!("The page can't open here: it needs {}. You can paste the cookie meanwhile", tr(kalulu_token::NEEDED)));
     }
 
     fn close_site(&self) {

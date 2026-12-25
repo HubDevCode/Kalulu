@@ -1,6 +1,7 @@
 //! Mostra su Discord cosa si ascolta. Con l'account collegato parla col server, come Meld; senza,
 //! con il programma di Discord aperto sullo stesso computer.
 
+use kalulu_lang::tr;
 mod account;
 mod login;
 
@@ -21,7 +22,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// L'applicazione registrata su discord.com con cui si mostra lo stato. Il codice è pubblico.
 pub const APPLICATION: &str = "1585677389633953834";
 /// Discord accetta solo pulsanti `https://`: questa pagina apre `kalulu://`, o scarica Kalulu se manca.
-const PAGE: &str = "https://hubdevcode.github.io/Kalulu/ascolta/";
+const PAGE: &str = "https://kalulu.vercel.app/ascolta/";
 /// Discord accetta cinque aggiornamenti ogni venti secondi.
 const PAUSE: Duration = Duration::from_secs(4);
 /// In pausa lo stato resta ancora un po', poi sparisce.
@@ -48,7 +49,7 @@ impl Listen {
 
     pub fn buttons(self) -> [Button; 2] {
         let button = |label: &str, url: &str| Button { enabled: !label.is_empty(), label: label.into(), url: url.into() };
-        let (youtube, kalulu) = (button("Ascolta su YouTube Music", "{song.url}"), button("Ascolta su Kalulu", "{kalulu.url}"));
+        let (youtube, kalulu) = (button("Listen on YouTube Music", "{song.url}"), button("Listen on Kalulu", "{kalulu.url}"));
         let none = button("", "");
         match self {
             Self::YouTube => [youtube, none],
@@ -486,7 +487,7 @@ impl Session {
             let next = self.playing.as_ref().filter(|_| !expired).map(|(p, at)| activity(&self.options, p, *at));
             wait = left.filter(|_| !expired).unwrap_or(LONG);
             let own = if self.account.signed_in() {
-                let browsing = (self.watched && self.playing.is_none()).then(|| json!({ "type": 0, "name": "Kalulu", "state": "Navigazione" }));
+                let browsing = (self.watched && self.playing.is_none()).then(|| json!({ "type": 0, "name": "Kalulu", "state": tr("Browsing") }));
                 let own = self.account.step(next.or(browsing).as_ref(), self.watched, &self.events);
                 status = self.account.status();
                 own
@@ -578,7 +579,7 @@ mod tests {
     fn playing() -> Playing {
         let song = Song {
             id: "abc".into(),
-            title: "Brano".into(),
+            title: "Song".into(),
             artists: vec![
                 ArtistRef {
                     id: Some("UC1".into()),
@@ -612,7 +613,7 @@ mod tests {
         let shown = activity(&Options::default(), &playing(), 100_000);
         assert_eq!(
             (&shown["details"], &shown["state"]),
-            (&json!("Brano"), &json!("Uno, Due"))
+            (&json!("Song"), &json!("Uno, Due"))
         );
         assert_eq!(
             shown["timestamps"],
@@ -620,7 +621,7 @@ mod tests {
         );
         assert_eq!(
             shown["buttons"],
-            json!([{ "label": "Ascolta su YouTube Music", "url": "https://music.youtube.com/watch?v=abc" }])
+            json!([{ "label": "Listen on YouTube Music", "url": "https://music.youtube.com/watch?v=abc" }])
         );
         let advanced = Options {
             advanced: true,
@@ -638,7 +639,7 @@ mod tests {
         );
         assert_eq!(
             (&paused["details"], &paused["state"]),
-            (&json!("In pausa: Brano · Disco"), &json!("X\u{200b}"))
+            (&json!("In pausa: Song · Disco"), &json!("X\u{200b}"))
         );
         assert!(paused.get("timestamps").is_none());
         assert!(similar(
@@ -684,10 +685,10 @@ mod tests {
 
     #[test]
     fn the_button_can_open_kalulu() {
-        let song = Song { id: "R93xV3v718s".into(), title: "Onde".into(), ..Default::default() };
+        let song = Song { id: "R93xV3v718s".into(), title: "Waves".into(), ..Default::default() };
         let playing = Playing { song, artist_icon: None, position_ms: 0, duration_ms: None, speed: 1.0, playing: true, loading: false };
         let shown = |listen: Listen| preview(&Options { buttons: listen.buttons(), ..Default::default() }, &playing)["buttons"].clone();
-        let kalulu = json!({ "label": "Ascolta su Kalulu", "url": "https://hubdevcode.github.io/Kalulu/ascolta/?v=R93xV3v718s" });
+        let kalulu = json!({ "label": "Listen on Kalulu", "url": "https://kalulu.vercel.app/ascolta/?v=R93xV3v718s" });
         assert_eq!(shown(Listen::Kalulu), json!([kalulu]));
         assert_eq!(shown(Listen::Both)[0], kalulu);
         assert_eq!(shown(Listen::Both).as_array().unwrap().len(), 2);

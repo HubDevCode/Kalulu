@@ -4,6 +4,7 @@
 //! (`new g.X(url,!0);a.set("alr","yes");c&&(c=F(1,2,…`). Se un giorno quel punto cambia
 //! si usano i riferimenti pubblicati da Metrolist (registro Faraday), come fa Meld.
 
+use kalulu_lang::{mark, tr};
 use regex::Regex;
 use rquickjs::{CatchResultExt, Context, Function, Object, Runtime, context::EvalOptions};
 use std::collections::HashMap;
@@ -104,7 +105,7 @@ impl Program {
         let context = Context::full(&runtime).map_err(fail)?;
         let end = code
             .rfind("})(_yt_player)")
-            .ok_or_else(|| fail("player di forma sconosciuta"))?;
+            .ok_or_else(|| fail(mark("player of unknown shape")))?;
         let Landmarks {
             url_class,
             signature,
@@ -163,7 +164,7 @@ impl Program {
                 || (name == "kaluluN"
                     && (output == input || output.starts_with("enhanced_except_")))
             {
-                return Err(fail("il player non ha trasformato il valore"));
+                return Err(fail(mark("the player didn't transform the value")));
             }
             Ok(output)
         })
@@ -174,7 +175,7 @@ impl Program {
         let input: String = ('A'..='Z').chain('a'..='z').chain('0'..='9').collect();
         let output = self.call("kaluluSig", &input)?;
         if output == input || !output.chars().all(|c| input.contains(c)) || output.len() < 40 {
-            return Err(fail("funzione delle firme non riconosciuta"));
+            return Err(fail(mark("signature function not recognized")));
         }
         self.call("kaluluN", "0nHhbPlKDpiSFJhBnM").map(drop)
     }
@@ -226,7 +227,7 @@ impl Cipher {
         let found = self
             .solve(player, vec![], vec![])?
             .timestamp
-            .ok_or_else(|| fail("versione del player non trovata"))?;
+            .ok_or_else(|| fail(mark("player version not found")))?;
         self.timestamps.lock().unwrap().insert(player.into(), found);
         Ok(found)
     }
@@ -257,7 +258,7 @@ impl Cipher {
         });
         result
             .recv_timeout(Duration::from_secs(45))
-            .map_err(|_| fail("il player non risponde"))?
+            .map_err(|_| fail(mark("the player isn't responding")))?
     }
 
     fn send(&self, mut job: Job) {
@@ -329,12 +330,12 @@ struct Scripts {
 
 impl Scripts {
     fn program(&self, player: &str) -> Result<Program, Error> {
-        let hash = player_hash(player).ok_or_else(|| fail("indirizzo del player non valido"))?;
+        let hash = player_hash(player).ok_or_else(|| fail(mark("invalid player address")))?;
         // La versione "ias" è quella di riferimento: le altre cambiano da una pagina all'altra.
         let url =
             format!("https://www.youtube.com/s/player/{hash}/player_ias.vflset/en_GB/base.js");
         let code = self.script(hash, &url)?;
-        let found = Landmarks::find(&code).ok_or_else(|| fail("funzioni del player non trovate"));
+        let found = Landmarks::find(&code).ok_or_else(|| fail(mark("player functions not found")));
         found
             .and_then(|marks| Program::load(&code, &marks))
             .or_else(|why| {
@@ -374,7 +375,7 @@ impl Scripts {
     }
 
     fn download(&self, url: &str, limit: u64) -> Result<String, Error> {
-        let mut last = fail("scarico del player");
+        let mut last = fail(tr("player download"));
         for attempt in 0..3 {
             if attempt > 0 {
                 std::thread::sleep(Duration::from_millis(250 << attempt));

@@ -14,7 +14,7 @@ impl Default for Awake {
                 let wanted = if on { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS };
                 // SAFETY: cambia solo una scelta di questo thread.
                 if unsafe { SetThreadExecutionState(wanted) }.0 == 0 {
-                    eprintln!("schermo acceso: Windows non lo permette");
+                    eprintln!("screen on: Windows doesn't allow it");
                 }
             }
         });

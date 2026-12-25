@@ -1,5 +1,6 @@
 //! "Mi piace" e "non mi piace", qui e su YouTube Music. Quello che non parte resta in attesa della rete.
 
+use kalulu_lang::tr;
 use kalulu_data::{Data, Result, Sort};
 use kalulu_home::filter::{block_song, unblock_song};
 use kalulu_youtube::pages::{MAX_PAGES, Song};
@@ -68,7 +69,7 @@ impl Remote for YouTube {
         })?;
         // Con una lista tronca sembrerebbero tolti tutti i brani che mancano.
         if pages > MAX_PAGES {
-            Err(Error::Unexpected("troppi mi piace".into()))
+            Err(Error::Unexpected(tr("too many likes").into()))
         } else {
             Ok(songs)
         }

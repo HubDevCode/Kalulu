@@ -2,6 +2,7 @@
 //! clic, tasti e cookie. Chi la apre davvero è `webview.rs`; qui non c'è niente di Windows, così si può
 //! provare anche con un altro Chromium.
 
+use kalulu_lang::tr;
 use crate::Seen;
 use crate::messages::{RETURN, SAME_WINDOW, proven};
 use base64::Engine as _;
@@ -107,7 +108,7 @@ impl<W: Wire> Page for Hidden<W> {
             News::Line(line) => match serde_json::from_str::<String>(&line) {
                 Ok(script) if self.loaded => drop(self.evaluate(&script)),
                 Ok(script) => self.waiting.push(script),
-                Err(_) => (self.answer)(json!({ "error": "riga non valida" })),
+                Err(_) => (self.answer)(json!({ "error": tr("invalid line") })),
             },
             News::Event(name, _) if name == "Page.loadEventFired" && self.script.is_none() => self.script = Some(self.evaluate(SCRIPT)),
             News::Answer(id, _) if Some(id) == self.script => {

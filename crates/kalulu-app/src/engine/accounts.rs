@@ -1,5 +1,6 @@
 //! Accessi ai servizi, impostazioni e copie di sicurezza.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_core::VotesOptions;
 use kalulu_data::Frequency;
@@ -132,6 +133,12 @@ impl Access {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Choices {
+    /// La lingua dei testi di Kalulu; vuota è l'inglese.
+    pub app_language: String,
+    pub check_updates: bool,
+    pub notify_updates: bool,
+    /// Solo sul telefono: si installano da soli quando non suona niente.
+    pub install_updates: bool,
     /// 0 bassa, 1 automatica, 2 alta.
     pub quality: i32,
     /// SponsorBlock nei podcast, e con `sponsor_music` anche nei brani.
@@ -263,6 +270,10 @@ impl Choices {
 impl Default for Choices {
     fn default() -> Self {
         Self {
+            app_language: String::new(),
+            check_updates: true,
+            notify_updates: true,
+            install_updates: false,
             quality: 1,
             sponsor: false,
             sponsor_music: false,
@@ -457,7 +468,7 @@ pub(super) fn connect(app: &App) {
     accounts.on_visit(|url| with(|e| e.visit(&url)));
     accounts.on_show_token(|| with(|e| e.show_token()));
     accounts.on_save_token(|text| with(|e| e.save_token(&text)));
-    accounts.on_copy_token(|| with(|e| e.copy(&e.token_text(), "Token copiato: non darlo a nessuno")));
+    accounts.on_copy_token(|| with(|e| e.copy(&e.token_text(), tr("Token copied: don't give it to anyone"))));
     accounts.on_show_channels(|| with(|e| e.show_channels()));
     accounts.on_choose_channel(|i| with(|e| e.choose_channel(i.max(0) as usize)));
     accounts.on_login_lastfm(|name, password| {
@@ -578,15 +589,15 @@ impl Engine {
             accounts.set_lastfm(name(true));
             accounts.set_listenbrainz(name(false));
             accounts.set_spotify_note(match (&likes.result, likes.syncing) {
-                (Some(Err(_)), _) => "non risponde, riprovo più tardi".into(),
+                (Some(Err(_)), _) => tr("no answer, I'll try again later").into(),
                 (_, true) if likes.import_total > 0 => {
-                    format!("sistemo i mi piace: {} di {}", likes.import_done, likes.import_total).into()
+                    trf!("syncing likes: {} of {}", likes.import_done, likes.import_total).into()
                 }
-                (_, true) => "sistemo i mi piace".into(),
-                _ if likes.pending > 0 => format!("{} mi piace da mandare", likes.pending).into(),
+                (_, true) => tr("syncing likes").into(),
+                _ if likes.pending > 0 => trf!("{} likes to send", likes.pending).into(),
                 _ => SharedString::new(),
             });
-            let mut kinds = ["Tutto", "Brani", "Video", "§Album", "Artisti", "§Playlist", "§Podcast"].to_vec();
+            let mut kinds = [tr("All"), tr("Songs"), tr("Video"), tr("Albums"), tr("Artists"), tr("Playlists"), tr("Podcasts")].to_vec();
             if !secrets.spotify_name.is_empty() {
                 kinds.push("Spotify");
             }
@@ -648,7 +659,7 @@ impl Engine {
         self.tell_account();
         self.ui(|app| app.global::<Nav>().set_dialog(Dialog::None));
         self.show_accounts();
-        self.toast("Account collegato");
+        self.toast(tr("Account connected"));
     }
 
     pub(super) fn login_spotify(&self, cookie: String) {
@@ -671,7 +682,7 @@ impl Engine {
                     e.load_home(true);
                     e.load_library();
                 }
-                Err(error) => e.waiting(false, &format!("Non riesco a entrare: {error}")),
+                Err(error) => e.waiting(false, &trf!("Couldn't sign in: {error}", error = error)),
             },
         );
     }
@@ -685,7 +696,7 @@ impl Engine {
         let mut google = google;
         let mut account = Account { cookie: google.cookie.clone(), delegated_id: google.page.clone(), auth_user: google.user };
         if !account.is_valid() {
-            return self.waiting(false, "In questo cookie manca SAPISID: copia tutta la riga, dopo aver fatto l'accesso");
+            return self.waiting(false, tr("This cookie is missing SAPISID: copy the whole line, after signing in"));
         }
         let (youtube, before) = (self.youtube.clone(), self.youtube.account());
         self.waiting(true, "");
@@ -722,12 +733,12 @@ impl Engine {
                         e.waiting(false, "");
                         e.tell_account();
                         e.show_accounts();
-                        e.toast("Account aggiornato");
+                        e.toast(tr("Account updated"));
                     }
                     e.sync_votes();
                     e.load_home(true);
                 }
-                Err(error) => e.waiting(false, &format!("Non riesco a entrare: {error}")),
+                Err(error) => e.waiting(false, &trf!("Couldn't sign in: {error}", error = error)),
             },
         );
     }
@@ -754,7 +765,7 @@ impl Engine {
 
     fn show_channels(&self) {
         if !self.youtube.is_authenticated() {
-            return self.waiting(false, "Prima accedi a YouTube Music");
+            return self.waiting(false, tr("Sign in to YouTube Music first"));
         }
         let youtube = self.youtube.clone();
         self.waiting(true, "");
@@ -780,7 +791,7 @@ impl Engine {
                     e.channels.replace(found);
                     e.waiting(false, "");
                 }
-                Err(error) => e.waiting(false, &format!("Non riesco a leggere i canali: {error}")),
+                Err(error) => e.waiting(false, &trf!("Couldn't read the channels: {error}", error = error)),
             },
         );
     }
@@ -838,7 +849,7 @@ impl Engine {
                 e.use_choices();
                 e.logged_in();
             }
-            Err(error) => e.waiting(false, &format!("Non riesco a entrare: {error}")),
+            Err(error) => e.waiting(false, &trf!("Couldn't sign in: {error}", error = error)),
         });
     }
 
@@ -868,7 +879,7 @@ impl Engine {
             }
         }
         self.show_accounts();
-        self.toast("Account scollegato");
+        self.toast(tr("Account disconnected"));
     }
 
     /// Porta qui i mi piace di YouTube Music, e là quelli messi qui.
@@ -876,7 +887,7 @@ impl Engine {
         if self.youtube.is_authenticated() {
             let votes = self.votes.clone();
             work(move || votes.sync(), |e, result| {
-                log("mi piace", result);
+                log("likes", result);
                 e.load_library();
             });
         }
@@ -907,12 +918,12 @@ impl Engine {
         let name = format!("kalulu-{}.zip", chrono::Local::now().format("%Y-%m-%d"));
         work(
             move || {
-                let path = crate::FileDialog::new().set_title("Salva una copia").set_file_name(name).save_file()?;
+                let path = crate::FileDialog::new().set_title(tr("Save a backup")).set_file_name(name).save_file()?;
                 Some(data.backup(&path, &settings).map_err(|e| e.to_string()).and_then(|()| crate::deliver(&path)))
             },
             |e, result| match result {
-                Some(Ok(())) => e.toast("Copia salvata. Gli accessi agli account non ci sono"),
-                Some(Err(why)) => e.toast(&format!("Non riesco a salvare la copia: {why}")),
+                Some(Ok(())) => e.toast(tr("Backup saved. Account sign-ins aren't in it")),
+                Some(Err(why)) => e.toast(&trf!("Couldn't save the backup: {why}", why = why)),
                 None => {}
             },
         );
@@ -922,14 +933,14 @@ impl Engine {
         let data = self.data.clone();
         work(
             move || {
-                let files = crate::FileDialog::new().set_title("Riprendi una copia");
-                let path = files.add_filter("Copie di Kalulu e di Meld", &["zip", "backup"]).add_filter("Tutti i file", &["*"]).pick_file()?;
+                let files = crate::FileDialog::new().set_title(tr("Restore a backup"));
+                let path = files.add_filter(tr("Kalulu and Meld backups"), &["zip", "backup"]).add_filter(tr("All files"), &["*"]).pick_file()?;
                 Some(data.restore(&path).map_err(|e| e.to_string()))
             },
             |e, result| {
                 let restored = match result {
                     Some(Ok(restored)) => restored,
-                    Some(Err(why)) => return e.toast(&format!("Non riesco a leggere la copia: {why}")),
+                    Some(Err(why)) => return e.toast(&trf!("Couldn't read the backup: {why}", why = why)),
                     None => return,
                 };
                 if let Some(saved) = restored.settings.as_deref().and_then(|s| serde_json::from_str::<Saved>(s).ok()) {
@@ -943,7 +954,7 @@ impl Engine {
                 e.load_home(false);
                 e.load_library();
                 e.show_downloads();
-                e.toast(&format!("Ripresi {} brani e {} playlist", restored.songs, restored.playlists));
+                e.toast(&trf!("Restored {} songs and {} playlists", restored.songs, restored.playlists));
             },
         );
     }
@@ -973,7 +984,7 @@ mod tests {
     #[test]
     fn a_token_goes_out_and_comes_back() {
         let g = Google { cookie: "SAPISID=a/b; HSID=c".into(), page: Some("1234".into()), user: 2 };
-        let text = write_token(&g, Some("Cgt%3D%3D"), "Nome", "@nome");
+        let text = write_token(&g, Some("Cgt%3D%3D"), "Name", "@nome");
         let (back, visitor) = read_token(&text);
         assert_eq!((back.cookie, back.page, back.user, visitor.as_deref()), (g.cookie, g.page, 2, Some("Cgt%3D%3D")));
         let (main, _) = read_token("***INNERTUBE COOKIE*** =SAPISID=x\n***DATASYNC ID*** =99||\n***AUTH USER*** =0");

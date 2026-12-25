@@ -1,5 +1,6 @@
 //! Il testo del brano in ascolto, e ciò che si muove a ogni fotogramma.
 
+use kalulu_lang::{mark, tr};
 use super::track::{Slot, Track};
 use super::*;
 use crate::Show;
@@ -15,7 +16,7 @@ const LINE_MS: u64 = 4_000;
 /// Le parole tenute almeno così, e corte, si animano una lettera alla volta.
 const HELD_MS: u64 = 1_000;
 const HELD_LETTERS: usize = 7;
-const NOTHING: &str = "Nessun testo per questo brano";
+const NOTHING: &str = mark("No lyrics for this song");
 
 #[derive(Default)]
 pub(super) struct Words {
@@ -90,7 +91,7 @@ pub(super) fn connect(app: &App) {
             let offset = if ms == 0 { 0 } else { e.words.offset.get() + i64::from(ms) };
             e.words.offset.set(offset);
             let song = e.playing.borrow().clone();
-            log("anticipo del testo", e.data.set_lyrics_options(&song, offset, e.finder.options().romanize));
+            log("lyrics offset", e.data.set_lyrics_options(&song, offset, e.finder.options().romanize));
             e.ui(|app| app.global::<Lyrics>().set_offset(offset as i32));
             e.show_line();
         })
@@ -100,7 +101,7 @@ pub(super) fn connect(app: &App) {
         with(|e| {
             let text = e.words.found.borrow().as_ref().map(Text::plain_text);
             if let Some(text) = text {
-                e.copy(&text, "Testo copiato");
+                e.copy(&text, tr("Lyrics copied"));
             }
         })
     });
@@ -172,7 +173,7 @@ impl Engine {
         let turn = self.words.turn.fetch_add(1, Relaxed) + 1;
         self.words.found.take();
         let song = self.state.borrow().song.clone();
-        self.show_verses(if song.is_some() { "Cerco il testo…" } else { NOTHING });
+        self.show_verses(if song.is_some() { tr("Looking for lyrics…") } else { tr(NOTHING) });
         self.ui(|app| app.global::<Lyrics>().set_searching(song.is_some()));
         let Some(song) = song else { return };
         let stored = self.data.song(&song.id).ok().flatten();
@@ -211,11 +212,11 @@ impl Engine {
                     self.translate();
                 }
             }
-            Update::Missing => self.show_verses(NOTHING),
+            Update::Missing => self.show_verses(tr(NOTHING)),
             Update::Failed(why) => {
-                eprintln!("testo: {why}");
+                eprintln!("lyrics: {why}");
                 if self.words.found.borrow().is_none() {
-                    self.show_verses("Non riesco a cercare il testo. Riprova più tardi");
+                    self.show_verses(tr("Couldn't look for the lyrics. Try again later"));
                 }
             }
         }

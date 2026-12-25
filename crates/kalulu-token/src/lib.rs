@@ -1,6 +1,7 @@
 //! Token per gli ascolti che YouTube concede solo ai browser. Li crea la pagina nascosta di
 //! `page.rs`, in un processo a parte, che parte quando serve e si chiude dopo un po' che non serve più.
 
+use kalulu_lang::{tr, trf};
 mod challenge;
 #[cfg(any(windows, all(test, target_os = "linux")))]
 mod chromium;
@@ -55,7 +56,7 @@ const IDLE: Duration = Duration::from_secs(120);
 
 /// Ciò che ci vuole per aprire una pagina, col nome da cercare per installarlo.
 #[cfg(windows)]
-pub const NEEDED: &str = "WebView2 Runtime di Microsoft";
+pub const NEEDED: &str = kalulu_lang::mark("Microsoft's WebView2 Runtime");
 #[cfg(not(windows))]
 pub const NEEDED: &str = "WebKitGTK 4.1";
 
@@ -112,15 +113,15 @@ impl Page {
     }
 
     fn evaluate(&mut self, script: &str) -> Made<String> {
-        writeln!(self.input, "{}", json!(script)).map_err(|_| "la pagina nascosta si è chiusa")?;
+        writeln!(self.input, "{}", json!(script)).map_err(|_| tr("the hidden page closed"))?;
         let answer = self
             .answers
             .recv_timeout(ANSWER_LIMIT)
-            .map_err(|_| "la pagina nascosta non risponde")?;
+            .map_err(|_| tr("the hidden page isn't responding"))?;
         answer["value"]
             .as_str()
             .map(String::from)
-            .ok_or_else(|| "errore nella pagina nascosta".into())
+            .ok_or_else(|| tr("error in the hidden page").into())
     }
 
     /// Si è chiusa perché su questo computer non si può.
@@ -153,7 +154,7 @@ impl Page {
                 _ => std::thread::sleep(Duration::from_millis(25)),
             }
         }
-        Err("la sfida ci mette troppo".into())
+        Err(tr("the challenge is taking too long").into())
     }
 }
 
@@ -443,7 +444,7 @@ impl PageTokens {
             4 << 20,
         )?;
         let (challenge, event) =
-            challenge::read_page(&page).ok_or("la pagina del video non ha la sfida")?;
+            challenge::read_page(&page).ok_or(tr("the video page has no challenge"))?;
         let interpreter = self.get(&challenge::interpreter_url(&challenge)?, None, 8 << 20)?;
         let challenge = challenge::prepare(&challenge, &interpreter)?;
         let mut page = Page::open(&self.program)?;
@@ -459,7 +460,7 @@ impl PageTokens {
         ));
         if snapshot.is_err() && page.impossible() {
             self.broken.store(true, Relaxed);
-            return Err(format!("manca {NEEDED}"));
+            return Err(trf!("{NEEDED} is missing", NEEDED = tr(NEEDED)));
         }
         let answer = self
             .agent
@@ -497,7 +498,7 @@ impl PageTokens {
             state.minter = None;
             state.minter = Some(self.open(video_id, visitor)?);
         }
-        let minter = state.minter.as_mut().ok_or("nessuna pagina")?;
+        let minter = state.minter.as_mut().ok_or(tr("no page"))?;
         Ok(Tokens {
             player: minter.player.clone(),
             media: make(&mut minter.page, video_id)?,
@@ -544,7 +545,7 @@ impl TokenProvider for PageTokens {
             return Ok(tokens.clone());
         }
         if state.rest_until.is_some_and(|until| Instant::now() < until) {
-            return Err("si riprova tra poco".into());
+            return Err(tr("trying again shortly").into());
         }
         match self.mint_with(&mut state, video_id, visitor) {
             Ok(tokens) => {

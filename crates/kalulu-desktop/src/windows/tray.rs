@@ -1,5 +1,6 @@
 //! La barra di Windows che mostra le icone, e gli avvisi che partono da lì.
 
+use kalulu_lang::tr;
 use kalulu_windows::window;
 use std::time::Duration;
 
@@ -22,5 +23,5 @@ pub fn watch(changed: impl Fn(bool) + Send + 'static) {
 
 /// Un avviso di Windows, dall'icona di questo programma.
 pub fn tell(title: &str, text: &str) -> std::io::Result<()> {
-    if window::balloon(title, text) { Ok(()) } else { Err(std::io::Error::other("Windows non l'ha mostrato")) }
+    if window::balloon(title, text) { Ok(()) } else { Err(std::io::Error::other(tr("Windows didn't show it"))) }
 }

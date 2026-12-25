@@ -1,6 +1,7 @@
 //! Le scene: che cosa si vede in ogni scheda, istante per istante. Ogni posizione dipende solo dal tempo,
 //! così un fotogramma si può rifare uguale in qualunque momento e a qualunque misura.
 
+use kalulu_lang::{tr, trf};
 use crate::cards::{Answer, Area, Card, RACE_END, SHELF_END, Stage, best_hour, persona_seed, quarter, quiz_places, row_place, row_time, short_month};
 use crate::lettering::{Lettering, hex};
 use crate::motion::{FADE_SLOW, FAST, GRAND, NORMAL, SLOW, chance, emphasized, hump, mix, part, soft};
@@ -425,7 +426,7 @@ impl Painter {
                 for x in [28.0, 84.0] {
                     let _ = write!(svg, r##"<circle cx="{x}" cy="6" r="3.4" fill="#000" fill-opacity="0.35"/>"##);
                 }
-                self.letters.text(&mut svg, &MONTHS[month].to_uppercase(), (56.0, 25.5), 13.0, 800, c.on_primary, 1.0, 1);
+                self.letters.text(&mut svg, &tr(MONTHS[month]).to_uppercase(), (56.0, 25.5), 13.0, 800, c.on_primary, 1.0, 1);
                 match day {
                     Some(day) => self.letters.text(&mut svg, &day.to_string(), (56.0, 104.0), 70.0, 900, c.on_second, 1.0, 1),
                     None => {
@@ -657,7 +658,7 @@ impl Painter {
         if t < RACE_END + 0.6 {
             let turn = (at - at.round()) * 1.9;
             let pose = base.shift(set.stage.rx * 0.62, -top + lane * 0.1, -30.0).pitch(turn);
-            self.write(set, &pose, MONTHS[month.min(11)], 34.0 * set.unit, 900, c.quiet, 300.0 * set.unit, part(t, 0.3, 0.6) * (1.0 - part(t, RACE_END, RACE_END + 0.5)));
+            self.write(set, &pose, tr(MONTHS[month.min(11)]), 34.0 * set.unit, 900, c.quiet, 300.0 * set.unit, part(t, 0.3, 0.6) * (1.0 - part(t, RACE_END, RACE_END + 0.5)));
         } else {
             self.confetti(set, [set.stage.x, set.stage.y - set.stage.ry * 0.5, 0.0], RACE_END + 0.6, 60);
         }
@@ -807,7 +808,7 @@ impl Painter {
         let flag = SLOW.at(t - 1.6);
         set.scene.glow(best_top, cell * 5.0, c.tertiary, 0.8 * flag * (0.8 + 0.2 * (t * 3.0).sin() + 0.4 * set.touch.beat));
         let size = 22.0 * set.unit;
-        let text = format!("{most} ascolti");
+        let text = trf!("{most} plays", most = most);
         let (label, (w, h)) = self.label(&text, size, 900, c.on_tertiary, 300.0);
         let pose = Pose::at(best_top[0], best_top[1] - size * 1.3 - (1.0 - flag) * 60.0, best_top[2]).scale(flag.max(0.01));
         set.scene.bias = 3_000.0;
@@ -1159,7 +1160,7 @@ impl Painter {
                 let (x, y) = (37.0 + (i % 4) as f32 * 75.0, 42.0 + (i / 4) as f32 * 70.0);
                 let _ = write!(svg, r#"<path d="{}" fill="{}" fill-opacity="0.13"/>"#, outline.svg(x, y, 25.0), hex(c.glow2));
             }
-            self.letters.text(&mut svg, "I tuoi numeri", (28.0, 58.0), 25.0, 900, c.ink, 1.0, 0);
+            self.letters.text(&mut svg, tr("Your numbers"), (28.0, 58.0), 25.0, 900, c.ink, 1.0, 0);
             for (i, (name, value)) in persona.map(|p| p.traits).unwrap_or_default().into_iter().enumerate() {
                 let y = 96.0 + i as f32 * 62.0;
                 self.letters.text(&mut svg, name, (28.0, y), 16.0, 700, c.ink, 1.0, 0);

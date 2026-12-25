@@ -1,6 +1,7 @@
 //! Ciò che si condivide: le immagini, i video e la firma di Kalulu. Dà i pixel e i file, chi li mostra e li
 //! manda sta nell'app.
 
+use kalulu_lang::{mark, tr};
 mod export;
 mod film;
 mod pages;
@@ -24,24 +25,24 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 /// Quadrata, da storia, verticale da post.
-pub const FORMATS: [&str; 3] = ["Quadrata", "Storia", "Verticale"];
-pub const BACKS: [&str; 8] = ["Copertina sfocata", "Tinta unita", "Sfumatura", "Aurora", "Righe", "Forme", "Onde", "Puntini"];
-pub const FILM_BACKS: [&str; 6] = ["Luci", "Copertina sfocata", "Tinta unita", "Forme", "Raggi", "Onde"];
-pub const MOODS: [&str; 3] = ["Notte", "Vivace", "Chiara"];
+pub const FORMATS: [&str; 3] = [mark("Square"), mark("Story"), mark("Vertical")];
+pub const BACKS: [&str; 8] = [mark("Blurred cover"), mark("Solid color"), mark("Gradient"), "Aurora", mark("Stripes"), mark("Shapes"), mark("Waves"), mark("Dots")];
+pub const FILM_BACKS: [&str; 6] = [mark("Lights"), mark("Blurred cover"), mark("Solid color"), mark("Shapes"), mark("Rays"), mark("Waves")];
+pub const MOODS: [&str; 3] = [mark("Night"), mark("Vibrant"), mark("Light")];
 /// Le tavolozze già pronte: il colore da cui nascono tutti gli altri. La prima è quella della copertina.
 pub const SEEDS: [(&str, &str); 10] = [
-    ("Copertina", ""),
+    (mark("Cover"), ""),
     ("Kalulu", "7a5af0"),
-    ("Tramonto", "ff6a3d"),
-    ("Ciliegia", "e0245e"),
-    ("Limone", "e0c020"),
-    ("Menta", "1fb57a"),
-    ("Oceano", "1787e0"),
-    ("Lavanda", "a48be0"),
-    ("Caffè", "8a5a3c"),
-    ("Grigio", "808080"),
+    (mark("Sunset"), "ff6a3d"),
+    (mark("Cherry"), "e0245e"),
+    (mark("Lemon"), "e0c020"),
+    (mark("Mint"), "1fb57a"),
+    (mark("Ocean"), "1787e0"),
+    (mark("Lavender"), "a48be0"),
+    (mark("Coffee"), "8a5a3c"),
+    (mark("Gray"), "808080"),
 ];
-pub const PLACES: [&str; 6] = ["In basso a sinistra", "In basso al centro", "In basso a destra", "In alto a sinistra", "In alto al centro", "In alto a destra"];
+pub const PLACES: [&str; 6] = [mark("Bottom left"), mark("Bottom center"), mark("Bottom right"), mark("Top left"), mark("Top center"), mark("Top right")];
 
 /// Le scelte di chi condivide: si ricordano per la volta dopo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -191,18 +192,18 @@ pub fn families() -> &'static [(&'static str, &'static str)] {
         ("Google Sans", &["Google Sans", "Google Sans Flex"]),
         ("Inter", &["Inter", "Inter Variable"]),
         ("Roboto", &["Roboto"]),
-        ("Con le grazie", &["Playfair Display", "Noto Serif Display", "Noto Serif", "DejaVu Serif", "Liberation Serif"]),
-        ("Macchina da scrivere", &["JetBrains Mono", "Roboto Mono", "Noto Sans Mono", "Droid Sans Mono", "DejaVu Sans Mono", "Cutive Mono"]),
-        ("A mano", &["Caveat", "Dancing Script", "Coming Soon"]),
-        ("Stretto", &["Oswald", "Bebas Neue", "Roboto Condensed", "Noto Sans Condensed", "DejaVu Sans Condensed"]),
-        ("Maiuscoletto", &["Carrois Gothic SC"]),
-        ("Tondo", &["Nunito", "Comfortaa", "Quicksand", "Source Sans Pro"]),
+        (mark("Serif"), &["Playfair Display", "Noto Serif Display", "Noto Serif", "DejaVu Serif", "Liberation Serif"]),
+        (mark("Typewriter"), &["JetBrains Mono", "Roboto Mono", "Noto Sans Mono", "Droid Sans Mono", "DejaVu Sans Mono", "Cutive Mono"]),
+        (mark("Handwritten"), &["Caveat", "Dancing Script", "Coming Soon"]),
+        (mark("Narrow"), &["Oswald", "Bebas Neue", "Roboto Condensed", "Noto Sans Condensed", "DejaVu Sans Condensed"]),
+        (mark("Small caps"), &["Carrois Gothic SC"]),
+        (mark("Rounded"), &["Nunito", "Comfortaa", "Quicksand", "Source Sans Pro"]),
     ];
     static FOUND: OnceLock<Vec<(&str, &str)>> = OnceLock::new();
     let fonts = fonts();
     let has = |name: &str| fonts.faces().any(|f| f.families.iter().any(|(n, _)| n == name));
     let found = WISHED.iter().filter_map(|(label, names)| Some((*label, *names.iter().find(|n| has(n))?)));
-    FOUND.get_or_init(|| std::iter::once(("Dell'app", "")).chain(found).collect())
+    FOUND.get_or_init(|| std::iter::once((tr("App font"), "")).chain(found).collect())
 }
 
 pub fn parse(text: &str) -> Option<Color> {

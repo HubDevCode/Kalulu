@@ -144,7 +144,7 @@ fn handle_operation(operations: &dyn Operations, name: &str, request: &mut Reque
         Some(Ok(value)) => json(200, &value),
         Some(Err(Fault::Rejected(message, details))) => json(400, &error_json(&message, &details)),
         Some(Err(Fault::Internal(cause))) => {
-            eprintln!("comandi da fuori, {name}: {cause}");
+            eprintln!("remote control, {name}: {cause}");
             error(500, FAILED)
         }
         None => error(404, &format!("Unknown operation: {name}")),

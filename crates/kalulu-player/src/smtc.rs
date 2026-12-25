@@ -245,7 +245,7 @@ mod tests {
             }
         });
         let controls: SystemMediaTransportControls = ready.recv().unwrap().unwrap();
-        let song = Song { id: "abc".into(), title: "Titolo".into(), ..Default::default() };
+        let song = Song { id: "abc".into(), title: "Title".into(), ..Default::default() };
         let mut queue = Queue::default();
         queue.set(vec![song.clone()], 0);
         let new = State { song: Some(song), queue: Arc::new(queue), duration_ms: 2000, playing: true, status: Status::Loading, ..Default::default() };

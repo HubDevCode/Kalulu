@@ -1,5 +1,6 @@
 //! Il poco di Protocol Buffers che serve alle stanze.
 
+use kalulu_lang::tr;
 const MAX_FIELDS: usize = 16_384;
 
 #[derive(Debug, Default)]
@@ -75,14 +76,14 @@ fn varint(data: &mut &[u8]) -> Read<u64> {
         let (byte, rest) = data.split_first().ok_or("numero tronco")?;
         *data = rest;
         if index == 9 && *byte > 1 {
-            return Err("numero troppo grande");
+            return Err(tr("number too large"));
         }
         value |= u64::from(byte & 127) << (index * 7);
         if byte & 128 == 0 {
             return Ok(value);
         }
     }
-    Err("numero non valido")
+    Err(tr("invalid number"))
 }
 
 fn take<'a>(data: &mut &'a [u8], len: u64) -> Read<&'a [u8]> {
@@ -99,11 +100,11 @@ impl Fields {
         let mut fields = Vec::new();
         while !data.is_empty() {
             if fields.len() >= MAX_FIELDS {
-                return Err("troppi campi");
+                return Err(tr("too many fields"));
             }
             let tag = varint(&mut data)?;
             if tag >> 3 == 0 || tag > u32::MAX.into() {
-                return Err("campo non valido");
+                return Err(tr("invalid field"));
             }
             let kind = tag as u8 & 7;
             let value = match kind {
@@ -116,7 +117,7 @@ impl Fields {
                 5 => Value::Number(
                     u32::from_le_bytes(take(&mut data, 4)?.try_into().unwrap()).into(),
                 ),
-                _ => return Err("tipo di campo sconosciuto"),
+                _ => return Err(tr("unknown field type")),
             };
             fields.push((tag >> 3, kind, value));
         }
@@ -126,7 +127,7 @@ impl Fields {
     fn number(&self, field: u64, kind: u8) -> Read<u64> {
         match self.0.iter().rfind(|f| f.0 == field) {
             Some((_, k, Value::Number(n))) if *k == kind => Ok(*n),
-            Some(_) => Err("tipo di campo sbagliato"),
+            Some(_) => Err(tr("wrong field type")),
             None => Ok(0),
         }
     }
@@ -148,7 +149,7 @@ impl Fields {
         found
             .map(|f| match &f.2 {
                 Value::Bytes(bytes) => Ok(&bytes[..]),
-                Value::Number(_) => Err("tipo di campo sbagliato"),
+                Value::Number(_) => Err(tr("wrong field type")),
             })
             .collect()
     }
@@ -160,7 +161,7 @@ impl Fields {
     pub fn string(&self, field: u64) -> Read<String> {
         std::str::from_utf8(self.bytes(field)?)
             .map(String::from)
-            .map_err(|_| "testo non valido")
+            .map_err(|_| tr("invalid text"))
     }
 
     pub fn optional(&self, field: u64) -> Read<Option<String>> {
@@ -171,7 +172,7 @@ impl Fields {
         let text = |b: &[u8]| {
             std::str::from_utf8(b)
                 .map(String::from)
-                .map_err(|_| "testo non valido")
+                .map_err(|_| tr("invalid text"))
         };
         self.all(field)?.into_iter().map(text).collect()
     }

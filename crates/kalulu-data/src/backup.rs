@@ -1,5 +1,6 @@
 //! Copia di tutto in un file solo. Legge anche le copie fatte da Meld.
 
+use kalulu_lang::{tr, trf};
 use crate::{Area, Data, meld};
 use rusqlite::Connection;
 use rusqlite::backup::Backup;
@@ -17,15 +18,15 @@ const MAX_SETTINGS: u64 = 10 << 20;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackupError {
-    #[error("file: {0}")]
+    #[error("{}", trf!("file: {}", _0))]
     Io(#[from] io::Error),
-    #[error("archivio: {0}")]
+    #[error("{}", trf!("storage: {}", _0))]
     Zip(#[from] zip::result::ZipError),
     #[error("dati: {0}")]
     Data(#[from] rusqlite::Error),
-    #[error("questo file non è una copia di Kalulu o di Meld")]
+    #[error("{}", tr("this file isn't a Kalulu or Meld backup"))]
     Unknown,
-    #[error("la copia è troppo grande")]
+    #[error("{}", tr("the backup is too large"))]
     TooLarge,
 }
 

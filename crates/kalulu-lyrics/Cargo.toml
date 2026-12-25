@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+kalulu-lang = { path = "../kalulu-lang" }
 base64 = "0.22"
 kakasi = "0.1"
 kalulu-data = { path = "../kalulu-data" }

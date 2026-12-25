@@ -1,6 +1,7 @@
 //! Le chiavi di un collegamento: ognuno mostra prima l'impronta della sua chiave e poi la chiave,
 //! così il codice di sei cifre che si confronta a occhio non si può forzare.
 
+use kalulu_lang::tr;
 use crate::wire::{Identity, VERSION};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -94,7 +95,7 @@ impl Pair {
     pub fn new() -> Self {
         let private = EphemeralPrivateKey::generate(&ECDH_P256, &SystemRandom::new())
             .expect("niente numeri casuali dal sistema");
-        let point = private.compute_public_key().expect("chiave non valida");
+        let point = private.compute_public_key().expect(tr("invalid key"));
         let public = [&SPKI, point.as_ref()].concat();
         Self { private, public }
     }
@@ -252,7 +253,7 @@ pub fn seal(key: &Key, kind: &str, seq: i64, text: &str) -> String {
             label(kind, seq),
             &mut data,
         )
-        .expect("messaggio troppo lungo");
+        .expect(tr("message too long"));
     encode(&[&nonce[..], &data].concat())
 }
 

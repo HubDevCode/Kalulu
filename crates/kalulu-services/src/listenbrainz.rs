@@ -1,5 +1,6 @@
 //! ListenBrainz e i siti compatibili, come Sonosphere.
 
+use kalulu_lang::tr;
 use crate::http::{Error, Kind, read};
 use crate::scrobble::Listen;
 use serde_json::json;
@@ -30,7 +31,7 @@ pub(crate) fn user(agent: &Agent, root: &str, token: &str) -> Result<String, Err
         .as_str()
         .filter(|n| !n.is_empty() && body["valid"] == true);
     name.map(Into::into)
-        .ok_or_else(|| Error::new(Kind::SignedOut, "il codice non è valido"))
+        .ok_or_else(|| Error::new(Kind::SignedOut, tr("the code isn't valid")))
 }
 
 /// `at` è quando è cominciato l'ascolto; senza, è quello che si sente adesso.

@@ -142,7 +142,7 @@ fn schermo_quadrato() {
     nav.invoke_go(Page::Search);
     phone.shot("risultati");
     catalog.set_typed("".into());
-    for (name, page) in [("coda", Page::Queue), ("equalizzatore", Page::Equalizer), ("podcast", Page::Podcasts), ("ascolti", Page::Stats), ("insieme", Page::Together), ("scaricati", Page::Downloads), ("cronologia", Page::History)] {
+    for (name, page) in [("coda", Page::Queue), ("equalizzatore", Page::Equalizer), ("podcast", Page::Podcasts), ("plays", Page::Stats), ("insieme", Page::Together), ("scaricati", Page::Downloads), ("cronologia", Page::History)] {
         nav.invoke_go(page);
         phone.shot(name);
     }
@@ -152,7 +152,7 @@ fn schermo_quadrato() {
     phone.window.dispatch_event(WindowEvent::PointerScrolled { position: Phone::at(s * 0.6, s * 0.4), delta_x: 0.0, delta_y: -260.0 });
     phone.shot("album-giu");
     nav.invoke_show(catalog.get_shelves().row_data(1).unwrap().items.row_data(1).unwrap());
-    phone.shot("artista");
+    phone.shot("artist");
     phone.tap(28.0, 50.0);
     assert!(nav.get_drawer());
     phone.shot("menu-laterale");

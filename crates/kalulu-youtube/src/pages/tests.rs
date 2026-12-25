@@ -286,8 +286,8 @@ fn espliciti_solo_con_il_segno() {
 
 #[test]
 fn risultato_migliore_senza_il_tipo() {
-    let card = json!({ "title": { "runs": [{ "text": "Nome" }] }, "onTap": { "watchEndpoint": { "videoId": "v" } },
-        "subtitle": { "runs": [plain("Lagu"), plain(" • "), linked("Artista", "UCa"), plain(" • "), plain("3:10")] } });
+    let card = json!({ "title": { "runs": [{ "text": "Name" }] }, "onTap": { "watchEndpoint": { "videoId": "v" } },
+        "subtitle": { "runs": [plain("Lagu"), plain(" • "), linked("Artist", "UCa"), plain(" • "), plain("3:10")] } });
     let Some(Item::Song(song)) = card_item(&card) else {
         panic!()
     };
@@ -298,7 +298,7 @@ fn risultato_migliore_senza_il_tipo() {
             song.album,
             song.duration
         ),
-        (1, "Artista", None, Some(190))
+        (1, "Artist", None, Some(190))
     );
 }
 

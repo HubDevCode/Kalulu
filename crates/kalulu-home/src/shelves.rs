@@ -1,5 +1,6 @@
 //! Le righe della home nell'ordine di Meld, senza ripetere due volte la stessa cosa.
 
+use kalulu_lang::tr;
 use crate::policy::*;
 use kalulu_youtube::pages::{Chip, Item, Section, Song};
 use serde::{Deserialize, Serialize};
@@ -25,20 +26,20 @@ pub struct Titles {
 }
 
 impl Titles {
-    pub fn italian() -> Self {
+    pub fn current() -> Self {
         Self {
-            speed_dial: "Accesso rapido".into(),
-            keep_listening: "Continua ad ascoltare".into(),
-            quick_picks: "Scelte rapide".into(),
-            forgotten_favorites: "Preferiti dimenticati".into(),
-            new_releases: "Nuove uscite".into(),
-            charts: "Video musicali più visti".into(),
-            album_charts: "§Album".into(),
-            editorial_playlists: "Playlist in primo piano".into(),
-            recap_playlists: "Playlist di recap".into(),
-            podcasts: "Podcast per te".into(),
-            moods: "Mood e generi".into(),
-            similar_to: "Simile a".into(),
+            speed_dial: tr("Quick access").into(),
+            keep_listening: tr("Keep listening").into(),
+            quick_picks: tr("Quick picks").into(),
+            forgotten_favorites: tr("Forgotten favorites").into(),
+            new_releases: tr("New releases").into(),
+            charts: tr("Most watched music videos").into(),
+            album_charts: tr("Albums").into(),
+            editorial_playlists: tr("Featured playlists").into(),
+            recap_playlists: tr("Recap playlists").into(),
+            podcasts: tr("Podcasts for you").into(),
+            moods: tr("Moods and genres").into(),
+            similar_to: tr("Similar to").into(),
         }
     }
 }
@@ -750,7 +751,7 @@ mod tests {
 
     #[test]
     fn ogni_cosa_una_volta_sola_e_nell_ordine_di_youtube() {
-        let titles = Titles::italian();
+        let titles = Titles::current();
         let sections = vec![
             section(
                 "Nuovi album",
@@ -810,7 +811,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            show(&content.shelves(&Titles::italian(), None)),
+            show(&content.shelves(&Titles::current(), None)),
             ["quick_picks: a d"]
         );
     }
@@ -828,7 +829,7 @@ mod tests {
         let mut shown = Visibility::default();
         shown.0.insert(visibility(&mix), false);
         shown.0.insert("forgotten_favorites".into(), false);
-        let titles = Titles::italian();
+        let titles = Titles::current();
         assert_eq!(
             show(&content.shelves(&titles, Some(&shown))),
             ["speed_dial: f1 d1"]
@@ -849,7 +850,7 @@ mod tests {
                 ..Default::default()
             },
             sections: vec![
-                section("Prima", "", songs("a")),
+                section("Earlier", "", songs("a")),
                 section("Seconda", "FEx", songs("z")),
             ],
             ..Default::default()
@@ -859,7 +860,7 @@ mod tests {
             chip_feeds: vec![feed],
             ..Default::default()
         };
-        let shelves = content.shelves(&Titles::italian(), None);
+        let shelves = content.shelves(&Titles::current(), None);
         assert_eq!(
             (shelves[0].style, shelves[0].header.as_deref()),
             (Style::Similar, Some("Muse"))

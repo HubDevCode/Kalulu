@@ -2,6 +2,7 @@
 //!
 //! Il modello (MIT, 166 MB) si scarica una volta sola, quando si accende la funzione. L'audio non esce mai dal computer.
 
+use kalulu_lang::tr;
 use kalulu_dj::Frame;
 use kalulu_player::Splitter;
 use ort::{session::Session, value::Tensor};
@@ -97,7 +98,7 @@ impl Model {
         file.sync_all()?;
         let found: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
         if found != SHA256 {
-            return Err(io::Error::other("il modello scaricato è rovinato"));
+            return Err(io::Error::other(tr("the downloaded model is damaged")));
         }
         Ok(())
     }
@@ -141,7 +142,7 @@ fn separate(session: &mut Session, mix: &[Frame], go: &dyn Fn() -> bool) -> Resu
         let result = session.run(ort::inputs!["mix" => input]).map_err(|e| e.to_string())?;
         let (_, stems) = result["stems"].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
         if stems.len() != 4 * 2 * SEGMENT {
-            return Err("il modello ha risposto in modo inatteso".into());
+            return Err(tr("the model answered unexpectedly").into());
         }
         for i in 0..piece.len() {
             // Finestra a triangolo: i pezzi si sovrappongono senza giunture.
@@ -177,9 +178,9 @@ fn runtime() -> Result<ort::environment::EnvironmentBuilder, String> {
 fn runtime() -> Result<ort::environment::EnvironmentBuilder, String> {
     let library = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("onnxruntime.dll");
     if !library.is_file() {
-        return Err("manca onnxruntime.dll accanto a Kalulu".into());
+        return Err(tr("onnxruntime.dll is missing next to Kalulu").into());
     }
-    ort::init_from(&library).map_err(|_| "manca Visual C++ Redistributable: si scarica gratis dal sito di Microsoft".into())
+    ort::init_from(&library).map_err(|_| tr("Visual C++ Redistributable is missing: it's a free download from Microsoft's site").into())
 }
 
 fn open(path: &Path) -> ort::Result<Session> {

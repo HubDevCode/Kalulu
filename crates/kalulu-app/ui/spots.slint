@@ -52,8 +52,8 @@ export global Spots {
         if id == "stats" { Nav.go(Page.stats); }
         if id == "library" { Nav.go(Page.library); }
         if id == "downloads" { Nav.go(Page.downloads); }
-        if id == "radio" { Nav.show({ kind: Kind.playlist, song: { id: "radio", title: "Radio", artist: "Una stazione per ogni momento", tint: #7a5af0, shade: #1d1040 } }); }
-        if id == "local" { Nav.show({ kind: Kind.playlist, song: { id: "local", title: "Musica sul " + Look.here, tint: #7a5af0, shade: #1d1040 } }); }
+        if id == "radio" { Nav.show({ kind: Kind.playlist, song: { id: "radio", title: @tr("Radio"), artist: @tr("A station for every moment"), tint: #7a5af0, shade: #1d1040 } }); }
+        if id == "local" { Nav.show({ kind: Kind.playlist, song: { id: "local", title: @tr("Music on your ") + Look.here, tint: #7a5af0, shade: #1d1040 } }); }
         if id == "sleep" { Nav.drawer = false; Nav.dialog = Dialog.sleep; }
         if id == "devices" { Nav.drawer = false; Nav.dialog = Dialog.devices; }
         if id == "import" { Nav.drawer = false; Nav.dialog = Dialog.import; }

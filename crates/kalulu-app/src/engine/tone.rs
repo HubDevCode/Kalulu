@@ -1,5 +1,6 @@
 //! Equalizzatore, velocità, tonalità e timer di spegnimento.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_player::equalizer::{FREQUENCIES, PRESETS as TONES};
 use kalulu_player::sleep::Until;
@@ -133,7 +134,7 @@ impl Engine {
         let until = match minutes {
             0 => {
                 self.player.cancel_sleep();
-                return self.toast("Timer spento");
+                return self.toast(tr("Timer off"));
             }
             -1 => Until::EndOfSong,
             i32::MIN..=-2 => Until::EndOfQueue,
@@ -141,18 +142,18 @@ impl Engine {
         };
         self.player.sleep(until, sound.get_sleep_fade());
         self.toast(&match minutes {
-            -1 => "La musica si ferma alla fine del brano".into(),
-            i32::MIN..=-2 => "La musica si ferma alla fine della coda".into(),
-            1 => "La musica si ferma tra un minuto".into(),
-            _ => format!("La musica si ferma tra {minutes} minuti"),
+            -1 => tr("Music stops at the end of the song").into(),
+            i32::MIN..=-2 => tr("Music stops at the end of the queue").into(),
+            1 => tr("Music stops in one minute").into(),
+            _ => trf!("Music stops in {minutes} minutes", minutes = minutes),
         });
     }
 
     pub(super) fn show_sleep(&self, app: &App, left: Option<Duration>) {
         let text = match (self.state.borrow().sleep, left) {
             (None, _) => String::new(),
-            (Some(Until::EndOfSong), _) => "fine brano".into(),
-            (Some(Until::EndOfQueue), None) => "fine coda".into(),
+            (Some(Until::EndOfSong), _) => tr("end of song").into(),
+            (Some(Until::EndOfQueue), None) => tr("end of queue").into(),
             (_, left) => clock(left.unwrap_or_default().as_secs()),
         };
         let sound = app.global::<Sound>();

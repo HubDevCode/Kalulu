@@ -1,5 +1,6 @@
 //! I font scelti da chi usa l'app: restano nella sua cartella e si caricano all'avvio.
 
+use kalulu_lang::tr;
 use sha2::{Digest, Sha256};
 use slint::fontique_012::{fontique, shared_collection};
 use std::path::{Path, PathBuf};
@@ -61,7 +62,7 @@ fn keep(name: &str, data: &[u8]) -> Result<PathBuf, String> {
 pub fn import(path: &Path) -> Result<PathBuf, String> {
     let size = path.metadata().map_err(|e| e.to_string())?.len();
     if size > MAX_BYTES {
-        return Err("il file è troppo grande".into());
+        return Err(tr("the file is too large").into());
     }
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     keep(&name, &std::fs::read(path).map_err(|e| e.to_string())?)
@@ -73,7 +74,7 @@ pub fn download(font: &Download) -> Result<Vec<PathBuf>, String> {
         let data = answer.body_mut().with_config().limit(MAX_BYTES).read_to_vec().map_err(|e| e.to_string())?;
         let found: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
         if found != *print {
-            return Err("il file scaricato non è quello atteso".into());
+            return Err(tr("the downloaded file isn't the expected one").into());
         }
         keep(&format!("{}-{}.ttf", font.name, &print[..8]), &data)
     };

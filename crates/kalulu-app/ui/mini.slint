@@ -67,7 +67,7 @@ export global Mini {
         Nav.dialog = Dialog.playlist;
     }
     public pure function play-label() -> string {
-        return root.guest ? (root.muted ? "Riattiva audio" : "Disattiva audio") : Player.playing ? "Pausa" : "Riproduci";
+        return root.guest ? (root.muted ? @tr("Unmute") : @tr("Mute")) : Player.playing ? @tr("Pause") : @tr("Play");
     }
     public pure function play-icon() -> image {
         return root.guest ? (root.muted ? @image-url("../assets/icons/volume-off.svg") : @image-url("../assets/icons/volume.svg"))
@@ -126,7 +126,7 @@ component Words inherits VerticalLayout {
     alignment: center;
     spacing: 2px;
     Marquee { text: Player.song.title; size: root.size; weight: root.weight; ink: Mini.ink; wait: root.wait; laps: 1; }
-    Marquee { text: Player.note != "" ? Player.note : Devices.elsewhere != "" ? "Su " + Devices.elsewhere : Player.song.artist; size: root.small; weight: 400; ink: Mini.ink.with-alpha(70%); wait: root.wait; laps: 1; }
+    Marquee { text: Player.note != "" ? Player.note : Devices.elsewhere != "" ? @tr("On ") + Devices.elsewhere : Player.song.artist; size: root.small; weight: 400; ink: Mini.ink.with-alpha(70%); wait: root.wait; laps: 1; }
 }
 
 // La copertina di Moderno e Vintage: mentre due brani si mescolano sfuma dall'uno all'altro, e se si
@@ -207,12 +207,12 @@ component Expressive inherits HorizontalLayout {
             width: self.preferred-width;
             spacing: 8px;
             // Dove lo spazio è poco resta il titolo: indietro si va trascinando.
-            if Mini.key-previous && !root.beside && !Look.square: SmallKey { label: "Indietro"; enabled: Mini.can-previous; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } }
+            if Mini.key-previous && !root.beside && !Look.square: SmallKey { label: @tr("Back"); enabled: Mini.can-previous; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } }
             if Mini.key-play && !root.beside: SmallKey { label: Mini.play-label(); strong: true; icon: Mini.play-icon(); clicked => { Mini.press-play(); } }
-            if Mini.key-next && !root.beside: SmallKey { label: "Avanti"; enabled: Mini.can-next; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } }
-            if Mini.key-add: SmallKey { label: "Aggiungi alla playlist"; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Mini.add-song(); } }
-            if Mini.key-follow: SmallKey { label: Mini.followed ? "Disiscriviti dall'artista" : "Iscriviti all'artista"; enabled: Mini.can-follow; icon: Mini.followed ? @image-url("../assets/icons/person-remove.svg") : @image-url("../assets/icons/person-add.svg"); clicked => { Mini.toggle-follow(); } }
-            if Mini.key-like: SmallKey { label: "Mi piace"; tint: Player.liked ? Mini.like-ink : Theme.primary; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+            if Mini.key-next && !root.beside: SmallKey { label: @tr("Next"); enabled: Mini.can-next; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } }
+            if Mini.key-add: SmallKey { label: @tr("Add to playlist"); icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Mini.add-song(); } }
+            if Mini.key-follow: SmallKey { label: Mini.followed ? @tr("Unfollow artist") : @tr("Follow artist"); enabled: Mini.can-follow; icon: Mini.followed ? @image-url("../assets/icons/person-remove.svg") : @image-url("../assets/icons/person-add.svg"); clicked => { Mini.toggle-follow(); } }
+            if Mini.key-like: SmallKey { label: @tr("Like"); tint: Player.liked ? Mini.like-ink : Theme.primary; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
         }
     }
 }
@@ -256,9 +256,9 @@ component Modern inherits HorizontalLayout {
     Rectangle { width: 12px; }
     HorizontalLayout {
         spacing: 4px;
-        if Mini.add: LineKey { label: "Aggiungi alla playlist"; tint: Mini.ink.with-alpha(70%); line: root.line; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Mini.add-song(); } }
-        if Mini.follow && Mini.can-follow: LineKey { label: Mini.followed ? "Disiscriviti dall'artista" : "Iscriviti all'artista"; tint: Mini.followed ? Theme.primary : Mini.ink.with-alpha(70%); line: Mini.followed ? Theme.primary.with-alpha(50%) : root.line; icon: Mini.followed ? @image-url("../assets/icons/person-remove.svg") : @image-url("../assets/icons/person-add.svg"); clicked => { Mini.toggle-follow(); } }
-        if Mini.like: LineKey { label: "Mi piace"; tint: Player.liked ? Mini.like-ink : Mini.ink.with-alpha(70%); line: root.line; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+        if Mini.add: LineKey { label: @tr("Add to playlist"); tint: Mini.ink.with-alpha(70%); line: root.line; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Mini.add-song(); } }
+        if Mini.follow && Mini.can-follow: LineKey { label: Mini.followed ? @tr("Unfollow artist") : @tr("Follow artist"); tint: Mini.followed ? Theme.primary : Mini.ink.with-alpha(70%); line: Mini.followed ? Theme.primary.with-alpha(50%) : root.line; icon: Mini.followed ? @image-url("../assets/icons/person-remove.svg") : @image-url("../assets/icons/person-add.svg"); clicked => { Mini.toggle-follow(); } }
+        if Mini.like: LineKey { label: @tr("Like"); tint: Player.liked ? Mini.like-ink : Mini.ink.with-alpha(70%); line: root.line; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
     }
 }
 
@@ -269,10 +269,10 @@ component Vintage inherits HorizontalLayout {
     VerticalLayout { alignment: center; Sleeve { width: 44px; height: 44px; border-radius: 8px; } }
     Rectangle { width: 12px; }
     Words { size: 14px; small: 12px; weight: 700; wait: 10000; }
-    if root.beside: VerticalLayout { alignment: center; Key { width: 40px; height: 40px; label: "Mi piace"; tint: Player.liked ? Mini.like-ink : Mini.ink; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
+    if root.beside: VerticalLayout { alignment: center; Key { width: 40px; height: 40px; label: @tr("Like"); tint: Player.liked ? Mini.like-ink : Mini.ink; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
     if !root.beside: VerticalLayout { alignment: center; Key { width: 40px; height: 40px; icon-size: 28px; label: Mini.play-label(); tint: Mini.ink; waiting: Player.waiting; icon: Mini.play-icon(); clicked => { Mini.press-play(); } } }
     if !root.beside: Rectangle { width: 8px; }
-    if !root.beside: VerticalLayout { alignment: center; Key { width: 40px; height: 40px; icon-size: 28px; label: "Avanti"; background: Theme.secondary-container; tint: Theme.on-secondary-container; enabled: Mini.can-next; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
+    if !root.beside: VerticalLayout { alignment: center; Key { width: 40px; height: 40px; icon-size: 28px; label: @tr("Next"); background: Theme.secondary-container; tint: Theme.on-secondary-container; enabled: Mini.can-next; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
 }
 
 // Sfondo e contenuto, senza gesti: la pastiglia in fondo, e la stessa mentre si apre nel player.

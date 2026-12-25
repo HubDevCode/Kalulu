@@ -2532,7 +2532,7 @@ mod tests {
             updated,
             volume: 0.5,
             revision: 1,
-            title: Some("Festa".into()),
+            title: Some("Party".into()),
         }
     }
 
@@ -2562,7 +2562,7 @@ mod tests {
             (s.player.now().position_ms, s.player.now().playing),
             (10_500, true)
         );
-        assert_eq!(s.player.now().title.as_deref(), Some("Festa"));
+        assert_eq!(s.player.now().title.as_deref(), Some("Party"));
         assert_eq!(s.notices(), [Notice::Joined]);
         assert_eq!(
             s.sent(),

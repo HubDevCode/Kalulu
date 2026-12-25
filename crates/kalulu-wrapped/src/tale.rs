@@ -1,9 +1,10 @@
 //! I conti dell'anno: da un elenco di ascolti a ciò che c'è da raccontare. Qui non si inventa niente: ciò
 //! che i dati non dicono resta vuoto e la sua scheda non c'è.
 
+use kalulu_lang::{mark, tr, trf};
 use std::collections::{HashMap, HashSet};
 
-pub const MONTHS: [&str; 12] = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+pub const MONTHS: [&str; 12] = [mark("January"), mark("February"), mark("March"), mark("April"), mark("May"), mark("June"), mark("July"), mark("August"), mark("September"), mark("October"), mark("November"), mark("December")];
 
 /// Con meno ascolti di così non si può dire che tipo di ascoltatore si è.
 const PERSONA_PLAYS: usize = 40;
@@ -118,27 +119,27 @@ impl Kind {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Moon => "Coniglio della Luna",
-            Self::Dawn => "Coniglio dell'Alba",
-            Self::Explorer => "Coniglio Esploratore",
-            Self::Heart => "Coniglio Innamorato",
-            Self::Loop => "Coniglio in Loop",
-            Self::Marathon => "Coniglio Maratoneta",
-            Self::Weekend => "Coniglio del Sabato",
-            Self::Records => "Coniglio dei Dischi",
+            Self::Moon => tr("Moon Rabbit"),
+            Self::Dawn => tr("Dawn Rabbit"),
+            Self::Explorer => tr("Explorer Rabbit"),
+            Self::Heart => tr("Lovestruck Rabbit"),
+            Self::Loop => tr("Loop Rabbit"),
+            Self::Marathon => tr("Marathon Rabbit"),
+            Self::Weekend => tr("Weekend Rabbit"),
+            Self::Records => tr("Record Rabbit"),
         }
     }
 
     pub fn motto(self) -> &'static str {
         match self {
-            Self::Moon => "Quando gli altri dormono, tu alzi il volume",
-            Self::Dawn => "La giornata comincia quando parte la musica",
-            Self::Explorer => "Sempre una tana nuova da scoprire",
-            Self::Heart => "Quando trovi qualcuno, non lo lasci più",
-            Self::Loop => "Ancora una volta. E poi un'altra",
-            Self::Marathon => "Un giorno senza musica? Quasi mai",
-            Self::Weekend => "La settimana è solo il conto alla rovescia",
-            Self::Records => "I dischi si ascoltano interi",
+            Self::Moon => tr("When everyone else sleeps, you turn it up"),
+            Self::Dawn => tr("The day starts when the music does"),
+            Self::Explorer => tr("Always a new burrow to explore"),
+            Self::Heart => tr("When you find someone, you never let go"),
+            Self::Loop => tr("One more time. And then another"),
+            Self::Marathon => tr("A day without music? Hardly ever"),
+            Self::Weekend => tr("The week is just the countdown"),
+            Self::Records => tr("Records are for playing whole"),
         }
     }
 }
@@ -220,17 +221,7 @@ fn low(name: &str) -> String {
 }
 
 /// `12.480`, come si scrive in italiano.
-pub fn thousands(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
-            out.push('.');
-        }
-        out.push(c);
-    }
-    out
-}
+pub use kalulu_lang::thousands;
 
 fn percent(part: f32) -> u32 {
     (part * 100.0).round() as u32
@@ -344,17 +335,17 @@ fn persona(diary: &Diary, tale: &Tale, artists: &[Sum]) -> Option<Persona> {
     // Quanto ognuna supera ciò che farebbe chiunque: vince la più marcata.
     let score = |value: f32, usual: f32, strong: f32| (value - usual) / (strong - usual);
     let scores = [
-        (Kind::Moon, score(night, 0.24, 0.5), format!("Il {}% dei tuoi ascolti è tra le 22 e le 5", percent(night))),
-        (Kind::Dawn, score(dawn, 0.2, 0.42), format!("Il {}% dei tuoi ascolti è tra le 5 e le 10", percent(dawn))),
-        (Kind::Explorer, score(variety, 0.2, 0.55), format!("{} artisti diversi in {} ascolti", thousands(tale.artist_count.into()), thousands(count as u64))),
-        (Kind::Heart, score(one, 0.14, 0.4), format!("{} si è preso il {}% del tuo tempo", artists.first().map_or("", |a| &a.name.name), percent(one))),
-        (Kind::Loop, score(average, 3.0, 12.0), format!("Ogni brano, in media, {} volte", format!("{average:.1}").replace('.', ","))),
-        (Kind::Marathon, if lived >= 21.0 { score(steady, 0.6, 0.95) } else { 0.0 }, format!("Musica in {} giorni su {}", active as u32, lived as u32)),
-        (Kind::Weekend, score(weekend, 0.33, 0.6), format!("Il {}% dei tuoi ascolti è di sabato o domenica", percent(weekend))),
-        (Kind::Records, score(records, 0.2, 0.6), format!("Il {}% delle volte resti sullo stesso disco", percent(records))),
+        (Kind::Moon, score(night, 0.24, 0.5), trf!("{}% of your plays are between 10 PM and 5 AM", percent(night))),
+        (Kind::Dawn, score(dawn, 0.2, 0.42), trf!("{}% of your plays are between 5 and 10 AM", percent(dawn))),
+        (Kind::Explorer, score(variety, 0.2, 0.55), trf!("{} different artists in {} plays", thousands(tale.artist_count.into()), thousands(count as u64))),
+        (Kind::Heart, score(one, 0.14, 0.4), trf!("{} took {}% of your time", artists.first().map_or("", |a| &a.name.name), percent(one))),
+        (Kind::Loop, score(average, 3.0, 12.0), trf!("Every song {} times on average", kalulu_lang::decimal(format!("{average:.1}")))),
+        (Kind::Marathon, if lived >= 21.0 { score(steady, 0.6, 0.95) } else { 0.0 }, trf!("Music on {} days out of {}", active as u32, lived as u32)),
+        (Kind::Weekend, score(weekend, 0.33, 0.6), trf!("{}% of your plays are on Saturday or Sunday", percent(weekend))),
+        (Kind::Records, score(records, 0.2, 0.6), trf!("{}% of the time you stay on the same record", percent(records))),
     ];
     let (kind, _, why) = scores.into_iter().reduce(|a, b| if b.1 > a.1 { b } else { a })?;
-    let traits = [("Notte", night), ("Varietà", variety), ("Fedeltà", five), ("Ripetizione", again), ("Costanza", steady.min(1.0))];
+    let traits = [(tr("Night"), night), (tr("Variety"), variety), (tr("Loyalty"), five), (tr("Repetition"), again), (tr("Consistency"), steady.min(1.0))];
     Some(Persona { kind, why, traits })
 }
 
@@ -450,11 +441,14 @@ impl Tale {
     /// `24 dicembre`.
     pub fn date(&self, day: u16) -> String {
         let (month, day) = month_day(self.year, day);
-        format!("{day} {}", MONTHS[month])
+        trf!("{month} {day}", month = tr(MONTHS[month]), day = day)
     }
 
     /// Col suo articolo: `l'8 marzo`, `il 24 dicembre`.
     pub fn the_date(&self, day: u16) -> String {
+        if kalulu_lang::chosen() != "it" {
+            return self.date(day);
+        }
         let n = month_day(self.year, day).1;
         format!("{}{}", if matches!(n, 8 | 11) { "l'" } else { "il " }, self.date(day))
     }
@@ -494,7 +488,7 @@ pub(crate) mod tests {
         assert_eq!((tale.minutes, tale.plays, tale.songs.len()), (3, 1, 1));
         assert!(tale.persona.is_none() && tale.quiz.is_none() && tale.fresh.is_none() && tale.back.is_none());
         assert_eq!((tale.record, tale.streak), (Some((40, 1)), Some((40, 40))));
-        assert_eq!(tale.the_date(40), "il 10 febbraio");
+        assert_eq!(tale.the_date(40), "February 10");
     }
 
     #[test]
@@ -503,7 +497,7 @@ pub(crate) mod tests {
         assert_eq!(day_of(2026, 12, 25), 358);
         // Il primo gennaio 2026 era giovedì, il primo gennaio 2024 lunedì.
         assert_eq!((weekday(2026, 0), weekday(2024, 0), weekday(2026, 358)), (3, 0, 4));
-        assert_eq!((thousands(999), thousands(38_412), thousands(1_000_000)), ("999".into(), "38.412".into(), "1.000.000".into()));
+        assert_eq!((thousands(999), thousands(38_412), thousands(1_000_000)), ("999".into(), "38,412".into(), "1,000,000".into()));
     }
 
     #[test]
@@ -522,7 +516,7 @@ pub(crate) mod tests {
         assert!(tale.race.iter().all(|r| r.sums.windows(2).all(|w| w[1] >= w[0])));
         let persona = tale.persona.unwrap();
         assert_eq!(persona.kind, Kind::Moon);
-        assert_eq!(persona.why, "Il 100% dei tuoi ascolti è tra le 22 e le 5");
+        assert_eq!(persona.why, "100% of your plays are between 10 PM and 5 AM");
         assert!(persona.traits.iter().all(|t| (0.0..=1.0).contains(&t.1)));
     }
 

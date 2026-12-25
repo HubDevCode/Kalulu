@@ -1,5 +1,6 @@
 //! Scrive in lettere latine i testi in altri alfabeti, senza rete.
 
+use kalulu_lang::tr;
 use crate::model::*;
 use pinyin::ToPinyin;
 use serde::{Deserialize, Serialize};
@@ -442,7 +443,7 @@ fn arabic(text: &str) -> String {
             '\u{64f}' => "u",
             '\u{650}' => "i",
             '\u{64b}' => "an",
-            '\u{64c}' => "un",
+            '\u{64c}' => tr("more"),
             '\u{64d}' => "in",
             '،' => ",",
             '؟' => "?",

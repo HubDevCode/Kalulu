@@ -1,5 +1,6 @@
 //! Ciò che sul telefono arriva da fuori: Indietro, link, permessi, comandi della notifica e delle cuffie.
 
+use kalulu_lang::tr;
 use super::*;
 use kalulu_phone::{ask, on};
 use serde_json::json;
@@ -44,9 +45,9 @@ pub(super) fn connect(app: &App) {
         let news = news.to_owned();
         on_screen(move |e| match news.as_str() {
             "microphone:ok" => e.recognize(),
-            "microphone:no" => e.toast("Senza il microfono non posso ascoltare"),
+            "microphone:no" => e.toast(tr("I can't listen without the microphone")),
             "music:ok" => e.reopen_local(),
-            "music:no" => e.toast("Senza permesso non vedo la musica del telefono"),
+            "music:no" => e.toast(tr("I can't see the music on your phone without permission")),
             _ => {}
         });
     });
@@ -58,7 +59,7 @@ thread_local!(static AWAKE: Cell<i32> = const { Cell::new(0) });
 /// Le scelte che toccano ad Android.
 pub(super) fn explain(phone: &accounts::Phone) {
     AWAKE.set(phone.awake);
-    let say = json!({ "stop": phone.stop_on_close, "like": phone.like_first, "bluetooth": phone.bluetooth, "mute": phone.pause_on_mute });
+    let say = json!({ "channel": tr("Now playing"), "stop": phone.stop_on_close, "like": phone.like_first, "bluetooth": phone.bluetooth, "mute": phone.pause_on_mute });
     ask("choices", &say.to_string());
     ask("icon", &phone.icon);
 }

@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+kalulu-lang = { path = "../kalulu-lang" }
 base64 = "0.22"
 fastrand = "2"
 if-addrs = "0.15"

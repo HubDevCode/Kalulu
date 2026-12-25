@@ -1,5 +1,6 @@
 //! Le scorciatoie da tastiera di Meld: dal tasto premuto a quello che va fatto.
 
+use kalulu_lang::mark;
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -89,43 +90,43 @@ pub enum Shortcut {
 /// Per la finestra che le elenca, divise per gruppo.
 pub const LIST: &[(&str, &[(&str, &str)])] = &[
     (
-        "Riproduzione",
+        mark("Playback"),
         &[
-            ("Spazio", "Suona o metti in pausa"),
-            ("N, Ctrl →", "Brano dopo"),
-            ("P, Ctrl ←", "Brano prima"),
-            ("→", "Avanti di qualche secondo"),
-            ("←", "Indietro di qualche secondo"),
-            ("0 – 9", "Vai a un decimo del brano"),
-            ("S", "Casuale"),
-            ("R", "Ripeti"),
+            (mark("Space"), mark("Play or pause")),
+            ("N, Ctrl →", mark("Next song")),
+            ("P, Ctrl ←", mark("Previous song")),
+            ("→", mark("Forward a few seconds")),
+            ("←", mark("Back a few seconds")),
+            ("0 – 9", mark("Jump to a tenth of the song")),
+            ("S", mark("Shuffle")),
+            ("R", mark("Repeat")),
         ],
     ),
     (
         "Volume",
-        &[("↑, +", "Alza"), ("↓, -", "Abbassa"), ("M", "Muto")],
+        &[("↑, +", mark("Up")), ("↓, -", mark("Down")), ("M", mark("Mute"))],
     ),
     (
-        "Vista",
+        mark("View"),
         &[
-            ("T", "Player grande"),
-            ("F", "Schermo intero"),
-            ("L", "Testo"),
-            ("Q", "Coda"),
+            ("T", mark("Large player")),
+            ("F", mark("Full screen")),
+            ("L", mark("Lyrics")),
+            ("Q", mark("Queue")),
             ("V", "Video"),
-            ("C", "Testo sul video"),
-            ("D", "Dispositivi"),
+            ("C", mark("Lyrics over the video")),
+            ("D", mark("Devices")),
         ],
     ),
     (
-        "Generali",
+        mark("General"),
         &[
-            ("Ctrl K, Ctrl F, /", "Cerca"),
-            ("Ctrl ,", "Impostazioni"),
-            ("Ctrl /, Ctrl `", "Scorciatoie"),
-            ("Ctrl Maiusc L", "Resoconti degli errori"),
-            ("F5", "Aggiorna"),
-            ("Esc", "Chiudi o torna indietro"),
+            ("Ctrl K, Ctrl F, /", mark("Search")),
+            ("Ctrl ,", mark("Settings")),
+            ("Ctrl /, Ctrl `", mark("Shortcuts")),
+            (mark("Ctrl Shift L"), mark("Error reports")),
+            ("F5", mark("Refresh")),
+            ("Esc", mark("Close or go back")),
         ],
     ),
 ];

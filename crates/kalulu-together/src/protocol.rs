@@ -1,5 +1,6 @@
 //! I messaggi scambiati con il server delle stanze.
 
+use kalulu_lang::tr;
 use crate::wire::{Fields, Writer};
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -214,14 +215,14 @@ impl Room {
         if good {
             Ok(self)
         } else {
-            Err("stanza non valida")
+            Err(tr("invalid room"))
         }
     }
 }
 
 fn check_numbers(position: i64, volume: f32, revision: i64) -> Decoded<()> {
     if position < 0 || !(0.0..=1.0).contains(&volume) || revision < 0 {
-        Err("valori fuori misura")
+        Err(tr("values out of range"))
     } else {
         Ok(())
     }
@@ -367,7 +368,7 @@ pub enum Message {
 fn decode(kind: &str, f: &Fields) -> Decoded<Message> {
     let need_token = |token: String| {
         if token.is_empty() {
-            Err("manca la sessione")
+            Err(tr("the session is missing"))
         } else {
             Ok(token)
         }
@@ -377,7 +378,7 @@ fn decode(kind: &str, f: &Fields) -> Decoded<Message> {
         "room_created" => {
             let (code, user) = (f.string(1)?, f.string(2)?);
             if code.is_empty() || user.is_empty() {
-                return Err("stanza non valida");
+                return Err(tr("invalid room"));
             }
             Message::Created {
                 code,
@@ -392,7 +393,7 @@ fn decode(kind: &str, f: &Fields) -> Decoded<Message> {
         "join_approved" => {
             let user = f.string(2)?;
             let room =
-                Room::read(&f.nested(4)?.ok_or("manca la stanza")?)?.check(&f.string(1)?, &user)?;
+                Room::read(&f.nested(4)?.ok_or(tr("the room is missing"))?)?.check(&f.string(1)?, &user)?;
             Message::Joined {
                 user,
                 token: need_token(f.string(3)?)?,
@@ -435,7 +436,7 @@ fn decode(kind: &str, f: &Fields) -> Decoded<Message> {
         "reconnected" => {
             let user = f.string(2)?;
             let room =
-                Room::read(&f.nested(3)?.ok_or("manca la stanza")?)?.check(&f.string(1)?, &user)?;
+                Room::read(&f.nested(3)?.ok_or(tr("the room is missing"))?)?.check(&f.string(1)?, &user)?;
             Message::Reconnected {
                 user,
                 room,
@@ -463,14 +464,14 @@ fn decode(kind: &str, f: &Fields) -> Decoded<Message> {
             message: f.string(2)?,
         },
         "buffer_wait" => Message::Other,
-        _ => return Err("messaggio sconosciuto"),
+        _ => return Err(tr("unknown message")),
     })
 }
 
 /// Il messaggio e il numero della richiesta a cui risponde.
 pub fn unpack(data: &[u8]) -> Decoded<(Message, i64)> {
     if data.len() > MAX_MESSAGE {
-        return Err("messaggio troppo grande");
+        return Err(tr("message too large"));
     }
     let envelope = Fields::read(data)?;
     let mut content = envelope.bytes(2)?.to_vec();
@@ -482,7 +483,7 @@ pub fn unpack(data: &[u8]) -> Decoded<(Message, i64)> {
             .map_err(|_| "messaggio rovinato")?;
     }
     if content.len() > MAX_CONTENT {
-        return Err("messaggio troppo grande");
+        return Err(tr("message too large"));
     }
     Ok((
         decode(&envelope.string(1)?, &Fields::read(&content)?)?,

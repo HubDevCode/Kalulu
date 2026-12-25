@@ -19,16 +19,16 @@ export component Tray inherits SystemTrayIcon {
     title: "Kalulu";
     tooltip: root.song == "" ? "Kalulu" : root.song;
     Menu {
-        MenuItem { title: root.song-label == "" ? "Nessun brano in ascolto" : root.song-label; enabled: root.song != ""; activated => { root.open(); } }
+        MenuItem { title: root.song-label == "" ? @tr("No song playing") : root.song-label; enabled: root.song != ""; activated => { root.open(); } }
         MenuSeparator { }
-        MenuItem { title: root.playing ? "Pausa" : "Riproduci"; enabled: root.song != ""; activated => { root.toggle(); } }
-        MenuItem { title: "Precedente"; enabled: root.song != ""; activated => { root.previous(); } }
-        MenuItem { title: "Successivo"; enabled: root.song != ""; activated => { root.next(); } }
-        MenuItem { title: "Mi piace"; checkable: true; checked <=> root.liked; enabled: root.song != ""; activated => { root.like(); } }
+        MenuItem { title: root.playing ? @tr("Pause") : @tr("Play"); enabled: root.song != ""; activated => { root.toggle(); } }
+        MenuItem { title: @tr("Previous"); enabled: root.song != ""; activated => { root.previous(); } }
+        MenuItem { title: @tr("Next"); enabled: root.song != ""; activated => { root.next(); } }
+        MenuItem { title: @tr("Like"); checkable: true; checked <=> root.liked; enabled: root.song != ""; activated => { root.like(); } }
         MenuSeparator { }
-        MenuItem { title: "Apri Kalulu"; activated => { root.open(); } }
-        MenuItem { title: "Impostazioni"; activated => { root.settings(); } }
+        MenuItem { title: @tr("Open Kalulu"); activated => { root.open(); } }
+        MenuItem { title: @tr("Settings"); activated => { root.settings(); } }
         MenuSeparator { }
-        MenuItem { title: "Esci da Kalulu"; activated => { root.quit(); } }
+        MenuItem { title: @tr("Quit Kalulu"); activated => { root.quit(); } }
     }
 }

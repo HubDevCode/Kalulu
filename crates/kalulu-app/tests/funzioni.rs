@@ -176,8 +176,8 @@ fn every_page_talks_to_the_engine() {
     player.invoke_skip(1);
     stage.rest(1000);
     nav.invoke_go(Page::Stats);
-    stage.shot("ascolti");
-    stage.wait("ascolti", 5, || app.global::<Stats>().get_plays() == "1");
-    stage.shot("ascolti");
+    stage.shot("plays");
+    stage.wait("plays", 5, || app.global::<Stats>().get_plays() == "1");
+    stage.shot("plays");
     kalulu_app::close();
 }

@@ -1,5 +1,6 @@
 //! DLNA e Sonos: comandi SOAP a una TV o a una cassa.
 
+use kalulu_lang::tr;
 use crate::session::{Media, Now, Session, ended_near, invalid, pause, restarted, volume_percent};
 use roxmltree::{Document, Node};
 use std::io::{self, Read};
@@ -84,7 +85,7 @@ pub fn local_url(text: &str) -> io::Result<Url> {
     if url.scheme() == "http" && url.username().is_empty() && url.password().is_none() && local {
         Ok(url)
     } else {
-        Err(invalid("indirizzo fuori dalla rete di casa"))
+        Err(invalid(tr("address outside the home network")))
     }
 }
 
@@ -170,14 +171,14 @@ impl Description {
         let xml = parse(xml)?;
         let device = named(xml.root(), "device")
             .next()
-            .ok_or_else(|| invalid("nessun apparecchio"))?;
+            .ok_or_else(|| invalid(tr("no device")))?;
         let maker = text(device, "manufacturer").unwrap_or_default();
         let sonos = maker.to_lowercase().contains("sonos");
         // Il nome di una Sonos è fatto di codici: chi l'ha comprata conosce quello della stanza.
         let name = text(device, "roomName")
             .filter(|_| sonos)
             .or_else(|| text(device, "friendlyName"))
-            .ok_or_else(|| invalid("apparecchio senza nome"))?;
+            .ok_or_else(|| invalid(tr("unnamed device")))?;
         let service = |kind: &str| -> io::Result<Option<Service>> {
             let found = named(xml.root(), "service").find_map(|s| {
                 let full = text(s, "serviceType").filter(|t| t.contains(kind))?;
@@ -194,7 +195,7 @@ impl Description {
             id: text(device, "UDN").unwrap_or_else(|| base.to_string()),
             name,
             sonos,
-            transport: service(":AVTransport:")?.ok_or_else(|| invalid("non suona musica"))?,
+            transport: service(":AVTransport:")?.ok_or_else(|| invalid(tr("it doesn't play music")))?,
             volume: service(":RenderingControl:")?,
         })
     }

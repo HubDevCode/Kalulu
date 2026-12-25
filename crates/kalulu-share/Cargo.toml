@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+kalulu-lang = { path = "../kalulu-lang" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 kalulu-player = { path = "../kalulu-player" }
 kalulu-wrapped = { path = "../kalulu-wrapped" }

@@ -1,5 +1,6 @@
 //! Righe della home ricavate da quello che si ascolta qui: mix, artisti simili, uscite nuove, album lasciati a metà.
 
+use kalulu_lang::{mark, tr, trf};
 use super::{Card, CardKind, Library, Shelf, Source, unique};
 use crate::api::Range;
 use crate::dates::{DAY, parse_iso};
@@ -173,7 +174,7 @@ impl Rows<'_> {
             cards.push(Card {
                 kind: CardKind::Mix,
                 id: "likes".into(),
-                name: UNPLAYED.into(),
+                name: tr(UNPLAYED).into(),
                 image: cover(&liked),
                 ..Default::default()
             });
@@ -210,7 +211,7 @@ impl Rows<'_> {
         shuffle(&mut tracks, (self.day(), ""));
         tracks.truncate(MIX_SIZE);
         Ok(Some(Mix {
-            title: UNPLAYED.into(),
+            title: tr(UNPLAYED).into(),
             image: cover(&tracks),
             tracks,
         }))
@@ -370,10 +371,10 @@ impl Rows<'_> {
     }
 }
 
-const UNPLAYED: &str = "Ti piacciono su Spotify, mai sentiti qui";
+const UNPLAYED: &str = mark("You like them on Spotify, never heard here");
 
 fn mix_title(artist: &str) -> String {
-    format!("Mix di {artist}")
+    trf!("{artist} mix", artist = artist)
 }
 
 fn cover(tracks: &[Track]) -> Option<String> {
@@ -672,10 +673,10 @@ mod tests {
                 .map(|(n, m)| (n.to_string(), m * 60_000))
                 .collect()
         };
-        let longer = minutes(&[("Sempre", 200), ("Adesso", 90), ("Una volta", 4), ("", 500)]);
+        let longer = minutes(&[("Always", 200), ("Now", 90), ("Una volta", 4), ("", 500)]);
         assert_eq!(
-            rank(&minutes(&[("Adesso", 60)]), &longer),
-            ["Adesso", "Sempre"]
+            rank(&minutes(&[("Now", 60)]), &longer),
+            ["Now", "Always"]
         );
         let nobody = Fake::default();
         assert!(
@@ -816,7 +817,7 @@ mod tests {
         }
         let memory = Memory::default();
         let shelf = s.shelf(&memory, Shelf::MIXES).unwrap();
-        assert_eq!(names(&shelf), ["Mix di Muse", "Mix di Gorillaz"]);
+        assert_eq!(names(&shelf), ["Muse mix", "Gorillaz mix"]);
         assert_eq!(shelf.cards[0].detail.as_deref(), Some("Radiohead"));
         let mix = Rows {
             facts: &s,

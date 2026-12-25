@@ -27,6 +27,8 @@ use slint::{Color, ComponentHandle, Model};
 
 fn blank() -> Result<App, slint::PlatformError> {
     let app = App::new()?;
+    // Senza una scelta Slint prenderebbe la lingua del sistema, e metà dei testi non sarebbe in inglese.
+    slint::select_bundled_translation("").ok();
     kalulu_share::own_fonts(fonts::folder());
     app.global::<Theme>().set_seeds(slint::ModelRc::new(slint::VecModel::from((0..theme::SEEDS.len()).map(|i| theme::seed(i as i32)).collect::<Vec<_>>())));
     let weak = app.as_weak();
@@ -98,7 +100,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             Ok(None) => return Ok(()),
             Ok(instance) => instance,
             Err(e) => {
-                eprintln!("copia unica: {e}");
+                eprintln!("single instance: {e}");
                 None
             }
         },
@@ -107,7 +109,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // I pulsanti «Ascolta su Kalulu» aprono questo programma.
     std::thread::spawn(|| {
         if let Err(e) = kalulu_desktop::register() {
-            eprintln!("link kalulu://: {e}");
+            eprintln!("kalulu:// links: {e}");
         }
     });
     let app = open()?;

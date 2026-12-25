@@ -6,6 +6,9 @@
     <!-- Trovare gli altri dispositivi nella rete di casa. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Aggiornare Kalulu da Kalulu. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Questi si chiedono solo quando servono. -->
@@ -206,6 +209,9 @@
             android:name=".Playing"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <receiver
+            android:name=".Install"
+            android:exported="false" />
         <provider
             android:name=".Shared"
             android:authorities="dev.kalulu.app.condivisi"

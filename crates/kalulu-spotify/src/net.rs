@@ -1,5 +1,6 @@
 //! Le richieste, separate da chi le manda: i test usano risposte finte.
 
+use kalulu_lang::tr;
 use std::time::Duration;
 
 pub struct Request {
@@ -88,8 +89,8 @@ fn short(error: &ureq::Error) -> String {
     match error {
         ureq::Error::Io(e) => e.kind().to_string(),
         ureq::Error::Timeout(_) => "tempo scaduto".into(),
-        ureq::Error::HostNotFound => "indirizzo non trovato".into(),
-        ureq::Error::BodyExceedsLimit(_) => "risposta troppo grande".into(),
-        _ => "connessione non riuscita".into(),
+        ureq::Error::HostNotFound => tr("address not found").into(),
+        ureq::Error::BodyExceedsLimit(_) => tr("answer too large").into(),
+        _ => tr("connection failed").into(),
     }
 }

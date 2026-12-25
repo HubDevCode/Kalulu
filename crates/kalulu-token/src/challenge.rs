@@ -1,5 +1,6 @@
 //! La sfida di YouTube letta dalla pagina di un video.
 
+use kalulu_lang::{tr, trf};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE};
 use regex::Regex;
@@ -123,7 +124,7 @@ pub fn read_page(page: &str) -> Option<(Value, String)> {
 pub fn interpreter_url(challenge: &Value) -> Read<String> {
     let url = challenge["interpreterUrl"]["privateDoNotAccessOrElseTrustedResourceUrlWrappedValue"]
         .as_str();
-    let url = url.ok_or("la sfida non ha un programma")?;
+    let url = url.ok_or(tr("the challenge has no program"))?;
     let url = if url.starts_with("//") {
         format!("https:{url}")
     } else {
@@ -132,7 +133,7 @@ pub fn interpreter_url(challenge: &Value) -> Read<String> {
     if INTERPRETER.is_match(&url) {
         Ok(url)
     } else {
-        Err("programma da un indirizzo sconosciuto".into())
+        Err(tr("program from an unknown address").into())
     }
 }
 
@@ -142,7 +143,7 @@ pub fn prepare(challenge: &Value, interpreter: &str) -> Read<Value> {
         challenge
             .get(name)
             .cloned()
-            .ok_or(format!("alla sfida manca {name}"))
+            .ok_or(trf!("the challenge is missing {name}", name = name))
     };
     let url =
         &challenge["interpreterUrl"]["privateDoNotAccessOrElseTrustedResourceUrlWrappedValue"];
@@ -163,7 +164,7 @@ pub fn js_bytes(bytes: &[u8]) -> String {
 
 /// La prova di integrità, pronta per JavaScript, e quanti secondi vale.
 pub fn integrity(answer: &str) -> Read<(String, u64)> {
-    let bad = || "risposta di integrità non valida".to_string();
+    let bad = || tr("invalid integrity answer").to_string();
     let data: Value = serde_json::from_str(answer).map_err(|_| bad())?;
     let count = data.as_array().map_or(0, Vec::len);
     let (Some(token), Some(seconds), true) =
@@ -183,7 +184,7 @@ pub fn token(list: &str) -> Read<String> {
     let bytes: Result<Vec<u8>, _> = list.split(',').map(str::parse).collect();
     bytes
         .map(|b| URL_SAFE.encode(b))
-        .map_err(|_| "token non valido".into())
+        .map_err(|_| tr("invalid token").into())
 }
 
 #[cfg(test)]

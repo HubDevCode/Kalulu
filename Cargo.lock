@@ -2940,6 +2940,7 @@ dependencies = [
  "kalulu-files",
  "kalulu-home",
  "kalulu-import",
+ "kalulu-lang",
  "kalulu-lyrics",
  "kalulu-phone",
  "kalulu-player",
@@ -2975,6 +2976,7 @@ version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "if-addrs",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-youtube",
  "mdns-sd",
@@ -2994,6 +2996,7 @@ dependencies = [
  "base64 0.22.1",
  "fastrand",
  "if-addrs",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-windows",
  "kalulu-youtube",
@@ -3014,6 +3017,7 @@ dependencies = [
  "kalulu-data",
  "kalulu-files",
  "kalulu-home",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-services",
  "kalulu-spotify",
@@ -3028,6 +3032,7 @@ dependencies = [
 name = "kalulu-data"
 version = "3.0.0"
 dependencies = [
+ "kalulu-lang",
  "kalulu-youtube",
  "roxmltree",
  "rusqlite",
@@ -3045,10 +3050,13 @@ version = "3.0.0"
 dependencies = [
  "inotify",
  "kalulu-data",
+ "kalulu-lang",
  "kalulu-windows",
  "regex",
+ "rustix 1.1.7",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.24",
  "ureq",
@@ -3072,6 +3080,7 @@ name = "kalulu-files"
 version = "3.0.0"
 dependencies = [
  "kalulu-data",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-windows",
  "kalulu-youtube",
@@ -3086,6 +3095,7 @@ name = "kalulu-home"
 version = "3.0.0"
 dependencies = [
  "kalulu-data",
+ "kalulu-lang",
  "kalulu-spotify",
  "kalulu-youtube",
  "serde",
@@ -3100,6 +3110,7 @@ dependencies = [
  "kalulu-core",
  "kalulu-data",
  "kalulu-files",
+ "kalulu-lang",
  "kalulu-youtube",
  "regex",
  "serde",
@@ -3111,12 +3122,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-lang"
+version = "3.0.0"
+
+[[package]]
 name = "kalulu-lyrics"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "kakasi",
  "kalulu-data",
+ "kalulu-lang",
  "kalulu-youtube",
  "pinyin",
  "regex",
@@ -3142,6 +3158,7 @@ version = "3.0.0"
 dependencies = [
  "bindgen 0.72.1",
  "kalulu-dj",
+ "kalulu-lang",
  "kalulu-windows",
  "kalulu-youtube",
  "pipewire",
@@ -3178,6 +3195,7 @@ dependencies = [
  "kalulu-files",
  "kalulu-home",
  "kalulu-import",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-youtube",
  "ring",
@@ -3196,6 +3214,7 @@ dependencies = [
  "getrandom 0.3.4",
  "httpdate",
  "kalulu-data",
+ "kalulu-lang",
  "kalulu-windows",
  "kalulu-youtube",
  "md-5",
@@ -3217,6 +3236,7 @@ name = "kalulu-share"
 version = "3.0.0"
 dependencies = [
  "image",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-wrapped",
  "qrcode",
@@ -3232,6 +3252,7 @@ name = "kalulu-spotify"
 version = "3.0.0"
 dependencies = [
  "kalulu-data",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-youtube",
  "regex",
@@ -3248,6 +3269,7 @@ name = "kalulu-stems"
 version = "3.0.0"
 dependencies = [
  "kalulu-dj",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-youtube",
  "ort",
@@ -3262,6 +3284,7 @@ version = "3.0.0"
 dependencies = [
  "flate2",
  "kalulu-data",
+ "kalulu-lang",
  "kalulu-player",
  "kalulu-youtube",
  "rustls",
@@ -3275,6 +3298,7 @@ version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "image",
+ "kalulu-lang",
  "kalulu-phone",
  "kalulu-youtube",
  "libloading 0.8.9",
@@ -3292,6 +3316,7 @@ version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "kalulu-data",
+ "kalulu-lang",
  "kalulu-spotify",
  "kalulu-youtube",
  "regex",
@@ -3317,6 +3342,7 @@ name = "kalulu-wrapped"
 version = "3.0.0"
 dependencies = [
  "image",
+ "kalulu-lang",
  "material-colors",
  "resvg",
  "ttf-parser",
@@ -3327,6 +3353,7 @@ name = "kalulu-youtube"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "kalulu-lang",
  "kalulu-windows",
  "regex",
  "rquickjs",

@@ -12,7 +12,7 @@ const PATH: &str = "/StatusNotifierWatcher";
 pub fn watch(changed: impl Fn(bool) + Send + 'static) {
     std::thread::spawn(move || {
         if let Err(e) = listen(&changed) {
-            eprintln!("icona di sistema: {e}");
+            eprintln!("tray icon: {e}");
         }
         // Senza bus non c'è neanche l'icona.
         changed(false);

@@ -809,7 +809,7 @@ pub(crate) mod tests {
             art.video.as_deref(),
             Some("https://mvod.itunes.apple.com/v/a360.m3u8")
         );
-        assert_eq!(find("Nessuno"), Ok(None));
+        assert_eq!(find("None"), Ok(None));
         let silent = Apple::new(Arc::new(Fake::default()), Data::in_memory().unwrap());
         let failed = silent.artist("Adele", (true, true), Size::Low, &locale());
         assert_eq!(failed, Err(Unavailable));

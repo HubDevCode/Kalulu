@@ -1,5 +1,6 @@
 //! Le modifiche alle playlist: si vedono subito, si mandano in ordine, e si annullano se Spotify dice di no.
 
+use kalulu_lang::tr;
 use super::{Info, Inner, Library, Source};
 use crate::api::Range;
 use crate::model::*;
@@ -112,7 +113,7 @@ impl Library {
         {
             answer
                 .send(Err(Error::Forbidden(
-                    "la lista non è ancora tutta qui".into(),
+                    tr("the list isn't all here yet").into(),
                 )))
                 .ok();
             return receiver;

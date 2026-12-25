@@ -1,5 +1,6 @@
 //! I resoconti degli errori gravi. Restano su questo computer: li manda chi ascolta, se vuole.
 
+use kalulu_lang::tr;
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -106,7 +107,7 @@ impl Crashes {
                 "{} {} / {}\n\n{info}\n\n{}",
                 std::env::consts::OS,
                 std::env::consts::ARCH,
-                thread.name().unwrap_or("senza nome"),
+                thread.name().unwrap_or(tr("unnamed")),
                 std::backtrace::Backtrace::force_capture()
             );
             this.save(version, &text).ok();

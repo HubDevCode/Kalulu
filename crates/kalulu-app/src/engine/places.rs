@@ -1,5 +1,6 @@
 //! Che cosa c'è dietro a una scheda: YouTube Music, questo computer o Spotify.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_spotify::library::{Card, CardKind, Info};
 use kalulu_spotify::model::{Entry, Track};
@@ -56,7 +57,7 @@ impl Reader {
             Place::Here(Found::Playlist(p)) if p.id == LOCAL => {
                 #[cfg(target_os = "android")]
                 if !pocket::allowed("music") {
-                    return Err("Kalulu può leggere la musica del telefono solo se glielo permetti".into());
+                    return Err(tr("Kalulu can only read the music on your phone if you allow it").into());
                 }
                 let files = kalulu_files::LocalFiles::new(self.data.clone(), self.covers.clone());
                 let songs = files.scan(&music_folders(), |_, _| true).map_err(|e| e.to_string())?;
@@ -74,7 +75,7 @@ impl Reader {
             Place::Track(track) => Ok(Contents { tracks: vec![track.clone()], ..Default::default() }),
             Place::Folder(id) => {
                 let items = self.library.playlists(Some(id)).load_all().map_err(mistake)?;
-                Ok(Contents { cards: vec![("Dentro la cartella".into(), items.iter().map(Card::from).collect())], ..Default::default() })
+                Ok(Contents { cards: vec![(tr("Inside the folder").into(), items.iter().map(Card::from).collect())], ..Default::default() })
             }
             Place::Spotify(source, card) => {
                 let open = self.library.open(source);
@@ -103,8 +104,8 @@ impl Reader {
                     songs,
                     card: Some(card),
                     cards: vec![
-                        row("§Album", info.albums.iter().map(Card::from).collect()),
-                        row("Artisti simili", info.related.iter().map(Card::from).collect()),
+                        row(tr("Albums"), info.albums.iter().map(Card::from).collect()),
+                        row(tr("Similar artists"), info.related.iter().map(Card::from).collect()),
                     ],
                     ..Default::default()
                 })
@@ -122,8 +123,8 @@ impl Reader {
             ..Default::default()
         };
         let mut related = vec![
-            row("Radio da quello che ascolti", played.into_iter().map(|s| s.song).collect()),
-            row("Radio dai preferiti dimenticati", self.data.forgotten_favorites().unwrap_or_default()),
+            row(tr("Radio from what you play"), played.into_iter().map(|s| s.song).collect()),
+            row(tr("Radio from forgotten favorites"), self.data.forgotten_favorites().unwrap_or_default()),
         ];
         match self.youtube.page("FEmusic_moods_and_genres", None) {
             Ok(mut page) => {
@@ -182,16 +183,16 @@ impl Engine {
 
     pub(super) fn card(&self, card: &Card) -> Item {
         let id = card_key(card);
-        let count = card.count.map(|n| if n == 1 { "1 brano".to_owned() } else { format!("{n} brani") });
+        let count = card.count.map(|n| if n == 1 { tr("1 song").to_owned() } else { trf!("{n} songs", n = n) });
         let (kind, name) = match card.kind {
-            CardKind::Album => (Kind::Album, "Album"),
-            CardKind::Artist => (Kind::Artist, "Artista"),
-            CardKind::Folder => (Kind::Playlist, "Cartella"),
-            CardKind::Mix => (Kind::Playlist, "Mix"),
+            CardKind::Album => (Kind::Album, tr("Album")),
+            CardKind::Artist => (Kind::Artist, tr("Artist")),
+            CardKind::Folder => (Kind::Playlist, tr("Folder")),
+            CardKind::Mix => (Kind::Playlist, tr("Mix")),
             CardKind::Playlist | CardKind::Liked => (Kind::Playlist, "Spotify"),
         };
         let note = join([Some(name.into()), card.detail.clone(), count.filter(|_| card.kind != CardKind::Folder)]);
-        let title = if card.kind == CardKind::Liked { "Preferiti di Spotify" } else { &card.name };
+        let title = if card.kind == CardKind::Liked { tr("Spotify favorites") } else { &card.name };
         let art = self.own_cover(&id).or_else(|| card.image.clone());
         if let Some(url) = &art {
             self.covers.borrow_mut().ask(url, SMALL, false);
@@ -237,7 +238,7 @@ impl Engine {
         work(
             move || reader.all_songs(&place),
             move |e, songs| match songs {
-                Ok(songs) if songs.is_empty() => e.toast("Su YouTube Music non lo trovo"),
+                Ok(songs) if songs.is_empty() => e.toast(tr("I can't find it on YouTube Music")),
                 Ok(songs) => done(e, songs),
                 Err(why) => e.toast(&why),
             },

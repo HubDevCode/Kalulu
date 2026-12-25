@@ -1,5 +1,6 @@
 //! Quanto e che cosa si ascolta.
 
+use kalulu_lang::tr;
 use super::*;
 use kalulu_data::Stats as Numbers;
 
@@ -96,7 +97,7 @@ impl Engine {
             stats.set_first_day(n.days.first().map(|d| short_day(&d.0)).unwrap_or_default().into());
             stats.set_last_day(n.days.last().map(|d| short_day(&d.0)).unwrap_or_default().into());
             let note = |plays: u32, ms: i64| -> SharedString {
-                format!("{plays} {} · {}", if plays == 1 { "ascolto" } else { "ascolti" }, lasting(ms)).into()
+                format!("{plays} {} · {}", if plays == 1 { tr("play") } else { tr("plays") }, lasting(ms)).into()
             };
             let top = n.songs.first().map_or(1, |s| s.heard_ms.max(1)) as f32;
             let songs = n.songs.iter().take(SHOWN).map(|s| {

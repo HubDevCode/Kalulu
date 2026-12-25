@@ -1,30 +1,31 @@
 //! Le voci del menu laterale e le icone in alto nella Home: quali ci sono le sceglie chi usa l'app.
 
+use kalulu_lang::{mark, tr};
 use super::*;
 use std::collections::BTreeMap;
 use crate::{Spot, SpotGroup, Spots};
 
 /// Id, nome e gruppo, nell'ordine in cui si vedono. Che icona hanno e dove portano sta in `spots.slint`.
 pub(super) const ALL: [(&str, &str, &str); 19] = [
-    ("home", "Home", "Scopri"),
-    ("search", "Cerca", "Scopri"),
-    ("radio", "Radio", "Scopri"),
-    ("podcasts", "§Podcast", "Scopri"),
-    ("queue", "Coda", "La tua musica"),
-    ("dj", "DJ Mixer", "La tua musica"),
-    ("equalizer", "Equalizzatore", "La tua musica"),
-    ("history", "Cronologia", "La tua musica"),
-    ("together", "Ascolta insieme", "La tua musica"),
-    ("stats", "I tuoi ascolti", "La tua musica"),
-    ("library", "Playlist e album", "Libreria"),
-    ("downloads", "Scaricati", "Libreria"),
-    ("local", if cfg!(target_os = "android") { "Sul telefono" } else { "Sul computer" }, "Libreria"),
-    ("sleep", "Timer di spegnimento", "Strumenti"),
-    ("devices", "Dispositivi", "Strumenti"),
-    ("visualizer", "Visualizer", "Strumenti"),
-    ("import", "Importa playlist", "Strumenti"),
-    ("settings", "Impostazioni", "Kalulu"),
-    ("services", "Servizi collegati", "Kalulu"),
+    ("home", mark("Home"), mark("Discover")),
+    ("search", mark("Search"), mark("Discover")),
+    ("radio", mark("Radio"), mark("Discover")),
+    ("podcasts", mark("Podcasts"), mark("Discover")),
+    ("queue", mark("Queue"), mark("Your music")),
+    ("dj", "DJ Mixer", mark("Your music")),
+    ("equalizer", mark("Equalizer"), mark("Your music")),
+    ("history", mark("History"), mark("Your music")),
+    ("together", mark("Listen together"), mark("Your music")),
+    ("stats", mark("Your listening"), mark("Your music")),
+    ("library", mark("Playlists and albums"), mark("Library")),
+    ("downloads", mark("Downloaded"), mark("Library")),
+    ("local", if cfg!(target_os = "android") { mark("On this phone") } else { mark("On this computer") }, mark("Library")),
+    ("sleep", mark("Sleep timer"), mark("Tools")),
+    ("devices", mark("Devices"), mark("Tools")),
+    ("visualizer", "Visualizer", mark("Tools")),
+    ("import", mark("Import playlists"), mark("Tools")),
+    ("settings", mark("Settings"), "Kalulu"),
+    ("services", mark("Connected services"), "Kalulu"),
 ];
 /// Nel menu ci sono solo se le si vuole.
 const OUT: [&str; 7] = ["stats", "sleep", "devices", "visualizer", "import", "settings", "services"];
@@ -43,7 +44,7 @@ pub(super) fn icons() -> Vec<String> {
 }
 
 fn spot(id: &str) -> Option<Spot> {
-    ALL.iter().find(|s| s.0 == id).map(|(id, text, _)| Spot { id: (*id).into(), text: (*text).into() })
+    ALL.iter().find(|s| s.0 == id).map(|(id, text, _)| Spot { id: (*id).into(), text: tr(text).into() })
 }
 
 /// Sceglie l'icona di un posto; `None` lo lascia vuoto. La stessa icona non sta in due posti.
@@ -62,9 +63,9 @@ pub(super) fn fill(app: &App, chosen: &Chosen, icons: &[String]) {
     let mut groups: Vec<(&str, Vec<Spot>)> = Vec::new();
     for (id, _, group) in ALL.iter().filter(|s| shown(chosen, s.0)) {
         let Some(spot) = spot(id) else { continue };
-        match groups.iter_mut().find(|g| g.0 == *group) {
+        match groups.iter_mut().find(|g| g.0 == tr(group)) {
             Some(g) => g.1.push(spot),
-            None => groups.push((group, vec![spot])),
+            None => groups.push((tr(group), vec![spot])),
         }
     }
     let spots = app.global::<Spots>();

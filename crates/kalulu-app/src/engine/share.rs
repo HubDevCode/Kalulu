@@ -1,5 +1,6 @@
 //! Condividere: le scelte, l'immagine da mandare, i posti dove mandarla e il passaggio al telefono.
 
+use kalulu_lang::{mark, tr, trf};
 use super::*;
 use super::reel::Reel;
 use kalulu_share::{self as studio, Style};
@@ -78,9 +79,9 @@ pub(super) fn connect(app: &App) {
         })
     });
     p.on_save(|| with(|e| if e.is_film() { e.save_film() } else { e.save_poster() }));
-    p.on_copy_image(|| with(|e| e.copy_poster("Immagine copiata")));
-    p.on_copy_text(|| with(|e| e.copy(&e.share_text(false), "Parole copiate")));
-    p.on_copy_link(|| with(|e| e.copy(&e.sharing.borrow().address, "Collegamento copiato")));
+    p.on_copy_image(|| with(|e| e.copy_poster(tr("Image copied"))));
+    p.on_copy_text(|| with(|e| e.copy(&e.share_text(false), tr("Lyrics copied"))));
+    p.on_copy_link(|| with(|e| e.copy(&e.sharing.borrow().address, tr("Link copied"))));
     p.on_send(|to| with(|e| e.send_to(to)));
     p.on_to_phone(|| with(|e| if e.is_film() { e.film_to_phone() } else { e.to_phone() }));
     p.on_from_here(|| with(|e| e.start_from_here()));
@@ -193,8 +194,8 @@ fn secret() -> String {
 const PAGE: &str = "<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Kalulu</title>\
 <style>body{margin:0;background:#141218;color:#e6e0e9;font:16px sans-serif;text-align:center}img,video{max-width:92vw;max-height:76vh;border-radius:20px;margin:20px auto 12px;display:block}\
 a{display:inline-block;margin:8px;padding:14px 26px;border-radius:28px;background:#d0bcff;color:#381e72;font-weight:700;text-decoration:none}</style>";
-const PAGE_PICTURE: &str = "<img src='immagine.png' alt='Da condividere'><a href='immagine.png' download='kalulu.png'>Salva l'immagine</a><p>Poi scegli l'immagine dalla galleria quando crei la storia.</p>";
-const PAGE_FILM: &str = "<video src='video.mp4' controls playsinline loop></video><a href='video.mp4' download='kalulu.mp4'>Salva il video</a><p>Poi scegli il video dalla galleria quando crei la storia.</p>";
+const PAGE_PICTURE: &str = mark("<img src='immagine.png' alt='To share'><a href='immagine.png' download='kalulu.png'>Save the image</a><p>Then pick the image from your gallery when you create the story.</p>");
+const PAGE_FILM: &str = mark("<video src='video.mp4' controls playsinline loop></video><a href='video.mp4' download='kalulu.mp4'>Save the video</a><p>Then pick the video from your gallery when you create the story.</p>");
 
 /// Il pezzo chiesto con `Range: bytes=da-a`: i telefoni i video li leggono così.
 fn range(line: &str, length: usize) -> Option<(usize, usize)> {
@@ -218,7 +219,7 @@ fn answer(stream: TcpStream, key: &str, gift: &Mutex<Gift>) -> std::io::Result<(
     let path = line.strip_prefix("GET ").and_then(|l| l.split(' ').next()).unwrap_or_default();
     let (status, kind, part, body) = {
         let gift = gift.lock().unwrap();
-        let (file, kind, page) = if gift.film { ("/video.mp4", "video/mp4", PAGE_FILM) } else { ("/immagine.png", "image/png", PAGE_PICTURE) };
+        let (file, kind, page) = if gift.film { ("/video.mp4", "video/mp4", tr(PAGE_FILM)) } else { ("/immagine.png", "image/png", tr(PAGE_PICTURE)) };
         match path.strip_prefix('/').and_then(|p| p.strip_prefix(key)) {
             Some("/") => ("200 OK", "text/html; charset=utf-8", String::new(), format!("{PAGE}{page}").into_bytes()),
             Some(name) if name == file => match asked.iter().find_map(|l| range(l, gift.data.len())) {
@@ -341,18 +342,23 @@ fn shown_style(s: &Style, icon: &str) -> PosterStyle {
     }
 }
 
+/// Riscrive i nomi degli stili nella lingua scelta.
+pub(super) fn name_choices(app: &App) {
+    fill(&app.global::<Poster>());
+}
+
 /// Gli elenchi tra cui si sceglie, che non dipendono dal brano.
 fn fill(p: &Poster) {
-    let names = |all: &[&str]| list(all.iter().map(|n| (*n).into()).collect());
+    let names = |all: &[&'static str]| list(all.iter().map(|n| tr(n).into()).collect());
     p.set_formats(names(&studio::FORMATS));
     p.set_backs(names(&studio::BACKS));
     p.set_film_backs(names(&studio::FILM_BACKS));
     p.set_moods(names(&studio::MOODS));
     p.set_places(names(&studio::PLACES));
-    p.set_fonts(list(studio::families().iter().map(|f| f.0.into()).collect()));
+    p.set_fonts(list(studio::families().iter().map(|f| tr(f.0).into()).collect()));
     p.set_icons(list(studio::ICONS.iter().map(|i| studio::icon(i.0)).map(|i| Image::from_rgba8(SharedPixelBuffer::clone_from_slice(i.as_raw(), i.width(), i.height()))).collect()));
     p.set_seeds(list(studio::SEEDS.iter().filter_map(|(_, code)| Some(swatch(studio::parse(code)?))).collect()));
-    let kind = |name: &str| PosterKind { name: name.into(), ready: true, ..Default::default() };
+    let kind = |name: &'static str| PosterKind { name: tr(name).into(), ready: true, ..Default::default() };
     p.set_pages(list(studio::PAGES.iter().map(|k| PosterKind { back: k.back, align: k.align, cover: k.cover, sized: k.sized, ..kind(k.name) }).collect()));
     p.set_films(list(studio::FILMS.iter().map(|k| PosterKind { back: k.back, align: true, sized: k.sized, ready: k.need == studio::Need::Nothing, ..kind(k.name) }).collect()));
 }
@@ -680,7 +686,7 @@ impl Engine {
             move || draw(REAL),
             |e, picture| match picture {
                 Some(picture) => done(e, picture),
-                None => e.toast("Non riesco a fare l'immagine"),
+                None => e.toast(tr("Couldn't make the image")),
             },
         );
     }
@@ -690,12 +696,12 @@ impl Engine {
         self.real_poster(move |_, picture| {
             work(
                 move || {
-                    let path = crate::FileDialog::new().set_title("Salva l'immagine").set_file_name(name).save_file()?;
+                    let path = crate::FileDialog::new().set_title(tr("Save the image")).set_file_name(name).save_file()?;
                     Some(std::fs::write(&path, png(&picture)).map_err(|e| e.to_string()).and_then(|()| crate::deliver(&path)))
                 },
                 |e, saved| match saved {
-                    Some(Ok(())) => e.toast("Immagine salvata"),
-                    Some(Err(why)) => e.toast(&format!("Non riesco a salvarla: {why}")),
+                    Some(Ok(())) => e.toast(tr("Image saved")),
+                    Some(Err(why)) => e.toast(&trf!("Couldn't save it: {why}", why = why)),
                     None => {}
                 },
             );
@@ -707,7 +713,7 @@ impl Engine {
             work(
                 move || copy_picture(&png(&picture)),
                 move |e, copied| {
-                    let failed = if cfg!(windows) { "Un altro programma sta usando gli appunti: riprova, o salvala" } else { "Per copiare le immagini serve wl-copy o xclip: intanto puoi salvarla" };
+                    let failed = if cfg!(windows) { tr("Another program is using the clipboard: try again, or save it") } else { tr("Copying images needs wl-copy or xclip: you can save it meanwhile") };
                     e.toast(if copied { text } else { failed });
                 },
             );
@@ -729,10 +735,10 @@ impl Engine {
         let address = destination(to, &self.share_text(false), &self.sharing.borrow().address);
         if to == 0 {
             // Instagram non accetta immagini da fuori: si copia e la si incolla nel nuovo post.
-            self.copy_poster("Immagine copiata: incollala nel nuovo post");
+            self.copy_poster(tr("Image copied: paste it into the new post"));
         }
         if !open_outside(&address) {
-            self.copy(&self.share_text(true), "Non riesco ad aprire il browser: testo copiato");
+            self.copy(&self.share_text(true), tr("Couldn't open the browser: text copied"));
         }
     }
 
@@ -752,7 +758,7 @@ impl Engine {
 
     /// Apre il passaggio nella rete di casa e mostra il codice da inquadrare.
     pub(super) fn pass_to_phone(&self, gift: Gift) {
-        let Some(ip) = own_address() else { return self.toast("Il computer non è in rete: salvalo e mandalo al telefono") };
+        let Some(ip) = own_address() else { return self.toast(tr("The computer isn't on a network: save it and send it to your phone")) };
         match open_phone(ip, gift) {
             Ok((address, phone)) => {
                 self.sharing.borrow_mut().phone = Some(phone);
@@ -763,7 +769,7 @@ impl Engine {
                     p.set_sending(true);
                 });
             }
-            Err(why) => self.toast(&format!("Non riesco ad aprire il passaggio al telefono: {why}")),
+            Err(why) => self.toast(&trf!("Couldn't start the transfer to your phone: {why}", why = why)),
         }
     }
 }
@@ -819,7 +825,7 @@ mod tests {
     fn guests_are_named_once() {
         assert_eq!(short_title("Get Lucky (feat. Pharrell Williams)", "Daft Punk, Pharrell Williams"), "Get Lucky");
         assert_eq!(short_title("Get Lucky (feat. Pharrell Williams)", "Daft Punk"), "Get Lucky (feat. Pharrell Williams)");
-        assert_eq!(short_title("Luci", "A, B"), "Luci");
+        assert_eq!(short_title("Lights", "A, B"), "Lights");
     }
 
     #[test]

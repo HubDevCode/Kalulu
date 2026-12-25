@@ -1,5 +1,6 @@
 //! Il video da condividere: cerca il filmato, il testo e il pezzo di musica, ne mostra l'anteprima viva e lo scrive.
 
+use kalulu_lang::{tr, trf};
 use super::share::Gift;
 use super::*;
 use kalulu_share::{self as studio, Clip, Film, Job, Need, Progress, Pulse, Style, Sung};
@@ -85,10 +86,10 @@ impl Reel {
     /// Perché mancano degli stili.
     fn note(&self) -> &'static str {
         match (&self.clip, &self.sung) {
-            (None, _) | (_, None) => "Cerco il filmato e il testo del brano…",
-            (Some(None), Some(s)) if s.is_empty() => "Per questo brano non ho trovato né un filmato né il testo a tempo: Canvas, Cornice, Testo e Parole qui non si possono fare.",
-            (Some(None), _) => "Per questo brano non ho trovato un filmato: Canvas e Cornice qui non si possono fare.",
-            (_, Some(s)) if s.is_empty() => "Per questo brano non ho trovato il testo a tempo: Testo e Parole qui non si possono fare.",
+            (None, _) | (_, None) => tr("Looking for the song's clip and lyrics…"),
+            (Some(None), Some(s)) if s.is_empty() => tr("I found neither a clip nor timed lyrics for this song: Canvas, Frame, Lyrics and Words can't be made here."),
+            (Some(None), _) => tr("I found no clip for this song: Canvas and Frame can't be made here."),
+            (_, Some(s)) if s.is_empty() => tr("I found no timed lyrics for this song: Lyrics and Words can't be made here."),
             _ => "",
         }
     }
@@ -384,7 +385,7 @@ impl Engine {
                             e.show_film();
                         }
                     }
-                    Err(why) => e.toast(&format!("Non riesco a prendere la musica di questo pezzo: {why}")),
+                    Err(why) => e.toast(&trf!("Couldn't get the music for this clip: {why}", why = why)),
                 }
             },
         );
@@ -464,7 +465,7 @@ impl Engine {
                         done(e, path);
                     }
                     Ok(None) => {}
-                    Err(why) => e.toast(&format!("Non riesco a fare il video: {why}")),
+                    Err(why) => e.toast(&trf!("Couldn't make the video: {why}", why = why)),
                 }
                 if e.is_film() {
                     e.show_film();
@@ -478,12 +479,12 @@ impl Engine {
         self.make_film(move |_, film| {
             work(
                 move || {
-                    let path = crate::FileDialog::new().set_title("Salva il video").set_file_name(name).save_file()?;
+                    let path = crate::FileDialog::new().set_title(tr("Save the video")).set_file_name(name).save_file()?;
                     Some(std::fs::copy(&film, &path).map_err(|e| e.to_string()).and_then(|_| crate::deliver(&path)))
                 },
                 |e, saved| match saved {
-                    Some(Ok(())) => e.toast("Video salvato"),
-                    Some(Err(why)) => e.toast(&format!("Non riesco a salvarlo: {why}")),
+                    Some(Ok(())) => e.toast(tr("Video saved")),
+                    Some(Err(why)) => e.toast(&trf!("Couldn't save it: {why}", why = why)),
                     None => {}
                 },
             );
@@ -498,7 +499,7 @@ impl Engine {
             }
             match std::fs::read(&film) {
                 Ok(data) => e.pass_to_phone(Gift { data, film: true }),
-                Err(why) => e.toast(&format!("Non trovo più il video: {why}")),
+                Err(why) => e.toast(&trf!("I can't find the video anymore: {why}", why = why)),
             }
         });
     }
@@ -522,9 +523,9 @@ mod tests {
     fn what_is_missing_is_said() {
         let mut reel = Reel::default();
         assert!(reel.allows(Need::Nothing) && !reel.allows(Need::Clip) && !reel.allows(Need::Words));
-        assert!(reel.note().starts_with("Cerco"));
+        assert!(reel.note().starts_with("Looking"));
         (reel.clip, reel.sung) = (Some(None), Some(vec![Sung::default()]));
-        assert!(reel.allows(Need::Words) && !reel.allows(Need::Clip) && reel.note().contains("filmato"));
+        assert!(reel.allows(Need::Words) && !reel.allows(Need::Clip) && reel.note().contains("clip"));
         reel.clip = Some(Some(Clip("canvas.mp4".into())));
         assert!(reel.allows(Need::Clip) && reel.note().is_empty());
     }

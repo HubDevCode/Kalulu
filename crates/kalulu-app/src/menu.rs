@@ -1,5 +1,6 @@
 //! Le voci del menu coi tre puntini, nell'ordine di Meld: le azioni grandi e poi i gruppi.
 
+use kalulu_lang::tr;
 use crate::{About, Action, Kind, MenuEntry, MenuGroup};
 use slint::{ModelRc, VecModel};
 
@@ -26,34 +27,34 @@ pub fn build(asked: &Asked) -> (Vec<MenuEntry>, Vec<Vec<MenuEntry>>) {
     let (song, artist) = (*kind == Kind::Song, *kind == Kind::Artist);
     let when = |on: bool, e: MenuEntry| on.then_some(e);
     let tiles = [
-        when(song, entry(0, "Avvia radio", Action::Radio)),
-        when(!song, entry(3, "Casuale", Action::Shuffle)),
-        when(!artist, entry(1, "Aggiungi a playlist", Action::Add)),
-        when(!about.own, entry(2, "Condividi", Action::Share)),
+        when(song, entry(0, tr("Start radio"), Action::Radio)),
+        when(!song, entry(3, tr("Shuffle"), Action::Shuffle)),
+        when(!artist, entry(1, tr("Add to playlist"), Action::Add)),
+        when(!about.own, entry(2, tr("Share"), Action::Share)),
     ];
-    let queue = [when(!artist && !player, entry(4, "Riproduci dopo", Action::PlayNext)), when(!artist && !player, entry(5, "Aggiungi alla coda", Action::Enqueue))];
-    let removal = [when(about.inside, entry(6, "Rimuovi dalla playlist", Action::Remove))];
-    let download = if about.downloaded { entry(12, "Rimuovi il download", Action::Download) } else { entry(11, "Scarica", Action::Download) };
-    let hide = if *library { "Nascondi dalla libreria" } else { "Nascondi dalla home" };
+    let queue = [when(!artist && !player, entry(4, tr("Play next"), Action::PlayNext)), when(!artist && !player, entry(5, tr("Add to queue"), Action::Enqueue))];
+    let removal = [when(about.inside, entry(6, tr("Remove from playlist"), Action::Remove))];
+    let download = if about.downloaded { entry(12, tr("Remove download"), Action::Download) } else { entry(11, tr("Download"), Action::Download) };
+    let hide = if *library { tr("Hide from library") } else { tr("Hide from home") };
     let shelf = [
-        when(true, entry(7, if about.pinned { "Togli dall'accesso rapido" } else { "Fissa nell'accesso rapido" }, Action::Pin)),
-        when(about.episode, entry(8, if about.later { "Rimuovi dagli episodi salvati" } else { "Salva episodio" }, Action::Later)),
-        when(about.episode, entry(12, if about.played { "Segna come non riprodotto" } else { "Segna come riprodotto" }, Action::Played)),
-        when(song && about.can_save, entry(8, if about.saved { "Togli dalla libreria" } else { "Aggiungi alla libreria" }, Action::Save)),
+        when(true, entry(7, if about.pinned { tr("Remove from quick access") } else { tr("Pin to quick access") }, Action::Pin)),
+        when(about.episode, entry(8, if about.later { tr("Remove from saved episodes") } else { tr("Save episode") }, Action::Later)),
+        when(about.episode, entry(12, if about.played { tr("Mark as unplayed") } else { tr("Mark as played") }, Action::Played)),
+        when(song && about.can_save, entry(8, if about.saved { tr("Remove from library") } else { tr("Add to library") }, Action::Save)),
         when(!artist, download),
         when(!song, entry(16, hide, Action::Hide)),
-        when(song && !about.episode, noted(9, "Non mi piace", "Non te lo consiglio più", Action::BlockSong)),
-        when(about.has_artist || artist, noted(10, "Blocca l'artista", "Non compare più tra i consigli", Action::BlockArtist)),
+        when(song && !about.episode, noted(9, tr("Don't like"), tr("I won't recommend it again"), Action::BlockSong)),
+        when(about.has_artist || artist, noted(10, tr("Block artist"), tr("Won't show up in recommendations anymore"), Action::BlockArtist)),
     ];
-    let places = [when(about.has_artist, entry(13, "Mostra artista", Action::Artist)), when(about.has_album, entry(14, "Mostra album", Action::Album)), when(about.has_podcast, entry(27, "Vedi podcast", Action::Podcast))];
-    let details = [when(song, noted(15, "Dettagli", "Qualità, file e codice del brano", Action::Details))];
+    let places = [when(about.has_artist, entry(13, tr("Go to artist"), Action::Artist)), when(about.has_album, entry(14, tr("Go to album"), Action::Album)), when(about.has_podcast, entry(27, tr("Go to podcast"), Action::Podcast))];
+    let details = [when(song, noted(15, tr("Details"), tr("Quality, file and song code"), Action::Details))];
     let list = [
-        when(about.own || artist, entry(18, if artist { "Cambia nome" } else { "Rinomina la playlist" }, Action::Rename)),
-        when(about.convertible, entry(1, "Copia tra le tue playlist", Action::Convert)),
-        when(*kind == Kind::Playlist, entry(17, "Esporta in un file", Action::Export)),
-        when(about.can_cover, entry(25, "Cambia copertina", Action::Cover)),
-        when(about.covered, entry(26, "Rimetti la copertina originale", Action::Uncover)),
-        when(about.own, entry(19, "Elimina la playlist", Action::Delete)),
+        when(about.own || artist, entry(18, if artist { tr("Rename") } else { tr("Rename playlist") }, Action::Rename)),
+        when(about.convertible, entry(1, tr("Copy to your playlists"), Action::Convert)),
+        when(*kind == Kind::Playlist, entry(17, tr("Export to a file"), Action::Export)),
+        when(about.can_cover, entry(25, tr("Change cover"), Action::Cover)),
+        when(about.covered, entry(26, tr("Restore the original cover"), Action::Uncover)),
+        when(about.own, entry(19, tr("Delete playlist"), Action::Delete)),
     ];
     let mut groups: Vec<Vec<Option<MenuEntry>>> = if *player {
         // Nel player artista e album vengono prima, il suono per ultimo.
@@ -62,12 +63,12 @@ pub fn build(asked: &Asked) -> (Vec<MenuEntry>, Vec<Vec<MenuEntry>>) {
             first,
             removal.into(),
             shelf.into(),
-            vec![Some(noted(20, "Ascolta insieme", "La stessa musica con chi vuoi", Action::Together))],
+            vec![Some(noted(20, tr("Listen together"), tr("The same music with anyone you like"), Action::Together))],
             vec![
-                Some(entry(21, "Equalizzatore", Action::Equalizer)),
+                Some(entry(21, tr("Equalizer"), Action::Equalizer)),
                 Some(entry(24, "Visualizer", Action::Visualizer)),
-                Some(entry(22, "Velocità e tonalità", Action::Tempo)),
-                Some(entry(23, "Timer di spegnimento", Action::Sleep)),
+                Some(entry(22, tr("Speed and pitch"), Action::Tempo)),
+                Some(entry(23, tr("Sleep timer"), Action::Sleep)),
             ],
         ]
     } else {

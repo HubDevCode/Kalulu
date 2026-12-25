@@ -1,3 +1,4 @@
+import { UpdateCard } from "update.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look } from "theme.slint";
 import { Player } from "state.slint";
@@ -128,6 +129,7 @@ export global Prefs {
         @image-url("../assets/icons/spotify.svg"),
         @image-url("../assets/icons/discord.svg"),
         @image-url("../assets/icons/lastfm.svg"),
+        @image-url("../assets/icons/sponsor.svg"),
     ];
 }
 
@@ -159,7 +161,7 @@ component LyricsPreview inherits Rectangle {
     lines := VerticalLayout {
         padding: 20px;
         spacing: 14px;
-        for text[i] in ["Conto i passi sulla strada", "e la notte mi risponde", "Resta ancora un altro giro"]: Text {
+        for text[i] in [@tr("I count my steps along the road"), @tr("and the night answers me"), @tr("Stay for just one more spin")]: Text {
             text: text;
             font-size: Lyrics.size * 1px;
             font-weight: 700;
@@ -178,8 +180,8 @@ component TranslatorModels inherits VerticalLayout {
     spacing: 12px;
     if Translator.engine == 3: HorizontalLayout {
         spacing: 8px;
-        Field { hint: "Modello"; text <=> Translator.model; accepted => { Translator.changed-options(); } }
-        VerticalLayout { alignment: center; Button { text: "Elenco"; icon: @image-url("../assets/icons/search.svg"); clicked => { Translator.find-models(); } } }
+        Field { hint: @tr("Model"); text <=> Translator.model; accepted => { Translator.changed-options(); } }
+        VerticalLayout { alignment: center; Button { text: @tr("List"); icon: @image-url("../assets/icons/search.svg"); clicked => { Translator.find-models(); } } }
     }
     if Translator.engine == 3 && Translator.models.length > 0: FlexboxLayout {
         spacing: 6px;
@@ -188,10 +190,10 @@ component TranslatorModels inherits VerticalLayout {
     if Translator.note != "": Muted { text: Translator.note; wrap: word-wrap; }
     if Translator.engine >= 2: HorizontalLayout {
         spacing: 8px;
-        Field { hint: "Chiave API"; secret: true; text <=> Translator.key; accepted => { Translator.changed-options(); } }
-        VerticalLayout { alignment: center; Button { text: "Usa"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Translator.changed-options(); } } }
+        Field { hint: @tr("API key"); secret: true; text <=> Translator.key; accepted => { Translator.changed-options(); } }
+        VerticalLayout { alignment: center; Button { text: @tr("Use"); tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Translator.changed-options(); } } }
     }
-    if Translator.engine >= 2: Muted { wrap: word-wrap; text: "La chiave resta su questo " + Look.here + ", fuori dalle copie di sicurezza."; }
+    if Translator.engine >= 2: Muted { wrap: word-wrap; text: @tr("The key stays on this ") + Look.here + @tr(", out of your backups."); }
 }
 
 // I programmi che possono comandare Kalulu, ognuno con la sua chiave.
@@ -202,20 +204,20 @@ component Clients inherits VerticalLayout {
     for client in Outside.clients: HorizontalLayout {
         spacing: 12px;
         VerticalLayout { horizontal-stretch: 1; alignment: center; spacing: 2px; Label { text: client.name; font-weight: 600; } Muted { text: client.note; } }
-        VerticalLayout { alignment: center; Button { text: "Revoca"; icon: @image-url("../assets/icons/close.svg"); clicked => { Outside.revoke(client.id); } } }
+        VerticalLayout { alignment: center; Button { text: @tr("Revoke"); icon: @image-url("../assets/icons/close.svg"); clicked => { Outside.revoke(client.id); } } }
     }
     HorizontalLayout {
         spacing: 8px;
-        program := Field { hint: "Nome client"; accepted => { Outside.add(self.text); } }
-        VerticalLayout { alignment: center; Button { text: "Aggiungi client"; tonal: true; enabled: program.text != ""; icon: @image-url("../assets/icons/add.svg"); clicked => { Outside.add(program.text); } } }
+        program := Field { hint: @tr("Client name"); accepted => { Outside.add(self.text); } }
+        VerticalLayout { alignment: center; Button { text: @tr("Add client"); tonal: true; enabled: program.text != ""; icon: @image-url("../assets/icons/add.svg"); clicked => { Outside.add(program.text); } } }
     }
     if Outside.key != "": VerticalLayout {
         spacing: 8px;
-        Label { text: "Copialo ora. Non verrà mostrato di nuovo."; font-weight: 600; color: Theme.tertiary; }
+        Label { text: @tr("Copy it now. It won't be shown again."); font-weight: 600; color: Theme.tertiary; }
         HorizontalLayout {
             spacing: 8px;
             Muted { horizontal-stretch: 1; text: Outside.key; vertical-alignment: center; }
-            Button { text: "Copia"; tonal: true; icon: @image-url("../assets/icons/share.svg"); clicked => { Outside.copy-key(); Outside.key = ""; } }
+            Button { text: @tr("Copy"); tonal: true; icon: @image-url("../assets/icons/share.svg"); clicked => { Outside.copy-key(); Outside.key = ""; } }
         }
     }
 }
@@ -274,7 +276,7 @@ export component SettingRow inherits Rectangle {
                     if setting.note != "": Text { text: setting.note; font-size: 14px; wrap: word-wrap; color: root.faint; }
                 }
                 if setting.shown != "" && setting.kind != SettingKind.field: VerticalLayout { alignment: center; Label { text: setting.shown; max-width: 260px; font-weight: 600; color: root.marked ? root.ink : Theme.primary; } }
-                if setting.kind == SettingKind.slider && abs(setting.value - setting.initial) > 0.001: VerticalLayout { alignment: center; IconButton { label: "Ripristina"; icon: @image-url("../assets/icons/history.svg"); clicked => { Prefs.moved(setting.id, setting.initial); } } }
+                if setting.kind == SettingKind.slider && abs(setting.value - setting.initial) > 0.001: VerticalLayout { alignment: center; IconButton { label: @tr("Restore"); icon: @image-url("../assets/icons/history.svg"); clicked => { Prefs.moved(setting.id, setting.initial); } } }
                 if setting.kind == SettingKind.toggle: VerticalLayout { alignment: center; Toggle { on: setting.on; pressed: root.held; } }
                 if setting.kind == SettingKind.choice: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/down.svg"); tint: Theme.on-surface-variant; transform-rotation: root.opens ? 180deg : 0deg; animate transform-rotation { duration: Theme.quick; } } }
                 if setting.kind == SettingKind.link: VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/chevron.svg"); tint: root.faint; } }
@@ -303,8 +305,8 @@ export component SettingRow inherits Rectangle {
             if setting.movable: HorizontalLayout {
                 x: parent.width - self.width - 14px;
                 width: 80px;
-                VerticalLayout { alignment: center; IconButton { width: 36px; label: "Più in alto"; icon: @image-url("../assets/icons/up.svg"); clicked => { Prefs.shifted(setting.id, -1); } } }
-                VerticalLayout { alignment: center; IconButton { width: 36px; label: "Più in basso"; icon: @image-url("../assets/icons/down.svg"); clicked => { Prefs.shifted(setting.id, 1); } } }
+                VerticalLayout { alignment: center; IconButton { width: 36px; label: @tr("Move up"); icon: @image-url("../assets/icons/up.svg"); clicked => { Prefs.shifted(setting.id, -1); } } }
+                VerticalLayout { alignment: center; IconButton { width: 36px; label: @tr("Move down"); icon: @image-url("../assets/icons/down.svg"); clicked => { Prefs.shifted(setting.id, 1); } } }
             }
         }
         if setting.kind == SettingKind.slider: Rectangle {
@@ -324,7 +326,7 @@ export component SettingRow inherits Rectangle {
             padding: 16px; padding-top: 0px;
             spacing: 8px;
             line := Field { property <string> given: setting.shown; hint: setting.title; init => { self.text = self.given; } changed given => { self.text = self.given; } accepted => { Prefs.typed(setting.id, self.text); } }
-            VerticalLayout { alignment: center; Button { text: "Salva"; tonal: true; enabled: line.text != setting.shown; icon: @image-url("../assets/icons/check.svg"); clicked => { Prefs.typed(setting.id, line.text); } } }
+            VerticalLayout { alignment: center; Button { text: @tr("Save"); tonal: true; enabled: line.text != setting.shown; icon: @image-url("../assets/icons/check.svg"); clicked => { Prefs.typed(setting.id, line.text); } } }
         }
         if setting.kind == SettingKind.colors: VerticalLayout {
             padding: 16px; padding-top: 0px;
@@ -336,7 +338,7 @@ export component SettingRow inherits Rectangle {
                     animate border-radius { duration: Theme.quick; easing: ease-out-back; }
                     background: tint;
                     accessible-role: button;
-                    accessible-label: "Colore " + (i + 1);
+                    accessible-label: @tr("Color ") + (i + 1);
                     if setting.chosen == i: Icon { source: @image-url("../assets/icons/check.svg"); tint: white; }
                     TouchArea { clicked => { Prefs.picked(setting.id, i); } }
                 }
@@ -368,8 +370,8 @@ export component SettingRow inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                Button { text: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.asking = ""; } }
-                Button { text: "Continua"; tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Prefs.asking = ""; Prefs.pressed(setting.id); } }
+                Button { text: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.asking = ""; } }
+                Button { text: @tr("Continue"); tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Prefs.asking = ""; Prefs.pressed(setting.id); } }
             }
         }
         if setting.id == "w:cover": VerticalLayout { padding: 16px; CoverChoice { song: Player.song; } }
@@ -388,6 +390,7 @@ export component SettingRow inherits Rectangle {
         if setting.id == "w:discord": DiscordAccount { }
         if setting.id == "w:discord-preview": DiscordPreview { }
         if setting.id == "w:accounts": VerticalLayout { padding: 16px; AccountList { } }
+        if setting.id == "w:update": UpdateCard { }
         if setting.id == "w:brand": VerticalLayout {
             padding: 24px;
             spacing: 14px;
@@ -415,9 +418,9 @@ component Groups inherits VerticalLayout {
 
 component SearchLine inherits Rectangle {
     height: 48px;
-    line := Field { width: 100%; height: 100%; hint: "Cerca nelle impostazioni"; text <=> Prefs.query; edited(t) => { Prefs.search(t); } }
-    if Prefs.query == "": Muted { x: 20px; height: 100%; width: parent.width - 40px; vertical-alignment: center; text: "Cerca nelle impostazioni"; font-size: 15px; }
-    if Prefs.query != "": IconButton { x: parent.width - 44px; label: "Cancella"; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.query = ""; Prefs.search(""); } }
+    line := Field { width: 100%; height: 100%; hint: @tr("Search settings"); text <=> Prefs.query; edited(t) => { Prefs.search(t); } }
+    if Prefs.query == "": Muted { x: 20px; height: 100%; width: parent.width - 40px; vertical-alignment: center; text: @tr("Search settings"); font-size: 15px; }
+    if Prefs.query != "": IconButton { x: parent.width - 44px; label: @tr("Clear"); icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.query = ""; Prefs.search(""); } }
 }
 
 // Una pagina delle impostazioni, o l'elenco. `past` è quella che sta uscendo: si guarda soltanto.
@@ -443,7 +446,7 @@ component PrefsPage inherits Rectangle {
                 padding: 16px;
                 padding-bottom: 32px;
                 alignment: start;
-                if root.listing && root.searching && Prefs.found.length == 0: Muted { text: "Nessuna impostazione trovata"; horizontal-alignment: center; }
+                if root.listing && root.searching && Prefs.found.length == 0: Muted { text: @tr("No settings found"); horizontal-alignment: center; }
                 if !root.listing || !root.searching: Groups { groups: root.listing ? Prefs.root : root.groups; }
                 if root.listing && root.searching: Groups { groups: Prefs.found; results: true; }
             }
@@ -493,7 +496,7 @@ export component PrefsOverlay inherits Rectangle {
                         padding-right: 12px;
                         alignment: start;
                         if !root.searching: Groups { groups: Prefs.root; page: Prefs.page; }
-                        if root.searching && Prefs.found.length == 0: Muted { text: "Nessuna impostazione trovata"; horizontal-alignment: center; }
+                        if root.searching && Prefs.found.length == 0: Muted { text: @tr("No settings found"); horizontal-alignment: center; }
                         if root.searching: Groups { groups: Prefs.found; page: Prefs.picked-spot; results: true; }
                     }
                 }
@@ -506,14 +509,14 @@ export component PrefsOverlay inherits Rectangle {
                 x: 0; y: 0; height: Look.square ? 52px : 80px;
                 padding-left: 16px; padding-right: 16px;
                 spacing: 8px;
-                if root.inner || Look.compact: VerticalLayout { alignment: center; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { if root.inner { Prefs.back(); } else { Prefs.close(); } } } }
+                if root.inner || Look.compact: VerticalLayout { alignment: center; IconButton { label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { if root.inner { Prefs.back(); } else { Prefs.close(); } } } }
                 Rectangle {
                     horizontal-stretch: 1;
                     clip: root.moving;
-                    if root.moving: Label { x: -Prefs.way * (1 - root.rest) * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.old-listing ? "Impostazioni" : Prefs.old-title; font-size: Look.square ? 22px : 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(root.rest * 2 - 1, 0, 1)); }
-                    Label { x: Prefs.way * root.rest * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.listing ? (root.searching ? "Risultati" : "Impostazioni") : Prefs.title; font-size: Look.square ? 22px : 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(1 - root.rest * 2, 0, 1)); }
+                    if root.moving: Label { x: -Prefs.way * (1 - root.rest) * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.old-listing ? @tr("Settings") : Prefs.old-title; font-size: Look.square ? 22px : 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(root.rest * 2 - 1, 0, 1)); }
+                    Label { x: Prefs.way * root.rest * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.listing ? (root.searching ? @tr("Results") : @tr("Settings")) : Prefs.title; font-size: Look.square ? 22px : 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(1 - root.rest * 2, 0, 1)); }
                 }
-                if !Look.compact: VerticalLayout { alignment: center; IconButton { label: "Chiudi"; filled: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.close(); } } }
+                if !Look.compact: VerticalLayout { alignment: center; IconButton { label: @tr("Close"); filled: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.close(); } } }
             }
             Rectangle {
                 x: Look.compact ? 0px : root.both ? 0px : 16px;

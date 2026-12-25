@@ -1,5 +1,6 @@
 //! Un video dall'inizio alla fine: il pezzo di brano, le immagini una per una e il file.
 
+use kalulu_lang::tr;
 use crate::film::{Clip, Film, frames};
 use crate::pulse::{FPS, Pulse};
 use crate::{Poster, Style, Sung};
@@ -51,7 +52,7 @@ pub fn listen(media: Box<dyn Media>, start: f32, seconds: f32, stop: &AtomicBool
     let mut sound = Vec::with_capacity(most + 4096);
     while sound.len() < most && !stop.load(Relaxed) && decoder.next(&mut sound).map_err(|e| e.to_string())? {}
     sound.truncate(most);
-    if sound.is_empty() { Err("il pezzo scelto è vuoto".into()) } else { Ok(sound) }
+    if sound.is_empty() { Err(tr("the chosen clip is empty").into()) } else { Ok(sound) }
 }
 
 /// Alza e abbassa il volume ai due capi, così non si sente lo stacco.

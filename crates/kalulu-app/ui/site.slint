@@ -47,7 +47,7 @@ export component SitePage inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 12px;
                     spacing: 8px;
-                    VerticalLayout { alignment: center; IconButton { filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { Site.leave(); } } }
+                    VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Site.leave(); } } }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
@@ -55,9 +55,9 @@ export component SitePage inherits Rectangle {
                         Label { text: Site.title; font-size: 16px; font-weight: 700; }
                         Muted { text: Site.place; }
                     }
-                    VerticalLayout { alignment: center; IconButton { filled: true; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Site.back(); } } }
-                    VerticalLayout { alignment: center; IconButton { filled: true; label: "Ricarica"; icon: @image-url("../assets/icons/repeat.svg"); clicked => { Site.reload(); } } }
-                    if Site.outside: VerticalLayout { alignment: center; IconButton { filled: true; label: "Apri nel browser"; icon: @image-url("../assets/icons/open.svg"); clicked => { Site.browser(); } } }
+                    VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Site.back(); } } }
+                    VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Reload"); icon: @image-url("../assets/icons/repeat.svg"); clicked => { Site.reload(); } } }
+                    if Site.outside: VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Open in browser"); icon: @image-url("../assets/icons/open.svg"); clicked => { Site.browser(); } } }
                 }
             }
             sheet := Rectangle {

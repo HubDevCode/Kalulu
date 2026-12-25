@@ -1,5 +1,6 @@
 //! Prepara le parti separate (batteria, basso, strumenti, voce) dei due brani attorno a una transizione.
 
+use kalulu_lang::tr;
 use crate::{
     decoder::{Decoder, Error, Media, RATE},
     library::Opened,
@@ -24,7 +25,7 @@ pub fn prepare(
     plan: &Transition,
     go: &dyn Fn() -> bool,
 ) -> Result<[Arc<Parts>; 2], String> {
-    let start = plan.out_start.ok_or("punto di mix sconosciuto")?;
+    let start = plan.out_start.ok_or(tr("unknown mix point"))?;
     let out = piece(splitter, out, start, plan.length + 0.5, go)?;
     // Il Drop lascia intero il brano che entra.
     let incoming = if plan.style == kalulu_dj::Style::Drop {

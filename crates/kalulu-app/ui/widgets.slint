@@ -127,7 +127,7 @@ export component PlayButton inherits Rectangle {
     property <color> ink: Look.mono ? Theme.surface : Theme.on-primary;
     background: Look.mono ? Theme.on-surface : Theme.primary;
     accessible-role: button;
-    accessible-label: root.playing ? "Pausa" : "Riproduci";
+    accessible-label: root.playing ? @tr("Pause") : @tr("Play");
     accessible-action-default => { root.clicked(); }
     StateLayer { border-radius: root.border-radius; hover: touch.has-hover; pressed: touch.pressed; tint: root.ink; }
     if root.waiting: LoadingShape { width: root.size * 72%; tint: root.ink; }
@@ -399,13 +399,13 @@ export component SongRow inherits Rectangle {
         width: 84px; height: 40px;
         border-radius: 20px;
         background: root.back.mix(root.ink, 93%);
-        next := IconButton { x: 0; label: "Suona dopo"; ink: root.ink; icon: @image-url("../assets/icons/play-next.svg"); clicked => { Player.play-next(root.song); } }
-        last := IconButton { x: 42px; label: "Metti in coda"; ink: root.ink; icon: @image-url("../assets/icons/queue.svg"); clicked => { Player.enqueue(root.song); } }
+        next := IconButton { x: 0; label: @tr("Play next"); ink: root.ink; icon: @image-url("../assets/icons/play-next.svg"); clicked => { Player.play-next(root.song); } }
+        last := IconButton { x: 42px; label: @tr("Add to queue"); ink: root.ink; icon: @image-url("../assets/icons/queue.svg"); clicked => { Player.enqueue(root.song); } }
         Timer { interval: 120ms; running: !touch.has-hover && !next.has-hover && !last.has-hover; triggered => { root.warm = false; } }
     }
     if root.more && !root.picking: dots := IconButton {
         x: root.width - self.width - 4px;
-        label: "Altro";
+        label: @tr("More");
         icon: @image-url("../assets/icons/more.svg");
         clicked => { root.menu(self.absolute-position.x - 240px, self.absolute-position.y + 40px); }
     }
@@ -513,7 +513,7 @@ export component PageTitle inherits HorizontalLayout {
     in property <string> note;
     spacing: 8px;
     horizontal-stretch: 1;
-    VerticalLayout { alignment: start; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } } }
+    VerticalLayout { alignment: start; IconButton { label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } } }
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;
@@ -713,11 +713,11 @@ export component Transport inherits HorizontalLayout {
     callback skip(int);
     spacing: 8px;
     alignment: center;
-    VerticalLayout { alignment: center; IconButton { filled: root.size > 60px; label: "Casuale"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Player.shuffle; clicked => { Player.toggle-shuffle(); } } }
-    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Precedente"; filled: true; holds: true; held => { Player.change(-1); } icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
+    VerticalLayout { alignment: center; IconButton { filled: root.size > 60px; label: @tr("Shuffle"); icon: @image-url("../assets/icons/shuffle.svg"); selected: Player.shuffle; clicked => { Player.toggle-shuffle(); } } }
+    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: @tr("Previous"); filled: true; holds: true; held => { Player.change(-1); } icon: @image-url("../assets/icons/previous.svg"); clicked => { root.skip(-1); } } }
     PlayButton { size: root.size; playing: root.playing; waiting: Player.waiting; clicked => { Player.toggle(); } }
-    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: "Successivo"; filled: true; holds: true; held => { Player.change(1); } icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
-    VerticalLayout { alignment: center; IconButton { filled: root.size > 60px; label: Player.repeat == 2 ? "Ripeti il brano" : "Ripeti"; icon: Player.repeat == 2 ? @image-url("../assets/icons/repeat-one.svg") : @image-url("../assets/icons/repeat.svg"); selected: Player.repeat > 0; clicked => { Player.cycle-repeat(); } } }
+    VerticalLayout { alignment: center; IconButton { width: root.side; height: root.side; label: @tr("Next"); filled: true; holds: true; held => { Player.change(1); } icon: @image-url("../assets/icons/next.svg"); clicked => { root.skip(1); } } }
+    VerticalLayout { alignment: center; IconButton { filled: root.size > 60px; label: Player.repeat == 2 ? @tr("Repeat song") : @tr("Repeat"); icon: Player.repeat == 2 ? @image-url("../assets/icons/repeat-one.svg") : @image-url("../assets/icons/repeat.svg"); selected: Player.repeat > 0; clicked => { Player.cycle-repeat(); } } }
 }
 
 export component Timeline inherits HorizontalLayout {

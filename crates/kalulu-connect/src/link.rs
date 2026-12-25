@@ -1,6 +1,7 @@
 //! Un collegamento con un altro dispositivo, dalla presentazione all'abbinamento.
 //! Qui non c'è rete: entrano ed escono solo testi.
 
+use kalulu_lang::tr;
 use crate::crypto::{self, Claim, Key, Material, Pair, Role};
 use crate::playback::SyncMessage;
 use crate::wire::{
@@ -320,7 +321,7 @@ impl Link {
 
     /// `stored` dà il segreto salvato per un dispositivo.
     pub fn receive(&mut self, text: &str, stored: impl Fn(&str) -> Option<Key>) -> Steps {
-        check(text.len() <= MAX_FRAME, "messaggio troppo lungo")?;
+        check(text.len() <= MAX_FRAME, tr("message too long"))?;
         let envelope: Envelope = read(text)?;
         check(envelope.version == VERSION, "versione diversa")?;
         let clear = matches!(envelope.kind.as_str(), kind::COMMIT | kind::HELLO);
@@ -337,13 +338,13 @@ impl Link {
         }
         check(
             envelope.encrypted && envelope.seq > 0,
-            "messaggio in chiaro",
+            tr("unencrypted message"),
         )?;
         if envelope.seq <= self.received {
             // Ripetuto: si butta e basta.
             return Ok(Vec::new());
         }
-        let (_, key) = self.keys.ok_or(Violation("cifrato troppo presto"))?;
+        let (_, key) = self.keys.ok_or(Violation(tr("encrypted too early")))?;
         let payload = crypto::open(&key, &envelope.kind, envelope.seq, &envelope.payload)
             .ok_or(Violation("messaggio falso"))?;
         (self.received, self.last_heard) = (envelope.seq, self.now);
@@ -354,7 +355,7 @@ impl Link {
         check(self.commit.is_none(), "impronta ripetuta")?;
         self.check_peer(commit.version, &commit.role, &commit.device_id)?;
         let good = crypto::decode(&commit.commitment).is_some_and(|c| c.len() == 32);
-        check(good, "impronta non valida")?;
+        check(good, tr("invalid fingerprint"))?;
         self.commit = Some(commit);
         let hello = Hello {
             version: VERSION,
@@ -381,9 +382,9 @@ impl Link {
         let commit = self
             .commit
             .as_ref()
-            .ok_or(Violation("chiave prima dell'impronta"))?;
+            .ok_or(Violation(tr("key before the fingerprint")))?;
         self.check_peer(hello.version, &hello.role, &hello.device_id)?;
-        check(hello.device_id == commit.device_id, "impronta di un altro")?;
+        check(hello.device_id == commit.device_id, tr("someone else's fingerprint"))?;
         let bytes = |text| crypto::decode(text).ok_or(Violation("chiave illeggibile"));
         let peer = Material {
             role: self.role().other(),
@@ -396,7 +397,7 @@ impl Link {
             "chiave diversa dall'impronta",
         )?;
         let shared = self.private.take().and_then(|p| p.agree(&peer.public));
-        let shared = shared.ok_or(Violation("chiave non valida"))?;
+        let shared = shared.ok_or(Violation(tr("invalid key")))?;
         let transcript = crypto::transcript(&self.material, &peer);
         self.keys = Some((
             crypto::traffic_key(&shared, &transcript, self.role()),
@@ -444,7 +445,7 @@ impl Link {
         let needs_identity = pairing && !matches!(kind, kind::IDENTITY | kind::RESULT);
         check(
             !needs_identity || self.remote.is_some(),
-            "abbinamento prima dell'identità",
+            tr("pairing before identity"),
         )?;
         match kind {
             kind::IDENTITY => self.on_identity(read(payload)?),
@@ -454,24 +455,24 @@ impl Link {
             kind::PAIRED => self.on_paired(&read(payload)?),
             kind::RESULT => {
                 let result: AuthResult = read(payload)?;
-                check(!result.accepted, "risposta inattesa")?;
+                check(!result.accepted, tr("unexpected answer"))?;
                 Ok(vec![Step::Refused(Refusal::from_name(&result.reason))])
             }
             kind::INFO => {
                 let info: DeviceInfo = read(payload)?;
                 check(
                     Some(&info.device_id) == self.peer.as_ref(),
-                    "dati di un altro",
+                    tr("someone else's data"),
                 )?;
                 self.playback = info.playback_version == wire::PLAYBACK_VERSION;
                 Ok(vec![Step::Info(info)])
             }
             kind::PLAYBACK => {
-                check(self.playback, "ascolto prima dei dati")?;
+                check(self.playback, tr("listening before data"))?;
                 let message = self
                     .assembler
                     .accept(&read(payload)?)
-                    .map_err(|()| Violation("pezzi che non tornano"))?;
+                    .map_err(|()| Violation(tr("pieces don't add up")))?;
                 if !self.assembler.is_pending() {
                     self.assembly_deadline = i64::MAX;
                 } else if self.assembly_deadline == i64::MAX {
@@ -489,12 +490,12 @@ impl Link {
             }
             kind::PONG => Ok(Vec::new()),
             kind::BYE => Ok(vec![Step::Bye]),
-            _ => Err(Violation("messaggio sconosciuto")),
+            _ => Err(Violation(tr("unknown message"))),
         }
     }
 
     fn on_identity(&mut self, peer: Identity) -> Steps {
-        check(self.remote.is_none(), "identità ripetuta")?;
+        check(self.remote.is_none(), tr("repeated identity"))?;
         let refusal = if !self.local.resolved || !peer.resolved {
             Some(Refusal::UnknownAccount)
         } else {
@@ -508,7 +509,7 @@ impl Link {
             self.refuse(refusal);
             return Ok(vec![Step::Refused(refusal)]);
         }
-        let hello = self.transcript.ok_or(Violation("identità troppo presto"))?;
+        let hello = self.transcript.ok_or(Violation(tr("identity too early")))?;
         let transcript = crypto::pairing_transcript(&hello, self.role(), &self.local, &peer);
         self.secret = crypto::pair_secret(&self.secret, &transcript);
         self.transcript = Some(transcript);
@@ -540,7 +541,7 @@ impl Link {
     }
 
     fn on_proof(&mut self, proof: &Proof, stored: impl Fn(&str) -> Option<Key>) -> Steps {
-        check(self.proof_sent && !self.asked, "prova inattesa")?;
+        check(self.proof_sent && !self.asked, tr("unexpected proof"))?;
         // Nel frattempo il dispositivo può essere stato dimenticato.
         let now = self.peer.as_deref().and_then(stored);
         let secret = self.saved.filter(|s| now == Some(*s));
@@ -562,7 +563,7 @@ impl Link {
             && !self.asked
             && !self.proof_sent
             && self.proves("pair-request", &self.secret, proof);
-        check(good, "richiesta non valida")?;
+        check(good, tr("invalid request"))?;
         Ok(self.ask())
     }
 
@@ -589,7 +590,7 @@ impl Link {
     fn on_approve(&mut self, proof: &Proof) -> Steps {
         let good =
             self.asked && !self.peer_approved && self.proves("pair-approve", &self.secret, proof);
-        check(good, "conferma non valida")?;
+        check(good, tr("invalid confirmation"))?;
         self.peer_approved = true;
         Ok(self.save_if_agreed().into_iter().collect())
     }
@@ -614,7 +615,7 @@ impl Link {
         let good = self.peer_approved
             && !self.peer_committed
             && self.proves("pair-commit", &self.secret, proof);
-        check(good, "salvataggio non valido")?;
+        check(good, tr("invalid save"))?;
         self.peer_committed = true;
         Ok(self.connect_if_saved())
     }

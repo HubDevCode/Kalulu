@@ -1,5 +1,6 @@
 //! Messaggi di SABR (`SabrProtoCodec.kt`) e contenitore UMP (`UmpReader.kt`).
 
+use kalulu_lang::tr;
 use super::wire::{Reader, Value, Writer};
 use super::{Bootstrap, Error, FormatId};
 use std::collections::BTreeSet;
@@ -50,7 +51,7 @@ impl Ump {
         let size = size as usize;
         let control = matches!(kind, part::CONTEXT_UPDATE | part::NEXT_REQUEST_POLICY);
         if size > if control { MAX_CONTROL_PART } else { MAX_PART } {
-            return Err(Error::protocol("parte UMP troppo grande"));
+            return Err(Error::protocol(tr("UMP part too large")));
         }
         let start = self.read + a + b;
         if self.pending.len() < start + size {
@@ -64,7 +65,7 @@ impl Ump {
         if self.read == self.pending.len() {
             Ok(())
         } else {
-            Err(Error::protocol("risposta UMP troncata"))
+            Err(Error::protocol(tr("truncated UMP answer")))
         }
     }
 }
@@ -92,7 +93,7 @@ fn ump_varint(data: &[u8]) -> Result<Option<(u32, usize)>, Error> {
         (u64::from(first) & ((1 << bits) - 1)) + (tail << bits)
     };
     if value > i32::MAX as u64 {
-        return Err(Error::protocol("numero UMP troppo grande"));
+        return Err(Error::protocol(tr("UMP number too large")));
     }
     Ok(Some((value as u32, len)))
 }
@@ -251,7 +252,7 @@ fn read_format(data: &[u8], id: &mut FormatId) -> Result<(), Error> {
 
 fn ticks_to_ms(ticks: u64, scale: u64) -> Result<u64, Error> {
     let ms = u128::from(ticks) * 1000 / u128::from(scale.max(1));
-    u64::try_from(ms).map_err(|_| Error::protocol("durata SABR troppo grande"))
+    u64::try_from(ms).map_err(|_| Error::protocol(tr("SABR duration too large")))
 }
 
 pub fn media_header(data: &[u8]) -> Result<MediaHeader, Error> {
@@ -262,7 +263,7 @@ pub fn media_header(data: &[u8]) -> Result<MediaHeader, Error> {
         match field {
             1 => {
                 h.id = u8::try_from(value.uint()?)
-                    .map_err(|_| Error::protocol("intestazione SABR non valida"))?
+                    .map_err(|_| Error::protocol(tr("invalid SABR header")))?
             }
             2 => h.video_id = Some(value.text()?),
             3 => h.format.itag = value.int()?,
@@ -293,7 +294,7 @@ pub fn media_header(data: &[u8]) -> Result<MediaHeader, Error> {
         }
     }
     if h.format.itag <= 0 {
-        return Err(Error::protocol("intestazione SABR senza formato"));
+        return Err(Error::protocol(tr("SABR header without a format")));
     }
     if let Some((start, duration, scale)) = range.filter(|r| r.2 > 0) {
         if h.start_ms == 0 {
@@ -362,7 +363,7 @@ pub fn policy(data: &[u8]) -> Result<Policy, Error> {
 fn limited(value: Value) -> Result<Vec<u8>, Error> {
     let bytes = value.bytes()?;
     if bytes.len() > 64 << 10 {
-        Err(Error::protocol("valore SABR troppo grande"))
+        Err(Error::protocol(tr("SABR value too large")))
     } else {
         Ok(bytes.to_vec())
     }
@@ -451,7 +452,7 @@ pub fn context_policy(data: &[u8]) -> Result<[Vec<i32>; 3], Error> {
             single => list.push(single.int()?),
         }
         if list.len() > 256 {
-            return Err(Error::protocol("troppi contesti SABR"));
+            return Err(Error::protocol(tr("too many SABR contexts")));
         }
     }
     Ok(found)

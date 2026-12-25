@@ -1,5 +1,6 @@
 //! Il catalogo di YouTube Music: home, ricerca, album, artisti, playlist, code e radio.
 
+use kalulu_lang::tr;
 mod item;
 pub(crate) mod json;
 
@@ -385,7 +386,7 @@ impl YouTube {
     pub fn album(&self, id: &str) -> Result<AlbumPage, Error> {
         let response = self.browse(id, None, true)?;
         let mut page = parse_album(&response, id)
-            .ok_or_else(|| Error::Unexpected("album non trovato".into()))?;
+            .ok_or_else(|| Error::Unexpected(tr("album not found").into()))?;
         // I brani completi stanno nella playlist dell'album.
         let playlist = page
             .album
@@ -410,7 +411,7 @@ impl YouTube {
     pub fn playlist(&self, id: &str) -> Result<PlaylistPage, Error> {
         let browse = playlist_browse_id(id);
         let page = parse_playlist(&self.browse(&browse, None, true)?, id);
-        page.ok_or_else(|| Error::Unexpected("playlist non trovata".into()))
+        page.ok_or_else(|| Error::Unexpected(tr("playlist not found").into()))
     }
 
     /// Tutti i brani di una playlist, pagina dopo pagina. `seen` riceve ogni pagina e può fermare tutto.

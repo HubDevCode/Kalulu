@@ -1,5 +1,6 @@
 //! I programmi autorizzati. Ognuno ha la sua chiave, così se ne può togliere uno senza toccare gli altri.
 
+use kalulu_lang::{tr, trf};
 use kalulu_data::SettingsFile;
 use ring::digest::{SHA256, digest};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -28,11 +29,11 @@ pub struct Client {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
-    #[error("serve un nome")]
+    #[error("{}", tr("a name is needed"))]
     NoName,
-    #[error("ci sono già {MAX_CLIENTS} programmi")]
+    #[error("{}", trf!("there are already {MAX_CLIENTS} programs", MAX_CLIENTS = MAX_CLIENTS))]
     TooMany,
-    #[error("non riesco a salvare: {0}")]
+    #[error("{}", trf!("couldn't save: {}", _0))]
     Save(#[from] io::Error),
 }
 

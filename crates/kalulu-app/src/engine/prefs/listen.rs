@@ -1,5 +1,6 @@
 //! Lettore, audio, coda e testi.
 
+use kalulu_lang::{mark, tr, trf};
 use super::look::shift;
 use super::*;
 use kalulu_lyrics::{Engine as Translates, Mode as Way, Options as Texts, PRESETS as SERVICES, Script, Source};
@@ -8,38 +9,38 @@ use kalulu_player::gain::Loudness;
 const LEVELS: [Loudness; 4] = [Loudness::Quiet, Loudness::Balanced, Loudness::Loud, Loudness::Aggressive];
 /// Le lingue in cui si traduce.
 const LANGUAGES: [(&str, &str); 14] = [
-    ("it", "Italiano"),
-    ("en", "Inglese"),
-    ("es", "Spagnolo"),
-    ("fr", "Francese"),
-    ("de", "Tedesco"),
-    ("pt", "Portoghese"),
-    ("nl", "Olandese"),
-    ("pl", "Polacco"),
-    ("ro", "Rumeno"),
-    ("tr", "Turco"),
-    ("ru", "Russo"),
-    ("ja", "Giapponese"),
-    ("ko", "Coreano"),
-    ("zh", "Cinese"),
+    ("it", mark("Italian")),
+    ("en", mark("English")),
+    ("es", mark("Spanish")),
+    ("fr", mark("French")),
+    ("de", mark("German")),
+    ("pt", mark("Portuguese")),
+    ("nl", mark("Dutch")),
+    ("pl", mark("Polish")),
+    ("ro", mark("Romanian")),
+    ("tr", mark("Turkish")),
+    ("ru", mark("Russian")),
+    ("ja", mark("Japanese")),
+    ("ko", mark("Korean")),
+    ("zh", mark("Chinese")),
 ];
-const FORMALITIES: [(&str, &str); 3] = [("default", "Predefinita"), ("more", "Più formale"), ("less", "Più informale")];
+const FORMALITIES: [(&str, &str); 3] = [("default", mark("Default")), ("more", mark("More formal")), ("less", mark("Less formal"))];
 
 fn script_name(script: Script) -> &'static str {
     match script {
-        Script::Japanese => "Giapponese",
-        Script::Korean => "Coreano",
-        Script::Chinese => "Cinese",
-        Script::Arabic => "Arabo",
+        Script::Japanese => tr("Japanese"),
+        Script::Korean => tr("Korean"),
+        Script::Chinese => tr("Chinese"),
+        Script::Arabic => tr("Arabic"),
         Script::Hindi => "Hindi",
         Script::Punjabi => "Punjabi",
-        Script::Russian => "Russo",
-        Script::Ukrainian => "Ucraino",
-        Script::Serbian => "Serbo",
-        Script::Bulgarian => "Bulgaro",
-        Script::Belarusian => "Bielorusso",
-        Script::Kyrgyz => "Chirghiso",
-        Script::Macedonian => "Macedone",
+        Script::Russian => tr("Russian"),
+        Script::Ukrainian => tr("Ukrainian"),
+        Script::Serbian => tr("Serbian"),
+        Script::Bulgarian => tr("Bulgarian"),
+        Script::Belarusian => tr("Belarusian"),
+        Script::Kyrgyz => tr("Kyrgyz"),
+        Script::Macedonian => tr("Macedonian"),
     }
 }
 
@@ -51,7 +52,7 @@ fn sources(options: &Texts) -> Vec<Source> {
 }
 
 fn comma(value: f32, digits: usize) -> String {
-    format!("{value:.digits$}").replace('.', ",")
+    kalulu_lang::decimal(format!("{value:.digits$}"))
 }
 
 impl Engine {
@@ -67,48 +68,48 @@ impl Engine {
         let level = p.loudness.and_then(|l| LEVELS.iter().position(|x| *x == l)).unwrap_or(1);
         let tone = (12.0 * p.pitch.log2()) as f32;
         let dj = p.transition.mode == Mode::Dj;
-        let mut mix = vec![Row::widget("w:mix", "Passaggio tra i brani", "Dissolvenza, DJ Mixer, durata, album senza pause")];
+        let mut mix = vec![Row::widget("w:mix", tr("Transitions between songs"), tr("Crossfade, DJ Mixer, length, gapless albums"))];
         if dj {
-            mix.push(Row::widget("w:tuning", "Regolazioni del DJ", "Tecnica, durata, tempo, tonalità, filtri ed eco"));
+            mix.push(Row::widget("w:tuning", tr("DJ fine-tuning"), tr("Technique, length, tempo, key, filters and echo")));
         }
         let mut groups = vec![
-            group("Generale", vec![
-                Row::choice("quality", "Qualità audio", "Una qualità superiore richiede più dati e spazio di archiviazione", &["Bassa", "Automatica", "Alta"], c.quality, |s, i| s.choices.quality = i),
-                Row::toggle("sponsor", "SponsorBlock (podcast)", "Salta sponsor, autopromozione e inviti a interagire solo negli episodi dei podcast", c.sponsor, |s, on| s.choices.sponsor = on),
-                Row::toggle("sponsor-music", "SponsorBlock anche sui brani", "Salta anche le parti non musicali dei video musicali. Richiede che SponsorBlock (podcast) sia attivo", c.sponsor_music, |s, on| s.choices.sponsor_music = on).when(c.sponsor),
-                Row::toggle("skip-silence", "Salta i silenzi", "Avanza rapidamente attraverso le parti silenziose dei brani", p.skip_silence, |s, on| s.player.skip_silence = on),
-                Row::toggle("skip-instant", "Salta immediatamente i silenzi", "", p.skip_silence_instant, |s, on| s.player.skip_silence_instant = on).when(p.skip_silence),
-                Row::toggle("keep-paused", "Mantieni la pausa al cambio brano", "Mantiene la pausa quando salti o selezioni un altro brano dal dispositivo", p.keep_paused, |s, on| s.player.keep_paused = on),
-                Row::toggle("skip-error", "Salta in caso di errore", "Continua la riproduzione quando non è possibile riprodurre un brano", p.skip_on_error, |s, on| s.player.skip_on_error = on),
-                Row::slider("seek", "Intervallo di scorrimento", "Di quanto vanno avanti e indietro le frecce della tastiera", c.seek_seconds as f32, 5.0, (5.0, 30.0, 5.0), format!("{} s", c.seek_seconds), |s, v| s.choices.seek_seconds = v as i32),
-                Row::toggle("podcast-skip", "Avanzamento rapido podcast al salto", "Negli episodi Avanti e Indietro spostano la riproduzione della durata impostata. Tieni premuto il tasto per cambiare episodio", c.podcast_skip, |s, on| s.choices.podcast_skip = on),
-                Row::switch("varispeed", "Varispeed", "Collega la tonalità alla velocità per accelerare e rallentare come su un nastro", p.linked_pitch, |e, on| e.bend(|s| s.linked_pitch = on)),
-                Row::knob("speed", "Velocità di riproduzione", "", p.speed as f32, 1.0, (0.5, 2.0, 0.05), format!("{}×", comma(p.speed as f32, 2)), |e, v| e.bend(|s| s.speed = f64::from(v))),
-                Row::knob("pitch", "Tono (semitoni)", "", tone, 0.0, (-12.0, 12.0, 0.5), format!("{}{}", if tone > 0.01 { "+" } else { "" }, comma(tone, 1)), |e, v| {
+            group(tr("General"), vec![
+                Row::choice("quality", tr("Audio quality"), tr("Higher quality uses more data and storage"), &[tr("Low"), tr("Automatic"), tr("High")], c.quality, |s, i| s.choices.quality = i),
+                Row::toggle("sponsor", "SponsorBlock (podcast)", tr("Skip sponsors, self-promotion and interaction reminders in podcast episodes only"), c.sponsor, |s, on| s.choices.sponsor = on),
+                Row::toggle("sponsor-music", tr("SponsorBlock on songs too"), tr("Also skip the non-music parts of music videos. Requires SponsorBlock (podcast) to be on"), c.sponsor_music, |s, on| s.choices.sponsor_music = on).when(c.sponsor),
+                Row::toggle("skip-silence", tr("Skip silence"), tr("Speeds through the silent parts of songs"), p.skip_silence, |s, on| s.player.skip_silence = on),
+                Row::toggle("skip-instant", tr("Skip silence instantly"), "", p.skip_silence_instant, |s, on| s.player.skip_silence_instant = on).when(p.skip_silence),
+                Row::toggle("keep-paused", tr("Stay paused when changing song"), tr("Stays paused when you skip or pick another song on this device"), p.keep_paused, |s, on| s.player.keep_paused = on),
+                Row::toggle("skip-error", tr("Skip on error"), tr("Keep playing when a song can't be played"), p.skip_on_error, |s, on| s.player.skip_on_error = on),
+                Row::slider("seek", tr("Seek interval"), tr("How far the keyboard arrows go forward and back"), c.seek_seconds as f32, 5.0, (5.0, 30.0, 5.0), format!("{} s", c.seek_seconds), |s, v| s.choices.seek_seconds = v as i32),
+                Row::toggle("podcast-skip", tr("Seek in podcasts when skipping"), tr("In episodes, Next and Previous move playback by the chosen amount. Hold the button to change episode"), c.podcast_skip, |s, on| s.choices.podcast_skip = on),
+                Row::switch("varispeed", "Varispeed", tr("Link pitch to speed, to speed up and slow down like tape"), p.linked_pitch, |e, on| e.bend(|s| s.linked_pitch = on)),
+                Row::knob("speed", tr("Playback speed"), "", p.speed as f32, 1.0, (0.5, 2.0, 0.05), format!("{}×", comma(p.speed as f32, 2)), |e, v| e.bend(|s| s.speed = f64::from(v))),
+                Row::knob("pitch", tr("Pitch (semitones)"), "", tone, 0.0, (-12.0, 12.0, 0.5), format!("{}{}", if tone > 0.01 { "+" } else { "" }, comma(tone, 1)), |e, v| {
                     e.bend(|s| s.pitch = 2f64.powf(f64::from(v) / 12.0))
                 })
                 .when(!p.linked_pitch),
             ]),
-            group("Suono", vec![
-                Row::toggle("loudness", "Normalizzazione audio", "Bilancia il volume tra i brani per evitare grandi differenze", p.loudness.is_some(), |s, on| s.player.loudness = on.then(Loudness::default)),
-                Row::choice("level", "Livello volume", "Imposta l'intensità sonora di riferimento quando la normalizzazione audio è attiva", &["Basso", "Bilanciato", "Alto", "Aggressivo"], level as i32, |s, i| s.player.loudness = Some(LEVELS[(i as usize).min(3)]))
+            group(tr("Sound"), vec![
+                Row::toggle("loudness", tr("Audio normalization"), tr("Evens out the volume between songs to avoid big differences"), p.loudness.is_some(), |s, on| s.player.loudness = on.then(Loudness::default)),
+                Row::choice("level", tr("Volume level"), tr("Sets the target loudness when audio normalization is on"), &[tr("Low"), tr("Balanced"), tr("High"), tr("Aggressive")], level as i32, |s, i| s.player.loudness = Some(LEVELS[(i as usize).min(3)]))
                     .when(p.loudness.is_some()),
-                Row::action("equalizer", "MetroEQ", "Preimpostazioni audio, bande di frequenza e profili", |e| {
+                Row::action("equalizer", "MetroEQ", tr("Audio presets, frequency bands and profiles"), |e| {
                     e.close_prefs();
                     e.ui(|app| app.global::<Nav>().invoke_go(crate::Page::Equalizer));
                 }),
             ]),
-            group("Passaggio tra i brani", mix),
-            group("Coda", vec![
-                Row::toggle("restore-queue", "Ripristina coda all'avvio", "Ripristina l'ultima coda all'avvio dell'app", c.restore_queue, |s, on| s.choices.restore_queue = on),
-                Row::choice("resume", "Se la musica era in riproduzione alla chiusura", "Si applica solo se la riproduzione era attiva alla chiusura dell'app", &["Non fare nulla", "Riprendi", "Chiedi"], c.resume, |s, i| s.choices.resume = i).when(c.restore_queue),
-                Row::toggle("keep-shuffle", "Riproduzione casuale persistente", "Mantieni la riproduzione casuale attiva all'avvio di nuovi brani o playlist", p.keep_shuffle, |s, on| s.player.keep_shuffle = on),
-                Row::toggle("no-duplicates", "Evita brani duplicati nella coda", "Quando aggiungi un brano già presente nella coda, rimuovi la voce precedente", p.no_duplicates, |s, on| s.player.no_duplicates = on),
-                Row::toggle("autoplay", "Aggiungi automaticamente brani simili", "Aggiungi automaticamente brani simili quando la coda sta per terminare", p.autoplay, |s, on| s.player.autoplay = on),
-                Row::toggle("classic", "Consigli classici", "Radio e scelte rapide nascono dai tuoi ascolti su questo computer", c.classic_radio, |s, on| s.choices.classic_radio = on),
-                Row::toggle("remember-order", "Ricorda riproduzione casuale e ripetizione", "Memorizza le impostazioni di riproduzione casuale e ripetizione quando riapri l'app", p.remember_order, |s, on| s.player.remember_order = on),
-                Row::toggle("download-likes", "Scarica automaticamente quando metti Mi piace", "", saved.download_likes, |s, on| s.download_likes = on),
-                Row::toggle("download-saved", "Scarica automaticamente album e playlist salvate", "", c.download_saved, |s, on| s.choices.download_saved = on),
+            group(tr("Transitions between songs"), mix),
+            group(tr("Queue"), vec![
+                Row::toggle("restore-queue", tr("Restore queue on launch"), tr("Restore the last queue when the app opens"), c.restore_queue, |s, on| s.choices.restore_queue = on),
+                Row::choice("resume", tr("If music was playing on exit"), tr("Only applies if music was playing when the app closed"), &[tr("Do nothing"), tr("Resume"), tr("Ask")], c.resume, |s, i| s.choices.resume = i).when(c.restore_queue),
+                Row::toggle("keep-shuffle", tr("Persistent shuffle"), tr("Keep shuffle on when starting new songs or playlists"), p.keep_shuffle, |s, on| s.player.keep_shuffle = on),
+                Row::toggle("no-duplicates", tr("Avoid duplicate songs in the queue"), tr("When you add a song that's already queued, remove the earlier entry"), p.no_duplicates, |s, on| s.player.no_duplicates = on),
+                Row::toggle("autoplay", tr("Add similar songs automatically"), tr("Add similar songs automatically when the queue is about to end"), p.autoplay, |s, on| s.player.autoplay = on),
+                Row::toggle("classic", tr("Classic recommendations"), tr("Radio and quick picks come from your listening on this computer"), c.classic_radio, |s, on| s.choices.classic_radio = on),
+                Row::toggle("remember-order", tr("Remember shuffle and repeat"), tr("Keep the shuffle and repeat settings when you reopen the app"), p.remember_order, |s, on| s.player.remember_order = on),
+                Row::toggle("download-likes", tr("Download automatically when you like"), "", saved.download_likes, |s, on| s.download_likes = on),
+                Row::toggle("download-saved", tr("Download saved albums and playlists automatically"), "", c.download_saved, |s, on| s.choices.download_saved = on),
             ]),
         ];
         // Chiudere la finestra e il tasto della notifica sul computer hanno già le loro voci.
@@ -116,53 +117,53 @@ impl Engine {
         let mut habits = Vec::new();
         if cfg!(target_os = "android") {
             habits.extend([
-                Row::toggle("stop-on-close", "Interrompi la riproduzione alla chiusura dell'app", "Interrompe la riproduzione quando Kalulu viene chiusa dalle app recenti. Se è spenta la musica continua, e la comandi dalla notifica", phone.stop_on_close, |s, on| s.choices.phone.stop_on_close = on),
-                Row::toggle("like-first", "Sostituisci Precedente con Mi piace", "Mette Mi piace tra i controlli multimediali principali di Android. Il pulsante Precedente passa alle azioni extra e potrebbe essere nascosto su alcuni dispositivi", phone.like_first, |s, on| s.choices.phone.like_first = on),
+                Row::toggle("stop-on-close", tr("Stop playback when the app closes"), tr("Stops playback when Kalulu is swiped away from recent apps. When off, the music continues and you control it from the notification"), phone.stop_on_close, |s, on| s.choices.phone.stop_on_close = on),
+                Row::toggle("like-first", tr("Replace Previous with Like"), tr("Puts Like among Android's main media controls. The Previous button moves to the extra actions and may be hidden on some devices"), phone.like_first, |s, on| s.choices.phone.like_first = on),
             ]);
         }
         habits.extend([
-            Row::toggle("bluetooth", "Riprendi alla connessione Bluetooth", "Riprende la riproduzione in pausa quando si connette un dispositivo audio Bluetooth mentre il lettore è attivo", phone.bluetooth, |s, on| s.choices.phone.bluetooth = on),
-            Row::toggle("pause-on-mute", "Metti in pausa quando l'audio è disattivato", "Mette in pausa la riproduzione quando il volume è azzerato e la riprende quando torna", phone.pause_on_mute, |s, on| s.choices.phone.pause_on_mute = on),
-            Row::choice("awake", "Mantieni lo schermo acceso", "Scegli se il lettore o i testi mantengono lo schermo attivo", &["Mai", "Lettore", "Testi", "Testi + Lettore"], phone.awake, |s, i| s.choices.phone.awake = i),
+            Row::toggle("bluetooth", tr("Resume on Bluetooth connection"), tr("Resumes paused playback when a Bluetooth audio device connects while the player is active"), phone.bluetooth, |s, on| s.choices.phone.bluetooth = on),
+            Row::toggle("pause-on-mute", tr("Pause when muted"), tr("Pauses playback when the volume is at zero and resumes it when it comes back"), phone.pause_on_mute, |s, on| s.choices.phone.pause_on_mute = on),
+            Row::choice("awake", tr("Keep the screen on"), tr("Choose whether the player or the lyrics keep the screen on"), &[tr("Never"), tr("Player"), tr("Lyrics"), tr("Lyrics + Player")], phone.awake, |s, i| s.choices.phone.awake = i),
         ]);
-        groups.push(group("Varie", habits));
-        page("player", "Lettore e audio", "", groups)
+        groups.push(group(tr("Miscellaneous"), habits));
+        page("player", tr("Player and audio"), "", groups)
     }
 
     fn lyrics_pages(&self) -> Vec<Page> {
         let saved = self.saved.borrow();
         let (c, style, texts) = (&saved.choices, &saved.style, &saved.lyrics);
-        let main = page("lyrics", "Testi", "", vec![
-            group("", vec![Row::widget("w:lyrics", "Anteprima dei testi", "")]),
-            group("Comportamento dei testi", vec![
-                Row::switch("prefer-words", "Preferisci i testi sincronizzati parola per parola", "Cerca i tempi per parola nelle fonti abilitate prima di usare testi sincronizzati per riga o non sincronizzati", texts.prefer_words, |e, on| e.texts(|t| t.prefer_words = on)),
-                Row::slider("offset", "Offset globale testi", "Si aggiunge alla regolazione di ogni brano. I valori positivi mostrano il testo in anticipo, quelli negativi in ritardo", style.offset as f32, 0.0, (-2000.0, 2000.0, 50.0), format!("{} ms", style.offset), |s, v| s.style.offset = v as i32),
-                Row::toggle("tap-seek", "Tocca il testo per spostarti nel brano", "Quando è attiva, l'app si sposta all'inizio della riga che tocchi", style.tap_to_seek, |s, on| s.style.tap_to_seek = on),
-                Row::toggle("auto-scroll", "Scorrimento automatico del testo", "Scorri automaticamente i testi sincronizzati durante la riproduzione", style.auto_scroll, |s, on| s.style.auto_scroll = on),
-                Row::toggle("line-shown", "Riga attiva del testo", "Mostra il verso attuale del testo nel lettore", c.line_on_player, |s, on| s.choices.line_on_player = on),
-                Row::toggle("line-above", "Testo sopra la copertina", "Mostra il verso attuale sopra la copertina dell'album anziché sotto", c.line_above, |s, on| s.choices.line_above = on).when(c.line_on_player),
-                Row::toggle("hide-controls", "Nascondi controlli a schermo intero", "Nascondi il tasto delle impostazioni sopra al testo quando è a schermo intero", c.hide_controls, |s, on| s.choices.hide_controls = on),
+        let main = page("lyrics", tr("Lyrics"), "", vec![
+            group("", vec![Row::widget("w:lyrics", tr("Lyrics preview"), "")]),
+            group(tr("Lyrics behavior"), vec![
+                Row::switch("prefer-words", tr("Prefer word-by-word lyrics"), tr("Look for word timings in the enabled sources before using line-synced or unsynced lyrics"), texts.prefer_words, |e, on| e.texts(|t| t.prefer_words = on)),
+                Row::slider("offset", tr("Global lyrics offset"), tr("Added to each song's own adjustment. Positive values show the lyrics earlier, negative ones later"), style.offset as f32, 0.0, (-2000.0, 2000.0, 50.0), format!("{} ms", style.offset), |s, v| s.style.offset = v as i32),
+                Row::toggle("tap-seek", tr("Tap the lyrics to seek"), tr("When on, the app jumps to the start of the line you tap"), style.tap_to_seek, |s, on| s.style.tap_to_seek = on),
+                Row::toggle("auto-scroll", tr("Auto-scroll lyrics"), tr("Scroll synced lyrics automatically during playback"), style.auto_scroll, |s, on| s.style.auto_scroll = on),
+                Row::toggle("line-shown", tr("Current lyrics line"), tr("Show the current lyrics line in the player"), c.line_on_player, |s, on| s.choices.line_on_player = on),
+                Row::toggle("line-above", tr("Lyrics above the cover"), tr("Show the current line above the album cover instead of below"), c.line_above, |s, on| s.choices.line_above = on).when(c.line_on_player),
+                Row::toggle("hide-controls", tr("Hide controls in full screen"), tr("Hide the settings button over the lyrics in full screen"), c.hide_controls, |s, on| s.choices.hide_controls = on),
             ]),
-            group("Visualizzazione", vec![
-                Row::choice("ink", "Colore testi", "", &["Colore del tema", "Neutro"], i32::from(style.neutral), |s, i| s.style.neutral = i == 1),
-                Row::choice("effect", "Animazione testo per parola", "", &["Apple Music", "Braccato", "Espressiva", "Semplice", "Nessuna"], style.animation, |s, i| s.style.animation = i),
-                Row::slider("size", "Dimensioni testo", "", style.text_size, 36.0, (16.0, 60.0, 1.0), format!("{:.0}", style.text_size), |s, v| s.style.text_size = v),
-                Row::toggle("echo", "Mostra sempre le voci di sottofondo", "Mantieni le voci di sottofondo visibili quando la linea principale non è attiva", style.echo_always, |s, on| s.style.echo_always = on),
-                Row::slider("spacing", "Spaziatura testo", "", style.spacing, 1.3, (1.0, 2.5, 0.1), format!("{}×", comma(style.spacing, 1)), |s, v| s.style.spacing = v),
+            group(tr("Display"), vec![
+                Row::choice("ink", tr("Lyrics color"), "", &[tr("Theme color"), tr("Neutral")], i32::from(style.neutral), |s, i| s.style.neutral = i == 1),
+                Row::choice("effect", tr("Word-by-word animation"), "", &["Apple Music", tr("Tight"), tr("Expressive"), tr("Simple"), tr("None")], style.animation, |s, i| s.style.animation = i),
+                Row::slider("size", tr("Text size"), "", style.text_size, 36.0, (16.0, 60.0, 1.0), format!("{:.0}", style.text_size), |s, v| s.style.text_size = v),
+                Row::toggle("echo", tr("Always show background vocals"), tr("Keep background vocals visible when the main line isn't active"), style.echo_always, |s, on| s.style.echo_always = on),
+                Row::slider("spacing", tr("Line spacing"), "", style.spacing, 1.3, (1.0, 2.5, 0.1), format!("{}×", comma(style.spacing, 1)), |s, v| s.style.spacing = v),
             ]),
-            group("Accessibilità", vec![
-                Row::toggle("real-timing", "Evidenzia i testi in base agli indicatori temporali", "Evidenzia ciascuna riga solo per la sua durata, anche quando le righe si sovrappongono", style.real_timing, |s, on| s.style.real_timing = on),
-                Row::toggle("blur", "Sfocatura progressiva del testo", "Sfoca gradualmente le righe verso i bordi mantenendo nitida la riga attiva", style.blur, |s, on| s.style.blur = on),
-                Row::toggle("brighter", "Più chiaro", "Rendi più luminosi i testi", style.brighter, |s, on| s.style.brighter = on),
+            group(tr("Accessibility"), vec![
+                Row::toggle("real-timing", tr("Highlight lyrics by their timestamps"), tr("Highlight each line only for its duration, even when lines overlap"), style.real_timing, |s, on| s.style.real_timing = on),
+                Row::toggle("blur", tr("Progressive lyrics blur"), tr("Gradually blur the lines toward the edges and keep the current one sharp"), style.blur, |s, on| s.style.blur = on),
+                Row::toggle("brighter", tr("Brighter"), tr("Make the lyrics brighter"), style.brighter, |s, on| s.style.brighter = on),
             ]),
-            group("Allineamento", vec![
-                Row::choice("align", "Allineamento dei testi", "", &["Sinistra", "Centro", "Destra"], style.align, |s, i| s.style.align = i),
-                Row::toggle("sides", "Allinea i testi per cantante", "Usa i ruoli dei cantanti per allineare le righe del testo, inclusi i cori", style.singer_sides, |s, on| s.style.singer_sides = on),
+            group(tr("Alignment"), vec![
+                Row::choice("align", tr("Lyrics alignment"), "", &[tr("Left"), tr("Center"), tr("Right")], style.align, |s, i| s.style.align = i),
+                Row::toggle("sides", tr("Align lyrics by singer"), tr("Use the singers' roles to align the lines, choirs included"), style.singer_sides, |s, on| s.style.singer_sides = on),
             ]),
-            group("Testi", vec![
-                Row::link("lyrics-sources", "Fonti manuali dei testi", "Attiva le fonti dei testi e impostane la priorità"),
-                Row::link("lyrics-ai", "Traduzione testi con IA", "Lingue di traduzione, servizi e modelli"),
-                Row::link("lyrics-roman", "Romanizzazione", "Testi in alfabeto latino, posizione e rilevamento della lingua"),
+            group(tr("Lyrics"), vec![
+                Row::link("lyrics-sources", tr("Manual lyrics sources"), tr("Turn lyrics sources on and set their priority")),
+                Row::link("lyrics-ai", tr("AI lyrics translation"), tr("Translation languages, services and models")),
+                Row::link("lyrics-roman", tr("Romanization"), tr("Lyrics in the Latin alphabet, position and language detection")),
             ]),
         ]);
 
@@ -180,19 +181,19 @@ impl Engine {
             if on { row.shifts(move |e, by| e.texts(|t| shift(&mut t.sources, i, by))) } else { row }
         });
         let mut rows: Vec<Row> = rows.collect();
-        rows.push(Row::switch("captions", "Sottotitoli di YouTube", "Li usa se nessuna fonte ha il brano", texts.captions, |e, on| e.texts(|t| t.captions = on)));
-        rows.push(Row::switch("retime", "Adatta i tempi ai videoclip", "Sposta le righe quando il video ha un'introduzione più lunga del brano", texts.retime_videos, |e, on| e.texts(|t| t.retime_videos = on)));
-        let sources = page("lyrics-sources", "Fonti manuali dei testi", "lyrics", vec![
-            group("Fonti", rows),
-            group("Testi recuperati", vec![
-                Row::action("forget-lyrics", "Cancella testi recuperati", "Recupera di nuovo i testi dai provider attuali", |e| {
+        rows.push(Row::switch("captions", tr("YouTube subtitles"), tr("Used when no source has the song"), texts.captions, |e, on| e.texts(|t| t.captions = on)));
+        rows.push(Row::switch("retime", tr("Adapt timing to music videos"), tr("Shifts the lines when the video has a longer intro than the song"), texts.retime_videos, |e, on| e.texts(|t| t.retime_videos = on)));
+        let sources = page("lyrics-sources", tr("Manual lyrics sources"), "lyrics", vec![
+            group(tr("Sources"), rows),
+            group(tr("Fetched lyrics"), vec![
+                Row::action("forget-lyrics", tr("Delete fetched lyrics"), tr("Fetch the lyrics again from the current providers"), |e| {
                     let finder = e.finder.clone();
                     work(move || finder.forget_found(), |e, done| {
-                        e.toast(if done.is_ok() { "Testi cancellati" } else { "Non riesco a cancellare i testi" });
+                        e.toast(if done.is_ok() { tr("Lyrics deleted") } else { tr("Couldn't delete the lyrics") });
                         e.find_lyrics(false);
                     });
                 })
-                .asks("I tuoi testi personali, quelli che hai scelto per un brano e gli offset vengono mantenuti."),
+                .asks(tr("Your own lyrics, the ones you chose for a song and the offsets are kept.")),
             ]),
         ]);
 
@@ -203,28 +204,28 @@ impl Engine {
             Translates::DeepL { .. } => 2,
             Translates::Ai { .. } => 3,
         };
-        let languages = LANGUAGES.map(|l| l.1);
+        let languages = LANGUAGES.map(|l| tr(l.1));
         let language = LANGUAGES.iter().position(|l| l.0 == texts.language).unwrap_or(0);
         let mode = match texts.mode {
             Way::Translate => 0,
             Way::Transcribe => 1,
             Way::Romanize => 2,
         };
-        let mut provider = vec![Row::pick("engine", "Provider", "Scegli il servizio che traduce i testi", &["Google Traduttore", "DeepL", "DeepL con chiave API", "Modello di IA"], which, |e, i| {
+        let mut provider = vec![Row::pick("engine", tr("Provider"), tr("Choose the service that translates the lyrics"), &[tr("Google Translate"), "DeepL", tr("DeepL with API key"), tr("AI model")], which, |e, i| {
             e.set_translator(|t| t.set_engine(i as i32));
         })];
         let mut prompt = Vec::new();
         if let Translates::Ai { url, prompt: text, .. } = &engine {
             let names: Vec<&str> = SERVICES.iter().map(|s| s.name).collect();
             let at = SERVICES.iter().position(|s| s.url == url).unwrap_or(0);
-            provider.push(Row::pick("service", "Servizio", "", &names, at as i32, |e, i| {
+            provider.push(Row::pick("service", tr("Service"), "", &names, at as i32, |e, i| {
                 e.set_translator(|t| {
                     t.set_service(i as i32);
                     t.set_model(SharedString::new());
                     t.set_models(ModelRc::default());
                 })
             }));
-            prompt.push(Row::field("prompt", "Prompt del sistema", "Opzionale. Usa {lineCount} per inserire il numero esatto di righe", text, |e, text| {
+            prompt.push(Row::field("prompt", tr("System prompt"), tr("Optional. Use {lineCount} to insert the exact number of lines"), text, |e, text| {
                 if let Translates::Ai { protocol, url, key, model, .. } = e.access.translator() {
                     e.access.set_translator(Translates::Ai { protocol, url, key, model, prompt: text.into() });
                     e.use_translator();
@@ -233,7 +234,7 @@ impl Engine {
         }
         if let Translates::DeepL { formality, .. } = &engine {
             let at = FORMALITIES.iter().position(|f| f.0 == formality).unwrap_or(0);
-            provider.push(Row::pick("formality", "Formalità", "Scegli un linguaggio formale o informale per le traduzioni DeepL", &FORMALITIES.map(|f| f.1), at as i32, |e, i| {
+            provider.push(Row::pick("formality", tr("Formality"), tr("Choose formal or informal language for DeepL translations"), &FORMALITIES.map(|f| tr(f.1)), at as i32, |e, i| {
                 if let Translates::DeepL { key, .. } = e.access.translator() {
                     e.access.set_translator(Translates::DeepL { key, formality: FORMALITIES[i.min(2)].0.into() });
                     e.use_translator();
@@ -241,23 +242,23 @@ impl Engine {
             }));
         }
         if which >= 2 {
-            provider.push(Row::widget("w:translator", "Chiave API e modello", "Connessione al servizio di traduzione"));
+            provider.push(Row::widget("w:translator", tr("API key and model"), tr("Connection to the translation service")));
         }
-        let ai = page("lyrics-ai", "Traduzione testi con IA", "lyrics", vec![
+        let ai = page("lyrics-ai", tr("AI lyrics translation"), "lyrics", vec![
             group("Runtime", vec![
-                Row::switch("translate", "Traduci testi", "Mostra i testi nella tua lingua sotto le parole originali", style.translate, |e, on| {
+                Row::switch("translate", tr("Translate lyrics"), tr("Show the lyrics in your language below the original words"), style.translate, |e, on| {
                     e.choose(|s| s.style.translate = on);
                     e.find_lyrics(false);
                 }),
-                Row::pick("translate-mode", "Modalità", "Traduci le parole o trascrivi la pronuncia nell'alfabeto di destinazione", &["Traduci", "Trascrivi", "Romanizza"], mode, |e, i| {
+                Row::pick("translate-mode", tr("Mode"), tr("Translate the words or transcribe the pronunciation into the target alphabet"), &[tr("Translate"), tr("Transcribe"), tr("Romanize")], mode, |e, i| {
                     e.texts(|t| t.mode = [Way::Translate, Way::Transcribe, Way::Romanize][i.min(2)])
                 })
                 .when(which == 3),
-                Row::pick("language", "Lingua di destinazione", "", &languages, language as i32, |e, i| e.texts(|t| t.language = LANGUAGES[i.min(LANGUAGES.len() - 1)].0.into())),
+                Row::pick("language", tr("Target language"), "", &languages, language as i32, |e, i| e.texts(|t| t.language = LANGUAGES[i.min(LANGUAGES.len() - 1)].0.into())),
             ]),
-            group("Provider", provider),
-            group("Prompt", prompt),
-            group("Test di connessione", vec![Row::action("translate-test", "Test di connessione", "Traduce una riga di prova", |e| e.test_translator())]),
+            group(tr("Provider"), provider),
+            group(tr("Prompt"), prompt),
+            group(tr("Connection test"), vec![Row::action("translate-test", tr("Connection test"), tr("Translates a test line"), |e| e.test_translator())]),
         ]);
 
         let scripts = Script::ALL.into_iter().map(|script| {
@@ -271,17 +272,17 @@ impl Engine {
             })
             .when(texts.romanize)
         });
-        let roman = page("lyrics-roman", "Romanizzazione", "lyrics", vec![
-            group("Visualizzazione", vec![
-                Row::switch("romanize", "Romanizzazione", "Mostra la pronuncia in lettere latine sotto i versi originali", texts.romanize, |e, on| e.texts(|t| t.romanize = on)),
-                Row::switch("syllables", "Sillabe romanizzate sotto le parole", "Mostra il testo romanizzato sotto ogni parola nei testi sincronizzati per parola", style.syllables, |e, on| {
+        let roman = page("lyrics-roman", tr("Romanization"), "lyrics", vec![
+            group(tr("Display"), vec![
+                Row::switch("romanize", tr("Romanization"), tr("Show the pronunciation in Latin letters below the original lines"), texts.romanize, |e, on| e.texts(|t| t.romanize = on)),
+                Row::switch("syllables", tr("Romanized syllables below the words"), tr("Show the romanized text below each word in word-by-word lyrics"), style.syllables, |e, on| {
                     e.choose(|s| s.style.syllables = on);
                     e.find_lyrics(false);
                 })
                 .when(texts.romanize),
-                Row::switch("cyrillic", "Rileva il cirillico per frase", "Utile per brani che mischiano diverse lingue cirilliche", texts.cyrillic_by_line, |e, on| e.texts(|t| t.cyrillic_by_line = on)).when(texts.romanize),
+                Row::switch("cyrillic", tr("Detect Cyrillic per phrase"), tr("Useful for songs that mix several Cyrillic languages"), texts.cyrillic_by_line, |e, on| e.texts(|t| t.cyrillic_by_line = on)).when(texts.romanize),
             ]),
-            noted("Lingue", "Le frasi con solo caratteri hanzi necessitano della romanizzazione con IA per un pinyin accurato.", scripts.collect()),
+            noted(tr("Languages"), tr("Phrases with only hanzi characters need AI romanization for accurate pinyin."), scripts.collect()),
         ]);
         vec![main, sources, ai, roman]
     }
@@ -302,15 +303,15 @@ impl Engine {
 
     fn test_translator(&self) {
         let finder = self.finder.clone();
-        self.toast("Provo a tradurre…");
+        self.toast(tr("Trying to translate…"));
         work(
             move || finder.translate(&kalulu_lyrics::parse("[00:01.00]Good morning, how are you?")),
             |e, done| match done {
                 Ok(text) => {
                     let line = text.lines.first().and_then(|l| l.translation.clone()).unwrap_or_default();
-                    e.toast(&if line.is_empty() { "Il servizio risponde, ma senza una traduzione".into() } else { format!("Funziona: «{line}»") });
+                    e.toast(&if line.is_empty() { tr("The service answers, but without a translation").into() } else { trf!("It works: “{line}”", line = line) });
                 }
-                Err(why) => e.toast(&format!("Non funziona: {why}")),
+                Err(why) => e.toast(&trf!("It doesn't work: {why}", why = why)),
             },
         );
     }
@@ -328,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn numbers_use_the_comma() {
-        assert_eq!((comma(1.25, 2), comma(-3.0, 1)), ("1,25".into(), "-3,0".into()));
+    fn numbers_have_fixed_decimals() {
+        assert_eq!((comma(1.25, 2), comma(-3.0, 1)), ("1.25".into(), "-3.0".into()));
     }
 }

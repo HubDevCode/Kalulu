@@ -3,6 +3,7 @@
 //! [`YouTube::open`] trova l'audio di un brano e lo dà mentre si scarica; il resto è il catalogo:
 //! ricerca, home, album, artisti, playlist, code e radio.
 
+use kalulu_lang::{tr, trf};
 mod account;
 mod captions;
 pub mod catalog;
@@ -49,15 +50,15 @@ pub enum Error {
     Http(#[from] ureq::Error),
     #[error(transparent)]
     Cipher(#[from] cipher::Error),
-    #[error("\"{0}\" non è un link o un codice di YouTube")]
+    #[error("{}", trf!("\"{}\" isn't a YouTube link or code", _0))]
     BadId(String),
-    #[error("YouTube non ha dato i dati del visitatore")]
+    #[error("{}", tr("YouTube didn't return the visitor data"))]
     NoVisitor,
     #[error("{message}")]
     Refused { reason: Reason, message: String },
-    #[error("nessun client ha funzionato: {0}")]
+    #[error("{}", trf!("no client worked: {}", _0))]
     Unplayable(String),
-    #[error("bisogna accedere di nuovo a YouTube")]
+    #[error("{}", tr("you need to sign in to YouTube again"))]
     SignedOut,
     #[error("{0}")]
     Unexpected(String),

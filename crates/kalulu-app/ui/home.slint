@@ -75,7 +75,7 @@ export component HomePage inherits Rectangle {
         HorizontalLayout {
             y: Look.over; height: Look.head;
             padding-left: 8px; padding-right: 8px;
-            VerticalLayout { alignment: center; IconButton { label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } } }
+            VerticalLayout { alignment: center; IconButton { label: @tr("Menu"); icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } } }
             Rectangle { horizontal-stretch: 1; }
             for spot in Spots.icons: VerticalLayout { alignment: center; IconButton { label: spot.text; icon: Spots.icon(spot.id); clicked => { Spots.visit(spot.id); } } }
         }

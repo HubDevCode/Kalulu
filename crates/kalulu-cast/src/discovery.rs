@@ -337,11 +337,11 @@ mod tests {
             Protocol::GoogleCast,
             &all,
             8009,
-            Some("Salotto".into()),
+            Some("Living room".into()),
             None,
         );
         let tv = tv.unwrap();
-        assert_eq!((&*tv.name, tv.host, tv.port), ("Salotto", all[1], 8009));
+        assert_eq!((&*tv.name, tv.host, tv.port), ("Living room", all[1], 8009));
         let sonos = |location: Option<&str>| {
             let location = location.map(String::from);
             describe("RINCON", Protocol::Sonos, &all, 1443, None, location)

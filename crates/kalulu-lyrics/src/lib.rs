@@ -1,5 +1,6 @@
 //! I testi dei brani: ricerca nelle fonti, scelta del migliore, modifiche, pronuncia e traduzione.
 
+use kalulu_lang::{tr, trf};
 mod editor;
 mod matching;
 mod model;
@@ -27,15 +28,15 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("il servizio dei testi non risponde: {0}")]
+    #[error("{}", trf!("the lyrics service isn't responding: {}", _0))]
     Network(#[from] ureq::Error),
-    #[error("il servizio dei testi risponde {0}")]
+    #[error("{}", trf!("the lyrics service answers {}", _0))]
     Status(u16),
-    #[error("risposta non leggibile")]
+    #[error("{}", tr("unreadable answer"))]
     Unexpected,
-    #[error("serve una chiave per questo servizio")]
+    #[error("{}", tr("this service needs a key"))]
     NeedsKey,
-    #[error("non c'è niente da tradurre")]
+    #[error("{}", tr("there's nothing to translate"))]
     Nothing,
     #[error(transparent)]
     YouTube(#[from] kalulu_youtube::Error),

@@ -1,6 +1,7 @@
 //! Le impostazioni come in Meld: pagine, gruppi e righe si descrivono qui e la grafica li disegna.
 //! Ogni riga porta con sé che cosa fare quando la si tocca, così non c'è un elenco a parte da tenere pari.
 
+use kalulu_lang::{mark, tr};
 mod listen;
 mod look;
 mod rest;
@@ -34,7 +35,7 @@ pub(super) struct Group {
     rows: Vec<Row>,
 }
 
-struct Page {
+pub(super) struct Page {
     id: &'static str,
     title: &'static str,
     /// Da dove ci si arriva; vuoto se sta nell'elenco.
@@ -44,21 +45,21 @@ struct Page {
 
 /// L'elenco a sinistra: titolo, pagine con icona e sottotitolo.
 const ROOT: [(&str, &[(&str, i32, &str, &str)]); 5] = [
-    ("Interfaccia", &[
-        ("appearance", 2, "Aspetto", "Tema, font e aspetto del lettore"),
-        ("spots", 22, "Menu laterale e icone in alto", "Scegli le voci del menu e fino a 3 icone nella Home"),
-        ("content", 3, "Contenuti", "Lingua, feed, esplorazione"),
+    (mark("Interface"), &[
+        ("appearance", 2, mark("Appearance"), mark("Theme, font and player look")),
+        ("spots", 22, mark("Side menu and top icons"), mark("Choose the menu items and up to 3 icons on Home")),
+        ("content", 3, mark("Content"), mark("Language, feed, browsing")),
     ]),
-    ("Riproduzione", &[
-        ("player", 4, "Lettore e audio", "Audio, transizioni, coda"),
-        ("lyrics", 5, "Testi", "Recupero e traduzione dei testi"),
+    (mark("Playback"), &[
+        ("player", 4, mark("Player and audio"), mark("Audio, transitions, queue")),
+        ("lyrics", 5, mark("Lyrics"), mark("Finding and translating lyrics")),
     ]),
-    ("Privacy e sicurezza", &[("privacy", 18, "Privacy", "Cronologia, elenchi bloccati")]),
-    ("Archiviazione e dati", &[
-        ("storage", 13, "Archiviazione", "Cache, download"),
-        ("backup", 7, "Backup e ripristino", "Copie di sicurezza e importazioni"),
+    (mark("Privacy and security"), &[("privacy", 18, mark("Privacy"), mark("History, blocklists"))]),
+    (mark("Storage and data"), &[
+        ("storage", 13, mark("Storage"), mark("Cache, downloads")),
+        ("backup", 7, mark("Backup and restore"), mark("Backups and imports")),
     ]),
-    ("Applicazione e informazioni", &[("about", 9, "Informazioni", if cfg!(target_os = "android") { "Versione, diagnostica" } else { "Versione, scorciatoie, diagnostica" })]),
+    (mark("App and about"), &[("updates", 8, mark("App update"), mark("New versions and changelogs")), ("about", 9, mark("About"), if cfg!(target_os = "android") { mark("Version, diagnostics") } else { mark("Version, shortcuts, diagnostics") })]),
 ];
 const SERVICES: &str = "services";
 
@@ -80,7 +81,7 @@ impl Row {
     }
 
     /// Un interruttore che cambia una scelta salvata.
-    fn toggle(id: &str, title: &str, note: &str, on: bool, set: impl Fn(&mut Saved, bool) + 'static) -> Self {
+    pub(super) fn toggle(id: &str, title: &str, note: &str, on: bool, set: impl Fn(&mut Saved, bool) + 'static) -> Self {
         Self::switch(id, title, note, on, move |e, on| e.choose(|s| set(s, on)))
     }
 
@@ -126,7 +127,7 @@ impl Row {
         Self::new(SettingKind::Link, page, title, note, Box::new(|_, _| {}))
     }
 
-    fn action(id: &str, title: &str, note: &str, act: impl Fn(&Rc<Engine>) + 'static) -> Self {
+    pub(super) fn action(id: &str, title: &str, note: &str, act: impl Fn(&Rc<Engine>) + 'static) -> Self {
         Self::new(SettingKind::Action, id, title, note, Box::new(move |e, v| if matches!(v, Value::Press) { act(e) }))
     }
 
@@ -137,16 +138,16 @@ impl Row {
         row
     }
 
-    fn info(title: &str, note: &str) -> Self {
+    pub(super) fn info(title: &str, note: &str) -> Self {
         Self::new(SettingKind::Info, title, title, note, Box::new(|_, _| {}))
     }
 
     /// Un pezzo di grafica fatto apposta; il titolo serve alla ricerca.
-    fn widget(id: &str, title: &str, note: &str) -> Self {
+    pub(super) fn widget(id: &str, title: &str, note: &str) -> Self {
         Self::new(SettingKind::Widget, id, title, note, Box::new(|_, _| {}))
     }
 
-    fn icon(mut self, icon: i32) -> Self {
+    pub(super) fn icon(mut self, icon: i32) -> Self {
         self.data.icon = icon;
         self
     }
@@ -156,7 +157,7 @@ impl Row {
         self
     }
 
-    fn shows(mut self, text: impl Into<SharedString>) -> Self {
+    pub(super) fn shows(mut self, text: impl Into<SharedString>) -> Self {
         self.data.shown = text.into();
         self
     }
@@ -188,7 +189,7 @@ fn for_phone(page: &mut Page) {
         for row in &mut group.rows {
             for text in [&mut row.data.note, &mut row.data.confirm] {
                 if text.contains("computer") {
-                    *text = text.replace("dal computer", "dal telefono").replace("questo computer", "questo telefono").into();
+                    *text = [(tr("from your computer"), tr("from your phone")), (tr("this computer"), tr("this phone"))].iter().fold(text.to_string(), |t, (from, to)| t.replace(from, to)).into();
                 }
             }
         }
@@ -200,11 +201,11 @@ pub(super) fn group(title: &'static str, rows: Vec<Row>) -> Group {
     Group { title, note: "", rows }
 }
 
-fn noted(title: &'static str, note: &'static str, rows: Vec<Row>) -> Group {
+pub(super) fn noted(title: &'static str, note: &'static str, rows: Vec<Row>) -> Group {
     Group { title, note, rows }
 }
 
-fn page(id: &'static str, title: &'static str, parent: &'static str, groups: Vec<Group>) -> Page {
+pub(super) fn page(id: &'static str, title: &'static str, parent: &'static str, groups: Vec<Group>) -> Page {
     Page { id, title, parent, groups }
 }
 
@@ -230,8 +231,8 @@ pub(super) fn show_root(app: &App) {
     app.global::<crate::Prefs>().set_root(list(
         ROOT.iter()
             .map(|(title, pages)| {
-                let rows = pages.iter().map(|(id, icon, title, note)| Row::link(id, title, note).icon(*icon).data);
-                SettingGroup { title: (*title).into(), note: SharedString::new(), rows: list(rows.collect()) }
+                let rows = pages.iter().map(|(id, icon, title, note)| Row::link(id, tr(title), tr(note)).icon(*icon).data);
+                SettingGroup { title: tr(title).into(), note: SharedString::new(), rows: list(rows.collect()) }
             })
             .collect(),
     ));
@@ -241,27 +242,27 @@ pub(super) fn show_root(app: &App) {
 pub(super) fn sample(app: &App) {
     show_root(app);
     let rows = |all: Vec<Row>| list(all.into_iter().map(|r| r.data).collect::<Vec<_>>());
-    let mut seeds = Row::choice("seed", "Colore tema", "Scegli il colore utilizzato per generare la palette dell'app", &[], 3, |_, _| {});
+    let mut seeds = Row::choice("seed", tr("Theme color"), tr("Choose the color used to generate the app's palette"), &[], 3, |_, _| {});
     seeds.data.kind = SettingKind::Colors;
     let theme = vec![
-        Row::choice("mode", "Modalità tema", "", &["Automatica", "Chiaro", "Scuro", "Nero puro"], 2, |_, _| {}),
-        Row::toggle("material-you", "Material You", "Usa una combinazione di colori Material generata", true, |_, _| {}),
+        Row::choice("mode", tr("Theme mode"), "", &[tr("Automatic"), tr("Light"), tr("Dark"), tr("Pure black")], 2, |_, _| {}),
+        Row::toggle("material-you", "Material You", tr("Use a generated Material color scheme"), true, |_, _| {}),
         seeds,
-        Row::link("fonts", "Font", "Scelta e importazione dei font").shows("Sistema"),
+        Row::link("fonts", tr("Font"), tr("Choose and import fonts")).shows(tr("System")),
     ];
     let more = vec![
-        Row::slider("thickness", "Spessore cursore", "", 6.0, 4.0, (2.0, 10.0, 1.0), "6".into(), |_, _| {}),
+        Row::slider("thickness", tr("Slider thickness"), "", 6.0, 4.0, (2.0, 10.0, 1.0), "6".into(), |_, _| {}),
         Row::toggle("source", "Spotify Canvas", "", false, |_, _| {}).shifts(|_, _| {}),
-        Row::field("name", "Nome dispositivo", "Come lo vedono gli altri", "Portatile", |_, _| {}),
-        Row::action("clear", "Svuota cache dei brani", "", |_| {}).shows("120 MB").asks("I brani ascoltati di recente andranno scaricati di nuovo dalla rete."),
+        Row::field("name", tr("Device name"), tr("How others see it"), tr("Laptop"), |_, _| {}),
+        Row::action("clear", tr("Clear song cache"), "", |_| {}).shows("120 MB").asks(tr("Songs you played recently will have to be downloaded again.")),
     ];
     setup::sample(app);
     let prefs = app.global::<crate::Prefs>();
     prefs.set_page("appearance".into());
-    prefs.set_title("Aspetto".into());
+    prefs.set_title(tr("Appearance").into());
     prefs.set_groups(list(vec![
-        SettingGroup { title: "Tema".into(), note: SharedString::new(), rows: rows(theme) },
-        SettingGroup { title: "Altro".into(), note: "Una spiegazione sotto al gruppo.".into(), rows: rows(more) },
+        SettingGroup { title: tr("Theme").into(), note: SharedString::new(), rows: rows(theme) },
+        SettingGroup { title: tr("More").into(), note: tr("An explanation below the group.").into(), rows: rows(more) },
     ]));
 }
 
@@ -291,6 +292,7 @@ impl Engine {
         let mut all = self.look_pages();
         all.extend(self.listen_pages());
         all.extend(self.rest_pages());
+        all.push(self.update_page());
         all.extend(self.service_pages());
         if cfg!(target_os = "android") {
             all.iter_mut().for_each(for_phone);
@@ -523,21 +525,21 @@ mod tests {
     fn search_ignores_case_accents_and_order() {
         assert!(matches("qualita AUDIO", &["Qualità audio", "Più dati"]));
         assert!(matches("dati qualità", &["Qualità audio", "Più dati"]));
-        assert!(!matches("testi", &["Qualità audio"]));
+        assert!(!matches("testi", &["Audio quality"]));
     }
 
     #[test]
     fn the_phone_has_no_desktop_rows() {
-        let row = |id| Row::action(id, "", "Resta su questo computer", |_| {});
+        let row = |id| Row::action(id, "", "It stays on this computer", |_| {});
         let mut one = page("x", "", "", vec![group("", vec![row("matugen"), row("altro")]), group("", vec![row("shortcuts")])]);
         for_phone(&mut one);
         assert_eq!((one.groups.len(), one.groups[0].rows.len()), (1, 1));
-        assert_eq!(one.groups[0].rows[0].data.note, "Resta su questo telefono");
+        assert_eq!(one.groups[0].rows[0].data.note, "It stays on this phone");
     }
 
     #[test]
     fn rows_carry_what_they_do() {
-        let row = Row::slider("x", "Titolo", "", 1.5, 1.0, (0.5, 2.0, 0.05), "1,5×".into(), |s, v| s.volume = v).asks("Sicuro?");
+        let row = Row::slider("x", "Title", "", 1.5, 1.0, (0.5, 2.0, 0.05), "1,5×".into(), |s, v| s.volume = v).asks("Sicuro?");
         assert_eq!((row.data.kind, row.data.value, row.data.initial), (SettingKind::Slider, 1.5, 1.0));
         assert_eq!(row.data.confirm, "Sicuro?");
         let row = Row::choice("y", "Scelta", "", &["Uno", "Due"], 1, |_, _| {});

@@ -1,6 +1,7 @@
 //! Gli stili delle immagini. Ognuno riempie lo spazio che il foglio gli lascia; con le parole le mette al
 //! centro della scena, senza mostra il brano.
 
+use kalulu_lang::{mark, tr};
 use crate::sheet::{Area, PageStyle, Rows, Sheet, bar_svg, clock, fit, png};
 use crate::{Poster, Style, mix, readable, still};
 use image::RgbImage;
@@ -16,23 +17,23 @@ const fn page(name: &'static str, draw: fn(&mut Sheet), back: bool, align: bool,
 
 /// Nell'ordine in cui si scelgono. I primi cinque ci sono da sempre: il loro posto è salvato.
 pub const PAGES: [PageStyle; 18] = [
-    page("Scheda", card, true, true, true),
-    page("Pagina", bare, true, true, true),
-    page("Copertina", big, true, true, false),
-    page("Vinile", vinyl, true, true, false),
-    page("Nota", note, true, true, true),
-    page("Espressivo", expressive, false, false, false),
-    page("Manifesto", manifesto, false, false, true),
+    page(mark("Card"), card, true, true, true),
+    page(mark("Page"), bare, true, true, true),
+    page(mark("Cover"), big, true, true, false),
+    page(mark("Vinyl"), vinyl, true, true, false),
+    page(mark("Note"), note, true, true, true),
+    page(mark("Expressive"), expressive, false, false, false),
+    page(mark("Poster"), manifesto, false, false, true),
     page("Polaroid", polaroid, true, false, false),
-    page("Biglietto", ticket, true, false, true),
-    page("Cassetta", cassette, true, true, false),
-    PageStyle { sized: true, ..page("Copertina 3D", nothing, false, true, false) },
-    PageStyle { sized: true, ..page("Vinile 3D", nothing, false, true, false) },
-    page("Griglia", grid, false, false, false),
-    page("Minimale", minimal, false, true, true),
-    PageStyle { sized: true, ..page("Racconto 3D", nothing, false, false, false) },
-    page("Rivista", magazine, false, true, false),
-    page("Lettore", player, true, false, false),
+    page(mark("Ticket"), ticket, true, false, true),
+    page(mark("Cassette"), cassette, true, true, false),
+    PageStyle { sized: true, ..page(mark("3D cover"), nothing, false, true, false) },
+    PageStyle { sized: true, ..page(mark("3D vinyl"), nothing, false, true, false) },
+    page(mark("Grid"), grid, false, false, false),
+    page(mark("Minimal"), minimal, false, true, true),
+    PageStyle { sized: true, ..page(mark("3D story"), nothing, false, false, false) },
+    page(mark("Magazine"), magazine, false, true, false),
+    page(mark("Player"), player, true, false, false),
     page("Neon", neon, false, false, false),
 ];
 
@@ -568,7 +569,7 @@ fn magazine(sh: &mut Sheet) {
     if sh.s.logo {
         sh.logo((a.x, a.y), head, c.ink);
         sh.rect(Area { y: a.y + head + 26.0, h: 5.0, ..a }, 0.0, c.ink, 1.0);
-        sh.text("Il brano da ascoltare adesso", (a.x, a.y + head + 74.0), 32.0, 600, c.ink, 1.0, 0);
+        sh.text(tr("The song to hear right now"), (a.x, a.y + head + 74.0), 32.0, 600, c.ink, 1.0, 0);
     }
     let size = if words { 56.0 } else { 112.0 * sh.s.text.min(1.2) };
     let (size, rows) = sh.l.fit(&sh.p.title, size, 44.0, a.w, if words { 1 } else { 3 });

@@ -3,7 +3,7 @@ import { Song, Item, Kind, Row, HomeShelf, DeckInfo, Look } from "theme.slint";
 export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads, history }
 
 // I riquadri che si aprono sopra a tutto.
-export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, sonosphere, teal, discord, account, token, channels, nickname, guest, details, verses, share, import, devices, help, report }
+export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, lastfm, listenbrainz, sonosphere, teal, discord, account, token, channels, nickname, guest, details, verses, share, import, devices, help, report, update, news }
 
 // Che cosa si può fare con ciò a cui si riferisce il menu.
 export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert, add, rename, tempo, sleep, equalizer, together, visualizer, cover, uncover, later, played, podcast }
@@ -96,7 +96,7 @@ export global Player {
 
     property <Song> queued: root.songs[root.current];
     out property <Song> song: root.songs.length == 0
-        ? { title: "Niente in ascolto", artist: "Scegli un brano", tint: #7a5af0, shade: #1d1040 }
+        ? { title: @tr("Nothing playing"), artist: @tr("Pick a song"), tint: #7a5af0, shade: #1d1040 }
         : { id: queued.id, title: queued.title, artist: queued.artist, tint: queued.tint, shade: queued.shade, art: queued.art,
             cover: root.film.width > 0 ? root.film : root.cover.width > 0 ? root.cover : queued.cover };
     // Quanti brani mostrare dopo quello attuale.
@@ -192,7 +192,7 @@ export global Catalog {
     callback search(string);
     // Che cosa cercare: tutto, brani, video, album, artisti, playlist, podcast, e Spotify se è collegato.
     in-out property <int> kind;
-    in property <[string]> kinds: ["Tutto", "Brani", "Video", "§Album", "Artisti", "§Playlist", "§Podcast"];
+    in property <[string]> kinds: [@tr("All"), @tr("Songs"), @tr("Video"), @tr("Albums"), @tr("Artists"), @tr("Playlists"), @tr("Podcasts")];
     in property <[Item]> podcasts;
     in property <bool> searching-podcasts;
     callback search-podcasts(string);
@@ -294,7 +294,7 @@ export global Nav {
     in-out property <bool> alone;
     // I comandi del testo.
     in-out property <bool> text-tools;
-    in property <string> greeting: "Ciao";
+    in property <string> greeting: @tr("Hello");
     // Configurazione iniziale: al primo avvio e quando la si riapre dalle impostazioni.
     in-out property <bool> setup;
     in-out property <int> setup-step;

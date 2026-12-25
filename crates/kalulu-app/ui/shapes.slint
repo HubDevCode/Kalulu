@@ -6,7 +6,7 @@ export component LoadingShape inherits Rectangle {
     property <float> time;
     width: 48px; height: self.width;
     accessible-role: progress-indicator;
-    accessible-label: "Sto caricando";
+    accessible-label: @tr("Loading");
     Timer { interval: 33ms; running: root.visible; triggered => { root.time = root.time > 90000 ? 0 : root.time + 33; } }
     Path {
         width: 100%; height: 100%;

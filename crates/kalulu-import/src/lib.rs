@@ -2,6 +2,7 @@
 //!
 //! Si parte da [`Importer`]: legge la fonte, trova i brani su YouTube Music e li salva.
 
+use kalulu_lang::{tr, trf};
 mod export;
 mod importer;
 mod matching;
@@ -60,29 +61,29 @@ pub struct Source {
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Error {
-    #[error("non c'è niente da importare")]
+    #[error("{}", tr("there's nothing to import"))]
     Empty,
-    #[error("questo link non si può importare")]
+    #[error("{}", tr("this link can't be imported"))]
     BadLink,
-    #[error("non ho riconosciuto nessun brano")]
+    #[error("{}", tr("no songs recognized"))]
     NothingRecognized,
-    #[error("nessuno di questi brani è stato trovato su YouTube Music")]
+    #[error("{}", tr("none of these songs were found on YouTube Music"))]
     NothingFound,
-    #[error("la ricerca su YouTube Music non funziona: riprova più tardi")]
+    #[error("{}", tr("YouTube Music search isn't working: try again later"))]
     SearchFailed,
-    #[error("il servizio non ha dato la playlist intera")]
+    #[error("{}", tr("the service didn't return the whole playlist"))]
     Incomplete,
-    #[error("la playlist contiene elementi che non sono brani")]
+    #[error("{}", tr("the playlist has items that aren't songs"))]
     Unsupported,
-    #[error("i file del computer si possono mettere solo in una playlist di questo computer")]
+    #[error("{}", tr("files on this computer can only go in a playlist on this computer"))]
     LocalFiles,
-    #[error("il file non si legge")]
+    #[error("{}", tr("the file can't be read"))]
     Unreadable,
-    #[error("ci sono più di {MAX_TRACKS} brani")]
+    #[error("{}", trf!("there are more than {MAX_TRACKS} songs", MAX_TRACKS = MAX_TRACKS))]
     TooMany,
-    #[error("non esiste, o è privata")]
+    #[error("{}", tr("it doesn't exist, or it's private"))]
     NotFound,
-    #[error("l'accesso non è valido o è scaduto")]
+    #[error("{}", tr("the sign-in isn't valid or has expired"))]
     SignedOut,
     #[error("interrotto")]
     Cancelled,

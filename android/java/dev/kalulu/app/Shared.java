@@ -17,7 +17,7 @@ public final class Shared extends ContentProvider {
     }
 
     static String kind(String name) {
-        return name.endsWith(".mp4") ? "video/mp4" : "image/png";
+        return name.endsWith(".apk") ? "application/vnd.android.package-archive" : name.endsWith(".mp4") ? "video/mp4" : "image/png";
     }
 
     private File file(Uri uri) {

@@ -1,5 +1,6 @@
 //! Da un codice di brano all'audio che arriva: prova i client in ordine finché uno manda davvero byte.
 
+use kalulu_lang::{tr, trf};
 use crate::catalog::{Hints, Need, Profile, Request, Transport, find, select};
 use crate::format::{AudioQuality, Format, best_audio, best_video};
 use crate::health::{Failure as Fault, Scope};
@@ -70,7 +71,7 @@ impl Attempt {
     pub(crate) fn text(&self) -> &str {
         match self {
             Attempt::Refused(_, s) | Attempt::Failed(_, s) => s,
-            Attempt::Live(_) => "è una diretta",
+            Attempt::Live(_) => tr("it's a live stream"),
         }
     }
 }
@@ -90,7 +91,7 @@ impl YouTube {
     pub fn open(&self, video_id: &str, options: &Options) -> Result<Audio, Error> {
         match self.open_any(video_id, options)? {
             Opening::Audio(audio) => Ok(*audio),
-            Opening::Live(_) => Err(Error::Unplayable("è una diretta".into())),
+            Opening::Live(_) => Err(Error::Unplayable(tr("it's a live stream").into())),
         }
     }
 
@@ -171,7 +172,7 @@ impl YouTube {
             }
         }
         Err(Error::Unplayable(if failures.is_empty() {
-            "nessun client disponibile".into()
+            tr("no client available").into()
         } else {
             failures.join(", ")
         }))
@@ -193,7 +194,7 @@ impl YouTube {
         if options.excluded.contains(&profile_id) {
             return Err(Attempt::Failed(
                 Fault::Media,
-                "già escluso per questo brano".into(),
+                tr("already ruled out for this song").into(),
             ));
         }
         let renew = self.renewer(profile, id, options, request, &ready);
@@ -308,7 +309,7 @@ impl YouTube {
         let (mut player_token, mut media_token, mut late) = (None, None, None);
         if let Some(provider) = self.tokens().filter(|_| can) {
             let visitor = visitor
-                .ok_or_else(|| Attempt::Failed(Fault::Token, "manca il visitatore".into()))?;
+                .ok_or_else(|| Attempt::Failed(Fault::Token, tr("the visitor is missing").into()))?;
             if must {
                 let tokens = provider
                     .mint(id, &visitor)
@@ -329,7 +330,7 @@ impl YouTube {
                 late = Some(pending);
             }
         } else if must && !premium {
-            return Err(Attempt::Failed(Fault::Token, "serve un token".into()));
+            return Err(Attempt::Failed(Fault::Token, tr("a token is needed").into()));
         }
 
         let response = self.player(profile, id, timestamp, player_token.as_deref())?;
@@ -338,7 +339,7 @@ impl YouTube {
             let formats = &response.streaming_data.adaptive_formats;
             let format = best_audio(formats, options.quality, |f| response.sabr_audio(f)).cloned();
             let format =
-                format.ok_or_else(|| failed(Fault::Playability, &"nessun formato audio SABR"))?;
+                format.ok_or_else(|| failed(Fault::Playability, &tr("no SABR audio format")))?;
             let token = media_token
                 .as_deref()
                 .and_then(|t| BASE64.decode(t).ok())
@@ -375,12 +376,12 @@ impl YouTube {
             .cloned()
         };
         let mut format =
-            format.ok_or_else(|| failed(Fault::Playability, &"nessun indirizzo diretto"))?;
+            format.ok_or_else(|| failed(Fault::Playability, &tr("no direct address")))?;
         let url = self
             .playable_url(&player_url, &format)
             .map_err(|e| failed(Fault::Playability, &e))?;
         let url = with_params(&url, media_token.as_deref())
-            .ok_or_else(|| failed(Fault::Playability, &"indirizzo non valido"))?;
+            .ok_or_else(|| failed(Fault::Playability, &tr("invalid address")))?;
         let len = match format.content_length {
             Some(len) => len,
             None => self
@@ -435,7 +436,7 @@ impl YouTube {
         {
             return Err(Attempt::Failed(
                 Fault::Playability,
-                "risposta per un altro video".into(),
+                tr("answer for another video").into(),
             ));
         }
         let status = &response.playability_status;
@@ -470,7 +471,7 @@ impl YouTube {
             .hls_manifest_url
             .and_then(|url| manifest_url(&url));
         let Some(url) = url else {
-            return Attempt::Refused(Reason::Unavailable, "la diretta non ha l'audio".into());
+            return Attempt::Refused(Reason::Unavailable, tr("the live stream has no audio").into());
         };
         let details = response.video_details.unwrap_or_default();
         let source = Source {
@@ -498,7 +499,7 @@ impl YouTube {
         token: Option<Arc<PendingToken>>,
     ) -> Result<Bootstrap, Attempt> {
         let missing =
-            |what: &str| Attempt::Failed(Fault::Playability, format!("SABR senza {what}"));
+            |what: &str| Attempt::Failed(Fault::Playability, trf!("SABR without {what}", what = what));
         let client = &profile.client;
         let url = response
             .streaming_data
@@ -551,7 +552,7 @@ impl YouTube {
         let Some(cipher) = &format.signature_cipher else {
             return self.transform_n(player, format.url.as_deref().unwrap_or_default());
         };
-        let bad = || Error::Unexpected("firma non leggibile".into());
+        let bad = || Error::Unexpected(tr("unreadable signature").into());
         let field = |name: &str| {
             url::form_urlencoded::parse(cipher.as_bytes())
                 .find(|(k, _)| k == name)
@@ -585,7 +586,7 @@ impl YouTube {
     /// Senza la trasformazione di `n` YouTube dà l'audio lentissimo, o non lo dà.
     fn transform_n(&self, player: &str, url: &str) -> Result<String, Error> {
         let parsed =
-            Url::parse(url).map_err(|_| Error::Unexpected("indirizzo non valido".into()))?;
+            Url::parse(url).map_err(|_| Error::Unexpected(tr("invalid address").into()))?;
         let Some(n) = n_parameter(&parsed).filter(|_| !player.is_empty()) else {
             return Ok(url.into());
         };
@@ -598,7 +599,7 @@ impl YouTube {
             .flatten();
         replace_n(
             &parsed,
-            &solved.ok_or_else(|| Error::Unexpected("parametro n non decifrato".into()))?,
+            &solved.ok_or_else(|| Error::Unexpected(tr("parameter n not deciphered").into()))?,
         )
     }
 

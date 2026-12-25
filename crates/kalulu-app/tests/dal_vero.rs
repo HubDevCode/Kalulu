@@ -48,7 +48,7 @@ fn plays_searches_and_browses() {
     mix.set_technique(6);
     mix.set_length(0.1);
     mix.invoke_tune();
-    stage.wait("tecnica scelta a mano", 5, || player.get_mix_title().starts_with("Dissolvenza"));
+    stage.wait("tecnica scelta a mano", 5, || player.get_mix_title().starts_with("Crossfade"));
     mix.set_preset(2);
     nav.invoke_settings_changed();
     assert_eq!((mix.get_technique(), mix.get_length()), (0, automatic), "lo stile pronto rimette i suoi valori");
@@ -110,7 +110,7 @@ fn plays_searches_and_browses() {
     stage.wait("pausa", 3, || !player.get_playing());
     player.invoke_like();
     stage.wait("mi piace in libreria", 5, || {
-        player.get_liked() && app.global::<Library>().get_items().row_data(0).is_some_and(|i| i.song.artist.contains("1 brano"))
+        player.get_liked() && app.global::<Library>().get_items().row_data(0).is_some_and(|i| i.song.artist.contains("1 song"))
     });
 
     nav.invoke_show(album);
@@ -125,7 +125,7 @@ fn plays_searches_and_browses() {
 
     let song = player.get_song();
     nav.invoke_show_artist(song);
-    stage.wait("artista", 15, || nav.get_item().kind == Kind::Artist && catalog.get_related().row_count() > 0);
+    stage.wait("artist", 15, || nav.get_item().kind == Kind::Artist && catalog.get_related().row_count() > 0);
     stage.rest(2000);
     window.set_size(PhysicalSize::new(412, 915));
     stage.rest(600);

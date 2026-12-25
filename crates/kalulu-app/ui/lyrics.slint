@@ -60,7 +60,7 @@ export global Lyrics {
     // Da dove viene il testo, e che cosa sta succedendo se non c'è.
     in property <string> source;
     in property <string> writers;
-    in property <string> note: "Nessun testo per questo brano";
+    in property <string> note: @tr("No lyrics for this song");
     in property <bool> searching;
     // Anticipo o ritardo scelto per il brano, in millisecondi.
     in property <int> offset;
@@ -295,10 +295,10 @@ component Sentence inherits FlexboxLayout {
 // Un verso d'esempio che si canta da solo, con l'effetto scelto: per sceglierlo guardandolo.
 export component WordsSample inherits Rectangle {
     property <[Word]> words: [
-        { parts: [{ text: "Resta", start: 300, end: 800, letters: [], first: 0, roman: "" }], start: 300, end: 800, count: 5, space: true, held: false },
-        { parts: [{ text: "ancora", start: 800, end: 1500, letters: [], first: 0, roman: "" }], start: 800, end: 1500, count: 6, space: true, held: false },
-        { parts: [{ text: "un", start: 1500, end: 1800, letters: [], first: 0, roman: "" }], start: 1500, end: 1800, count: 2, space: true, held: false },
-        { parts: [{ text: "giro", start: 1800, end: 3900, letters: ["g", "i", "r", "o"], first: 0, roman: "" }], start: 1800, end: 3900, count: 4, space: true, held: true },
+        { parts: [{ text: @tr("Stay"), start: 300, end: 800, letters: [], first: 0, roman: "" }], start: 300, end: 800, count: 5, space: true, held: false },
+        { parts: [{ text: @tr("for one"), start: 800, end: 1500, letters: [], first: 0, roman: "" }], start: 800, end: 1500, count: 6, space: true, held: false },
+        { parts: [{ text: @tr("more"), start: 1500, end: 1800, letters: [], first: 0, roman: "" }], start: 1500, end: 1800, count: 2, space: true, held: false },
+        { parts: [{ text: @tr("spin"), start: 1800, end: 3900, letters: ["g", "i", "r", "o"], first: 0, roman: "" }], start: 1800, end: 3900, count: 4, space: true, held: true },
     ];
     property <int> now;
     property <length> size: Look.compact ? 25px : 30px;
@@ -306,16 +306,16 @@ export component WordsSample inherits Rectangle {
     VerticalLayout {
         alignment: center;
         spacing: 8px;
-        Text { text: "Conto i passi sulla strada"; font-size: root.size * 0.8; font-weight: 700; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(Lyrics.dim); }
+        Text { text: @tr("I count my steps along the road"); font-size: root.size * 0.8; font-weight: 700; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(Lyrics.dim); }
         HorizontalLayout {
             alignment: Lyrics.align == 0 ? start : Lyrics.align == 1 ? center : end;
-            if Lyrics.effect == 4: Text { height: root.size * 1.4; text: "Resta ancora un giro"; font-size: root.size; font-weight: 700; letter-spacing: -0.5px; vertical-alignment: center; color: Lyrics.ink; }
+            if Lyrics.effect == 4: Text { height: root.size * 1.4; text: @tr("Stay for one more spin"); font-size: root.size; font-weight: 700; letter-spacing: -0.5px; vertical-alignment: center; color: Lyrics.ink; }
             if Lyrics.effect != 4: HorizontalLayout {
                 spacing: root.size * 0.24;
                 for word in root.words: Sung { part: word.parts[0]; word: word; size: root.size; tall: root.size * 1.4; light: 1; ink: Lyrics.ink; dim: Lyrics.dim; clock: root.now; }
             }
         }
-        Text { text: "e la notte mi risponde"; font-size: root.size * 0.8; font-weight: 700; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(Lyrics.dim); }
+        Text { text: @tr("and the night answers me"); font-size: root.size * 0.8; font-weight: 700; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(Lyrics.dim); }
     }
 }
 
@@ -588,8 +588,8 @@ export component LyricsView inherits Rectangle {
                 padding: 12px;
                 padding-top: 24px;
                 spacing: 4px;
-                if Lyrics.writers != "": Text { text: "Scritto da: " + Lyrics.writers; font-size: 14px; font-weight: 500; wrap: word-wrap; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(60%); }
-                if Lyrics.source != "": Text { text: "Testo fornito da " + Lyrics.source; font-size: 14px; font-weight: 500; wrap: word-wrap; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(60%); }
+                if Lyrics.writers != "": Text { text: @tr("Written by: ") + Lyrics.writers; font-size: 14px; font-weight: 500; wrap: word-wrap; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(60%); }
+                if Lyrics.source != "": Text { text: @tr("Lyrics provided by ") + Lyrics.source; font-size: 14px; font-weight: 500; wrap: word-wrap; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(60%); }
             }
         }
     }
@@ -602,7 +602,7 @@ export component LyricsView inherits Rectangle {
         drop-shadow-blur: 12px;
         drop-shadow-color: #00000060;
         background: Theme.secondary-container;
-        back := Button { text: "Scorrimento automatico"; tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { root.resume(); } }
+        back := Button { text: @tr("Auto-scroll"); tonal: true; icon: @image-url("../assets/icons/history.svg"); clicked => { root.resume(); } }
     }
 }
 
@@ -634,31 +634,31 @@ export component LyricsTools inherits VerticalLayout {
     alignment: start;
     VerticalLayout {
         spacing: 3px;
-        TextLine { first: true; text: "Traduci"; icon: @image-url("../assets/icons/globe.svg"); VerticalLayout { alignment: center; Switch { label: "Traduci"; on <=> Lyrics.translate; toggled => { Lyrics.help-changed(); } } } }
-        TextLine { text: "Pronuncia"; icon: @image-url("../assets/icons/mic.svg"); VerticalLayout { alignment: center; Switch { label: "Pronuncia"; on <=> Lyrics.romanize; toggled => { Lyrics.help-changed(); } } } }
+        TextLine { first: true; text: @tr("Translate"); icon: @image-url("../assets/icons/globe.svg"); VerticalLayout { alignment: center; Switch { label: @tr("Translate"); on <=> Lyrics.translate; toggled => { Lyrics.help-changed(); } } } }
+        TextLine { text: @tr("Pronunciation"); icon: @image-url("../assets/icons/mic.svg"); VerticalLayout { alignment: center; Switch { label: @tr("Pronunciation"); on <=> Lyrics.romanize; toggled => { Lyrics.help-changed(); } } } }
         TextLine {
-            text: "Grandezza"; last: !Lyrics.synced; icon: @image-url("../assets/icons/text.svg");
-            IconButton { filled: true; label: "Più piccolo"; enabled: Lyrics.size > 24; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 2; Lyrics.style-changed(); } }
+            text: @tr("Size"); last: !Lyrics.synced; icon: @image-url("../assets/icons/text.svg");
+            IconButton { filled: true; label: @tr("Smaller"); enabled: Lyrics.size > 24; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.size -= 2; Lyrics.style-changed(); } }
             Label { width: 52px; horizontal-alignment: center; text: round(Lyrics.size); }
-            IconButton { filled: true; label: "Più grande"; enabled: Lyrics.size < 60; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 2; Lyrics.style-changed(); } }
+            IconButton { filled: true; label: @tr("Larger"); enabled: Lyrics.size < 60; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.size += 2; Lyrics.style-changed(); } }
         }
         if Lyrics.synced: TextLine {
-            text: "Anticipo"; last: true; icon: @image-url("../assets/icons/speed.svg");
-            IconButton { filled: true; label: "Prima"; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.shift(-250); } }
+            text: @tr("Offset"); last: true; icon: @image-url("../assets/icons/speed.svg");
+            IconButton { filled: true; label: @tr("Earlier"); icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.shift(-250); } }
             Label { width: 52px; horizontal-alignment: center; text: (Lyrics.offset > 0 ? "+" : "") + Lyrics.offset / 1000 + " s"; }
-            IconButton { filled: true; label: "Dopo"; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.shift(250); } }
+            IconButton { filled: true; label: @tr("Later"); icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.shift(250); } }
         }
     }
     VerticalLayout {
         spacing: 8px;
-        Muted { text: "Animazione delle parole"; font-weight: 600; }
+        Muted { text: @tr("Word animation"); font-weight: 600; }
         Flickable {
             height: 40px;
             content-width: effects.preferred-width;
             content-height: 40px;
             effects := ButtonGroup {
                 width: self.preferred-width;
-                options: ["Apple", "Braccato", "Espressiva", "Semplice", "Nessuna"];
+                options: ["Apple", @tr("Tight"), @tr("Expressive"), @tr("Simple"), @tr("None")];
                 selected <=> Lyrics.effect;
                 chosen => { Lyrics.style-changed(); }
             }
@@ -667,8 +667,8 @@ export component LyricsTools inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         alignment: center;
-        Button { text: "Cerca di nuovo"; tonal: true; icon: @image-url("../assets/icons/search.svg"); clicked => { Lyrics.refresh(); root.done(); } }
-        Button { text: "Condividi"; tonal: true; enabled: Lyrics.verses.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Lyrics.from = max(0, Lyrics.line); Nav.dialog = Dialog.verses; root.done(); } }
+        Button { text: @tr("Search again"); tonal: true; icon: @image-url("../assets/icons/search.svg"); clicked => { Lyrics.refresh(); root.done(); } }
+        Button { text: @tr("Share"); tonal: true; enabled: Lyrics.verses.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Lyrics.from = max(0, Lyrics.line); Nav.dialog = Dialog.verses; root.done(); } }
     }
-    HorizontalLayout { alignment: center; Button { text: "Tutte le impostazioni dei testi"; icon: @image-url("../assets/icons/settings.svg"); clicked => { root.done(); root.all(); } } }
+    HorizontalLayout { alignment: center; Button { text: @tr("All lyrics settings"); icon: @image-url("../assets/icons/settings.svg"); clicked => { root.done(); root.all(); } } }
 }

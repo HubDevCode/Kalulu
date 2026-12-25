@@ -176,7 +176,7 @@ public final class Playing extends Service {
     public void onCreate() {
         super.onCreate();
         service = this;
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "Musica in ascolto", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel channel = new NotificationChannel(CHANNEL, choices.optString("channel", "Now playing"), NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         audio = getSystemService(AudioManager.class);

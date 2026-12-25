@@ -29,7 +29,7 @@ component TrackLine inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         spacing: 5px;
-        Label { text: info.tempo == "" ? "Analisi…" : info.tempo; font-weight: 600; horizontal-alignment: right; }
+        Label { text: info.tempo == "" ? @tr("Analyzing…") : info.tempo; font-weight: 600; horizontal-alignment: right; }
         HorizontalLayout {
             alignment: end;
             spacing: 8px;
@@ -89,7 +89,7 @@ component Overview inherits Rectangle {
         }
         if root.playing: TouchArea {
             accessible-role: button;
-            accessible-label: "Vai a " + root.clock(part.from) + (part.kind == 2 ? ", ritornello o drop" : part.kind == 1 ? ", strofa" : ", intro o pausa");
+            accessible-label: @tr("Go to ") + root.clock(part.from) + (part.kind == 2 ? @tr(", chorus or drop") : part.kind == 1 ? @tr(", verse") : @tr(", intro or break"));
             accessible-action-default => { Player.seek(part.from); }
             mouse-cursor: pointer;
             changed pressed => { parent.held = self.pressed; }
@@ -169,7 +169,7 @@ component Wave3 inherits Rectangle {
     property <length> grabbed;
     clip: true;
     accessible-role: slider;
-    accessible-label: root.deck == 0 ? "Punto di uscita" : "Punto di ingresso";
+    accessible-label: root.deck == 0 ? @tr("Exit point") : @tr("Entry point");
     accessible-action-increment => { Mixing.nudge(root.deck, 1); }
     accessible-action-decrement => { Mixing.nudge(root.deck, -1); }
     Band { width: 100%; height: 100%; deck: root.deck; lane: 0; fill: Ink.bass; }
@@ -256,9 +256,9 @@ export component MixEditor inherits Panel {
         triggered => { root.moving = false; }
     }
     property <[[string]]> names: [
-        ["Dissolvenza morbida", "Dissolvenza lineare", "Entra, poi esce", "Sovrapposti", "Stacco a metà", "Stacco alla fine"],
-        ["Nessuno", "Scambio bassi al centro", "Scambio bassi all'inizio", "Scambio bassi alla fine", "Scambio graduale", "Tre bande"],
-        ["Nessuno", "Si assottiglia uscendo", "Si apre entrando", "Tutti e due", "Si ovatta uscendo", "Eco"],
+        [@tr("Smooth fade"), @tr("Linear fade"), @tr("One in, then the other out"), @tr("Overlapping"), @tr("Cut halfway"), @tr("Cut at the end")],
+        [@tr("None"), @tr("Bass swap in the middle"), @tr("Bass swap at the start"), @tr("Bass swap at the end"), @tr("Gradual swap"), @tr("Three bands")],
+        [@tr("None"), @tr("Thins out as it leaves"), @tr("Opens up as it enters"), @tr("Both"), @tr("Gets muffled as it leaves"), @tr("Echo")],
     ];
     property <int> chosen: root.lane == 0 ? Mixing.volume : root.lane == 1 ? Mixing.eq : Mixing.effect;
     VerticalLayout {
@@ -283,7 +283,7 @@ export component MixEditor inherits Panel {
         if !Mixing.ready: Rectangle {
             opacity: root.arrived;
             height: 120px;
-            Muted { width: parent.width; horizontal-alignment: center; wrap: word-wrap; text: "La transizione compare quando il brano in ascolto e il prossimo sono stati analizzati"; }
+            Muted { width: parent.width; horizontal-alignment: center; wrap: word-wrap; text: @tr("The transition appears once the current song and the next one have been analyzed"); }
         }
         if Mixing.ready: stage := Rectangle {
             opacity: root.arrived;
@@ -323,9 +323,9 @@ export component MixEditor inherits Panel {
                 height: 40px;
                 alignment: center;
                 spacing: 8px;
-                IconButton { label: "Transizione più corta"; filled: true; enabled: !Mixing.live && Mixing.look != 8 && Mixing.bars > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Mixing.set-bars(Mixing.bars / 2); } }
-                Button { text: Mixing.bars == 1 ? "1 battuta" : Mixing.bars + " battute"; tonal: true; enabled: !Mixing.live; icon: @image-url("../assets/icons/play.svg"); clicked => { Mixing.listen(); } }
-                IconButton { label: "Transizione più lunga"; filled: true; enabled: !Mixing.live && Mixing.look != 8 && Mixing.bars < 32; icon: @image-url("../assets/icons/add.svg"); clicked => { Mixing.set-bars(Mixing.bars * 2); } }
+                IconButton { label: @tr("Shorter transition"); filled: true; enabled: !Mixing.live && Mixing.look != 8 && Mixing.bars > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Mixing.set-bars(Mixing.bars / 2); } }
+                Button { text: Mixing.bars == 1 ? @tr("1 bar") : Mixing.bars + @tr(" bars"); tonal: true; enabled: !Mixing.live; icon: @image-url("../assets/icons/play.svg"); clicked => { Mixing.listen(); } }
+                IconButton { label: @tr("Longer transition"); filled: true; enabled: !Mixing.live && Mixing.look != 8 && Mixing.bars < 32; icon: @image-url("../assets/icons/add.svg"); clicked => { Mixing.set-bars(Mixing.bars * 2); } }
             }
         }
         Rectangle {
@@ -341,16 +341,16 @@ export component MixEditor inherits Panel {
         if Mixing.ready: VerticalLayout {
             spacing: 14px;
             Choices {
-                options: ["Automatica", "Fade", "Rise", "Blend", "Wave", "Melt", "Slam", "Eco", "Drop", "Mashup", "Scambio di drop"];
+                options: [@tr("Automatic"), "Fade", "Rise", "Blend", "Wave", "Melt", "Slam", @tr("Echo"), "Drop", "Mashup", @tr("Drop swap")];
                 selected: Mixing.look;
                 chosen(i) => { Mixing.choose-look(i); }
             }
             HorizontalLayout {
                 spacing: 8px;
-                for title[i] in ["Volume", Look.compact ? "Equalizz." : "Equalizzatore", "Effetto"]: LaneCard {
+                for title[i] in [@tr("Volume"), Look.compact ? @tr("EQ") : @tr("Equalizer"), @tr("Effect")]: LaneCard {
                     title: title;
                     ink: i == 0 ? Ink.volume : i == 1 ? Ink.eq : Ink.effect;
-                    chosen: Mixing.look == 0 || Mixing.look > 7 ? "Automatico" : root.names[i][i == 0 ? Mixing.volume : i == 1 ? Mixing.eq : Mixing.effect];
+                    chosen: Mixing.look == 0 || Mixing.look > 7 ? @tr("Automatic") : root.names[i][i == 0 ? Mixing.volume : i == 1 ? Mixing.eq : Mixing.effect];
                     open: root.lane == i;
                     clicked => { root.lane = root.lane == i ? -1 : i; }
                 }
@@ -361,7 +361,7 @@ export component MixEditor inherits Panel {
                 chosen(i) => { Mixing.choose(root.lane, i); }
             }
             if !Mixing.live && Player.mix-facts.length > 0: Facts { }
-            Muted { wrap: word-wrap; text: Mixing.live ? "Si stanno mescolando adesso" : Mixing.look == 0 || Mixing.look > 7 ? Player.mix-title + ". " + Player.mix-note : "Salvata per questi due brani. Trascina un'onda per spostarla di un battito alla volta"; }
+            Muted { wrap: word-wrap; text: Mixing.live ? @tr("They're mixing right now") : Mixing.look == 0 || Mixing.look > 7 ? Player.mix-title + ". " + Player.mix-note : @tr("Saved for these two songs. Drag a waveform to move it one beat at a time"); }
         }
     }
 }

@@ -1,5 +1,6 @@
 //! Quello che hanno in comune i protocolli.
 
+use kalulu_lang::tr;
 use std::io;
 use std::time::{Duration, Instant};
 
@@ -107,7 +108,7 @@ pub fn invalid(message: impl Into<String>) -> io::Error {
 }
 
 pub fn abandoned() -> io::Error {
-    io::Error::new(io::ErrorKind::Interrupted, "non serve più")
+    io::Error::new(io::ErrorKind::Interrupted, tr("no longer needed"))
 }
 
 /// Aspetta un attimo, o si ferma se non serve più.

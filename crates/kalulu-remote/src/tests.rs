@@ -120,7 +120,7 @@ fn serve_una_chiave_e_si_puo_togliere() {
     assert_eq!(s.post_as("/api/v1/echo", "{}", "sbagliata").0, 401);
     let ok = s.post("/api/v1/echo", r#"{"a":1}"#);
     assert_eq!(ok, (200, r#"{"a":1}"#.into()));
-    let (_, other) = s.remote.add_client("Altro").unwrap();
+    let (_, other) = s.remote.add_client("More").unwrap();
     let first = s.remote.clients()[0].id.clone();
     s.remote.revoke_client(&first).unwrap();
     assert_eq!(s.post("/api/v1/echo", "{}").0, 401);
@@ -500,7 +500,7 @@ fn playlist_da_fuori() {
     assert!(refused("create_playlist", synced).starts_with("Sign in"));
     let read_only = kalulu_data::Playlist {
         id: "vista".into(),
-        name: "Vista".into(),
+        name: "View".into(),
         remote_id: Some("PLremota".into()),
         ..Default::default()
     };

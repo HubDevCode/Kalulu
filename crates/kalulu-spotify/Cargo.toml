@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+kalulu-lang = { path = "../kalulu-lang" }
 kalulu-data = { path = "../kalulu-data" }
 kalulu-player = { path = "../kalulu-player" }
 kalulu-youtube.workspace = true

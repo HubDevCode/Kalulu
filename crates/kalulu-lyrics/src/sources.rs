@@ -1,5 +1,6 @@
 //! Le fonti dei testi. Ognuna risponde con `None` se non conosce il brano.
 
+use kalulu_lang::tr;
 use crate::{Error, Lyrics, matching, model::*, text, ttml};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use kalulu_youtube::{Caption, Cue, YouTube};
@@ -47,7 +48,7 @@ impl Source {
             Self::Paxsenix => "Paxsenix",
             Self::Limusic => "Limusic",
             Self::SimpMusic => "SimpMusic",
-            Self::Captions => "Sottotitoli di YouTube",
+            Self::Captions => tr("YouTube subtitles"),
             Self::YouTube => "YouTube Music",
         }
     }

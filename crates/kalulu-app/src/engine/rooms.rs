@@ -1,5 +1,6 @@
 //! L'ascolto insieme agli amici.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_together::{Connection, Event as Happened, Notice, Request, Role, State as Room, invitation};
 
@@ -15,18 +16,18 @@ pub(super) fn connect(app: &App) {
     together.on_create(|| with(|e| if e.has_name() { e.together.create() }));
     together.on_join(|code| with(|e| {
         if e.has_name() && !e.together.join(&code) {
-            e.ui(|app| app.global::<Together>().set_code_error("Il codice non è valido".into()));
+            e.ui(|app| app.global::<Together>().set_code_error(tr("The code isn't valid").into()));
         }
     }));
     together.on_retry(|| with(|e| e.together.reconnect()));
     together.on_retry_song(|| with(|e| e.together.retry_song()));
     together.on_block(|name| with(|e| {
         e.together.block(&name);
-        e.toast(&format!("{name} non può più entrare nelle tue stanze"));
+        e.toast(&trf!("{name} can't join your rooms anymore", name = name));
     }));
     together.on_copy_code(|| with(|e| {
         if let Some(room) = &e.together.state().room {
-            e.copy(&room.code, "Codice copiato");
+            e.copy(&room.code, tr("Code copied"));
         }
     }));
     together.on_decide(|stay| with(|e| {
@@ -45,7 +46,7 @@ pub(super) fn connect(app: &App) {
     }));
     together.on_copy(|| with(|e| {
         if let Some(room) = &e.together.state().room {
-            e.copy(&invitation(&room.code), "Invito copiato: mandalo a chi vuoi");
+            e.copy(&invitation(&room.code), tr("Invite copied: send it to whoever you like"));
         }
     }));
     together.on_answer(|who, yes| with(|e| e.together.answer_join(&who, yes)));
@@ -86,21 +87,21 @@ fn phase(room: &Room) -> i32 {
 /// Un avviso della stanza a parole. Vuoto se si vede già da solo.
 fn words(notice: &Notice) -> String {
     match notice {
-        Notice::ConnectionFailed => "Non riesco a collegarmi al server delle stanze".into(),
-        Notice::Created => "Stanza creata".into(),
-        Notice::Joined => "Sei nella stanza".into(),
-        Notice::Rejected(_) => "Chi guida la stanza non ti ha fatto entrare".into(),
-        Notice::Kicked(_) => "Ti hanno tolto dalla stanza".into(),
-        Notice::ServerError(why) => format!("Il server delle stanze risponde: {why}"),
-        Notice::QueueTooLong => "La coda è troppo lunga: gli altri ne vedono solo una parte".into(),
-        Notice::SongFailed => "Questo brano della stanza non si riesce ad ascoltare".into(),
-        Notice::BecameHost => "Adesso scegli tu la musica".into(),
-        Notice::HostChanged => "La musica la sceglie qualcun altro".into(),
-        Notice::Reconnected => "Di nuovo nella stanza".into(),
-        Notice::SuggestionSent => "Proposta mandata a chi guida la stanza".into(),
-        Notice::SuggestionApproved => "La tua proposta è stata accettata".into(),
-        Notice::SuggestionRejected => "La tua proposta non è stata accettata".into(),
-        Notice::SuggestionAdded(s) => format!("{} ha aggiunto {}", s.from, s.track.title),
+        Notice::ConnectionFailed => tr("Couldn't connect to the room server").into(),
+        Notice::Created => tr("Room created").into(),
+        Notice::Joined => tr("You're in the room").into(),
+        Notice::Rejected(_) => tr("The host didn't let you in").into(),
+        Notice::Kicked(_) => tr("You were removed from the room").into(),
+        Notice::ServerError(why) => trf!("The room server says: {why}", why = why),
+        Notice::QueueTooLong => tr("The queue is too long: others only see part of it").into(),
+        Notice::SongFailed => tr("This room's song can't be played").into(),
+        Notice::BecameHost => tr("You pick the music now").into(),
+        Notice::HostChanged => tr("Someone else picks the music").into(),
+        Notice::Reconnected => tr("Back in the room").into(),
+        Notice::SuggestionSent => tr("Suggestion sent to the host").into(),
+        Notice::SuggestionApproved => tr("Your suggestion was accepted").into(),
+        Notice::SuggestionRejected => tr("Your suggestion wasn't accepted").into(),
+        Notice::SuggestionAdded(s) => trf!("{} added {}", s.from, s.track.title),
     }
 }
 
@@ -133,7 +134,7 @@ impl Engine {
 
     fn has_name(&self) -> bool {
         let named = !self.together.state().options.name.trim().is_empty();
-        self.ui(|app| app.global::<Together>().set_name_error(if named { "" } else { "Nome utente obbligatorio" }.into()));
+        self.ui(|app| app.global::<Together>().set_name_error(if named { "" } else { tr("A username is required") }.into()));
         named
     }
 
@@ -155,11 +156,11 @@ impl Engine {
     fn show_room(&self, state: &Room) {
         if self.rooms.connection.replace(state.connection) != state.connection {
             self.log_room(match state.connection {
-                Connection::Off => "Disconnesso",
-                Connection::Connecting => "Connessione in corso…",
-                Connection::On => "Connesso",
-                Connection::Reconnecting(_) => "Riconnessione in corso…",
-                Connection::Failed => "Errore di connessione",
+                Connection::Off => tr("Disconnected"),
+                Connection::Connecting => tr("Connecting…"),
+                Connection::On => tr("Connected"),
+                Connection::Reconnecting(_) => tr("Reconnecting…"),
+                Connection::Failed => tr("Connection error"),
             });
         }
         self.ui(|app| {
@@ -181,11 +182,11 @@ impl Engine {
             ui.set_code(room.map(|r| r.code.as_str()).unwrap_or_default().into());
             ui.set_note(
                 match (&state.request, state.connection) {
-                    (Some(Request::Join { sent: true, .. }), _) => "In attesa dell'approvazione dell'host…",
-                    (_, Connection::Connecting) => "Connessione in corso…",
-                    (_, Connection::Reconnecting(_)) => "Riconnessione in corso…",
-                    (_, Connection::Failed) => "Errore di connessione",
-                    (Some(Request::Join { .. }), _) => "Invio della richiesta di partecipazione…",
+                    (Some(Request::Join { sent: true, .. }), _) => tr("Waiting for the host's approval…"),
+                    (_, Connection::Connecting) => tr("Connecting…"),
+                    (_, Connection::Reconnecting(_)) => tr("Reconnecting…"),
+                    (_, Connection::Failed) => tr("Connection error"),
+                    (Some(Request::Join { .. }), _) => tr("Sending the join request…"),
                     _ => "",
                 }
                 .into(),

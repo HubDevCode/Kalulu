@@ -1,5 +1,6 @@
 //! Altri programmi che comandano Kalulu, e chi traduce i testi.
 
+use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_lyrics::{Engine as Translates, Models, PRESETS as SERVICES};
 use kalulu_remote::{ClientError, State as Served};
@@ -25,9 +26,9 @@ pub(super) fn connect(app: &App) {
                 e.ui(|app| app.global::<Outside>().set_key(key.into()));
                 e.show_clients();
             }
-            Err(ClientError::NoName) => e.toast("Scrivi come si chiama il programma"),
-            Err(ClientError::TooMany) => e.toast("Ci sono già troppi programmi: togline uno"),
-            Err(error) => e.toast(&format!("Non riesco a salvare: {error}")),
+            Err(ClientError::NoName) => e.toast(tr("Type the program's name")),
+            Err(ClientError::TooMany) => e.toast(tr("There are already too many programs: remove one")),
+            Err(error) => e.toast(&trf!("Couldn't save: {error}", error = error)),
         })
     });
     outside.on_revoke(|id| {
@@ -39,7 +40,7 @@ pub(super) fn connect(app: &App) {
     outside.on_copy_key(|| {
         with(|e| {
             let key = e.app.upgrade().map(|app| app.global::<Outside>().get_key()).unwrap_or_default();
-            e.copy(&key, "Chiave copiata");
+            e.copy(&key, tr("Key copied"));
         })
     });
 
@@ -52,7 +53,7 @@ pub(super) fn connect(app: &App) {
             let t = app.global::<Translator>();
             let Some(service) = SERVICES.get(t.get_service().max(0) as usize) else { return };
             let key = t.get_key().to_string();
-            t.set_note("Cerco i modelli…".into());
+            t.set_note(tr("Looking for models…").into());
             work(
                 move || {
                     let models = Models::new().list(service, key.trim(), false)?;
@@ -64,13 +65,13 @@ pub(super) fn connect(app: &App) {
                         let t = app.global::<Translator>();
                         match found {
                             Ok((models, best)) => {
-                                t.set_note(format!("{} modelli", models.len()).into());
+                                t.set_note(trf!("{} models", models.len()).into());
                                 t.set_models(list(models.iter().take(60).map(|m| m.id.as_str().into()).collect()));
                                 if let (true, Some(best)) = (t.get_model().is_empty(), best) {
                                     t.set_model(best.into());
                                 }
                             }
-                            Err(error) => t.set_note(format!("Non riesco: {error}").into()),
+                            Err(error) => t.set_note(trf!("That didn't work: {error}", error = error).into()),
                         }
                     });
                     e.translator_changed();
@@ -116,11 +117,11 @@ impl Engine {
         self.remote.set_filter(saved.choices.filter.clone());
         let note = match self.remote.set_settings(saved.remote.clone()) {
             Served::Stopped => String::new(),
-            Served::Failed(why) => format!("Non parte: {why}"),
+            Served::Failed(why) => trf!("It won't start: {why}", why = why),
             Served::Running { port, network } => {
                 let host = if network { kalulu_remote::network_addresses().first().map(ToString::to_string) } else { None };
                 let host = host.unwrap_or_else(|| "127.0.0.1".into());
-                let mcp = if saved.remote.mcp { format!("\nPer gli assistenti: http://{host}:{port}/mcp") } else { String::new() };
+                let mcp = if saved.remote.mcp { trf!("\nFor assistants: http://{host}:{port}/mcp", host = host, port = port) } else { String::new() };
                 format!("http://{host}:{port}/api/v1/operations{mcp}")
             }
         };
@@ -132,8 +133,8 @@ impl Engine {
             id: c.id.into(),
             name: c.name.into(),
             note: match c.last_used_at.and_then(chrono::DateTime::from_timestamp_millis) {
-                Some(at) => format!("Usato il {}", at.with_timezone(&chrono::Local).format("%d/%m alle %H:%M")).into(),
-                None => "Mai usato".into(),
+                Some(at) => trf!("Used on {}", at.with_timezone(&chrono::Local).format(tr("%b %d at %H:%M"))).into(),
+                None => tr("Never used").into(),
             },
             has: false,
         });

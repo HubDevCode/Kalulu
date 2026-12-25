@@ -1,5 +1,6 @@
 //! La registrazione sul computer.
 
+use kalulu_lang::tr;
 use super::{Heard, Source};
 use crate::output::system::format;
 use pipewire as pw;
@@ -52,7 +53,7 @@ fn listen(
             props.insert("node.dont-fallback", "true");
         }
     }
-    let stream = pw::stream::StreamRc::new(core, "Riconoscimento", props)?;
+    let stream = pw::stream::StreamRc::new(core, tr("Recognition"), props)?;
     let quit = main_loop.clone();
     let _commands = commands.attach(main_loop.loop_(), move |Quit| quit.quit());
     let _listener = stream

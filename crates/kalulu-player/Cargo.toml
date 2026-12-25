@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+kalulu-lang = { path = "../kalulu-lang" }
 kalulu-dj = { path = "../kalulu-dj" }
 kalulu-youtube = { path = "../kalulu-youtube" }
 serde = { version = "1", features = ["derive"] }

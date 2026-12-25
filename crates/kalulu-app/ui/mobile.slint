@@ -71,14 +71,14 @@ export component Rail inherits Rectangle {
     VerticalLayout {
         padding-top: Look.top + 4px;
         padding-bottom: Look.bottom + 4px;
-        HorizontalLayout { height: 46px; alignment: center; IconButton { label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } } }
+        HorizontalLayout { height: 46px; alignment: center; IconButton { label: @tr("Menu"); icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } } }
         VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             spacing: 4px;
-            RailItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
-            RailItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
-            RailItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
+            RailItem { text: @tr("Home"); icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
+            RailItem { text: @tr("Search"); icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
+            RailItem { text: @tr("Library"); icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
             RailItem { text: "DJ"; icon: @image-url("../assets/icons/dj.svg"); selected: Nav.page == Page.dj; clicked => { Nav.go(Page.dj); } }
         }
     }
@@ -166,7 +166,7 @@ export component MobileBars inherits Rectangle {
             property <length> less: press.pressed && !Mini.expressive ? 1% * self.width : 0px;
             press := TouchArea {
                 accessible-role: button;
-                accessible-label: "Apri il player";
+                accessible-label: @tr("Open the player");
                 accessible-action-default => { Nav.expanded = true; }
                 clicked => { Nav.expanded = true; }
             }
@@ -185,9 +185,9 @@ export component MobileBars inherits Rectangle {
         HorizontalLayout {
             y: 0; height: Bars.nav;
             padding-left: 8px + Look.left; padding-right: 8px + Look.right;
-            NavBarItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
-            NavBarItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
-            NavBarItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
+            NavBarItem { text: @tr("Home"); icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
+            NavBarItem { text: @tr("Search"); icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
+            NavBarItem { text: @tr("Library"); icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
         }
     }
 }
@@ -369,10 +369,10 @@ export component MobilePlayer inherits Rectangle {
                 opacity: root.full;
                 HorizontalLayout {
                     padding: root.wide ? 8px : 12px;
-                    IconButton { filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
+                    IconButton { filled: true; label: @tr("Close"); icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
                     if root.wide && Player.has-video: HorizontalLayout { horizontal-stretch: 1; alignment: center; ModeSwitch { } }
-                    if !root.wide || !Player.has-video: Label { text: "In riproduzione"; font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
-                    IconButton { filled: true; label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
+                    if !root.wide || !Player.has-video: Label { text: @tr("Now playing"); font-size: 16px; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
+                    IconButton { filled: true; label: @tr("More"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
                 }
             }
             if Player.has-video && !root.wide && !root.square: Rectangle { height: 40px * root.full; opacity: root.full; visible: root.full > 0; HorizontalLayout { alignment: center; ModeSwitch { } } }
@@ -400,10 +400,10 @@ export component MobilePlayer inherits Rectangle {
                     padding-top: 6px;
                     HorizontalLayout {
                         alignment: space-between;
-                        IconButton { filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
-                        if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
-                        if root.width >= 440px: IconButton { filled: true; label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
-                        IconButton { filled: true; label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
+                        IconButton { filled: true; label: @tr("Close"); icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
+                        if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: @tr("Devices"); selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
+                        if root.width >= 440px: IconButton { filled: true; label: @tr("Sleep timer"); selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
+                        IconButton { filled: true; label: @tr("More"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
                     }
                     VerticalLayout {
                         vertical-stretch: 1;
@@ -415,9 +415,9 @@ export component MobilePlayer inherits Rectangle {
                     HorizontalLayout {
                         alignment: start;
                         spacing: 6px;
-                        IconButton { filled: true; label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
-                        IconButton { filled: true; label: "Condividi"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } }
-                        if Player.has-video: IconButton { filled: true; label: "Video"; selected: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { Player.show-video(!Player.video-on); } }
+                        IconButton { filled: true; label: @tr("Like"); selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+                        IconButton { filled: true; label: @tr("Share"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } }
+                        if Player.has-video: IconButton { filled: true; label: @tr("Video"); selected: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { Player.show-video(!Player.video-on); } }
                     }
                 }
             }
@@ -436,8 +436,8 @@ export component MobilePlayer inherits Rectangle {
                         Marquee { text: Player.song.title; size: 24px; }
                         Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 16px; color: Theme.primary; }
                     }
-                    if !root.bare: VerticalLayout { alignment: center; IconButton { filled: true; label: "Condividi"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } } }
-                    if !root.bare: HorizontalLayout { padding-left: 6px; VerticalLayout { alignment: center; IconButton { filled: true; label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } } }
+                    if !root.bare: VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Share"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } } }
+                    if !root.bare: HorizontalLayout { padding-left: 6px; VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Like"); selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } } }
                 }
                 Timeline { progress <=> Player.progress; seconds: Player.seconds; playing: Player.playing; }
             }
@@ -458,9 +458,9 @@ export component MobilePlayer inherits Rectangle {
                     Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
                     HorizontalLayout {
                         spacing: 6px;
-                        if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
-                        IconButton { filled: true; label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
-                        IconButton { filled: true; label: "Coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
+                        if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: @tr("Devices"); selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
+                        IconButton { filled: true; label: @tr("Sleep timer"); selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
+                        IconButton { filled: true; label: @tr("Queue"); icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
                     }
                 }
                 }
@@ -477,7 +477,7 @@ export component MobilePlayer inherits Rectangle {
             visible: verses.shown == 0 && root.full > 0;
         }
         if root.square && root.full > 0: IconButton { x: 10px; y: parent.height - root.strip * root.full; opacity: root.full; filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
-        if root.square && root.full > 0: IconButton { x: parent.width - 50px; y: parent.height - root.strip * root.full; opacity: root.full; filled: true; label: "Coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
+        if root.square && root.full > 0: IconButton { x: parent.width - 50px; y: parent.height - root.strip * root.full; opacity: root.full; filled: true; label: @tr("Queue"); icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
         pull := Puller {
             x: root.square ? root.flank : 0px;
             y: parent.height - self.height;
@@ -506,7 +506,7 @@ export component MobilePlayer inherits Rectangle {
         lifting: pull.axis == 2;
         lift: max(0px, -pull.by-y);
         title: "Lyrics";
-        tool: Look.hide-controls ? "" : "Impostazioni del testo";
+        tool: Look.hide-controls ? "" : @tr("Lyrics settings");
         tool-icon: @image-url("../assets/icons/text.svg");
         tool-clicked => { Nav.text-tools = true; }
         tall: root.height - (Look.square ? 6px : 24px) - Look.top;
@@ -516,7 +516,7 @@ export component MobilePlayer inherits Rectangle {
     }
     Sheet {
         width: 100%; height: 100%;
-        title: "In coda";
+        title: @tr("Up next");
         open <=> Nav.queue;
         at-top: queue.content-y > -1px;
         queue := QueueList { vertical-stretch: 1; }
@@ -524,7 +524,7 @@ export component MobilePlayer inherits Rectangle {
     // I comandi del testo, sopra alla scheda dei testi.
     Sheet {
         width: 100%; height: 100%;
-        title: "Impostazioni del testo";
+        title: @tr("Lyrics settings");
         tall: min(root.height - (Look.square ? 6px : 48px) - Look.top, tools.preferred-height + 64px + Look.bottom);
         open <=> Nav.text-tools;
         tools := LyricsTools { padding: 16px; padding-top: 0px; done => { Nav.text-tools = false; } all => { Prefs.show("lyrics"); } }

@@ -1,0 +1,129 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Look } from "theme.slint";
+import { Icon, Label, Muted, Button } from "widgets.slint";
+
+// Un pezzo delle novità: 0 testo, 1 titolo, 2 punto di un elenco.
+export struct NewsLine { kind: int, text: styled-text, }
+
+// Gli aggiornamenti di Kalulu: a che punto sono e che cosa portano.
+export global Update {
+    // Cerca, scarica o installa.
+    in property <bool> busy;
+    in property <bool> failed;
+    in property <string> state;
+    in property <string> note;
+    // Da 0 a 1 mentre scarica, altrimenti negativo.
+    in property <float> progress: -1;
+    // Quello che si può fare adesso; vuoto se niente.
+    in property <string> action;
+    // Quella proposta.
+    in property <string> title;
+    in property <string> message;
+    in property <[NewsLine]> preview;
+    // Le novità di una versione.
+    in property <string> news-title;
+    in property <string> news-date;
+    in property <[NewsLine]> news;
+    in property <bool> news-download;
+    callback check();
+    callback act();
+    callback cancel();
+    callback read();
+    callback open-page();
+    callback open-link(string);
+}
+
+component Lines inherits VerticalLayout {
+    in property <[NewsLine]> lines;
+    spacing: 8px;
+    alignment: start;
+    for line in root.lines: HorizontalLayout {
+        padding-top: line.kind == 1 ? 8px : 0px;
+        spacing: 10px;
+        if line.kind == 2: VerticalLayout { alignment: start; padding-top: 7px; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.primary; } }
+        StyledText { horizontal-stretch: 1; text: line.text; link-clicked(address) => { Update.open-link(address); } default-font-size: line.kind == 1 ? 17px : 15px; link-color: Theme.primary; default-color: line.kind == 1 ? Theme.primary : Theme.on-surface; }
+    }
+}
+
+component Progress inherits Rectangle {
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.on-surface.with-alpha(12%);
+    clip: true;
+    accessible-role: progress-indicator;
+    accessible-value: round(max(0, Update.progress) * 100) + "%";
+    property <float> run: Update.progress < 0 ? mod(animation-tick() / 1.4s, 1) : 0;
+    Rectangle {
+        x: Update.progress < 0 ? root.width * (root.run * 1.4 - 0.4) : 0px;
+        width: root.width * (Update.progress < 0 ? 0.4 : clamp(Update.progress, 0, 1));
+        height: 100%;
+        border-radius: 4px;
+        background: Theme.primary;
+    }
+}
+
+// In cima alla pagina delle impostazioni.
+export component UpdateCard inherits VerticalLayout {
+    padding: 20px;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout { alignment: center; Rectangle { width: 48px; height: 48px; border-radius: 16px; background: Update.failed ? Theme.tertiary.with-alpha(20%) : Theme.primary-container; Icon { source: Update.action != "" ? @image-url("../assets/icons/download.svg") : Update.failed ? @image-url("../assets/icons/info.svg") : @image-url("../assets/icons/check.svg"); tint: Update.failed ? Theme.tertiary : Theme.on-primary-container; } } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: Update.state; font-size: 18px; font-weight: 700; wrap: word-wrap; }
+            if Update.note != "": Muted { text: Update.note; wrap: word-wrap; }
+        }
+    }
+    if Update.busy: Progress { }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        if Update.busy && Update.progress >= 0: Button { text: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { Update.cancel(); } }
+        if !Update.busy && Update.action != "": Button { text: @tr("What's new"); icon: @image-url("../assets/icons/info.svg"); clicked => { Update.read(); } }
+        if !Update.busy && Update.action == "": Button { text: @tr("Check for updates"); tonal: true; icon: @image-url("../assets/icons/refresh.svg"); clicked => { Update.check(); } }
+        if !Update.busy && Update.action != "": Button { text: Update.action; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { Update.act(); } }
+    }
+}
+
+// Ce n'è una nuova.
+export component UpdateDialog inherits VerticalLayout {
+    in property <length> room;
+    callback done();
+    spacing: 14px;
+    Muted { text: Update.message; wrap: word-wrap; }
+    if Update.preview.length > 0: Label { text: @tr("What's new"); font-weight: 700; color: Theme.primary; }
+    if Update.preview.length > 0: Flickable {
+        height: min(max(80px, root.room - 120px), some.preferred-height);
+        content-height: some.preferred-height;
+        some := Lines { width: 100%; lines: Update.preview; }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: @tr("Not now"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.done(); } }
+        Button { text: Update.action; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { root.done(); Update.act(); } }
+    }
+}
+
+// Che cosa porta una versione. Sul telefono sale dal basso, come ogni riquadro.
+export component NewsDialog inherits VerticalLayout {
+    in property <length> room;
+    callback done();
+    spacing: 14px;
+    if Update.news-date != "": Muted { text: Update.news-date; }
+    Flickable {
+        height: min(max(80px, root.room - 60px), all.preferred-height);
+        content-height: all.preferred-height;
+        all := Lines { width: 100%; lines: Update.news; }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: @tr("Open on GitHub"); icon: @image-url("../assets/icons/open.svg"); clicked => { Update.open-page(); } }
+        if Update.news-download: Button { text: Update.action; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { root.done(); Update.act(); } }
+        if !Update.news-download: Button { text: @tr("Close"); tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { root.done(); } }
+    }
+}

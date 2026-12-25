@@ -1,3 +1,4 @@
+use kalulu_lang::{tr, trf};
 use super::proto::{self, Buffered, Context, Initialization, MediaHeader, RequestState, Ump, part};
 use super::{Bootstrap, Error, Kind};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -125,7 +126,7 @@ fn post(
     if !(200..300).contains(&status) {
         return Err(Error::new(
             Kind::Http(status),
-            format!("SABR ha risposto {status}"),
+            trf!("SABR answered {status}", status = status),
         ));
     }
     let kind = reply
@@ -134,7 +135,7 @@ fn post(
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
     if !kind.starts_with("application/vnd.yt-ump") {
-        return Err(Error::protocol("risposta SABR di tipo inatteso"));
+        return Err(Error::protocol(tr("unexpected SABR answer type")));
     }
     Ok(Box::new(reply.into_body().into_reader()))
 }
@@ -186,7 +187,7 @@ pub fn checked_url(url: &str) -> Result<String, Error> {
     if ok {
         Ok(url.to_owned())
     } else {
-        Err(Error::protocol("indirizzo SABR non valido"))
+        Err(Error::protocol(tr("invalid SABR address")))
     }
 }
 
@@ -255,7 +256,7 @@ impl<S: Sink> Session<'_, S> {
             if self.protection_stops(&response) {
                 return Err(Error::new(
                     Kind::Attestation,
-                    "YouTube chiede un'attestazione",
+                    tr("YouTube asks for an attestation"),
                 ));
             }
             match outcome {
@@ -277,7 +278,7 @@ impl<S: Sink> Session<'_, S> {
         if self.protected {
             return Err(Error::new(
                 Kind::Attestation,
-                "l'attestazione è rimasta in sospeso",
+                tr("the attestation is still pending"),
             ));
         }
         self.check_complete()
@@ -370,7 +371,7 @@ impl<S: Sink> Session<'_, S> {
         }
         self.emit(response, true)?;
         if !response.waiting.is_empty() {
-            return Err(Error::protocol("manca un segmento SABR"));
+            return Err(Error::protocol(tr("a SABR segment is missing")));
         }
         Ok(())
     }
@@ -388,7 +389,7 @@ impl<S: Sink> Session<'_, S> {
                     return Err(Error::protocol("segmento SABR compresso"));
                 }
                 if wanted && header.length > MAX_SEGMENT {
-                    return Err(Error::protocol("segmento SABR troppo grande"));
+                    return Err(Error::protocol(tr("SABR segment too large")));
                 }
                 let capacity = if wanted { header.length as usize } else { 0 };
                 let id = header.id;
@@ -418,7 +419,7 @@ impl<S: Sink> Session<'_, S> {
                         MAX_SEGMENT
                     }
                 {
-                    return Err(Error::protocol("segmento SABR più lungo del previsto"));
+                    return Err(Error::protocol(tr("SABR segment longer than expected")));
                 }
                 if segment.wanted {
                     segment.data.extend_from_slice(media);
@@ -433,7 +434,7 @@ impl<S: Sink> Session<'_, S> {
                     .remove(id)
                     .ok_or_else(|| Error::protocol("segmento SABR sconosciuto"))?;
                 if done.header.length > 0 && done.received != done.header.length {
-                    return Err(Error::protocol("segmento SABR più corto del previsto"));
+                    return Err(Error::protocol(tr("SABR segment shorter than expected")));
                 }
                 if done.wanted {
                     self.segment(done.header, done.data, response)?;
@@ -465,12 +466,12 @@ impl<S: Sink> Session<'_, S> {
             }
             part::ERROR => {
                 let (kind, code) = proto::error(data)?;
-                return Err(Error::protocol(format!("errore SABR {kind} ({code})")));
+                return Err(Error::protocol(trf!("SABR error {kind} ({code})", kind = kind, code = code)));
             }
             part::RELOAD_PLAYER => {
                 return Err(Error::new(
                     Kind::Reload,
-                    "YouTube vuole una nuova risposta del player",
+                    tr("YouTube wants a new player answer"),
                 ));
             }
             part::CONTEXT_UPDATE => {
@@ -484,7 +485,7 @@ impl<S: Sink> Session<'_, S> {
                         Some(_) if context.write_policy == 2 => {}
                         Some(old) => self.contexts[old] = context,
                         None if self.contexts.len() >= 64 => {
-                            return Err(Error::protocol("troppi contesti SABR"));
+                            return Err(Error::protocol(tr("too many SABR contexts")));
                         }
                         None => self.contexts.push(context),
                     }
@@ -542,7 +543,7 @@ impl<S: Sink> Session<'_, S> {
     /// Consegna i segmenti in ordine. Il primo deve contenere il punto chiesto.
     fn emit(&mut self, response: &mut Response, end: bool) -> Result<(), Error> {
         if !self.init_sent && !response.waiting.is_empty() {
-            return Err(Error::protocol("audio SABR senza inizializzazione"));
+            return Err(Error::protocol(tr("SABR audio without initialization")));
         }
         if self.last.is_none() {
             let start = self.start_ms;
@@ -560,7 +561,7 @@ impl<S: Sink> Session<'_, S> {
                 Some(n) => response.waiting.retain(|k, _| *k >= n),
                 None if end && !response.waiting.is_empty() => {
                     return Err(Error::protocol(
-                        "il primo segmento SABR non copre il punto chiesto",
+                        tr("the first SABR segment doesn't cover the requested point"),
                     ));
                 }
                 None => return Ok(()),
@@ -637,7 +638,7 @@ impl<S: Sink> Session<'_, S> {
         if response.redirected {
             self.redirects += 1;
             if self.redirects > MAX_REDIRECTS {
-                return Err(Error::protocol("troppi rinvii SABR"));
+                return Err(Error::protocol(tr("too many SABR redirects")));
             }
             return Ok(());
         }
@@ -656,10 +657,7 @@ impl<S: Sink> Session<'_, S> {
         }
         self.idle_requests += 1;
         if self.idle_requests >= MAX_IDLE_REQUESTS {
-            return Err(Error::protocol(format!(
-                "SABR non manda altro audio dopo {} ms",
-                self.player_ms
-            )));
+            return Err(Error::protocol(trf!("SABR sends no more audio after {} ms", self.player_ms)));
         }
         Ok(())
     }
@@ -668,21 +666,18 @@ impl<S: Sink> Session<'_, S> {
         let last = self
             .last
             .as_ref()
-            .ok_or_else(|| Error::protocol("nessun segmento SABR"))?;
+            .ok_or_else(|| Error::protocol(tr("no SABR segment")))?;
         if let Some(end) = self.initialization.as_ref().and_then(|i| i.last_segment)
             && last.sequence != end
         {
-            return Err(Error::protocol(format!(
-                "brano SABR fermo al segmento {} di {end}",
-                last.sequence
-            )));
+            return Err(Error::protocol(trf!("SABR song stuck at segment {} of {end}", last.sequence, end = end)));
         }
         let expected = self.duration_ms();
         if self.player_ms.abs_diff(expected) > (expected / 100).max(2_000) {
-            return Err(Error::protocol("durata SABR diversa da quella attesa"));
+            return Err(Error::protocol(tr("SABR duration differs from the expected one")));
         }
         if self.start_ms == 0 && self.b.length.is_some_and(|l| l > 0 && l != self.bytes) {
-            return Err(Error::protocol("lunghezza SABR diversa da quella attesa"));
+            return Err(Error::protocol(tr("SABR length differs from the expected one")));
         }
         Ok(())
     }

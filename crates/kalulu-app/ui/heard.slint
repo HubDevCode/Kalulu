@@ -88,7 +88,7 @@ export component MatchPage inherits Rectangle {
                             padding: 6px; padding-left: 12px; padding-right: 12px;
                             spacing: 6px;
                             VerticalLayout { alignment: center; Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/check.svg"); tint: Theme.on-secondary-container; } }
-                            Label { text: "Corrispondenza trovata"; font-weight: 600; color: Theme.on-secondary-container; }
+                            Label { text: @tr("Match found"); font-weight: 600; color: Theme.on-secondary-container; }
                         }
                     }
                 }
@@ -99,22 +99,22 @@ export component MatchPage inherits Rectangle {
                 Rectangle { height: 4px; }
                 Label { text: Match.song.artist; font-size: 16px; horizontal-alignment: center; color: Theme.on-surface-variant; }
                 if Match.album != "": Muted { text: Match.album; horizontal-alignment: center; height: 22px; }
-                if !Match.playable && !Match.resolving: Muted { text: "Non trovo questo brano su YouTube Music"; horizontal-alignment: center; height: 40px; }
+                if !Match.playable && !Match.resolving: Muted { text: @tr("I can't find this song on YouTube Music"); horizontal-alignment: center; height: 40px; }
                 Rectangle { height: 24px; }
                 VerticalLayout {
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 2px;
-                        if Match.playable: Action { horizontal-stretch: 1; first: true; strong: true; labelled: true; text: "Riproduci su Kalulu"; icon: @image-url("../assets/icons/play.svg"); clicked => { Match.play(); } }
-                        if Match.playable: Action { width: 64px; text: "Mi piace"; strong: Match.liked; icon: Match.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Match.like(); } }
-                        if Match.playable: Action { width: 64px; last: true; text: "Aggiungi a una playlist"; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Nav.subject = { kind: Kind.song, song: Match.song }; Nav.menu-opened(); Nav.dialog = Dialog.playlist; } }
-                        if Match.resolving: Action { horizontal-stretch: 1; first: true; last: true; strong: true; labelled: true; busy: true; enabled: false; text: "Lo cerco su YouTube Music…"; }
-                        if !Match.playable && !Match.resolving: Action { horizontal-stretch: 1; first: true; last: true; strong: true; labelled: true; text: "Cerca in Kalulu"; icon: @image-url("../assets/icons/search.svg"); clicked => { Match.search(); } }
+                        if Match.playable: Action { horizontal-stretch: 1; first: true; strong: true; labelled: true; text: @tr("Play on Kalulu"); icon: @image-url("../assets/icons/play.svg"); clicked => { Match.play(); } }
+                        if Match.playable: Action { width: 64px; text: @tr("Like"); strong: Match.liked; icon: Match.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Match.like(); } }
+                        if Match.playable: Action { width: 64px; last: true; text: @tr("Add to a playlist"); icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Nav.subject = { kind: Kind.song, song: Match.song }; Nav.menu-opened(); Nav.dialog = Dialog.playlist; } }
+                        if Match.resolving: Action { horizontal-stretch: 1; first: true; last: true; strong: true; labelled: true; busy: true; enabled: false; text: @tr("Looking for it on YouTube Music…"); }
+                        if !Match.playable && !Match.resolving: Action { horizontal-stretch: 1; first: true; last: true; strong: true; labelled: true; text: @tr("Search in Kalulu"); icon: @image-url("../assets/icons/search.svg"); clicked => { Match.search(); } }
                     }
                     HorizontalLayout {
                         spacing: 2px;
-                        Action { horizontal-stretch: 1; first: true; labelled: true; text: "Ascolta di nuovo"; icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.again(); } }
-                        Action { width: 64px; last: true; text: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { Match.close(); } }
+                        Action { horizontal-stretch: 1; first: true; labelled: true; text: @tr("Listen again"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.again(); } }
+                        Action { width: 64px; last: true; text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.close(); } }
                     }
                 }
             }
@@ -122,9 +122,9 @@ export component MatchPage inherits Rectangle {
                 alignment: center;
                 spacing: 16px;
                 HorizontalLayout { alignment: center; Rectangle { width: 150px; height: 150px; border-radius: 75px; background: Match.state == 3 ? Theme.tertiary-container : Theme.primary-container; Icon { width: 56px; height: 56px; source: Match.state == 3 ? @image-url("../assets/icons/info.svg") : @image-url("../assets/icons/search.svg"); tint: Match.state == 3 ? Theme.on-tertiary-container : Theme.on-primary-container; } } }
-                Heading { text: Match.state == 3 ? "Errore di riconoscimento" : "Nessuna corrispondenza"; horizontal-alignment: center; }
+                Heading { text: Match.state == 3 ? @tr("Recognition error") : @tr("No match"); horizontal-alignment: center; }
                 Muted { text: Match.message; horizontal-alignment: center; wrap: word-wrap; font-size: 14px; }
-                HorizontalLayout { alignment: center; spacing: 8px; Button { text: "Riprova"; tonal: true; icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.again(); } } Button { text: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { Match.close(); } } }
+                HorizontalLayout { alignment: center; spacing: 8px; Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.again(); } } Button { text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.close(); } } }
             }
         }
     }
@@ -146,8 +146,8 @@ export component MatchHistory inherits Rectangle {
             if Match.days.length == 0: VerticalLayout {
                 padding-top: 80px;
                 spacing: 8px;
-                Heading { text: "Nessun brano ancora riconosciuto"; horizontal-alignment: center; }
-                Muted { text: "I brani che identifichi verranno mostrati qui."; horizontal-alignment: center; }
+                Heading { text: @tr("No songs recognized yet"); horizontal-alignment: center; }
+                Muted { text: @tr("Songs you identify will show up here."); horizontal-alignment: center; }
             }
             for day in Match.days: VerticalLayout {
                 spacing: 2px;
@@ -163,11 +163,11 @@ export component MatchHistory inherits Rectangle {
                         last: i == day.rows.length - 1;
                         clicked => { Match.play-past(one.key); }
                     }
-                    VerticalLayout { alignment: center; IconButton { label: "Togli"; icon: @image-url("../assets/icons/close.svg"); clicked => { Match.forget(one.key); } } }
+                    VerticalLayout { alignment: center; IconButton { label: @tr("Remove"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.forget(one.key); } } }
                 }
             }
         }
     }
-    IconButton { x: 10px; y: Look.nudge + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Match.past = false; } }
-    Heading { x: 60px; y: Look.over; height: Look.head; text: "Brani riconosciuti"; }
+    IconButton { x: 10px; y: Look.nudge + Look.over; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Match.past = false; } }
+    Heading { x: 60px; y: Look.over; height: Look.head; text: @tr("Recognized songs"); }
 }

@@ -1,5 +1,6 @@
 //! Il coniglio che riconosce la musica attorno, o quella che suona il computer.
 
+use kalulu_lang::tr;
 use super::*;
 use kalulu_player::capture::{Source, record};
 use kalulu_services::Recognized;
@@ -53,7 +54,7 @@ pub(super) fn connect(app: &App) {
                     let recognizer = e.recognizer.clone();
                     work(move || song_of(&recognizer.locate(found)), |e, song| match song {
                         Some(song) => e.deck.play_radio(song),
-                        None => e.toast("Non trovo questo brano su YouTube Music"),
+                        None => e.toast(tr("I can't find this song on YouTube Music")),
                     });
                 }
             }
@@ -112,8 +113,8 @@ impl Engine {
                 Ok(Some(audio)) => audio,
                 Ok(None) => return,
                 Err(error) => {
-                    eprintln!("ascolto: {error}");
-                    return failed(Outcome::Failed, "Non riesco ad ascoltare: controlla il microfono");
+                    eprintln!("listening: {error}");
+                    return failed(Outcome::Failed, tr("Couldn't listen: check the microphone"));
                 }
             };
             on_screen(|e| e.show_hearing(2));
@@ -138,10 +139,10 @@ impl Engine {
                         }
                     });
                 }
-                Ok(None) => failed(Outcome::Unknown, "Impossibile identificare questo brano. Riprova con una parte più chiara o a volume più alto."),
+                Ok(None) => failed(Outcome::Unknown, tr("Couldn't identify this song. Try again with a clearer part or a higher volume.")),
                 Err(error) => {
-                    eprintln!("riconoscimento: {error}");
-                    failed(Outcome::Failed, "Impossibile raggiungere il servizio di riconoscimento. Controlla la connessione e riprova.")
+                    eprintln!("recognition: {error}");
+                    failed(Outcome::Failed, tr("Couldn't reach the recognition service. Check your connection and try again."))
                 }
             }
         });

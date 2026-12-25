@@ -1,5 +1,6 @@
 //! Dal brano di Spotify a quello di YouTube Music, ricordando le risposte.
 
+use kalulu_lang::tr;
 use crate::matching::{self, Candidate, Confidence, Query, Step};
 use crate::model::{Album, Artist, Track};
 use kalulu_data::{Data, now_ms};
@@ -174,7 +175,7 @@ impl Resolver {
             }
             drop(busy);
             if self.known(&track.id).is_none() {
-                return Match::Failed("ricerca non riuscita".into());
+                return Match::Failed(tr("search failed").into());
             }
         }
         // Può essere finita proprio mentre ci si metteva in fila.

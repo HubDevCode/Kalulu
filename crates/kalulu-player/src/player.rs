@@ -1,5 +1,6 @@
 //! Il player: tiene insieme coda, brani aperti e motore. La grafica usa solo questo.
 
+use kalulu_lang::tr;
 use crate::decoder::RATE;
 use crate::engine::{self, Deck, Engine, Heard, Next};
 use crate::equalizer::{Equalizer, Spectrum};
@@ -675,7 +676,7 @@ impl Player {
                     c.skip_next();
                 }
                 if c.is_waiting() && !c.fetching {
-                    c.stop_with("Non ci sono altri brani".into());
+                    c.stop_with(tr("There are no other songs").into());
                 }
             }
         });
@@ -1625,7 +1626,7 @@ impl Core {
                 self.retry_at = Some(at);
                 self.status = Status::Reconnecting;
             }
-            None => self.stop_with("Manca la connessione".into()),
+            None => self.stop_with(tr("No connection").into()),
         }
     }
 
@@ -2334,7 +2335,7 @@ impl Core {
                 if waiting {
                     let message = result
                         .err()
-                        .map_or_else(|| "Non ci sono altri brani".into(), |e| e.to_string());
+                        .map_or_else(|| tr("There are no other songs").into(), |e| e.to_string());
                     self.stop_with(message);
                 }
             }
@@ -2947,7 +2948,7 @@ mod tests {
         assert!(s.player.state().queue.is_empty());
         assert!(
             s.player
-                .room_load(songs("a9 b9 c9"), Some("Festa".into()), Some(0))
+                .room_load(songs("a9 b9 c9"), Some("Party".into()), Some(0))
         );
         s.wait("caricato", |s| s.status == Status::Paused);
         s.player.resume();
@@ -2956,7 +2957,7 @@ mod tests {
         let state = s.player.state();
         assert_eq!(state.song.as_ref().unwrap().id, "a9");
         assert_eq!(state.queue.upcoming().len(), 2);
-        assert!(!state.playing && state.locked && state.title.as_deref() == Some("Festa"));
+        assert!(!state.playing && state.locked && state.title.as_deref() == Some("Party"));
         s.player.room_playing(true);
         s.wait("suona", |s| s.status == Status::Playing);
         s.player.leave_room();

@@ -53,7 +53,7 @@ component QueueRow inherits Rectangle {
                 Label { text: root.song.title; font-weight: 600; color: root.current ? Theme.on-primary-container : Theme.on-surface; }
                 Muted { text: root.song.artist; color: root.current ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
             }
-            VerticalLayout { alignment: center; IconButton { label: "Togli dalla coda"; icon: @image-url("../assets/icons/close.svg"); clicked => { Player.remove(root.at); } } }
+            VerticalLayout { alignment: center; IconButton { label: @tr("Remove from queue"); icon: @image-url("../assets/icons/close.svg"); clicked => { Player.remove(root.at); } } }
         }
     }
 }
@@ -71,10 +71,10 @@ export component QueuePage inherits Rectangle {
         spacing: 16px;
         HorizontalLayout {
             spacing: 8px;
-            PageTitle { title: "Coda"; note: Player.songs.length + " brani · trascina le righe per cambiare l'ordine"; }
-            VerticalLayout { alignment: center; Button { text: "Svuota"; enabled: Player.upcoming > 0; icon: @image-url("../assets/icons/close.svg"); clicked => { Player.clear(); } } }
+            PageTitle { title: @tr("Queue"); note: Player.songs.length + @tr(" songs · drag the rows to change the order"); }
+            VerticalLayout { alignment: center; Button { text: @tr("Clear"); enabled: Player.upcoming > 0; icon: @image-url("../assets/icons/close.svg"); clicked => { Player.clear(); } } }
         }
-        if Player.songs.length == 0: Muted { text: "La coda è vuota: scegli un brano e si riempie da sola"; vertical-stretch: 1; horizontal-alignment: center; }
+        if Player.songs.length == 0: Muted { text: @tr("The queue is empty: pick a song and it fills up by itself"); vertical-stretch: 1; horizontal-alignment: center; }
         if Player.songs.length > 0: QueueList { vertical-stretch: 1; tail: Look.under; }
     }
 }
@@ -88,9 +88,9 @@ export component DownloadsPage inherits ScrollView {
         spacing: 16px;
         alignment: start;
         HorizontalLayout {
-            PageTitle { title: "Scaricati"; note: Lists.ready.length + (Lists.ready.length == 1 ? " brano" : " brani") + " · " + Lists.space; }
-            if Lists.loading.length > 0 && Look.square: VerticalLayout { alignment: center; IconButton { filled: true; label: Lists.paused ? "Riprendi" : "Metti in pausa"; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
-            if Lists.loading.length > 0 && !Look.square: VerticalLayout { alignment: center; Button { text: Lists.paused ? "Riprendi" : "Metti in pausa"; tonal: true; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
+            PageTitle { title: @tr("Downloaded"); note: Lists.ready.length + (Lists.ready.length == 1 ? @tr(" song") : @tr(" songs")) + " · " + Lists.space; }
+            if Lists.loading.length > 0 && Look.square: VerticalLayout { alignment: center; IconButton { filled: true; label: Lists.paused ? @tr("Resume") : @tr("Pause"); icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
+            if Lists.loading.length > 0 && !Look.square: VerticalLayout { alignment: center; Button { text: Lists.paused ? @tr("Resume") : @tr("Pause"); tonal: true; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
         }
         if Lists.loading.length > 0: Panel {
             VerticalLayout {
@@ -114,13 +114,13 @@ export component DownloadsPage inherits ScrollView {
                                 Rectangle { x: 0; width: parent.width * one.progress; border-radius: 2px; background: Theme.primary; animate width { duration: 300ms; } }
                             }
                         }
-                        VerticalLayout { alignment: center; IconButton { label: "Annulla"; icon: @image-url("../assets/icons/close.svg"); clicked => { Lists.cancel(one.song.id); } } }
+                        VerticalLayout { alignment: center; IconButton { label: @tr("Cancel"); icon: @image-url("../assets/icons/close.svg"); clicked => { Lists.cancel(one.song.id); } } }
                     }
                 }
-                HorizontalLayout { alignment: end; Button { text: "Riprova quelli falliti"; icon: @image-url("../assets/icons/history.svg"); clicked => { Lists.retry(); } } }
+                HorizontalLayout { alignment: end; Button { text: @tr("Retry the failed ones"); icon: @image-url("../assets/icons/history.svg"); clicked => { Lists.retry(); } } }
             }
         }
-        if Lists.ready.length == 0 && Lists.loading.length == 0: Muted { height: 120px; horizontal-alignment: center; text: "Scarica un brano dal suo menu: lo ascolti anche senza rete"; }
+        if Lists.ready.length == 0 && Lists.loading.length == 0: Muted { height: 120px; horizontal-alignment: center; text: @tr("Download a song from its menu to play it offline"); }
         VerticalLayout {
             spacing: 3px;
             for song[i] in Lists.ready: SongRow {
@@ -236,7 +236,7 @@ component Ranking inherits Panel {
             TouchArea { clicked => { if one.song.id != "" { Nav.show({ kind: root.kind, song: one.song }); } } }
         }
         if root.list.length == 0 && Stats.loading: SkeletonRows { count: 4; }
-        if root.list.length == 0 && !Stats.loading: Muted { height: 80px; text: "Ancora niente in questo periodo"; }
+        if root.list.length == 0 && !Stats.loading: Muted { height: 80px; text: @tr("Nothing in this period yet"); }
     }
 }
 
@@ -249,13 +249,13 @@ export component StatsPage inherits ScrollView {
         padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 20px;
         alignment: start;
-        PageTitle { title: "I tuoi ascolti"; }
+        PageTitle { title: @tr("Your listening"); }
         RecapCard { }
-        ButtonGroup { options: Look.square ? ["7 g", "Mese", "Anno", "Tutto"] : Look.compact ? ["7 giorni", "Mese", "Anno", "Tutto"] : ["Ultimi 7 giorni", "Ultimo mese", "Ultimo anno", "Da sempre"]; selected <=> Stats.period; chosen => { Stats.load(); } }
+        ButtonGroup { options: Look.square ? ["7 g", @tr("Month"), @tr("Year"), @tr("All")] : Look.compact ? [@tr("7 days"), @tr("Month"), @tr("Year"), @tr("All")] : [@tr("Last 7 days"), @tr("Last month"), @tr("Last year"), @tr("All time")]; selected <=> Stats.period; chosen => { Stats.load(); } }
         if Stats.can-lastfm: HorizontalLayout {
             spacing: 12px;
-            Muted { horizontal-stretch: 1; vertical-alignment: center; text: Stats.loading ? "Leggo da Last.fm…" : "Conta anche gli ascolti di Last.fm"; }
-            Switch { label: "Conta anche gli ascolti di Last.fm"; on <=> Stats.with-lastfm; toggled => { Stats.load(); } }
+            Muted { horizontal-stretch: 1; vertical-alignment: center; text: Stats.loading ? @tr("Reading from Last.fm…") : @tr("Count Last.fm plays too"); }
+            Switch { label: @tr("Count Last.fm plays too"); on <=> Stats.with-lastfm; toggled => { Stats.load(); } }
         }
         for r in Look.compact ? 2 : 1: HorizontalLayout {
             spacing: 12px;
@@ -263,7 +263,7 @@ export component StatsPage inherits ScrollView {
                 property <int> at: r * 2 + n;
                 preferred-width: 0; min-width: 0; horizontal-stretch: 1;
                 value: [Stats.time, Stats.plays, Stats.streak, Stats.favourite-hour][self.at];
-                name: ["di musica", Stats.plays == "1" ? "ascolto" : "ascolti", "di fila al massimo", "ora preferita"][self.at];
+                name: [@tr("of music"), Stats.plays == "1" ? @tr("play") : @tr("plays"), @tr("longest streak"), @tr("favorite hour")][self.at];
                 strong: self.at == 0;
             }
         }
@@ -271,7 +271,7 @@ export component StatsPage inherits ScrollView {
             VerticalLayout {
                 padding: 20px;
                 spacing: 12px;
-                Label { text: "Giorno per giorno"; font-size: 18px; font-weight: 700; }
+                Label { text: @tr("Day by day"); font-size: 18px; font-weight: 700; }
                 Bars { values: Stats.days; }
                 HorizontalLayout { Muted { text: Stats.first-day; } Rectangle { } Muted { text: Stats.last-day; } }
             }
@@ -280,28 +280,28 @@ export component StatsPage inherits ScrollView {
             VerticalLayout {
                 padding: 20px;
                 spacing: 12px;
-                Label { text: "Le tue abitudini"; font-size: 18px; font-weight: 700; }
+                Label { text: @tr("Your habits"); font-size: 18px; font-weight: 700; }
                 Habits { }
-                Muted { text: "Una colonna per settimana, da lunedì a domenica"; }
+                Muted { text: @tr("One column per week, Monday to Sunday"); }
             }
         }
         Panel {
             VerticalLayout {
                 padding: 20px;
                 spacing: 12px;
-                Label { text: "Le ore del giorno"; font-size: 18px; font-weight: 700; }
+                Label { text: @tr("Hours of the day"); font-size: 18px; font-weight: 700; }
                 Bars { values: Stats.hours; gap: 5px; }
                 HorizontalLayout { Muted { text: "0"; } Rectangle { } Muted { text: "6"; } Rectangle { } Muted { text: "12"; } Rectangle { } Muted { text: "18"; } Rectangle { } Muted { text: "23"; } }
             }
         }
         if !Look.compact: HorizontalLayout {
             spacing: 12px;
-            Ranking { title: "Brani"; list: Stats.songs; kind: Kind.song; }
-            Ranking { title: "Artisti"; list: Stats.artists; round: true; kind: Kind.artist; }
-            Ranking { title: "§Album"; list: Stats.albums; kind: Kind.album; }
+            Ranking { title: @tr("Songs"); list: Stats.songs; kind: Kind.song; }
+            Ranking { title: @tr("Artists"); list: Stats.artists; round: true; kind: Kind.artist; }
+            Ranking { title: @tr("Albums"); list: Stats.albums; kind: Kind.album; }
         }
-        if Look.compact: Ranking { title: "Brani"; list: Stats.songs; kind: Kind.song; }
-        if Look.compact: Ranking { title: "Artisti"; list: Stats.artists; round: true; kind: Kind.artist; }
-        if Look.compact: Ranking { title: "§Album"; list: Stats.albums; kind: Kind.album; }
+        if Look.compact: Ranking { title: @tr("Songs"); list: Stats.songs; kind: Kind.song; }
+        if Look.compact: Ranking { title: @tr("Artists"); list: Stats.artists; round: true; kind: Kind.artist; }
+        if Look.compact: Ranking { title: @tr("Albums"); list: Stats.albums; kind: Kind.album; }
     }
 }

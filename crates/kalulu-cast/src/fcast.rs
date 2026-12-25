@@ -1,5 +1,6 @@
 //! FCast, il protocollo aperto di FUTO.
 
+use kalulu_lang::tr;
 use crate::session::{Media, Now, Session, ended_near, invalid};
 use crate::wire::Wire;
 use serde_json::{Value, json};
@@ -188,7 +189,7 @@ impl Fcast {
             }
             op::PLAYBACK_ERROR => {
                 self.wire.alive = false;
-                return Err(io::Error::other("l'apparecchio non riesce a suonare"));
+                return Err(io::Error::other(tr("the device can't play it")));
             }
             op::PING => self.send(op::PONG, None)?,
             _ => {}

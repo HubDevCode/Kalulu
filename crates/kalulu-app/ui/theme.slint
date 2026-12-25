@@ -176,7 +176,7 @@ export global Look {
     in property <bool> phone;
     // L'icona scelta, per la finestra.
     in property <image> badge;
-    out property <string> here: root.phone ? "telefono" : "computer";
+    out property <string> here: root.phone ? @tr("phone") : "computer";
     // Kalulu suona ma non si vede: ciò che si muove si ferma.
     in property <bool> asleep;
     // I bordi coperti dalle barre del telefono, e quanto è alta la tastiera aperta.

@@ -1,6 +1,7 @@
 //! L'icona di sistema, accanto all'orologio, e che cosa succede chiudendo la finestra. Senza nessuno che
 //! mostri l'icona Kalulu non resta mai aperto di nascosto.
 
+use kalulu_lang::tr;
 use super::prefs::{Group, Row, group};
 use super::*;
 use kalulu_desktop::tray;
@@ -80,8 +81,8 @@ impl Engine {
         if !std::mem::replace(&mut self.saved.borrow_mut().choices.tray_told, true) {
             self.save_settings();
             std::thread::spawn(|| {
-                if let Err(e) = tray::tell("Kalulu è ancora aperto", "Lo ritrovi accanto all'orologio. Per chiuderlo usa Esci nel menu dell'icona.") {
-                    eprintln!("avviso: {e}");
+                if let Err(e) = tray::tell(tr("Kalulu is still open"), tr("You'll find it next to the clock. To close it, use Quit in the icon's menu.")) {
+                    eprintln!("notice: {e}");
                 }
             });
         }
@@ -139,7 +140,7 @@ impl Engine {
         if self.corner.tray.borrow().is_some() {
             return;
         }
-        let Some(tray) = log("icona di sistema", Tray::new()) else { return };
+        let Some(tray) = log("tray icon", Tray::new()) else { return };
         tray.on_toggle(|| with(|e| e.deck.toggle()));
         tray.on_next(|| with(|e| e.skip(1)));
         tray.on_previous(|| with(|e| e.skip(-1)));
@@ -161,7 +162,7 @@ impl Engine {
         tray.on_quit(|| drop(slint::quit_event_loop()));
         tray.on_touched(|| with(|e| e.touch_tray()));
         self.ui(|app| tray.set_badge(app.global::<Look>().get_badge()));
-        log("icona di sistema", tray.show());
+        log("tray icon", tray.show());
         self.corner.tray.replace(Some(tray));
         self.tell_tray();
         if !self.corner.watching.replace(true) {
@@ -187,7 +188,7 @@ impl Engine {
         self.show_setup();
         if self.app.upgrade().is_some_and(|app| !app.window().is_visible()) {
             self.bring_window();
-            self.toast("L'icona accanto all'orologio non c'è più, quindi è tornata la finestra");
+            self.toast(tr("The icon next to the clock is gone, so the window is back"));
         }
     }
 
@@ -221,19 +222,19 @@ impl Engine {
             (choices.has_tray(), choices.tray)
         };
         let note = match (icon, self.corner.hosted.get()) {
-            (false, _) => "Per restare aperto serve l'icona di sistema",
-            (true, false) if self.corner.watching.get() => "Adesso nessuna barra mostra l'icona, quindi Kalulu si chiude comunque",
-            _ => "Restando aperto la musica continua. Per chiuderlo davvero usa Esci nel menu dell'icona",
+            (false, _) => tr("Staying open needs the tray icon"),
+            (true, false) if self.corner.watching.get() => tr("No bar is showing the icon right now, so Kalulu will close anyway"),
+            _ => tr("While it stays open the music keeps playing. To really close it, use Quit in the icon's menu"),
         };
-        group("Finestra e icona di sistema", vec![
-            Row::switch("tray", "Icona di sistema", "Finché Kalulu è aperto sta accanto all'orologio, col brano in ascolto e i comandi", icon, |e, on| {
+        group(tr("Window and tray icon"), vec![
+            Row::switch("tray", tr("Tray icon"), tr("It sits next to the clock while Kalulu is open, with the current song and controls"), icon, |e, on| {
                 e.choose(|s| {
                     s.choices.tray_icon = Some(on);
                     s.choices.tray &= on;
                 });
                 e.show_tray();
             }),
-            Row::choice("closing", "Quando chiudi la finestra", note, &["Chiudi Kalulu", "Resta accanto all'orologio"], stay.into(), |s, i| s.choices.tray = i == 1)
+            Row::choice("closing", tr("When you close the window"), note, &[tr("Quit Kalulu"), tr("Stay next to the clock")], stay.into(), |s, i| s.choices.tray = i == 1)
                 .when(icon),
         ])
     }

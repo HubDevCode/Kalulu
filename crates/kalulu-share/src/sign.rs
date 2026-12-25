@@ -1,20 +1,21 @@
 //! La firma: la scritta KALULU, che è il disegno dell'app e non un carattere, e una delle sue icone.
 
+use kalulu_lang::mark;
 use kalulu_wrapped::space::Color;
 use std::sync::{Arc, OnceLock};
 
 /// Le icone dell'app: il nome dell'ingresso nel manifesto e quello da leggere. La prima è quella di serie.
 pub const ICONS: [(&str, &str); 10] = [
-    ("natale", "Predefinita (Natale)"),
-    ("ritratto", "Ritratto"),
-    ("fedele", "Fedele"),
-    ("cuffie", "Cuffie"),
-    ("equalizzatore", "Equalizzatore"),
-    ("biscotto", "Biscotto"),
+    ("natale", mark("Default (Christmas)")),
+    ("ritratto", mark("Portrait")),
+    ("fedele", mark("Faithful")),
+    ("cuffie", mark("Headphones")),
+    ("equalizzatore", mark("Equalizer")),
+    ("biscotto", mark("Cookie")),
     ("kappa", "Kappa"),
-    ("nota", "Nota"),
-    ("primopiano", "Primo piano"),
-    ("classica", "Classica"),
+    ("nota", mark("Note")),
+    ("primopiano", mark("Close-up")),
+    ("classica", mark("Classic")),
 ];
 
 macro_rules! icon {

@@ -1,5 +1,6 @@
 //! Ricerche fatte, scorciatoie della home, riconoscimenti, piccoli archivi e file delle impostazioni.
 
+use kalulu_lang::tr;
 use crate::{Area, Data, Result, now_ms};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
@@ -216,7 +217,7 @@ impl<T: Serialize + DeserializeOwned + Default> SettingsFile<T> {
         let dir = self
             .path
             .parent()
-            .ok_or_else(|| io::Error::other("percorso senza cartella"))?;
+            .ok_or_else(|| io::Error::other(tr("path without a folder")))?;
         fs::create_dir_all(dir)?;
         // `tempfile` crea già il file con i permessi 0600.
         let mut file = tempfile::NamedTempFile::new_in(dir)?;

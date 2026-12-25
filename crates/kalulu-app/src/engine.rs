@@ -1,6 +1,7 @@
 //! Collega l'interfaccia al motore: player, YouTube e libreria.
 //! Le richieste lente girano in altri thread e tornano qui, nel thread della grafica.
 
+use kalulu_lang::{tr, trf};
 mod accounts;
 mod back;
 mod chosen;
@@ -10,6 +11,7 @@ mod covered;
 mod desktop;
 mod devices;
 mod fresh;
+mod updating;
 mod genres;
 mod hearing;
 mod imports;
@@ -292,6 +294,7 @@ pub struct Engine {
     podcast_timer: Timer,
     shows: podcasts::Shows,
     again: fresh::Again,
+    updating: updating::Updating,
     /// Di chi è lo sfondo sfocato.
     hazed: RefCell<String>,
     prefs: prefs::Prefs,
@@ -377,6 +380,7 @@ pub fn sample_collection(cover: &str) -> crate::Item {
 /// Impostazioni d'esempio, per le schermate.
 pub fn sample_prefs(app: &App) {
     prefs::sample(app);
+    updating::sample(app);
 }
 
 /// Dove sta la musica che c'è già.
@@ -403,6 +407,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let settings_file = SettingsFile::<Saved>::new(config.join("impostazioni.json"));
     let session_file = SettingsFile::<sound::Session>::new(data_dir.join("coda.json"));
     let saved = settings_file.load();
+    updating::speak(&saved.choices.app_language);
     let data = Data::open(&data_dir.join("kalulu.db"))?;
     std::fs::create_dir_all(&config)?;
     let crashes = kalulu_desktop::Crashes::new(data_dir.join("errori"));
@@ -491,7 +496,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(youtube.clone()),
         Some(shelves.clone()),
         data.clone(),
-        kalulu_home::Titles::italian(),
+        kalulu_home::Titles::current(),
         saved.choices.home(),
     );
 
@@ -510,7 +515,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         backups,
         saved.choices.auto_backup(),
         move || std::fs::read_to_string(&settings).unwrap_or_else(|_| "{}".into()),
-        |made| drop(log("copia automatica", made)),
+        |made| drop(log("automatic backup", made)),
     );
 
     let account = if youtube.is_authenticated() { kalulu_connect::Account::Unresolved } else { kalulu_connect::Account::Anonymous };
@@ -563,7 +568,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         fade: Default::default(),
         before_recap: Default::default(),
         recap_song: Default::default(),
-        aliases: RefCell::new(log("nomi degli artisti", data.aliases()).unwrap_or_default()),
+        aliases: RefCell::new(log("artist names", data.aliases()).unwrap_or_default()),
         shelves: Default::default(),
         playlists,
         importer,
@@ -598,6 +603,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         podcast_timer: Default::default(),
         shows: Default::default(),
         again: Default::default(),
+        updating: updating::Updating::new(data.clone(), &cache),
         hazed: Default::default(),
         app: app.as_weak(),
         player,
@@ -635,7 +641,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         fonts: RefCell::new(crate::fonts::load()),
         timers: Default::default(),
         #[cfg(not(target_os = "android"))]
-        _controls: log("controlli del desktop", controls),
+        _controls: log("desktop controls", controls),
         #[cfg(not(target_os = "android"))]
         habits: Default::default(),
         #[cfg(not(target_os = "android"))]
@@ -683,7 +689,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.follow_room(room);
     engine.follow_downloads();
     presence::follow(discord_news);
-    engine.follow(expired, |e, _| e.toast("L'accesso al profilo degli ascolti è scaduto: rifallo dalle impostazioni"));
+    engine.follow(expired, |e, _| e.toast(tr("Your sign-in to the listening profile has expired: do it again from settings")));
     engine.follow(engine.likes.subscribe(), |e, _| e.show_accounts());
     engine.follow(engine.home.subscribe(), |e, ()| e.show_home());
     engine.search("");
@@ -695,6 +701,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.find_photo();
     engine.load_home(false);
     engine.load_library();
+    engine.first_look();
     let data = engine.data.clone();
     work(move || kalulu_home::filter::refresh_ai_list(&data, false), |e, new| {
         if new {
@@ -723,7 +730,7 @@ pub fn called(link: Option<String>) {
         if let Some(link) = link {
             match kalulu_desktop::Link::parse(&link) {
                 Some(link) => e.open_link(link),
-                None => e.toast("Questo link non è di Kalulu"),
+                None => e.toast(tr("This isn't a Kalulu link")),
             }
         }
     });
@@ -768,6 +775,7 @@ fn connect(app: &App) {
     tone::connect(app);
     trail::connect(app);
     fresh::connect(app);
+    updating::connect(app);
     words::connect(app);
     let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
     player.on_toggle(|| with(|e| e.deck.toggle()));
@@ -856,7 +864,7 @@ fn connect(app: &App) {
     catalog.on_surprise(|| {
         with(|e| match e.home.surprise() {
             Some(song) => e.deck.play_radio(song),
-            None => e.toast("La home non è ancora pronta"),
+            None => e.toast(tr("Home isn't ready yet")),
         })
     });
     catalog.on_open(|item| with(|e| e.open(&item)));
@@ -946,9 +954,9 @@ impl Engine {
         nav.set_setup(!saved.setup_done);
         nav.set_greeting(
             match chrono::Local::now().hour() {
-                5..=12 => "Buongiorno",
-                13..=17 => "Buon pomeriggio",
-                _ => "Buonasera",
+                5..=12 => tr("Good morning"),
+                13..=17 => tr("Good afternoon"),
+                _ => tr("Good evening"),
             }
             .into(),
         );
@@ -971,7 +979,7 @@ impl Engine {
         self.player.restore_session(session);
         match resume {
             1 if was_playing && !empty => self.player.resume(),
-            2 if was_playing && !empty => self.toast_with("La musica si era fermata chiudendo Kalulu", "Riprendi", |e| e.deck.resume()),
+            2 if was_playing && !empty => self.toast_with(tr("The music had stopped when Kalulu closed"), tr("Resume"), |e| e.deck.resume()),
             _ => {}
         }
     }
@@ -992,6 +1000,8 @@ impl Engine {
             e.show_devices();
             e.rest_portrait();
         });
+        // Il controllo da solo si fa al massimo una volta all'ora: qui si guarda se è il momento.
+        every(60_000, |e| e.look_for_updates());
         every(15_000, |e| {
             e.watch_window();
             if e.state.borrow().playing {
@@ -1051,7 +1061,7 @@ impl Engine {
     fn switch_parts(&self) {
         self.saved.borrow_mut().parts = false;
         self.ui(|app| app.global::<Mix>().set_parts(false));
-        self.note_parts("Solo sul computer: il telefono non ce la fa");
+        self.note_parts(tr("Only on a computer: the phone can't handle it"));
     }
 
     /// Accende o spegne la separazione di voce e base; se manca il modello lo scarica.
@@ -1067,17 +1077,17 @@ impl Engine {
         }
         let ready = |e: &Engine, model: stems::Model| {
             e.player.set_splitter(Some(Arc::new(model)));
-            e.note_parts("Pronto. Lavora sul computer, senza mandare niente in rete");
+            e.note_parts(tr("Ready. It works on your computer and sends nothing online"));
         };
         if !on {
             self.player.set_splitter(None);
-            self.note_parts("Mashup veri e mai due voci insieme. Scarica una volta un modello da 166 MB");
+            self.note_parts(tr("Real mashups and never two voices at once. Downloads a 166 MB model once"));
             return;
         }
         if let Some(model) = stems::Model::find(&self.models) {
             return ready(self, model);
         }
-        self.note_parts("Scarico il modello…");
+        self.note_parts(tr("Downloading the model…"));
         let stop = Arc::new(AtomicBool::new(false));
         self.fetching.replace(Some(stop.clone()));
         let dir = self.models.clone();
@@ -1087,7 +1097,7 @@ impl Engine {
                 let percent = (part * 100.0) as i32;
                 if percent > shown && !stop.load(Relaxed) {
                     shown = percent;
-                    on_screen(move |e| e.note_parts(&format!("Scarico il modello: {percent} %")));
+                    on_screen(move |e| e.note_parts(&trf!("Downloading the model: {percent}%", percent = percent)));
                 }
                 !stop.load(Relaxed)
             });
@@ -1099,11 +1109,11 @@ impl Engine {
                 match result {
                     Ok(model) => ready(e, model),
                     Err(error) => {
-                        eprintln!("modello: {error}");
+                        eprintln!("model: {error}");
                         e.saved.borrow_mut().parts = false;
                         e.save_settings();
                         e.ui(|app| app.global::<Mix>().set_parts(false));
-                        e.note_parts("Non sono riuscito a scaricare il modello. Riprova più tardi");
+                        e.note_parts(tr("Couldn't download the model. Try again later"));
                     }
                 }
             });
@@ -1151,8 +1161,8 @@ impl Engine {
                 && let Ok(page) = youtube.page(&related, None)
             {
                 let songs = page.sections.into_iter().find_map(|s| Some(songs_of(&s.items)).filter(|s| !s.is_empty()));
-                log("brani simili", data.save_songs(std::slice::from_ref(&song)));
-                log("brani simili", data.set_related(&song.id, &songs.unwrap_or_default()));
+                log("similar songs", data.save_songs(std::slice::from_ref(&song)));
+                log("similar songs", data.set_related(&song.id, &songs.unwrap_or_default()));
             }
         });
     }
@@ -1298,9 +1308,9 @@ impl Engine {
             let wanted = self.pair().and_then(|p| self.edits.borrow().get(&p).and_then(|e| e.technique));
             if wanted == Some(Style::Mashup) && mix.as_ref().is_some_and(|t| t.style != Style::Mashup) {
                 about = if app.global::<Mix>().get_parts() {
-                    "Per il mashup servono tempi vicini e un attimo per separare voce e base: intanto ecco questo"
+                    tr("A mashup needs close tempos and a moment to separate vocals and backing: here's this one meanwhile")
                 } else {
-                    "Per il mashup accendi \"Voce e base separate\" qui sotto: intanto ecco questo"
+                    tr("For mashups turn on \"Separate vocals and backing\" below: here's this one meanwhile")
                 }
                 .into();
             }
@@ -1329,25 +1339,25 @@ impl Engine {
     fn mix_facts(&self, t: &kalulu_dj::Transition, a: &Analysis, b: &Analysis) -> Vec<slint::SharedString> {
         let status = self.player.dj_status();
         let saved = self.saved.borrow();
-        let mut facts = vec![format!("Affinità {:.0} %", kalulu_dj::affinity(a, b, &saved.player.transition) * 100.0)];
+        let mut facts = vec![trf!("Match {}%", format_args!("{:.0}", kalulu_dj::affinity(a, b, &saved.player.transition) * 100.0))];
         let end = if a.last_sound > 0.0 { a.last_sound } else { a.duration };
         let leaves = t.out_start.unwrap_or(end - t.length) + t.length;
         if leaves < end - 25.0 {
-            facts.push(format!("A metà canzone, {}:{:02}", leaves as u32 / 60, leaves as u32 % 60));
+            facts.push(trf!("Mid-song, {}:{}", leaves as u32 / 60, format_args!("{:02}", leaves as u32 % 60)));
         }
         if status.brought.is_some() && self.shown_next.borrow().as_ref() == status.brought.as_ref() {
-            facts.push("Scelto dal DJ".into());
+            facts.push(tr("Picked by the DJ").into());
         }
         if saved.parts {
             match &status.separation {
-                Separation::Working => facts.push("Separo voce e base…".into()),
-                Separation::Ready => facts.push("Voce e base separate".into()),
-                Separation::Failed(_) => facts.push("Voce e base non riuscite".into()),
+                Separation::Working => facts.push(tr("Separating vocals and backing…").into()),
+                Separation::Ready => facts.push(tr("Separate vocals and backing").into()),
+                Separation::Failed(_) => facts.push(tr("Couldn't separate vocals and backing").into()),
                 Separation::Unused => {}
             }
         }
         if status.choosing {
-            facts.push("Ascolto i prossimi brani…".into());
+            facts.push(tr("Listening to the next songs…").into());
         }
         facts.into_iter().map(Into::into).collect()
     }
@@ -1540,12 +1550,12 @@ impl Engine {
                 let parts = [Some(names(&a.artists)), a.kind.clone(), a.year.clone()];
                 (Kind::Album, join(parts))
             }
-            Found::Artist(a) => (Kind::Artist, a.subtitle.clone().unwrap_or_else(|| "Artista".into())),
+            Found::Artist(a) => (Kind::Artist, a.subtitle.clone().unwrap_or_else(|| tr("Artist").into())),
             Found::Playlist(p) => {
                 let author = p.author.as_ref().map(|a| a.name.clone());
                 (Kind::Playlist, p.subtitle.clone().unwrap_or_else(|| join([author, p.count.clone(), None])))
             }
-            Found::Podcast(p) => (Kind::Playlist, p.author.clone().unwrap_or_else(|| "Podcast".into())),
+            Found::Podcast(p) => (Kind::Playlist, p.author.clone().unwrap_or_else(|| tr("Podcast").into())),
             Found::Link(l) => (Kind::Playlist, l.subtitle.clone().unwrap_or_default()),
         };
         let title = match found {
@@ -1563,7 +1573,7 @@ impl Engine {
 
     fn rows(&self, sections: &[yt::Section]) -> Vec<Row> {
         let rows = sections.iter().filter(|s| !s.items.is_empty()).map(|s| Row {
-            title: s.title.as_deref().unwrap_or("Per te").into(),
+            title: s.title.as_deref().unwrap_or(tr("For you")).into(),
             items: self.items(&s.items),
         });
         rows.collect()
@@ -1607,7 +1617,7 @@ impl Engine {
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
             catalog.set_problem(match &view.error {
-                Some(_) if view.shelves.is_empty() => "Non riesco a collegarmi a YouTube Music".into(),
+                Some(_) if view.shelves.is_empty() => tr("Can't connect to YouTube Music").into(),
                 _ => SharedString::new(),
             });
             catalog.set_more_home(view.more && view.error.is_none());
@@ -1900,7 +1910,7 @@ impl Engine {
                 && contents.related.iter().all(|s| s.items.is_empty())
                 && contents.cards.iter().all(|c| c.1.is_empty())
             {
-                catalog.set_error("Qui non c'è ancora niente".into());
+                catalog.set_error(tr("Nothing here yet").into());
             }
             {
                 let mut o = self.opened.borrow_mut();
@@ -1969,7 +1979,7 @@ impl Engine {
     fn switch_saved(&self, item: &SavedItem) {
         if self.data.is_saved(item).unwrap_or(false) {
             log("libreria", self.data.unsave(item));
-            self.toast("Tolto dalla libreria");
+            self.toast(tr("Removed from your library"));
         } else {
             log("libreria", self.data.save(item));
             // I brani dell'album aperto si tengono, per ritrovarli senza rete.
@@ -1984,7 +1994,7 @@ impl Engine {
                     catalog.set_cheers(catalog.get_cheers() + 1);
                 });
             }
-            self.toast("Salvato nella libreria");
+            self.toast(tr("Saved to your library"));
         }
         self.show_saved();
         self.ui(|app| self.show_follow(app));
@@ -2022,7 +2032,7 @@ impl Engine {
                 }
                 (Place::Spotify(source, _), Ok(c)) if !c.tracks.is_empty() => e.play_spotify(&source, &title, c, 0),
                 (_, Ok(c)) if !c.songs.is_empty() => e.deck.play(c.songs, 0, c.more),
-                (_, Ok(_)) => e.toast("Qui non c'è niente da ascoltare"),
+                (_, Ok(_)) => e.toast(tr("There's nothing to play here")),
                 (_, Err(why)) => e.toast(&why),
             },
         );
@@ -2042,15 +2052,15 @@ fn spotify_title(shelf: &kalulu_spotify::library::Shelf) -> String {
         return title.clone();
     }
     match shelf.key.as_str() {
-        Shelf::NEW_RELEASES => "Nuove uscite su Spotify".into(),
-        Shelf::NEW_FROM_LISTENED => "Novità di chi ascolti".into(),
-        Shelf::MIXES => "Mix fatti per te".into(),
-        Shelf::FINISH_ALBUMS => "Album da finire".into(),
+        Shelf::NEW_RELEASES => tr("New releases on Spotify").into(),
+        Shelf::NEW_FROM_LISTENED => tr("New from artists you play").into(),
+        Shelf::MIXES => tr("Mixes made for you").into(),
+        Shelf::FINISH_ALBUMS => tr("Albums to finish").into(),
         key if key.starts_with(Shelf::SIMILAR) => match &shelf.subject {
-            Some(artist) => format!("Simili a {artist}"),
-            None => "Simili a ciò che ascolti".into(),
+            Some(artist) => trf!("Similar to {artist}", artist = artist),
+            None => tr("Similar to what you play").into(),
         },
-        _ => "Altro da Spotify".into(),
+        _ => tr("More from Spotify").into(),
     }
 }
 
@@ -2091,8 +2101,8 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
                     songs: page.songs,
                     more: page.next.map(Continuation::List),
                     related: vec![
-                        row("Altre versioni", page.other_versions),
-                        row("Dello stesso artista", page.more_from_artist),
+                        row(tr("Other versions"), page.other_versions),
+                        row(tr("From the same artist"), page.more_from_artist),
                     ],
                     ..Default::default()
                 })
@@ -2111,7 +2121,7 @@ fn contents(youtube: &YouTube, data: &Data, found: &Found) -> Result<Contents, E
                 id: page.id,
                 title: page.name,
                 thumbnail: page.thumbnail.or_else(|| a.thumbnail.clone()),
-                subtitle: page.monthly_listeners.map(|n| format!("Ascoltatori al mese: {n}")).or(page.subscribers),
+                subtitle: page.monthly_listeners.map(|n| trf!("Monthly listeners: {n}", n = n)).or(page.subscribers),
                 is_profile: a.is_profile,
             };
             Ok(Contents { item: Some(Found::Artist(artist)), songs, related: page.sections, banner: page.banner, ..Default::default() })
@@ -2154,13 +2164,13 @@ fn read_tuning(mix: &Mix, t: &mut kalulu_dj::Settings) {
 /// La prossima transizione a parole: titolo e spiegazione.
 fn describe(t: &kalulu_dj::Transition, a: &Analysis, b: &Analysis) -> (String, String) {
     let (name, about) = match t.style {
-        Style::Fade => ("Dissolvenza", "Un brano sfuma mentre l'altro cresce"),
-        Style::Blend => ("Mix a tempo", "I bassi si scambiano a metà, poi il brano che esce si assottiglia"),
-        Style::Filter => ("Mix con filtro", "Il brano che esce si assottiglia mentre quello che entra si apre"),
-        Style::Drop => ("Drop", "Il brano che esce si ferma sul momento forte, resta la voce, e l'altro sale verso il suo drop"),
-        Style::Swap => ("Scambio di drop", "Il brano che esce prepara la salita, ma a esplodere è il drop dell'altro"),
-        Style::Mashup => ("Mashup", "La voce del brano che esce canta sulla base di quello che entra"),
-        Style::Echo => ("Uscita in eco", "Il brano che esce si spegne in un'eco a tempo"),
+        Style::Fade => (tr("Crossfade"), tr("One song fades while the other grows")),
+        Style::Blend => (tr("Beat-matched mix"), tr("The bass swaps halfway, then the outgoing song thins out")),
+        Style::Filter => (tr("Filter mix"), tr("The outgoing song thins out while the incoming one opens up")),
+        Style::Drop => ("Drop", tr("The outgoing song stops at its peak, the voice stays, and the other climbs to its drop")),
+        Style::Swap => (tr("Drop swap"), tr("The outgoing song builds up, but it's the other one's drop that hits")),
+        Style::Mashup => ("Mashup", tr("The outgoing song's voice sings over the incoming one's backing")),
+        Style::Echo => (tr("Echo out"), tr("The outgoing song fades into an echo on the beat")),
     };
     let mut parts = vec![name.to_owned()];
     if t.style != Style::Fade {
@@ -2169,7 +2179,7 @@ fn describe(t: &kalulu_dj::Transition, a: &Analysis, b: &Analysis) -> (String, S
             parts.push(format!("{from} → {to}"));
         }
     }
-    parts.push(if t.beats > 0 { format!("{} battiti", t.beats) } else { format!("{:.0} secondi", t.length) });
+    parts.push(if t.beats > 0 { trf!("{} beats", t.beats) } else { trf!("{} seconds", format_args!("{:.0}", t.length)) });
     (parts.join(" · "), about.into())
 }
 
@@ -2190,14 +2200,14 @@ fn join(parts: [Option<String>; 3]) -> String {
 }
 
 fn count(songs: usize) -> String {
-    if songs == 1 { "Playlist · 1 brano".into() } else { format!("Playlist · {songs} brani") }
+    if songs == 1 { tr("Playlist · 1 song").into() } else { trf!("Playlist · {songs} songs", songs = songs) }
 }
 
 fn note(status: &Status) -> String {
     match status {
         Status::Loading => String::new(),
-        Status::Buffering => "Aspetto la rete…".into(),
-        Status::Reconnecting => "Mi ricollego…".into(),
+        Status::Buffering => tr("Waiting for the network…").into(),
+        Status::Reconnecting => tr("Reconnecting…").into(),
         Status::Failed(why) => why.clone(),
         Status::Stopped | Status::Playing | Status::Paused => String::new(),
     }
@@ -2205,9 +2215,9 @@ fn note(status: &Status) -> String {
 
 fn problem(error: &Error) -> String {
     if matches!(error, Error::SignedOut) {
-        return "Per vedere questa raccolta collega l'account Google dalle impostazioni".into();
+        return tr("To see this collection, connect your Google account from settings").into();
     }
-    if error.is_network() { "Non riesco a collegarmi a YouTube Music".into() } else { format!("YouTube Music non risponde come previsto: {error}") }
+    if error.is_network() { tr("Can't connect to YouTube Music").into() } else { trf!("YouTube Music isn't answering as expected: {error}", error = error) }
 }
 
 /// Colori provvisori finché non arriva la copertina: sempre gli stessi per lo stesso codice.

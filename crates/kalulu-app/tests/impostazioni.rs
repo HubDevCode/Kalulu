@@ -118,7 +118,7 @@ fn every_setting_does_what_it_says() {
 
     // La ricerca guarda in tutte le pagine e porta alla riga, accesa tra le sue vicine.
     let found = || prefs.get_found().iter().flat_map(|g| g.rows.iter().map(|r| r.id.to_string()).collect::<Vec<_>>()).collect::<Vec<_>>();
-    prefs.invoke_search("velocita riproduzione".into());
+    prefs.invoke_search("PLAYBACK speed".into());
     let speed = found().into_iter().find(|id| id.ends_with("#speed")).unwrap();
     prefs.invoke_find(speed.as_str().into());
     assert_eq!(prefs.get_marked(), "speed");
@@ -130,7 +130,7 @@ fn every_setting_does_what_it_says() {
     assert!(prefs.get_marks() > 0);
     stage.shot("impostazioni-ricerca");
     // Una riga in fondo a una pagina lunga deve finire in vista.
-    prefs.invoke_search("allinea i testi per cantante".into());
+    prefs.invoke_search("align lyrics by singer".into());
     stage.rest(500);
     assert_eq!((prefs.get_page().as_str(), prefs.get_marked().as_str()), ("lyrics", "sides"));
     // Le righe nascono al primo disegno, poi si scorre.
@@ -140,7 +140,7 @@ fn every_setting_does_what_it_says() {
     stage.shot("impostazioni-ricerca-in-fondo");
     // Sul telefono prima i risultati, poi la pagina, e indietro ai risultati.
     look.set_compact(true);
-    prefs.invoke_search("sfocatura".into());
+    prefs.invoke_search("blur".into());
     assert!(prefs.get_page().is_empty() && !found().is_empty());
     prefs.invoke_find(found()[0].as_str().into());
     assert!(!prefs.get_page().is_empty() && !prefs.get_marked().is_empty());
@@ -153,7 +153,7 @@ fn every_setting_does_what_it_says() {
     // Discord: l'anteprima segue i testi, e toccarla accende la modalità avanzata.
     let presence = app.global::<kalulu_app::Presence>();
     prefs.invoke_show("s:discord".into());
-    assert!(!presence.get_signed() && presence.get_title() == "Kalulu" && presence.get_details() == "Titolo del brano");
+    assert!(!presence.get_signed() && presence.get_title() == "Kalulu" && presence.get_details() == "Song title");
     look.set_compact(true);
     stage.window.set_size(slint::PhysicalSize::new(412, 1500));
     stage.shot("discord");
@@ -161,9 +161,9 @@ fn every_setting_does_what_it_says() {
     stage.shot("discord-senza-account");
     prefs.invoke_toggled("discord-on".into(), true);
     prefs.invoke_picked("discord-listen".into(), 2);
-    assert_eq!(presence.get_buttons().iter().collect::<Vec<_>>(), ["Ascolta su Kalulu", "Ascolta su YouTube Music"]);
+    assert_eq!(presence.get_buttons().iter().collect::<Vec<_>>(), ["Listen on Kalulu", "Listen on YouTube Music"]);
     prefs.invoke_picked("discord-listen".into(), 1);
-    assert_eq!(presence.get_buttons().iter().collect::<Vec<_>>(), ["Ascolta su Kalulu"]);
+    assert_eq!(presence.get_buttons().iter().collect::<Vec<_>>(), ["Listen on Kalulu"]);
     stage.shot("discord");
     stage.rest(500);
     stage.shot("discord-pulsante");

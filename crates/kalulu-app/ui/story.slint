@@ -147,10 +147,10 @@ export component RecapStory inherits Rectangle {
             background: Recap.ink.with-alpha(28%);
             Rectangle { x: 0; height: 100%; border-radius: self.height / 2; width: parent.width * (i < Recap.at ? 1 : i == Recap.at ? Recap.progress : 0); background: Recap.ink; }
         }
-        Knob { x: page.width - 16px - Look.right - 44px; y: Look.top + 24px; label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
-        Knob { x: page.width - 16px - Look.right - 96px; y: Look.top + 24px; label: Recap.music ? "Senza suoni" : "Con i suoni"; off: !Recap.music; icon: @image-url("../assets/icons/volume.svg"); clicked => { Recap.music = !Recap.music; Recap.turned(); } }
+        Knob { x: page.width - 16px - Look.right - 44px; y: Look.top + 24px; label: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
+        Knob { x: page.width - 16px - Look.right - 96px; y: Look.top + 24px; label: Recap.music ? @tr("Sound off") : @tr("Sound on"); off: !Recap.music; icon: @image-url("../assets/icons/volume.svg"); clicked => { Recap.music = !Recap.music; Recap.turned(); } }
         // Sul quadrato sta con gli altri in alto: sotto serve tutto il posto.
-        if Look.square: Knob { x: page.width - 16px - Look.right - 148px; y: Look.top + 24px; label: "Condividi"; icon: @image-url("../assets/icons/share.svg"); clicked => { Recap.share(); } }
-        if !Look.square: Knob { x: page.width - self.width - 20px - Look.right; y: page.height - self.height - 16px - Look.bottom; full: true; label: "Condividi"; icon: @image-url("../assets/icons/share.svg"); clicked => { Recap.share(); } }
+        if Look.square: Knob { x: page.width - 16px - Look.right - 148px; y: Look.top + 24px; label: @tr("Share"); icon: @image-url("../assets/icons/share.svg"); clicked => { Recap.share(); } }
+        if !Look.square: Knob { x: page.width - self.width - 20px - Look.right; y: page.height - self.height - 16px - Look.bottom; full: true; label: @tr("Share"); icon: @image-url("../assets/icons/share.svg"); clicked => { Recap.share(); } }
     }
 }

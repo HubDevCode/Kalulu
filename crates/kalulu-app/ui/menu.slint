@@ -1,3 +1,4 @@
+import { Update, UpdateDialog, NewsDialog } from "update.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, Kind } from "theme.slint";
 import { Player, Nav, Page, Dialog, Action, Lists, Imports, MenuEntry, MenuGroup } from "state.slint";
@@ -191,7 +192,7 @@ export component MenuEntries inherits VerticalLayout {
                     property <bool> on: root.song ? Nav.about.liked : Nav.about.saved;
                     width: 52px; height: 52px;
                     border-radius: self.on ? 26px : 16px;
-                    label: root.song ? "Mi piace" : "Salva nella libreria";
+                    label: root.song ? @tr("Like") : @tr("Save to library");
                     background: self.on ? Theme.primary-container : Theme.secondary-container;
                     clicked => { Nav.menu = false; Nav.act(root.song ? Action.like : Action.save); }
                     Icon { source: parent.on ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); tint: parent.on ? Theme.on-primary-container : Theme.on-secondary-container; }
@@ -202,7 +203,7 @@ export component MenuEntries inherits VerticalLayout {
                 Pressable {
                     width: 52px; height: 52px;
                     border-radius: 16px;
-                    label: "Riproduci";
+                    label: @tr("Play");
                     ink: Theme.on-primary;
                     background: Theme.primary;
                     clicked => { Nav.menu = false; Nav.act(Action.play); }
@@ -277,7 +278,7 @@ component ImportDialog inherits VerticalLayout {
     spacing: 14px;
     if !Imports.ready: VerticalLayout {
         spacing: 14px;
-        Muted { text: "Incolla il link di una playlist di Spotify, Apple Music, Deezer, Tidal, Amazon o YouTube, oppure un elenco con un brano per riga."; wrap: word-wrap; }
+        Muted { text: @tr("Paste a playlist link from Spotify, Apple Music, Deezer, Tidal, Amazon or YouTube, or a list with one song per line."); wrap: word-wrap; }
         Rectangle {
             height: 120px;
             border-radius: Theme.small;
@@ -300,29 +301,29 @@ component ImportDialog inherits VerticalLayout {
                     selection-background-color: Theme.primary;
                     selection-foreground-color: Theme.on-primary;
                     accessible-role: AccessibleRole.text-input;
-                    accessible-label: "Link o elenco";
+                    accessible-label: @tr("Link or list");
                 }
             }
         }
         FlexboxLayout {
             spacing: 8px;
-            Button { text: Imports.busy ? "Leggo…" : "Leggi"; tonal: true; enabled: !Imports.busy && text.text != ""; icon: @image-url("../assets/icons/link.svg"); clicked => { Imports.read(text.text); } }
-            Button { text: "Da un file"; enabled: !Imports.busy; icon: @image-url("../assets/icons/note.svg"); clicked => { Imports.open-file(); } }
-            Button { text: "Da un'altra app"; enabled: !Imports.busy; icon: @image-url("../assets/icons/library.svg"); clicked => { Imports.open-app(); } }
+            Button { text: Imports.busy ? @tr("Reading…") : @tr("Read"); tonal: true; enabled: !Imports.busy && text.text != ""; icon: @image-url("../assets/icons/link.svg"); clicked => { Imports.read(text.text); } }
+            Button { text: @tr("From a file"); enabled: !Imports.busy; icon: @image-url("../assets/icons/note.svg"); clicked => { Imports.open-file(); } }
+            Button { text: @tr("From another app"); enabled: !Imports.busy; icon: @image-url("../assets/icons/library.svg"); clicked => { Imports.open-app(); } }
         }
-        Muted { text: "Le altre app: InnerTune, ViMusic, Kreate, SimpMusic, Prism e BitChord, dal loro file di copia."; wrap: word-wrap; }
+        Muted { text: @tr("Other apps: InnerTune, ViMusic, Kreate, SimpMusic, Prism and BitChord, from their backup file."); wrap: word-wrap; }
     }
     if Imports.ready: VerticalLayout {
         property <int> where;
         spacing: 14px;
         Muted { text: Imports.note; }
-        name := Field { hint: "Nome della playlist"; text: Imports.title; }
-        ButtonGroup { options: Accounts.google != "" ? ["Qui", "Anche su YouTube", "Mi piace"] : ["Qui", "Mi piace"]; selected <=> where; }
+        name := Field { hint: @tr("Playlist name"); text: Imports.title; }
+        ButtonGroup { options: Accounts.google != "" ? [@tr("Here"), @tr("On YouTube too"), @tr("Like")] : [@tr("Here"), @tr("Like")]; selected <=> where; }
         HorizontalLayout {
             alignment: end;
             spacing: 8px;
-            Button { text: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Imports.forget(); } }
-            Button { text: "Importa"; tonal: true; enabled: name.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { Imports.start(name.text, Accounts.google == "" && where == 1 ? 2 : where); root.done(); } }
+            Button { text: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Imports.forget(); } }
+            Button { text: @tr("Import"); tonal: true; enabled: name.text != ""; icon: @image-url("../assets/icons/check.svg"); clicked => { Imports.start(name.text, Accounts.google == "" && where == 1 ? 2 : where); root.done(); } }
         }
     }
     if Imports.error != "": Label { text: Imports.error; wrap: word-wrap; color: Theme.tertiary; }
@@ -374,33 +375,35 @@ export component Dialogs inherits Rectangle {
             if Nav.dialog != Dialog.sleep: HorizontalLayout {
                 Heading {
                     horizontal-stretch: 1;
-                    text: Nav.dialog == Dialog.tempo ? "Velocità e tonalità"
-                        : Nav.dialog == Dialog.playlist ? "Aggiungi a una playlist" : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? "Rinomina l'artista" : "Rinomina la playlist")
-                        : Nav.dialog == Dialog.spotify ? "Collega Spotify" : Nav.dialog == Dialog.google ? "Collega YouTube Music"
-                        : Nav.dialog == Dialog.lastfm ? "Connetti Last.fm" : Nav.dialog == Dialog.listenbrainz ? "Connetti ListenBrainz" : Nav.dialog == Dialog.sonosphere ? "Connetti Sonosphere" : Nav.dialog == Dialog.account ? "Account" : Nav.dialog == Dialog.nickname ? "Nome utente" : Nav.dialog == Dialog.guest ? "Listen Together" : Nav.dialog == Dialog.token ? "Token di accesso" : Nav.dialog == Dialog.channels ? "Cambia canale YouTube" : Nav.dialog == Dialog.teal ? "Connetti teal.fm"
-                        : Nav.dialog == Dialog.details ? "Dettagli del brano" : Nav.dialog == Dialog.verses ? "Condividi le parole" : Nav.dialog == Dialog.share ? "Condividi" : Nav.dialog == Dialog.import ? "Importa"
-                        : Nav.dialog == Dialog.devices ? "Dove si sente la musica" : Nav.dialog == Dialog.help ? "Scorciatoie" : Nav.dialog == Dialog.report ? "Resoconto degli errori" : "";
+                    text: Nav.dialog == Dialog.tempo ? @tr("Speed and pitch")
+                        : Nav.dialog == Dialog.playlist ? @tr("Add to a playlist") : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? @tr("Rename artist") : @tr("Rename playlist"))
+                        : Nav.dialog == Dialog.spotify ? @tr("Connect Spotify") : Nav.dialog == Dialog.google ? @tr("Connect YouTube Music")
+                        : Nav.dialog == Dialog.lastfm ? @tr("Connect Last.fm") : Nav.dialog == Dialog.listenbrainz ? @tr("Connect ListenBrainz") : Nav.dialog == Dialog.sonosphere ? @tr("Connect Sonosphere") : Nav.dialog == Dialog.account ? @tr("Account") : Nav.dialog == Dialog.nickname ? @tr("Username") : Nav.dialog == Dialog.guest ? "Listen Together" : Nav.dialog == Dialog.token ? @tr("Access token") : Nav.dialog == Dialog.channels ? @tr("Switch YouTube channel") : Nav.dialog == Dialog.teal ? @tr("Connect teal.fm")
+                        : Nav.dialog == Dialog.details ? @tr("Song details") : Nav.dialog == Dialog.verses ? @tr("Share lyrics") : Nav.dialog == Dialog.share ? @tr("Share") : Nav.dialog == Dialog.import ? @tr("Import")
+                        : Nav.dialog == Dialog.devices ? @tr("Where the music plays") : Nav.dialog == Dialog.help ? @tr("Shortcuts") : Nav.dialog == Dialog.report ? @tr("Error reports") : Nav.dialog == Dialog.update ? Update.title : Nav.dialog == Dialog.news ? Update.news-title : "";
                 }
-                IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
+                IconButton { label: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
             if root.sharing: ShareCard { room: root.height - (Look.square ? 104px : 170px); words: Nav.dialog == Dialog.verses; }
             if Nav.dialog == Dialog.import: ImportDialog { done => { root.close(); } }
             if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }
             if Nav.dialog == Dialog.help: HelpDialog { room: root.height - 160px; }
             if Nav.dialog == Dialog.report: ReportDialog { room: root.height - 200px; }
+            if Nav.dialog == Dialog.update: UpdateDialog { room: root.height - 200px; done => { root.close(); } }
+            if Nav.dialog == Dialog.news: NewsDialog { room: root.height - 200px; done => { root.close(); } }
             if Nav.dialog == Dialog.sleep: SleepControls { done => { root.close(); } }
             if Nav.dialog == Dialog.tempo: TempoControls { }
             if Nav.dialog == Dialog.playlist: VerticalLayout {
                 spacing: 10px;
                 HorizontalLayout {
                     spacing: 8px;
-                    name := Field { hint: "Nome della nuova playlist"; accepted => { if self.text != "" { Lists.create(self.text); root.close(); } } }
-                    VerticalLayout { alignment: center; Button { text: "Crea"; tonal: true; enabled: name.text != ""; icon: @image-url("../assets/icons/add.svg"); clicked => { Lists.create(name.text); root.close(); } } }
+                    name := Field { hint: @tr("Name of the new playlist"); accepted => { if self.text != "" { Lists.create(self.text); root.close(); } } }
+                    VerticalLayout { alignment: center; Button { text: @tr("Create"); tonal: true; enabled: name.text != ""; icon: @image-url("../assets/icons/add.svg"); clicked => { Lists.create(name.text); root.close(); } } }
                 }
                 if Accounts.google != "": HorizontalLayout {
                     padding-left: 12px;
-                    Muted { text: "Crea anche su YouTube Music"; horizontal-stretch: 1; }
-                    Switch { label: "Crea anche su YouTube Music"; on <=> Lists.online; }
+                    Muted { text: @tr("Create it on YouTube Music too"); horizontal-stretch: 1; }
+                    Switch { label: @tr("Create it on YouTube Music too"); on <=> Lists.online; }
                 }
                 Flickable {
                     height: min(root.height - 260px, own.preferred-height);
@@ -424,7 +427,7 @@ export component Dialogs inherits Rectangle {
             if Nav.dialog == Dialog.rename: HorizontalLayout {
                 spacing: 8px;
                 new := Field { hint: Nav.subject.song.title; text: Nav.subject.song.title; accepted => { Lists.rename(self.text); root.close(); } }
-                VerticalLayout { alignment: center; Button { text: "Salva"; tonal: true; enabled: new.text != "" || Nav.subject.kind == Kind.artist; icon: @image-url("../assets/icons/check.svg"); clicked => { Lists.rename(new.text); root.close(); } } }
+                VerticalLayout { alignment: center; Button { text: @tr("Save"); tonal: true; enabled: new.text != "" || Nav.subject.kind == Kind.artist; icon: @image-url("../assets/icons/check.svg"); clicked => { Lists.rename(new.text); root.close(); } } }
             }
             if Nav.dialog == Dialog.details: VerticalLayout {
                 spacing: 12px;

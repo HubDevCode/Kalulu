@@ -1,5 +1,6 @@
 //! L'audio di un brano mentre arriva: chi scarica scrive, il decoder legge e può saltare.
 
+use kalulu_lang::{tr, trf};
 use crate::client::Client;
 use crate::sabr::{self, Bootstrap};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -30,8 +31,8 @@ pub enum Failure {
 impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Failure::Forbidden => f.write_str("YouTube ha rifiutato l'audio"),
-            Failure::Attestation => f.write_str("YouTube chiede un'attestazione"),
+            Failure::Forbidden => f.write_str(tr("YouTube refused the audio")),
+            Failure::Attestation => f.write_str(tr("YouTube asks for an attestation")),
             Failure::Network(e) => write!(f, "rete: {e}"),
             Failure::Other(e) => f.write_str(e),
         }
@@ -209,7 +210,7 @@ impl Download {
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err(Failure::Network("l'audio non arriva".into()));
+                return Err(Failure::Network(tr("the audio isn't coming").into()));
             }
             state = self.shared.changed.wait_timeout(state, left).unwrap().0;
         }
@@ -273,7 +274,7 @@ impl Read for Reader {
             if started.elapsed() > STALL {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "l'audio non arriva",
+                    tr("the audio isn't coming"),
                 ));
             }
             if state.want != self.pos {
@@ -403,8 +404,8 @@ impl Worker {
             206 => {}
             200 if from == 0 => {}
             401 | 403 | 410 => return Stop::Failed(Failure::Forbidden),
-            status @ (408 | 425 | 429 | 500..) => return network(&format!("risposta {status}")),
-            status => return Stop::Failed(Failure::Other(format!("l'audio ha risposto {status}"))),
+            status @ (408 | 425 | 429 | 500..) => return network(&trf!("answer {status}", status = status)),
+            status => return Stop::Failed(Failure::Other(trf!("the audio answered {status}", status = status))),
         }
         let mut reader = reply.body_mut().as_reader().take(to - from);
         let mut buffer = vec![0; 32 << 10];
@@ -469,7 +470,7 @@ impl Worker {
         self.misses.set(misses);
         match result {
             _ if ok && misses > 4 => {
-                Stop::Failed(Failure::Other("SABR non manda il pezzo che manca".into()))
+                Stop::Failed(Failure::Other(tr("SABR won't send the missing piece").into()))
             }
             _ if ok => Stop::Jump,
             Ok(()) => Stop::Jump,
