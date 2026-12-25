@@ -118,7 +118,7 @@ K.Giro = function (pagina, tappe) {
     const el = $(".aiuto"), c = el.getContext("2d"), sagoma = K.raggi(K.FORME.sole, 118);
     let guardato = 0;
     const orologio = setInterval(() => {
-      if (giro.visto || scrollY > 40) return clearInterval(orologio);
+      if (giro.visto || scrollY > 40 || $(".mini").matches(".cede")) return clearInterval(orologio); // Sul telefono in alto il suo tasto non c'è.
       if (document.hidden || radice.classList.contains("attesa")) return;
       guardato += 0.25;
       if (guardato >= 5) { clearInterval(orologio); entra(); }
