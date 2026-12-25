@@ -199,7 +199,9 @@ impl Film {
                 let full = c_int::from(frame.color_range == 2);
                 ff::sws_setColorspaceDetails(self.scaler, colors, full, colors, 1, 0, 1 << 16, 1 << 16);
             }
-            let mut pixels = vec![0u8; (width * height * 3) as usize];
+            let size = (width * height * 3) as usize;
+            // Lo scaler lavora a blocchi e può scrivere un po' oltre la fine.
+            let mut pixels = vec![0u8; size + 64];
             let (target, row) = ([pixels.as_mut_ptr()], [width as c_int * 3]);
             check(ff::sws_scale(
                 self.scaler,
@@ -210,6 +212,7 @@ impl Film {
                 target.as_ptr(),
                 row.as_ptr(),
             ))?;
+            pixels.truncate(size);
             Ok(Picture { at_ms, width, height, pixels })
         }
     }

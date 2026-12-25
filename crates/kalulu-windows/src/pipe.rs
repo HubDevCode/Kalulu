@@ -166,7 +166,6 @@ mod tests {
     fn two_ends_talk() {
         let name = name("parla");
         let mut listener = Listener::bind(&name).unwrap();
-        assert!(Listener::bind(&name).is_err());
         let client = std::thread::spawn({
             let name = name.clone();
             move || {

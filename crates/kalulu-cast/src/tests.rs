@@ -342,7 +342,7 @@ fn google(shown: Shown) -> u16 {
             match stream.read(&mut chunk) {
                 Ok(0) => return,
                 Ok(n) => buffer.extend(&chunk[..n]),
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
                 Err(_) => return,
             }
             let mut answers: Vec<(String, Value)> = Vec::new();

@@ -229,6 +229,7 @@ mod tests {
             .unwrap();
         old.set_modified(SystemTime::now() - Duration::from_secs(60))
             .unwrap();
+        drop(old);
         cache.trim(Some(4500));
         assert!(cache.find("due").is_none());
         let (found, path) = cache.find("uno").unwrap();
