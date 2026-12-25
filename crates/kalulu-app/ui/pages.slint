@@ -89,6 +89,23 @@ component HearFrom inherits HorizontalLayout {
     }
 }
 
+// La stessa scelta in colonna, dove c'è poco posto.
+component HearChoice inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> first;
+    callback clicked;
+    height: 36px;
+    border-top-left-radius: root.on || root.first ? 18px : 8px; border-top-right-radius: self.border-top-left-radius;
+    border-bottom-left-radius: root.on || !root.first ? 18px : 8px; border-bottom-right-radius: self.border-bottom-left-radius;
+    background: (root.on ? Theme.primary : Theme.container-high).mix(Theme.on-surface, tap.pressed ? 88% : 100%);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    Label { width: root.width - 8px; text: root.text; font-size: 13px; font-weight: 600; horizontal-alignment: center; color: root.on ? Theme.on-primary : Theme.on-surface; }
+    tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 component HumNote inherits Muted {
     visible: Catalog.humming;
     text: @tr("Your voice goes to Google, which finds the song");
@@ -139,8 +156,12 @@ export component SearchPage inherits Rectangle {
             alignment: center; horizontal-stretch: 1;
             spacing: 8px;
             Label { text: root.asks; font-size: 16px; font-weight: 600; wrap: word-wrap; }
-            HearFrom { }
-            HumNote { }
+            // Affiancate non ci starebbero.
+            VerticalLayout {
+                spacing: 4px;
+                HearChoice { text: @tr("Music around"); on: !Catalog.humming; first: true; clicked => { Catalog.humming = false; } }
+                HearChoice { text: @tr("Humming"); on: Catalog.humming; clicked => { Catalog.humming = true; } }
+            }
         }
     }
 
