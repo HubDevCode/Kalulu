@@ -46,6 +46,8 @@ chmod +x Kalulu-*-linux-x86_64.AppImage
 ./Kalulu-*-linux-x86_64.AppImage
 ```
 
+Put it wherever you like: the first time you open it, Kalulu adds itself to your list of applications. If you move the file, open it once from its new place; if you delete it, the entry goes away too.
+
 Signing in to your accounts inside the app needs WebKitGTK (`webkit2gtk-4.1`), which many distributions already have.
 
 **Windows.** Open the installer. The program isn't signed, so SmartScreen may warn you: choose “More info”, then “Run anyway”. It needs WebView2, already there on Windows 11 and on almost every Windows 10.
@@ -172,7 +174,7 @@ On small square phones, the ones with a keyboard below the screen, the layout ch
 
 ## Updates
 
-Kalulu looks for a new version by itself, at most once an hour. When there's one it tells you what's new and, on Windows and Android, downloads it, checks it against GitHub's SHA-256 and opens the installer; on Linux it opens the download page. After an update, the first time you open Kalulu it shows what changed.
+Kalulu looks for a new version by itself, at most once an hour. When there's one it tells you what's new and, if you want, downloads it and checks it against GitHub's SHA-256. On Windows and Android it then opens the installer; on Linux the new AppImage takes the place of the old one, with the same name and in the same folder, and you only have to restart Kalulu. After an update, the first time you open Kalulu it shows what changed.
 
 Everything is in **Settings → App update**, with the changelog of every version. You can turn the automatic check off.
 

@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Kalulu
-Comment=Musica da YouTube Music e Spotify
+Comment=Your Spotify library and YouTube Music in one player
+Comment[it]=La tua libreria di Spotify e YouTube Music in un solo lettore
 Exec=kalulu %u
 Icon=kalulu
 Categories=AudioVideo;Audio;Player;

@@ -15,8 +15,15 @@ const REPOSITORY: &str = "HubDevCode/Kalulu";
 pub(super) const SPONSORS: &str = "https://github.com/sponsors/HubDevCode";
 /// Quante righe di novità stanno nella proposta.
 const PREVIEW: usize = 7;
-/// Su Linux il pacchetto si scarica dal sito: sostituirlo tocca a chi ha scelto dove metterlo.
-const INSTALLS: bool = cfg!(any(windows, target_os = "android"));
+
+/// Se Kalulu si aggiorna da solo. Su Linux solo quando è una AppImage in una cartella dove si può scrivere: altrimenti
+/// apre la pagina della versione.
+fn installs() -> bool {
+    #[cfg(target_os = "linux")]
+    return kalulu_desktop::appimage::is_replaceable();
+    #[cfg(not(target_os = "linux"))]
+    true
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 enum Stage {
@@ -25,8 +32,8 @@ enum Stage {
     Checking,
     /// Da 0 a 1.
     Downloading(f32),
-    /// Solo su Android: altrove l'installazione è un altro programma.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    /// Su Windows no: lì l'installazione è un altro programma.
+    #[cfg_attr(windows, allow(dead_code))]
     Installing,
 }
 
@@ -39,6 +46,8 @@ pub(super) struct Updating {
     problem: RefCell<String>,
     /// Il pacchetto già scaricato, con la versione a cui appartiene.
     package: RefCell<Option<(String, PathBuf)>>,
+    /// La versione che ha già preso il posto di questa: manca solo riaprire Kalulu. Solo su Linux.
+    swapped: RefCell<String>,
     stop: Arc<AtomicBool>,
     /// Quella già proposta da quando Kalulu è aperto.
     offered: RefCell<String>,
@@ -57,6 +66,7 @@ impl Updating {
             checked: Default::default(),
             problem: Default::default(),
             package: Default::default(),
+            swapped: Default::default(),
             stop: Default::default(),
             offered: Default::default(),
             reading: Default::default(),
@@ -282,7 +292,7 @@ impl Engine {
             let update = app.global::<Update>();
             update.set_news_title(trf!("What's new in Kalulu {}", release.version).into());
             let own = self.pending().is_some_and(|p| p.key == release.key);
-            let size = if own && INSTALLS && release.size > 0 { format!(" · {}", kalulu_lang::decimal(format!("{:.1} MB", release.size as f64 / 1e6))) } else { String::new() };
+            let size = if own && installs() && release.size > 0 { format!(" · {}", kalulu_lang::decimal(format!("{:.1} MB", release.size as f64 / 1e6))) } else { String::new() };
             update.set_news_date(format!("{}{size}", dated(release.published_at.as_deref())).into());
             let mut news = lines(&release.notes, usize::MAX);
             if news.is_empty() {
@@ -300,10 +310,12 @@ impl Engine {
         let (stage, new) = (self.updating.stage.get(), self.pending());
         let problem = self.updating.problem.borrow().clone();
         let ready = new.as_ref().is_some_and(|n| self.updating.package.borrow().as_ref().is_some_and(|p| p.0 == n.key));
+        let swapped = new.as_ref().is_some_and(|n| *self.updating.swapped.borrow() == n.key);
         let (state, note) = match (&stage, &new) {
             (Stage::Checking, _) => (tr("Checking for updates…").to_owned(), String::new()),
             (Stage::Downloading(part), Some(n)) => (trf!("Downloading Kalulu {}", n.version), format!("{:.0}%", part * 100.0)),
-            (Stage::Installing, _) => (tr("Installing the update").into(), tr("Confirm the system update prompt if shown. Kalulu will close briefly while the update is applied.").into()),
+            (Stage::Installing, _) => (tr("Installing the update").into(), if cfg!(target_os = "linux") { String::new() } else { tr("Confirm the system update prompt if shown. Kalulu will close briefly while the update is applied.").into() }),
+            (_, Some(n)) if swapped => (trf!("Kalulu {} is installed", n.version), tr("Restart Kalulu to use it, or keep listening: it opens next time.").into()),
             (_, Some(n)) if !problem.is_empty() => (trf!("Kalulu {} is available", n.version), problem.clone()),
             (_, Some(n)) => (trf!("Kalulu {} is available", n.version), trf!("You have {}", env!("CARGO_PKG_VERSION"))),
             _ if !problem.is_empty() => (tr("Couldn't check for updates").into(), problem.clone()),
@@ -312,9 +324,10 @@ impl Engine {
         };
         let action = match &new {
             None => "",
+            Some(_) if swapped => tr("Restart"),
             Some(_) if !problem.is_empty() => tr("Try again"),
             Some(_) if ready => tr("Install"),
-            Some(_) if INSTALLS => tr("Update"),
+            Some(_) if installs() => tr("Update"),
             Some(_) => tr("Download"),
         };
         self.ui(|app| {
@@ -329,7 +342,9 @@ impl Engine {
                 update.set_title(trf!("Kalulu {} is available", new.version).into());
                 let message = if cfg!(target_os = "android") {
                     tr("Tap Update to download the update and continue to Android's installer.")
-                } else if INSTALLS {
+                } else if cfg!(target_os = "linux") && installs() {
+                    tr("Kalulu downloads the update, checks it and puts it in place of this version.")
+                } else if installs() {
                     tr("Kalulu downloads the update, checks it and opens the installer.")
                 } else {
                     tr("The page with the new version opens in your browser.")
@@ -346,7 +361,13 @@ impl Engine {
     /// Scarica quella nuova, la verifica e la installa. Su Linux apre la sua pagina.
     fn install_update(self: &Rc<Self>, alone: bool) {
         let Some(new) = self.pending().filter(|_| self.updating.stage.get() == Stage::Idle) else { return };
-        if !INSTALLS || new.download.is_none() {
+        #[cfg(target_os = "linux")]
+        if *self.updating.swapped.borrow() == new.key {
+            kalulu_desktop::appimage::reopen_on_exit();
+            slint::quit_event_loop().ok();
+            return;
+        }
+        if !installs() || new.download.is_none() {
             return self.open_page(&new.page);
         }
         self.updating.problem.take();
@@ -432,7 +453,31 @@ impl Engine {
     }
 
     #[cfg(target_os = "linux")]
-    fn hand_over(self: &Rc<Self>, _: &Path, _: bool) {}
+    fn hand_over(self: &Rc<Self>, package: &Path, alone: bool) {
+        let Some((program, key)) = kalulu_desktop::appimage::file().zip(self.updating.package.borrow().as_ref().map(|p| p.0.clone())) else { return };
+        self.updating.stage.set(Stage::Installing);
+        self.show_update();
+        let package = package.to_owned();
+        let job = move || {
+            let done = kalulu_desktop::appimage::replace(&package, &program);
+            std::fs::remove_file(package).ok();
+            done
+        };
+        work(job, move |e, done| {
+            e.updating.stage.set(Stage::Idle);
+            e.updating.package.take();
+            match done {
+                Ok(()) => {
+                    e.updating.swapped.replace(key);
+                }
+                Err(why) => {
+                    eprintln!("updates: {why}");
+                    e.install_failed(tr("Couldn't install the update"), alone);
+                }
+            }
+            e.show_update();
+        });
+    }
 
     /// Che cosa ha risposto Android: se è andata bene Kalulu è già stato chiuso.
     #[cfg(target_os = "android")]

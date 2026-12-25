@@ -4425,6 +4425,14 @@ msgid "Confirm the system update prompt if shown. Kalulu will close briefly whil
 msgstr "Se il sistema chiede conferma, accetta. Kalulu si chiude un momento mentre si aggiorna."
 
 #: crates/kalulu-app/src/engine/updating.rs
+msgid "Kalulu {} is installed"
+msgstr "Kalulu {} è installato"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Restart Kalulu to use it, or keep listening: it opens next time."
+msgstr "Riavvia Kalulu per usarlo, oppure continua ad ascoltare: si aprirà la prossima volta."
+
+#: crates/kalulu-app/src/engine/updating.rs
 msgid "Kalulu {} is available"
 msgstr "È uscito Kalulu {}"
 
@@ -4449,6 +4457,10 @@ msgid "See if there's a newer version"
 msgstr "Guarda se c'è una versione più nuova"
 
 #: crates/kalulu-app/src/engine/updating.rs
+msgid "Restart"
+msgstr "Riavvia"
+
+#: crates/kalulu-app/src/engine/updating.rs
 msgid "Try again"
 msgstr "Riprova"
 
@@ -4467,6 +4479,10 @@ msgstr "Scarica"
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Tap Update to download the update and continue to Android's installer."
 msgstr "Tocca Aggiorna per scaricarlo e passare all'installazione di Android."
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Kalulu downloads the update, checks it and puts it in place of this version."
+msgstr "Kalulu scarica l'aggiornamento, lo controlla e lo mette al posto di questa versione."
 
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Kalulu downloads the update, checks it and opens the installer."
@@ -4493,6 +4509,10 @@ msgid "The installer didn't open."
 msgstr "L'installazione non si è aperta."
 
 #: crates/kalulu-app/src/engine/updating.rs
+msgid "Couldn't install the update"
+msgstr "Non riesco a installare l'aggiornamento"
+
+#: crates/kalulu-app/src/engine/updating.rs
 msgid "Android asks for permission to install apps from Kalulu: allow it and try again."
 msgstr "Android chiede il permesso di installare app da Kalulu: consentilo e riprova."
 
@@ -4515,10 +4535,6 @@ msgstr "L'APK scaricato è rovinato o non è valido."
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Not enough storage space to install the update."
 msgstr "Non c'è abbastanza spazio per installare l'aggiornamento."
-
-#: crates/kalulu-app/src/engine/updating.rs
-msgid "Couldn't install the update"
-msgstr "Non riesco a installare l'aggiornamento"
 
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Automatically check for updates"

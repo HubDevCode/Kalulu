@@ -125,6 +125,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     slint::set_xdg_app_id("kalulu")?;
     let result = app.run();
     close();
+    #[cfg(target_os = "linux")]
+    kalulu_desktop::appimage::reopen_if_asked();
     Ok(result?)
 }
 

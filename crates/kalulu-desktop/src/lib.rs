@@ -15,6 +15,8 @@ pub mod shortcuts;
 #[cfg(not(target_os = "android"))]
 #[cfg_attr(windows, path = "windows/tray.rs")]
 pub mod tray;
+#[cfg(target_os = "linux")]
+pub mod appimage;
 pub mod updates;
 
 pub use crashes::{Crashes, Report};
