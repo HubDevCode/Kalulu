@@ -391,6 +391,28 @@ def animazioni():
 
 
 @prova
+def telefono():
+    """La finestra stretta, come su un telefono."""
+    a = pronta()
+    a.di("misura 360 780")
+    a.di("passaggio 0")
+    a.di("vinile 1")
+    a.suona(1, "daft punk get lucky")
+    a.aspetta("testo", lambda s: s["testo"].startswith("true"), 40)
+    a.di("pagina 0")
+    a.di("salta 0.25")
+    a.misura("telefono, home", riposo=6)
+    a.profilo("tel-casa", 5)
+    a.di("grande 1")
+    a.misura("telefono, player col vinile", riposo=4)
+    a.profilo("tel-grande", 5)
+    a.di("testo 1")
+    a.misura("telefono, testo", riposo=4)
+    a.profilo("tel-testo", 5)
+    a.chiudi()
+
+
+@prova
 def veloce():
     """Le schermate che contano di più, da rifare a 165 Hz, con l'altro disegnatore o col programma ottimizzato."""
     a = pronta()
