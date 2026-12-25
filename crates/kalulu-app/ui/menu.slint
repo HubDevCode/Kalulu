@@ -9,7 +9,7 @@ import { Show } from "show.slint";
 import { NicknameCard, GuestCard } from "together.slint";
 import { Accounts, LoginDialog, AccountCard, TokenCard, ChannelsCard } from "accounts.slint";
 import { DevicesDialog, HelpDialog, ReportDialog } from "extra.slint";
-import { Poster, ShareCard } from "poster.slint";
+import { Poster, ShareCard, GiftDialog } from "poster.slint";
 
 export component MenuRow inherits Rectangle {
     in property <image> icon;
@@ -380,11 +380,12 @@ export component Dialogs inherits Rectangle {
                         : Nav.dialog == Dialog.spotify ? @tr("Connect Spotify") : Nav.dialog == Dialog.google ? @tr("Connect YouTube Music")
                         : Nav.dialog == Dialog.lastfm ? @tr("Connect Last.fm") : Nav.dialog == Dialog.listenbrainz ? @tr("Connect ListenBrainz") : Nav.dialog == Dialog.sonosphere ? @tr("Connect Sonosphere") : Nav.dialog == Dialog.account ? @tr("Account") : Nav.dialog == Dialog.nickname ? @tr("Username") : Nav.dialog == Dialog.guest ? "Listen Together" : Nav.dialog == Dialog.token ? @tr("Access token") : Nav.dialog == Dialog.channels ? @tr("Switch YouTube channel") : Nav.dialog == Dialog.teal ? @tr("Connect teal.fm")
                         : Nav.dialog == Dialog.details ? @tr("Song details") : Nav.dialog == Dialog.verses ? @tr("Share lyrics") : Nav.dialog == Dialog.share ? @tr("Share") : Nav.dialog == Dialog.import ? @tr("Import")
-                        : Nav.dialog == Dialog.devices ? @tr("Where the music plays") : Nav.dialog == Dialog.help ? @tr("Shortcuts") : Nav.dialog == Dialog.report ? @tr("Error reports") : Nav.dialog == Dialog.update ? Update.title : Nav.dialog == Dialog.news ? Update.news-title : "";
+                        : Nav.dialog == Dialog.devices ? @tr("Where the music plays") : Nav.dialog == Dialog.help ? @tr("Shortcuts") : Nav.dialog == Dialog.report ? @tr("Error reports") : Nav.dialog == Dialog.update ? Update.title : Nav.dialog == Dialog.news ? Update.news-title : Nav.dialog == Dialog.gift ? @tr("From your computer") : "";
                 }
                 IconButton { label: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
             if root.sharing: ShareCard { room: root.height - (Look.square ? 104px : 170px); words: Nav.dialog == Dialog.verses; }
+            if Nav.dialog == Dialog.gift: GiftDialog { }
             if Nav.dialog == Dialog.import: ImportDialog { done => { root.close(); } }
             if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }
             if Nav.dialog == Dialog.help: HelpDialog { room: root.height - 160px; }

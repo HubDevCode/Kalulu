@@ -55,6 +55,30 @@ fn a_song_becomes_a_video() {
     stage.rest(500);
     stage.shot("condividi-telefono");
 
+    // Un pezzo si trascina nell'anteprima, e resta dove lo si lascia.
+    poster.set_moving(false);
+    poster.invoke_changed();
+    stage.wait("immagine di nuovo", 20, || poster.get_preview().size().width == 480 && poster.get_pieces().row_count() > 2);
+    let sign = poster.get_pieces().iter().position(|p| p.contains("Signature") || p.contains("Firma")).unwrap() as i32;
+    poster.invoke_hold(sign);
+    let from = (poster.get_held_x() + poster.get_held_w() / 2.0, poster.get_held_y() + poster.get_held_h() / 2.0);
+    poster.invoke_grab(from.0, from.1);
+    poster.invoke_pull(0.5 - from.0 + 0.01, -0.3);
+    poster.invoke_drop();
+    stage.rest(1000);
+    let now = (poster.get_held_x() + poster.get_held_w() / 2.0, poster.get_held_y() + poster.get_held_h() / 2.0);
+    assert!((now.0 - 0.5).abs() < 0.005 && (now.1 - from.1 + 0.3).abs() < 0.01, "{from:?} {now:?}");
+    assert_eq!(poster.get_group(), 2);
+    stage.shot("condividi-spostato");
+    // Le righe si cambiano al volo.
+    poster.set_from(2);
+    poster.set_count(1);
+    poster.invoke_changed();
+    stage.rest(1500);
+    stage.shot("condividi-altra-riga");
+    poster.set_moving(true);
+    poster.invoke_changed();
+
     // Annullare lascia tutto com'era.
     poster.set_style(PosterStyle { film: 11, seconds: 60.0, sharp: true, ..poster.get_style() });
     poster.invoke_changed();

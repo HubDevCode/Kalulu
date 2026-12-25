@@ -132,6 +132,13 @@ fn schermate() {
         nav.set_dialog(Dialog::Share);
         shot(&format!("{name}-racconto"));
         poster.set_fixed(false);
+        let present = app.global::<kalulu_app::Present>();
+        present.set_film(true);
+        present.set_from("192.168.1.20".into());
+        present.set_busy(true);
+        present.set_part(0.6);
+        nav.set_dialog(Dialog::Gift);
+        shot(&format!("{name}-dal-computer"));
         nav.set_dialog(Dialog::None);
     };
     sharing("condividi");

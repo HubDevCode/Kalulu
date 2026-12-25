@@ -1,7 +1,7 @@
 //! Il video da condividere: cerca il filmato, il testo e il pezzo di musica, ne mostra l'anteprima viva e lo scrive.
 
 use kalulu_lang::{tr, trf};
-use super::share::Gift;
+use super::gift::Gift;
 use super::*;
 use kalulu_share::{self as studio, Clip, Film, Job, Need, Progress, Pulse, Style, Sung};
 use kalulu_lyrics::{Lyrics as Text, Request, Timing, Update};
@@ -136,6 +136,14 @@ fn sung(text: &Text, offset: i64) -> Vec<Sung> {
 fn workshop() -> PathBuf {
     let base = if cfg!(target_os = "android") { std::env::temp_dir() } else { dir("XDG_CACHE_HOME", ".cache") };
     base.join("condivisi")
+}
+
+/// Ciò che è arrivato da un altro Kalulu, dove le altre app lo possono leggere.
+pub(super) fn received(film: bool, data: &[u8]) -> std::io::Result<PathBuf> {
+    let path = if film { fresh_path()? } else { workshop().join("Kalulu.png") };
+    std::fs::create_dir_all(workshop())?;
+    std::fs::write(&path, data)?;
+    Ok(path)
 }
 
 /// Un posto nuovo, tolti i video di prima.
@@ -527,10 +535,9 @@ impl Engine {
         });
     }
 
-    pub(super) fn film_to_phone(self: &Rc<Self>) {
-        self.make_film(|e, film| {
-            #[cfg(target_os = "android")]
-            if crate::phone::give_file(&film) {
+    pub(super) fn film_to_phone(self: &Rc<Self>, story: bool) {
+        self.make_film(move |e, film| {
+            if super::gift::hand_over(&film, story) {
                 return;
             }
             match std::fs::read(&film) {

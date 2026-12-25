@@ -99,6 +99,8 @@ export global Poster {
     callback copy-link();
     callback send(int);
     callback to-phone();
+    // Dritto alle storie di Instagram.
+    callback story();
     callback closed();
     public pure function ratio() -> float { return root.style.format == 0 ? 1 : root.style.format == 2 ? 0.8 : 0.5625; }
     public pure function clock(t: float) -> string { return floor(t / 60) + ":" + (mod(t, 60) < 10 ? "0" : "") + floor(mod(t, 60)); }
@@ -339,7 +341,7 @@ component Place-group inherits VerticalLayout {
             HorizontalLayout { alignment: start; Button { text: @tr("Put it back"); tonal: true; icon: @image-url("../assets/icons/refresh.svg"); clicked => { Poster.put-back(false); } } }
         }
     }
-    if !Poster.moving && Poster.kind.sized: Amount { name: @tr("Card size"); from: 0.6; to: 1.1; value: Poster.style.size; moved(v) => { Poster.style.size = v; Poster.changed(); } }
+    if !Poster.moving && Poster.kind.sized: Amount { name: @tr("Overall size"); from: 0.6; to: 1.1; value: Poster.style.size; moved(v) => { Poster.style.size = v; Poster.changed(); } }
     HorizontalLayout { alignment: start; Button { text: @tr("Everything as in the style"); icon: @image-url("../assets/icons/refresh.svg"); clicked => { Poster.hold(-1); Poster.put-back(true); } } }
 }
 
@@ -454,13 +456,15 @@ component Piece-group inherits VerticalLayout {
 
 component Send-group inherits VerticalLayout {
     spacing: 14px;
+    // Sul telefono il video va dritto alla storia.
+    if Look.phone && Poster.moving: HorizontalLayout { alignment: start; Button { text: "Instagram Stories"; tonal: true; icon: @image-url("../assets/icons/logo-instagram.svg"); clicked => { Poster.story(); } } }
     if !Poster.moving && !Poster.fixed: Flickable {
         height: 76px;
         content-width: goals.preferred-width;
         content-height: 76px;
         goals := HorizontalLayout {
             width: self.preferred-width;
-            Goal { name: @tr("Story"); tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.style.format = 1; Poster.changed(); Poster.to-phone(); } }
+            Goal { name: @tr("Story"); tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.style.format = 1; Poster.changed(); if Look.phone { Poster.story(); } else { Poster.to-phone(); } } }
             Goal { name: "Instagram"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/logo-instagram.svg"); clicked => { Poster.send(0); } }
             Goal { name: "WhatsApp"; tint: #25d366; icon: @image-url("../assets/icons/logo-whatsapp.svg"); clicked => { Poster.send(1); } }
             Goal { name: "Telegram"; tint: #26a5e4; icon: @image-url("../assets/icons/logo-telegram.svg"); whole: true; clicked => { Poster.send(2); } }
@@ -482,7 +486,7 @@ component Send-group inherits VerticalLayout {
                 alignment: center;
                 spacing: 6px;
                 Label { text: @tr("Scan it with your phone"); font-size: 16px; font-weight: 700; wrap: word-wrap; }
-                Muted { text: (Poster.moving ? @tr("The video opens: save it") : @tr("The image opens: press and hold to save it")) + @tr(" and add it to your story. Computer and phone must be on the same network."); wrap: word-wrap; }
+                Muted { text: @tr("On Android tap Share and it goes straight to your Instagram story. On iPhone save it, then add it from the gallery. Computer and phone must be on the same network."); wrap: word-wrap; }
                 Muted { text: Poster.phone; font-size: 11px; }
             }
         }
@@ -611,6 +615,31 @@ component Options inherits VerticalLayout {
             if root.choosing && Poster.group == 6: Show-group { }
             if root.choosing && Poster.group == 7: Sign-group { }
         }
+    }
+}
+
+// Ciò che un altro Kalulu ha pronto per questo telefono.
+export global Present {
+    in property <bool> film;
+    in property <string> from;
+    in property <bool> busy;
+    in property <float> part;
+    in property <string> error;
+    callback take(bool);
+}
+
+export component GiftDialog inherits VerticalLayout {
+    spacing: 14px;
+    Muted { text: (Present.film ? @tr("There's a video ready to share") : @tr("There's an image ready to share")) + " (" + Present.from + ")."; wrap: word-wrap; }
+    if Present.error != "": Label { text: Present.error; wrap: word-wrap; color: Theme.tertiary; }
+    if Present.busy: Rectangle {
+        height: 8px; border-radius: 4px; background: Theme.container-highest;
+        Rectangle { x: 0; width: parent.width * Present.part; height: 100%; border-radius: 4px; background: Theme.primary; }
+    }
+    FlexboxLayout {
+        spacing: 8px;
+        Button { text: "Instagram Stories"; tonal: true; enabled: !Present.busy; icon: @image-url("../assets/icons/logo-instagram.svg"); clicked => { Present.take(true); } }
+        Button { text: @tr("Choose the app"); tonal: true; enabled: !Present.busy; icon: @image-url("../assets/icons/share.svg"); clicked => { Present.take(false); } }
     }
 }
 

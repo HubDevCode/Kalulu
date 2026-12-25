@@ -1,13 +1,14 @@
 //! Condividere: le scelte, l'immagine da mandare, i posti dove mandarla e il passaggio al telefono.
 
-use kalulu_lang::{mark, tr, trf};
+use kalulu_lang::{tr, trf};
 use super::*;
+use super::gift::{Gift, Phone, open_phone, own_address};
 use super::reel::Reel;
 use kalulu_share::{self as studio, Family, Piece, Placed, Spot, Style};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::AtomicU64;
+#[cfg(target_os = "linux")]
+use std::io::Write;
 #[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 
@@ -15,8 +16,6 @@ use std::process::{Command, Stdio};
 const SAMPLE: u32 = 144;
 const PREVIEW: u32 = 480;
 const REAL: u32 = 1080;
-/// Quanto resta aperto il passaggio al telefono.
-const OPEN_FOR: Duration = Duration::from_secs(600);
 
 /// Che cosa si sta condividendo.
 #[derive(Default)]
@@ -68,23 +67,6 @@ impl Drop for Drawer {
     }
 }
 
-pub(super) struct Phone {
-    stop: Arc<AtomicBool>,
-    gift: Arc<Mutex<Gift>>,
-}
-
-/// Ciò che il telefono viene a prendere.
-pub(super) struct Gift {
-    pub data: Vec<u8>,
-    pub film: bool,
-}
-
-impl Drop for Phone {
-    fn drop(&mut self) {
-        self.stop.store(true, Relaxed);
-    }
-}
-
 pub(super) fn connect(app: &App) {
     let p = app.global::<Poster>();
     p.on_open_words(|| with(|e| e.share_words()));
@@ -107,7 +89,8 @@ pub(super) fn connect(app: &App) {
     p.on_copy_text(|| with(|e| e.copy(&e.share_text(false), tr("Lyrics copied"))));
     p.on_copy_link(|| with(|e| e.copy(&e.sharing.borrow().address, tr("Link copied"))));
     p.on_send(|to| with(|e| e.send_to(to)));
-    p.on_to_phone(|| with(|e| if e.is_film() { e.film_to_phone() } else { e.to_phone() }));
+    p.on_to_phone(|| with(|e| e.pass_on(false)));
+    p.on_story(|| with(|e| e.pass_on(true)));
     p.on_from_here(|| with(|e| e.start_from_here()));
     p.on_stop(|| with(|e| e.stop_film()));
     p.on_closed(|| {
@@ -122,7 +105,7 @@ fn bytes(c: Color) -> [u8; 3] {
     [c.red(), c.green(), c.blue()]
 }
 
-fn encode(text: &str) -> String {
+pub(super) fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") })
         .collect()
@@ -200,85 +183,6 @@ fn short_title<'a>(title: &'a str, artist: &str) -> &'a str {
         Some(at) if at > 0 && artist.contains([',', '&']) => &title[..at],
         _ => title,
     }
-}
-
-/// L'indirizzo di questo computer nella rete di casa. Non manda niente: chiede solo da dove uscirebbe.
-fn own_address() -> Option<IpAddr> {
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
-    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
-    socket.local_addr().ok().map(|a| a.ip()).filter(|ip| !ip.is_unspecified() && !ip.is_loopback())
-}
-
-/// Una parola che non si indovina.
-fn secret() -> String {
-    use std::hash::{BuildHasher, RandomState};
-    format!("{:016x}{:016x}", RandomState::new().hash_one(1), RandomState::new().hash_one(2))
-}
-
-const PAGE: &str = "<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Kalulu</title>\
-<style>body{margin:0;background:#141218;color:#e6e0e9;font:16px sans-serif;text-align:center}img,video{max-width:92vw;max-height:76vh;border-radius:20px;margin:20px auto 12px;display:block}\
-a{display:inline-block;margin:8px;padding:14px 26px;border-radius:28px;background:#d0bcff;color:#381e72;font-weight:700;text-decoration:none}</style>";
-const PAGE_PICTURE: &str = mark("<img src='immagine.png' alt='To share'><a href='immagine.png' download='kalulu.png'>Save the image</a><p>Then pick the image from your gallery when you create the story.</p>");
-const PAGE_FILM: &str = mark("<video src='video.mp4' controls playsinline loop></video><a href='video.mp4' download='kalulu.mp4'>Save the video</a><p>Then pick the video from your gallery when you create the story.</p>");
-
-/// Il pezzo chiesto con `Range: bytes=da-a`: i telefoni i video li leggono così.
-fn range(line: &str, length: usize) -> Option<(usize, usize)> {
-    let (name, asked) = line.split_once(':')?;
-    let (from, to) = asked.trim().strip_prefix("bytes=").filter(|_| name.eq_ignore_ascii_case("range"))?.split_once('-')?;
-    let last = length.checked_sub(1)?;
-    let (from, to) = match from.parse() {
-        Ok(from) => (from, to.trim().parse().unwrap_or(last)),
-        // Solo gli ultimi.
-        Err(_) => (length.saturating_sub(to.trim().parse().ok()?), last),
-    };
-    (from <= to.min(last)).then_some((from, to.min(last)))
-}
-
-fn answer(stream: TcpStream, key: &str, gift: &Mutex<Gift>) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(20)))?;
-    let mut lines = BufReader::new((&stream).take(8192)).lines();
-    let line = lines.next().transpose()?.unwrap_or_default();
-    let asked: Vec<String> = lines.map_while(Result::ok).take_while(|l| !l.is_empty()).collect();
-    let path = line.strip_prefix("GET ").and_then(|l| l.split(' ').next()).unwrap_or_default();
-    let (status, kind, part, body) = {
-        let gift = gift.lock().unwrap();
-        let (file, kind, page) = if gift.film { ("/video.mp4", "video/mp4", tr(PAGE_FILM)) } else { ("/immagine.png", "image/png", tr(PAGE_PICTURE)) };
-        match path.strip_prefix('/').and_then(|p| p.strip_prefix(key)) {
-            Some("/") => ("200 OK", "text/html; charset=utf-8", String::new(), format!("{PAGE}{page}").into_bytes()),
-            Some(name) if name == file => match asked.iter().find_map(|l| range(l, gift.data.len())) {
-                Some((from, to)) => ("206 Partial Content", kind, format!("Content-Range: bytes {from}-{to}/{}\r\n", gift.data.len()), gift.data[from..=to].to_vec()),
-                None => ("200 OK", kind, String::new(), gift.data.clone()),
-            },
-            _ => ("404 Not Found", "text/plain", String::new(), Vec::new()),
-        }
-    };
-    let mut out = &stream;
-    write!(out, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n{part}Cache-Control: no-store\r\nConnection: close\r\n\r\n", body.len())?;
-    out.write_all(&body)
-}
-
-/// Apre il passaggio: dà l'indirizzo da inquadrare.
-fn open_phone(ip: IpAddr, gift: Gift) -> std::io::Result<(String, Phone)> {
-    let listener = TcpListener::bind(SocketAddr::new(ip, 0))?;
-    listener.set_nonblocking(true)?;
-    let key = secret();
-    let address = format!("http://{}/{key}/", listener.local_addr()?);
-    let phone = Phone { stop: Default::default(), gift: Arc::new(Mutex::new(gift)) };
-    let (stop, gift) = (phone.stop.clone(), phone.gift.clone());
-    std::thread::spawn(move || {
-        let end = Instant::now() + OPEN_FOR;
-        while !stop.load(Relaxed) && Instant::now() < end {
-            match listener.accept() {
-                Ok((stream, _)) => {
-                    let (key, gift) = (key.clone(), gift.clone());
-                    std::thread::spawn(move || stream.set_nonblocking(false).and_then(|()| answer(stream, &key, &gift)));
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(150)),
-            }
-        }
-    });
-    Ok((address, phone))
 }
 
 /// Il codice da inquadrare, un pixel per quadretto.
@@ -853,6 +757,7 @@ impl Engine {
             return;
         }
         s.boxes = boxes;
+        s.boxes.sort_by_key(|b| b.piece as usize);
         drop(s);
         self.show_held_piece();
     }
@@ -1070,14 +975,19 @@ impl Engine {
         }
     }
 
-    fn to_phone(&self) {
+    /// Dal computer al telefono; dal telefono alle altre app, o dritto alle storie di Instagram.
+    fn pass_on(self: &Rc<Self>, story: bool) {
+        if self.is_film() { self.film_to_phone(story) } else { self.to_phone(story) }
+    }
+
+    fn to_phone(&self, #[cfg_attr(not(target_os = "android"), expect(unused))] story: bool) {
         let turn = self.sharing.borrow().turn;
         self.real_poster(move |e, picture| {
             if e.sharing.borrow().turn != turn {
                 return;
             }
             #[cfg(target_os = "android")]
-            if crate::phone::give_picture("share-file", &png(&picture)) {
+            if crate::phone::give_picture(if story { "share-story" } else { "share-file" }, &png(&picture)) {
                 return;
             }
             e.pass_to_phone(Gift { data: png(&picture), film: false });
@@ -1114,33 +1024,6 @@ mod tests {
             assert!(to == 4 || address.contains("Per%C3%B2%20%26%20cos%C3%AC"), "{address}");
         }
         assert_eq!(destination(0, "a", "b"), "https://www.instagram.com/");
-    }
-
-    #[test]
-    fn the_phone_sees_only_the_picture() {
-        let (address, phone) = open_phone(Ipv4Addr::LOCALHOST.into(), Gift { data: b"immagine".to_vec(), film: false }).unwrap();
-        let get = |url: &str| ureq::get(url).call().ok().and_then(|mut a| a.body_mut().read_to_vec().ok());
-        assert!(String::from_utf8(get(&address).unwrap()).unwrap().contains("immagine.png"));
-        assert_eq!(get(&format!("{address}immagine.png")).unwrap(), b"immagine");
-        phone.gift.lock().unwrap().data = b"altra".to_vec();
-        assert_eq!(get(&format!("{address}immagine.png")).unwrap(), b"altra");
-        let host = address.rsplit_once('/').unwrap().0.rsplit_once('/').unwrap().0;
-        assert!(get(&format!("{host}/")).is_none() && get(&format!("{address}../etc/passwd")).is_none());
-    }
-
-    #[test]
-    fn the_phone_reads_a_video_in_parts() {
-        let (address, _phone) = open_phone(Ipv4Addr::LOCALHOST.into(), Gift { data: b"0123456789".to_vec(), film: true }).unwrap();
-        let get = |wanted: &str| {
-            let mut a = ureq::get(format!("{address}video.mp4")).header("Range", wanted).call().unwrap();
-            (a.status().as_u16(), a.headers().get("content-range").map(|v| v.to_str().unwrap().to_owned()), a.body_mut().read_to_string().unwrap())
-        };
-        assert_eq!(get("bytes=0-1"), (206, Some("bytes 0-1/10".into()), "01".into()));
-        assert_eq!(get("bytes=7-"), (206, Some("bytes 7-9/10".into()), "789".into()));
-        assert_eq!(get("bytes=-3").2, "789");
-        assert_eq!(get("bytes=5-900").2, "56789");
-        assert_eq!(get("bytes=40-"), (200, None, "0123456789".into()));
-        assert!(ureq::get(format!("{address}immagine.png")).call().is_err());
     }
 
     #[test]

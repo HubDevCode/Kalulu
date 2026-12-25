@@ -206,6 +206,7 @@ impl Engine {
                 let (id, title) = titled(&id);
                 self.show(Found::Podcast(yt::Podcast { id, title, ..Default::default() }));
             }
+            Link::Gift(gift) => self.offer_gift(gift),
             Link::Room(code) => self.ui(|app| {
                 app.global::<Nav>().invoke_go(Page::Together);
                 app.global::<Together>().invoke_join(code.into());

@@ -158,11 +158,12 @@ pub fn deliver(path: &Path) -> Result<(), String> {
 }
 
 /// Un file di `condivisi` a un'altra app: quale lo sceglie chi usa il telefono.
-pub fn give_file(path: &Path) -> bool {
-    !ask("share-file", &path.to_string_lossy()).is_empty()
+/// `story` lo porta dritto alle storie di Instagram, se c'è.
+pub fn give_file(path: &Path, story: bool) -> bool {
+    !ask(if story { "share-story" } else { "share-file" }, &path.to_string_lossy()).is_empty()
 }
 
-/// Un'immagine negli appunti o a un'altra app: `what` è `copy-picture` o `share-file`.
+/// Un'immagine negli appunti o a un'altra app: `what` è `copy-picture`, `share-file` o `share-story`.
 pub fn give_picture(what: &str, png: &[u8]) -> bool {
     let Some(path) = folder("condivisi").map(|f| f.join("Kalulu.png")) else { return false };
     std::fs::write(&path, png).is_ok() && !ask(what, &path.to_string_lossy()).is_empty()

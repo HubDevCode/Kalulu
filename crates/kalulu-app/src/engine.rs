@@ -13,6 +13,7 @@ mod devices;
 mod fresh;
 mod updating;
 mod genres;
+mod gift;
 mod hearing;
 mod imports;
 mod library;
@@ -193,6 +194,8 @@ pub struct Engine {
     reel: RefCell<Option<motion::Reel>>,
     pulse: pulse::Pulse,
     sharing: RefCell<share::Sharing>,
+    /// Ciò che un altro Kalulu ha pronto per questo telefono.
+    gift: RefCell<Option<kalulu_desktop::Gift>>,
     theatre: stage::Theatre,
     sites: site::Sites,
     discords: presence::Discords,
@@ -548,6 +551,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         reel: Default::default(),
         pulse: Default::default(),
         sharing: Default::default(),
+            gift: Default::default(),
         theatre: Default::default(),
         sites: Default::default(),
         discords: presence::Discords::new(discord),
@@ -773,6 +777,7 @@ fn connect(app: &App) {
     recap::connect(app);
     rooms::connect(app);
     share::connect(app);
+    gift::connect(app);
     stage::connect(app);
     stats::connect(app);
     tone::connect(app);
