@@ -8,7 +8,7 @@ use slint::{
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     },
 };
-use std::{fs, io::BufWriter, path::Path, rc::Rc, time::Duration};
+use std::{cell::Cell, fs, io::BufWriter, path::Path, rc::Rc, time::Duration};
 
 const SIZE: (u32, u32) = (1440, 900);
 
@@ -34,7 +34,7 @@ fn schermate() {
     // così si dividono tra più processi.
     let wanted = std::env::var("SCHERMATE").unwrap_or_default();
     let part = wanted.split_once('/').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
-    let turn = std::cell::Cell::new(0);
+    let turn = Cell::new(0);
     let shot = |name: &str| {
         turn.set(turn.get() + 1);
         let skip = match part {
