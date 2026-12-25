@@ -38,43 +38,71 @@ pub fn record(
     mut level: impl FnMut(f32) -> bool,
 ) -> Result<Option<Vec<i16>>, Error> {
     let (sender, heard) = channel();
-    system::with(source, rate, sender, || collect(&heard, rate, length, &mut level))
+    let wanted = samples(length, rate);
+    let mut audio: Vec<i16> = Vec::with_capacity(wanted);
+    let whole = system::with(source, rate, sender, || {
+        collect(&heard, wanted, &mut |part, loud| {
+            audio.extend(part);
+            level(loud)
+        })
+    })?;
+    audio.truncate(wanted);
+    Ok(whole.then_some(audio))
 }
 
-fn collect(
-    heard: &Receiver<Heard>,
-    rate: u32,
-    length: Duration,
-    level: &mut dyn FnMut(f32) -> bool,
-) -> Result<Option<Vec<i16>>, Error> {
-    let wanted = (length.as_secs_f64() * f64::from(rate)) as usize;
-    let mut audio: Vec<i16> = Vec::with_capacity(wanted);
+/// Come `record`, ma l'audio passa a `hear` man mano che arriva, con la sua intensità. Falso se è `hear` a
+/// fermare tutto.
+pub fn stream(source: &Source, rate: u32, length: Duration, mut hear: impl FnMut(&[i16], f32) -> bool) -> Result<bool, Error> {
+    let (sender, heard) = channel();
+    system::with(source, rate, sender, || collect(&heard, samples(length, rate), &mut hear))
+}
+
+fn samples(length: Duration, rate: u32) -> usize {
+    (length.as_secs_f64() * f64::from(rate)) as usize
+}
+
+fn collect(heard: &Receiver<Heard>, wanted: usize, hear: &mut dyn FnMut(&[i16], f32) -> bool) -> Result<bool, Error> {
+    let mut got = 0;
     let mut since = Instant::now();
-    while audio.len() < wanted {
+    while got < wanted {
         match heard.recv_timeout(Duration::from_millis(100)) {
             Ok(Heard::Audio(part)) => {
                 since = Instant::now();
                 let peak = part.iter().fold(0f32, |m, s| m.max(s.abs()));
-                audio.extend(part.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16));
-                if !level(peak.min(1.0)) {
-                    return Ok(None);
+                let part: Vec<i16> = part.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+                got += part.len();
+                if !hear(&part, peak.min(1.0)) {
+                    return Ok(false);
                 }
             }
             Ok(Heard::Failed(error)) => return Err(Error(error)),
             Err(_) if since.elapsed() > Duration::from_secs(5) => {
                 return Err(Error(tr("no sound is coming in").into()));
             }
-            Err(_) if !level(0.0) => return Ok(None),
+            Err(_) if !hear(&[], 0.0) => return Ok(false),
             Err(_) => {}
         }
     }
-    audio.truncate(wanted);
-    Ok(Some(audio))
+    Ok(true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hands_over_the_sound_as_it_arrives() {
+        let (sender, heard) = channel();
+        for _ in 0..4 {
+            sender.send(Heard::Audio(vec![0.5; 100])).unwrap();
+        }
+        let mut parts = Vec::new();
+        assert!(collect(&heard, 250, &mut |part, loud| { parts.push((part.len(), loud)); true }).unwrap());
+        assert_eq!(parts, [(100, 0.5); 3]);
+        assert!(!collect(&heard, 250, &mut |_, _| false).unwrap());
+        sender.send(Heard::Failed("no".into())).unwrap();
+        assert!(collect(&heard, 250, &mut |_, _| true).is_err());
+    }
 
     /// Suona piano un tono e lo riascolta mentre esce. Da lanciare con un'uscita finta.
     #[cfg(windows)]

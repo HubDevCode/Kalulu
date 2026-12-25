@@ -408,6 +408,30 @@ fn schermate() {
         nav.invoke_go(page);
         shot(&format!("mobile-{name}"));
     }
+    // Canticchiando un brano.
+    nav.invoke_go(Page::Search);
+    let catalog = app.global::<Catalog>();
+    look.set_phone(true);
+    catalog.set_humming(true);
+    shot("mobile-canticchia");
+    catalog.set_hearing(1);
+    catalog.set_loudness(0.7);
+    shot("mobile-canticchia-ascolta");
+    catalog.set_hearing(0);
+    catalog.set_loudness(0.0);
+    let songs: Vec<_> = catalog.get_songs().iter().take(5).collect();
+    let near = |(i, s): (usize, &kalulu_app::Song)| kalulu_app::Song { length: format!("{}%", 31 - i * 4).into(), ..s.clone() };
+    found.set_song(songs[0].clone());
+    found.set_sure("34%".into());
+    found.set_others(slint::ModelRc::new(slint::VecModel::from(songs[1..].iter().enumerate().map(near).collect::<Vec<_>>())));
+    found.set_state(1);
+    shot("mobile-canticchia-trovato");
+    window.set_size(PhysicalSize::new(1440, 900));
+    look.set_phone(false);
+    shot("canticchia-trovato");
+    found.set_state(0);
+    shot("canticchia");
+    catalog.set_humming(false);
     nav.invoke_go(Page::Home);
     window.set_size(PhysicalSize::new(412, 2000));
     shot("mobile-home-intera");

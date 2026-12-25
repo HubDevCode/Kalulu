@@ -263,6 +263,8 @@ pub struct Engine {
     hearing: RefCell<Option<Arc<AtomicBool>>>,
     /// Il brano riconosciuto, finché lo si guarda.
     matched: RefCell<Option<kalulu_services::Recognized>>,
+    /// I brani che somigliano a ciò che si è canticchiato, con la percentuale.
+    hummed: RefCell<Vec<(yt::Song, u8)>>,
     access: Access,
     /// I brani scelti nella lista aperta.
     chosen: RefCell<HashSet<String>>,
@@ -600,6 +602,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         together,
         recognizer: Arc::new(kalulu_services::Recognizer::new(youtube.clone(), data.clone())),
         hearing: Default::default(),
+        hummed: Default::default(),
         matched: Default::default(),
         access,
         undo: Default::default(),

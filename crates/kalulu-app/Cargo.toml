@@ -21,6 +21,7 @@ kalulu-desktop = { path = "../kalulu-desktop" }
 kalulu-files = { path = "../kalulu-files" }
 kalulu-import = { path = "../kalulu-import" }
 kalulu-home = { path = "../kalulu-home" }
+kalulu-hum = { path = "../kalulu-hum" }
 kalulu-lyrics = { path = "../kalulu-lyrics" }
 kalulu-remote = { path = "../kalulu-remote" }
 kalulu-services = { path = "../kalulu-services" }

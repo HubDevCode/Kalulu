@@ -78,6 +78,23 @@ component GenreTile inherits Rectangle {
     if tap.pressed: Rectangle { background: #ffffff20; }
 }
 
+// Che cosa ascolta il coniglio. Android non lascia ascoltare le altre app: sul telefono c'è solo il microfono.
+component HearFrom inherits HorizontalLayout {
+    alignment: center;
+    if Look.phone: ButtonGroup { options: [@tr("Music around"), @tr("Humming")]; selected: Catalog.humming ? 1 : 0; picked(i) => { Catalog.humming = i == 1; } }
+    if !Look.phone: ButtonGroup {
+        options: [@tr("Microphone"), @tr("From the computer"), @tr("Humming")];
+        selected: Catalog.humming ? 2 : Catalog.hear-computer ? 1 : 0;
+        picked(i) => { Catalog.humming = i == 2; Catalog.hear-computer = i == 1; }
+    }
+}
+
+component HumNote inherits Muted {
+    visible: Catalog.humming;
+    text: @tr("Your voice goes to Google, which finds the song");
+    wrap: word-wrap;
+}
+
 export component SearchPage inherits Rectangle {
     property <bool> open;
     // Quanto spunta il pannello dei generi: si vede una fila e mezza di copertine.
@@ -89,6 +106,7 @@ export component SearchPage inherits Rectangle {
     property <length> resting: root.height - Look.under - root.peek;
     property <length> trip: max(1px, root.resting - root.top);
     property <int> columns: max(2, floor(root.width / 210px));
+    property <string> asks: Catalog.hearing == 1 ? (Catalog.humming ? @tr("Hum the song…") : @tr("Listening…")) : Catalog.hearing == 2 ? @tr("Looking for it…") : Catalog.humming ? @tr("Tap and hum a song") : @tr("Tap to recognize a song");
     background: Theme.surface;
     Stave { }
 
@@ -98,15 +116,15 @@ export component SearchPage inherits Rectangle {
         height: root.trip - root.past;
         alignment: center;
         spacing: 24px;
-        Heading { text: Catalog.hearing == 1 ? @tr("Listening…") : Catalog.hearing == 2 ? @tr("Looking for it…") : @tr("Tap to recognize a song"); horizontal-alignment: center; }
+        Heading { text: root.asks; horizontal-alignment: center; }
         HorizontalLayout {
             alignment: center;
             BunnyButton { size: clamp((root.trip - root.past) * 44%, 96px, 230px); }
         }
-        // Android non lascia ascoltare le altre app: sul telefono c'è solo il microfono.
-        if !Look.phone: HorizontalLayout {
-            alignment: center;
-            ButtonGroup { options: [@tr("Microphone"), @tr("From the computer")]; selected: Catalog.hear-computer ? 1 : 0; picked(i) => { Catalog.hear-computer = i == 1; } }
+        VerticalLayout {
+            spacing: 10px;
+            HearFrom { }
+            HumNote { horizontal-alignment: center; }
         }
     }
 
@@ -119,7 +137,10 @@ export component SearchPage inherits Rectangle {
         VerticalLayout { alignment: center; BunnyButton { size: clamp((root.trip - root.past) * 74%, 72px, min(170px, root.width * 34%)); } }
         VerticalLayout {
             alignment: center; horizontal-stretch: 1;
-            Label { text: Catalog.hearing == 1 ? @tr("Listening…") : Catalog.hearing == 2 ? @tr("Looking for it…") : @tr("Tap to recognize a song"); font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            spacing: 8px;
+            Label { text: root.asks; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            HearFrom { }
+            HumNote { }
         }
     }
 

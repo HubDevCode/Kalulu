@@ -1,0 +1,14 @@
+[package]
+name = "kalulu-hum"
+description = "Riconosce un brano canticchiato, con lo stesso servizio di YouTube Music"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bytes = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+tokio-stream = "0.1"
+# La stessa crittografia del resto di Kalulu: con due insieme rustls non saprebbe quale usare.
+tonic = { version = "0.14", default-features = false, features = ["channel", "tls-aws-lc", "tls-webpki-roots"] }

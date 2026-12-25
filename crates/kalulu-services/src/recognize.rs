@@ -39,6 +39,8 @@ pub struct Recognized {
     pub spotify_url: Option<String>,
     /// Il brano da suonare su YouTube.
     pub video_id: Option<String>,
+    /// Quanto somiglia a ciò che si è canticchiato, da 0 a 100.
+    pub sure: Option<u8>,
 }
 
 struct Peak {
@@ -267,6 +269,7 @@ fn parse(body: &Value) -> Option<Recognized> {
         kalulu_youtube::video_id(&id).ok().map(Into::into)
     });
     Some(Recognized {
+        sure: None,
         track_id: text(&track["key"])
             .or_else(|| text(&body["tagid"]))
             .unwrap_or_default(),

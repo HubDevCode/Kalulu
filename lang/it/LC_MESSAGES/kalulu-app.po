@@ -860,6 +860,10 @@ msgstr "Impossibile identificare questo brano. Riprova con una parte più chiara
 msgid "Couldn't reach the recognition service. Check your connection and try again."
 msgstr "Impossibile raggiungere il servizio di riconoscimento. Controlla la connessione e riprova."
 
+#: crates/kalulu-app/src/engine/hearing.rs
+msgid "I don't know this tune. Hum the best known part, close to the microphone."
+msgstr "Non conosco questo motivo. Canticchia la parte più famosa, vicino al microfono."
+
 #: crates/kalulu-app/src/engine/imports.rs
 msgid "Open a playlist"
 msgstr "Apri una playlist"
@@ -7257,6 +7261,10 @@ msgid "Match found"
 msgstr "Corrispondenza trovata"
 
 #: crates/kalulu-app/ui/heard.slint
+msgid "{} match"
+msgstr "{} di somiglianza"
+
+#: crates/kalulu-app/ui/heard.slint
 msgid "Play on Kalulu"
 msgstr "Riproduci su Kalulu"
 
@@ -7275,6 +7283,10 @@ msgstr "Cerca in Kalulu"
 #: crates/kalulu-app/ui/heard.slint
 msgid "Listen again"
 msgstr "Ascolta di nuovo"
+
+#: crates/kalulu-app/ui/heard.slint
+msgid "It could also be"
+msgstr "Potrebbe essere anche"
 
 #: crates/kalulu-app/ui/heard.slint
 msgid "Recognition error"
@@ -7789,16 +7801,12 @@ msgid "Choose the menu items"
 msgstr "Scegli le voci del menu"
 
 #: crates/kalulu-app/ui/pages.slint
-msgid "Listening…"
-msgstr "Ascolto…"
+msgid "Music around"
+msgstr "Musica attorno"
 
 #: crates/kalulu-app/ui/pages.slint
-msgid "Looking for it…"
-msgstr "Lo sto cercando…"
-
-#: crates/kalulu-app/ui/pages.slint
-msgid "Tap to recognize a song"
-msgstr "Tocca per riconoscere un brano"
+msgid "Humming"
+msgstr "Canticchio io"
 
 #: crates/kalulu-app/ui/pages.slint
 msgid "Microphone"
@@ -7807,6 +7815,30 @@ msgstr "Microfono"
 #: crates/kalulu-app/ui/pages.slint
 msgid "From the computer"
 msgstr "Dal computer"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Your voice goes to Google, which finds the song"
+msgstr "La tua voce va a Google, che trova il brano"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Hum the song…"
+msgstr "Canticchia il brano…"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Listening…"
+msgstr "Ascolto…"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Looking for it…"
+msgstr "Lo sto cercando…"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Tap and hum a song"
+msgstr "Tocca e canticchia un brano"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Tap to recognize a song"
+msgstr "Tocca per riconoscere un brano"
 
 #: crates/kalulu-app/ui/pages.slint
 msgid "Browse genres"

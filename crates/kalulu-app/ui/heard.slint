@@ -12,6 +12,10 @@ export global Match {
     in property <string> message;
     in property <Song> song;
     in property <string> album;
+    // Canticchiando: quanto somiglia, come «34%», e gli altri brani possibili con la loro percentuale in `length`.
+    in property <string> sure;
+    in property <[Song]> others;
+    callback pick(int);
     // Lo sta ancora cercando su YouTube Music.
     in property <bool> resolving;
     in property <bool> playable;
@@ -68,7 +72,7 @@ export component MatchPage inherits Rectangle {
     background: Theme.surface;
     opacity: root.shown;
     TouchArea { }
-    ScrollView {
+    top := ScrollView {
         content-width: self.visible-width;
         content-height: max(self.visible-height, all.preferred-height);
         all := VerticalLayout {
@@ -88,7 +92,7 @@ export component MatchPage inherits Rectangle {
                             padding: 6px; padding-left: 12px; padding-right: 12px;
                             spacing: 6px;
                             VerticalLayout { alignment: center; Icon { width: 16px; height: 16px; source: @image-url("../assets/icons/check.svg"); tint: Theme.on-secondary-container; } }
-                            Label { text: @tr("Match found"); font-weight: 600; color: Theme.on-secondary-container; }
+                            Label { text: Match.sure == "" ? @tr("Match found") : @tr("{} match", Match.sure); font-weight: 600; color: Theme.on-secondary-container; }
                         }
                     }
                 }
@@ -115,6 +119,22 @@ export component MatchPage inherits Rectangle {
                         spacing: 2px;
                         Action { horizontal-stretch: 1; first: true; labelled: true; text: @tr("Listen again"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.again(); } }
                         Action { width: 64px; last: true; text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.close(); } }
+                    }
+                }
+                // Toccandone uno prende il posto di quello grande; tenendolo premuto c'è il menu di sempre.
+                if Match.others.length > 0: VerticalLayout {
+                    padding-top: 28px;
+                    spacing: 3px;
+                    Label { text: @tr("It could also be"); font-weight: 600; color: Theme.primary; height: 28px; }
+                    for one[i] in Match.others: SongRow {
+                        song: one;
+                        timed: true;
+                        more: true;
+                        first: i == 0;
+                        last: i == Match.others.length - 1;
+                        current: one.id == Player.song.id;
+                        clicked => { Match.pick(i + 1); top.content-y = 0px; }
+                        menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: one }, x, y); }
                     }
                 }
             }
