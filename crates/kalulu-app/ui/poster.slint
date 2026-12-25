@@ -272,10 +272,11 @@ component Phrase-group inherits VerticalLayout {
         Poster.changed();
     }
     if Poster.verses.length == 0: Muted { text: Poster.finding ? @tr("Looking for lyrics…") : @tr("No lyrics for this song"); }
-    if Poster.verses.length > 0: Lines { }
+    // Sullo schermo quadrato lo spazio serve alle righe.
+    if Poster.verses.length > 0 && !Look.square: Lines { }
     if Poster.verses.length > 0 && Poster.moving: ChipRow { options: Poster.effects; selected: Poster.style.effect; picked(i) => { Poster.style.effect = i; Poster.changed(); } }
     if Poster.verses.length > 0: Rectangle {
-        height: max(root.step * 3.4, root.room - (Poster.moving ? 108px : 60px));
+        height: max(root.step * 3.4, root.room - (Look.square ? 0px : 60px) - (Poster.moving ? 48px : 0px));
         border-radius: Theme.medium;
         background: Theme.container-highest;
         clip: true;
@@ -486,7 +487,7 @@ component Send-group inherits VerticalLayout {
                 alignment: center;
                 spacing: 6px;
                 Label { text: @tr("Scan it with your phone"); font-size: 16px; font-weight: 700; wrap: word-wrap; }
-                Muted { text: @tr("On Android tap Share and it goes straight to your Instagram story. On iPhone save it, then add it from the gallery. Computer and phone must be on the same network."); wrap: word-wrap; }
+                Muted { text: @tr("On Android tap Share, then Instagram Stories. On iPhone save it, then add it from the gallery. Computer and phone must be on the same network."); wrap: word-wrap; }
                 Muted { text: Poster.phone; font-size: 11px; }
             }
         }

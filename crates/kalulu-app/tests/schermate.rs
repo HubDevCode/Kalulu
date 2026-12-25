@@ -466,6 +466,21 @@ fn schermate() {
     shot("mobile-timer");
     nav.set_dialog(Dialog::None);
     sharing("mobile-condividi");
+    // Il dito sull'anteprima sposta il pezzo, non la scheda.
+    let poster = app.global::<Poster>();
+    let pulled = Rc::new(Cell::new((0.0, 0.0)));
+    let (grabbed, seen) = (Rc::new(Cell::new((0.0, 0.0))), pulled.clone());
+    let first = grabbed.clone();
+    poster.on_grab(move |x, y| first.set((x, y)));
+    poster.on_pull(move |x, y| seen.set((x, y)));
+    nav.set_dialog(Dialog::Verses);
+    kalulu_app::sample_share(&app, false);
+    shot("mobile-condividi-dito");
+    drag((210.0, 300.0), (240.0, 360.0));
+    release((240.0, 360.0));
+    assert!((0.3..0.7).contains(&grabbed.get().0) && (0.2..0.6).contains(&grabbed.get().1), "{:?}", grabbed.get());
+    assert!(pulled.get().0 > 0.1 && pulled.get().1 > 0.1 && nav.get_dialog() == Dialog::Verses, "{:?}", pulled.get());
+    nav.set_dialog(Dialog::None);
     player.set_video_on(true);
     player.set_video(player.get_song().cover);
     shot("mobile-player-video");

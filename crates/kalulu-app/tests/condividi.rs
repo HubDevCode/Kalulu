@@ -70,6 +70,18 @@ fn a_song_becomes_a_video() {
     assert!((now.0 - 0.5).abs() < 0.005 && (now.1 - from.1 + 0.3).abs() < 0.01, "{from:?} {now:?}");
     assert_eq!(poster.get_group(), 2);
     stage.shot("condividi-spostato");
+    poster.invoke_put(1.0, 0.0);
+    poster.invoke_resize(1.4);
+    stage.rest(1000);
+    assert!(poster.get_held_x() > 0.4 && poster.get_held_y() < 0.2 && (poster.get_style().mark - 1.4).abs() < 0.001);
+    poster.invoke_put_back(false);
+    poster.invoke_resize(1.0);
+    stage.rest(1000);
+    assert!((poster.get_held_y() + poster.get_held_h() / 2.0 - from.1).abs() < 0.01);
+    // Un tocco dove non c'è niente lascia il pezzo.
+    poster.invoke_grab(0.99, 0.01);
+    poster.invoke_drop();
+    assert_eq!(poster.get_held(), -1);
     // Le righe si cambiano al volo.
     poster.set_from(2);
     poster.set_count(1);

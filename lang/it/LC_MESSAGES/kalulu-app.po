@@ -804,6 +804,46 @@ msgstr "Non riesco ad ascoltare la rete: gli altri non possono collegarsi"
 msgid "Nobody answers at that address"
 msgstr "A quell'indirizzo non risponde nessuno"
 
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "Save the video"
+msgstr "Salva il video"
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "Save the image"
+msgstr "Salva l'immagine"
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "Share"
+msgstr "Condividi"
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "To Instagram Stories or any other app."
+msgstr "Alle storie di Instagram o a qualunque altra app."
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "On iPhone the browser won't let this page open Instagram: save it, then add it to your story from the gallery."
+msgstr "Su iPhone il browser non lascia che questa pagina apra Instagram: salva, poi aggiungilo alla storia dalla galleria."
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "I can't reach the computer: both must be on the same network and the code lasts ten minutes"
+msgstr "Non raggiungo il computer: devono stare sulla stessa rete, e il codice vale dieci minuti"
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "That isn't an image or a video from Kalulu"
+msgstr "Non è un'immagine o un video di Kalulu"
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "This isn't a Kalulu link"
+msgstr "Questo link non è di Kalulu"
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "No room left to write it"
+msgstr "Non c'è più spazio per scriverlo"
+
+#: crates/kalulu-app/src/engine/gift.rs
+msgid "No app here can take it"
+msgstr "Qui nessuna app può riceverlo"
+
 #: crates/kalulu-app/src/engine/hearing.rs
 msgid "I can't find this song on YouTube Music"
 msgstr "Non trovo questo brano su YouTube Music"
@@ -2829,10 +2869,6 @@ msgid "Hide podcasts and episodes while browsing, searching and playing"
 msgstr "Nascondi podcast ed episodi durante l'esplorazione, la ricerca e la riproduzione"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Share"
-msgstr "Condividi"
-
-#: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Song links"
 msgstr "Link brano"
 
@@ -4093,16 +4129,20 @@ msgid "Looking for the song's clip and lyrics…"
 msgstr "Cerco il filmato e il testo del brano…"
 
 #: crates/kalulu-app/src/engine/reel.rs
-msgid "I found neither a clip nor timed lyrics for this song: Canvas, Frame, Lyrics and Words can't be made here."
-msgstr "Per questo brano non ho trovato né un filmato né il testo a tempo: Canvas, Cornice, Testo e Parole qui non si possono fare."
+msgid "I found neither a clip nor lyrics for this song: Canvas, Frame and the phrase styles can't be made here."
+msgstr "Di questo brano non ho trovato né il filmato né il testo: Canvas, Cornice e gli stili della frase qui non si possono fare."
 
 #: crates/kalulu-app/src/engine/reel.rs
 msgid "I found no clip for this song: Canvas and Frame can't be made here."
 msgstr "Per questo brano non ho trovato un filmato: Canvas e Cornice qui non si possono fare."
 
 #: crates/kalulu-app/src/engine/reel.rs
-msgid "I found no timed lyrics for this song: Lyrics and Words can't be made here."
-msgstr "Per questo brano non ho trovato il testo a tempo: Testo e Parole qui non si possono fare."
+msgid "I found no lyrics for this song: the phrase styles can't be made here."
+msgstr "Di questo brano non ho trovato il testo: gli stili della frase qui non si possono fare."
+
+#: crates/kalulu-app/src/engine/reel.rs
+msgid "These lyrics have no timing: the words are spread over the clip."
+msgstr "Questo testo non ha i tempi: le parole si dividono lungo il video."
 
 #: crates/kalulu-app/src/engine/reel.rs
 msgid "Couldn't get the music for this clip: {why}"
@@ -4111,10 +4151,6 @@ msgstr "Non riesco a prendere la musica di questo pezzo: {why}"
 #: crates/kalulu-app/src/engine/reel.rs
 msgid "Couldn't make the video: {why}"
 msgstr "Non riesco a fare il video: {why}"
-
-#: crates/kalulu-app/src/engine/reel.rs
-msgid "Save the video"
-msgstr "Salva il video"
 
 #: crates/kalulu-app/src/engine/reel.rs
 msgid "Video saved"
@@ -4241,20 +4277,24 @@ msgid "Link copied"
 msgstr "Collegamento copiato"
 
 #: crates/kalulu-app/src/engine/share.rs
-msgid "<img src='immagine.png' alt='To share'><a href='immagine.png' download='kalulu.png'>Save the image</a><p>Then pick the image from your gallery when you create the story.</p>"
-msgstr "<img src='immagine.png' alt='Da condividere'><a href='immagine.png' download='kalulu.png'>Salva l'immagine</a><p>Poi scegli l'immagine dalla galleria quando crei la storia.</p>"
+msgid "Cover and phrase"
+msgstr "Copertina e frase"
 
 #: crates/kalulu-app/src/engine/share.rs
-msgid "<video src='video.mp4' controls playsinline loop></video><a href='video.mp4' download='kalulu.mp4'>Save the video</a><p>Then pick the video from your gallery when you create the story.</p>"
-msgstr "<video src='video.mp4' controls playsinline loop></video><a href='video.mp4' download='kalulu.mp4'>Salva il video</a><p>Poi scegli il video dalla galleria quando crei la storia.</p>"
+msgid "Cover with the phrase"
+msgstr "Copertina con la frase"
+
+#: crates/kalulu-app/src/engine/share.rs
+msgid "Phrase"
+msgstr "Frase"
+
+#: crates/kalulu-app/src/engine/share.rs
+msgid "Cover only"
+msgstr "Solo copertina"
 
 #: crates/kalulu-app/src/engine/share.rs
 msgid "Couldn't make the image"
 msgstr "Non riesco a fare l'immagine"
-
-#: crates/kalulu-app/src/engine/share.rs
-msgid "Save the image"
-msgstr "Salva l'immagine"
 
 #: crates/kalulu-app/src/engine/share.rs
 msgid "Image saved"
@@ -4595,10 +4635,6 @@ msgstr "Non riesco a cercare il testo. Riprova più tardi"
 #: crates/kalulu-app/src/engine.rs
 msgid "Your sign-in to the listening profile has expired: do it again from settings"
 msgstr "L'accesso al profilo degli ascolti è scaduto: rifallo dalle impostazioni"
-
-#: crates/kalulu-app/src/engine.rs
-msgid "This isn't a Kalulu link"
-msgstr "Questo link non è di Kalulu"
 
 #: crates/kalulu-app/src/engine.rs
 msgid "Home isn't ready yet"
@@ -5544,6 +5580,42 @@ msgstr "Busta"
 msgid "Rain"
 msgstr "Pioggia"
 
+#: crates/kalulu-share/src/film.rs
+msgid "Big phrase"
+msgstr "Frase grande"
+
+#: crates/kalulu-share/src/film.rs
+msgid "Split"
+msgstr "A metà"
+
+#: crates/kalulu-share/src/film.rs
+msgid "Full cover"
+msgstr "Copertina piena"
+
+#: crates/kalulu-share/src/film.rs
+msgid "Scrolling"
+msgstr "Scorre"
+
+#: crates/kalulu-share/src/film.rs
+msgid "Typewriter"
+msgstr "Macchina da scrivere"
+
+#: crates/kalulu-share/src/film.rs
+msgid "Rising"
+msgstr "Salgono"
+
+#: crates/kalulu-share/src/film.rs
+msgid "One at a time"
+msgstr "Una alla volta"
+
+#: crates/kalulu-share/src/film.rs
+msgid "Highlighter"
+msgstr "Evidenziatore"
+
+#: crates/kalulu-share/src/film.rs
+msgid "3D letters"
+msgstr "Lettere 3D"
+
 #: crates/kalulu-share/src/lib.rs
 msgid "Square"
 msgstr "Quadrata"
@@ -5633,10 +5705,6 @@ msgid "Serif"
 msgstr "Con le grazie"
 
 #: crates/kalulu-share/src/lib.rs
-msgid "Typewriter"
-msgstr "Macchina da scrivere"
-
-#: crates/kalulu-share/src/lib.rs
 msgid "Handwritten"
 msgstr "A mano"
 
@@ -5693,8 +5761,72 @@ msgid "Magazine"
 msgstr "Rivista"
 
 #: crates/kalulu-share/src/pages.rs
+msgid "Classic card"
+msgstr "Scheda classica"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Classic page"
+msgstr "Pagina classica"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Classic cover"
+msgstr "Copertina classica"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Classic vinyl"
+msgstr "Vinile classico"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Classic note"
+msgstr "Nota classica"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Quote"
+msgstr "Citazione"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Captions"
+msgstr "Sottotitoli"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Echo"
+msgstr "Eco"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Chat"
+msgstr "Chat"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Capsule"
+msgstr "Capsula"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Arch"
+msgstr "Arco"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Stack"
+msgstr "Pila"
+
+#: crates/kalulu-share/src/pages.rs
+msgid "Film strip"
+msgstr "Pellicola"
+
+#: crates/kalulu-share/src/pages.rs
 msgid "The song to hear right now"
 msgstr "Il brano da ascoltare adesso"
+
+#: crates/kalulu-share/src/place.rs
+msgid "Title and artist"
+msgstr "Titolo e artista"
+
+#: crates/kalulu-share/src/place.rs
+msgid "Signature"
+msgstr "Firma"
+
+#: crates/kalulu-share/src/place.rs
+msgid "Song bar"
+msgstr "Barra del brano"
 
 #: crates/kalulu-share/src/sign.rs
 msgid "Default (Christmas)"
@@ -7349,6 +7481,10 @@ msgid "Where the music plays"
 msgstr "Dove si sente la musica"
 
 #: crates/kalulu-app/ui/menu.slint
+msgid "From your computer"
+msgstr "Dal tuo computer"
+
+#: crates/kalulu-app/ui/menu.slint
 msgid "Name of the new playlist"
 msgstr "Nome della nuova playlist"
 
@@ -7463,10 +7599,6 @@ msgstr "Tutti e due"
 #: crates/kalulu-app/ui/mixer.slint
 msgid "Gets muffled as it leaves"
 msgstr "Si ovatta uscendo"
-
-#: crates/kalulu-app/ui/mixer.slint
-msgid "Echo"
-msgstr "Eco"
 
 #: crates/kalulu-app/ui/mixer.slint
 msgid "The transition appears once the current song and the next one have been analyzed"
@@ -7793,6 +7925,58 @@ msgid ": automatic"
 msgstr ": automatico"
 
 #: crates/kalulu-app/ui/poster.slint
+msgid "Previous line"
+msgstr "Riga prima"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Next line"
+msgstr "Riga dopo"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "1 line"
+msgstr "1 riga"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid " lines"
+msgstr " righe"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Fewer lines"
+msgstr "Meno righe"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "More lines"
+msgstr "Più righe"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Only the chosen lines"
+msgstr "Solo le righe scelte"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "As long as the phrase"
+msgstr "Lungo quanto la frase"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Drag the pieces right in the preview, or pick one here."
+msgstr "Trascina i pezzi nell'anteprima, o scegline uno qui."
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Drag the pieces in the preview with the mouse, or pick one here."
+msgstr "Trascina i pezzi nell'anteprima col mouse, o scegline uno qui."
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Put it back"
+msgstr "Rimetti a posto"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Overall size"
+msgstr "Grandezza di tutto"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Everything as in the style"
+msgstr "Tutto come nello stile"
+
+#: crates/kalulu-app/ui/poster.slint
 msgid "Format"
 msgstr "Formato"
 
@@ -7805,28 +7989,16 @@ msgid "Palette"
 msgstr "Tavolozza"
 
 #: crates/kalulu-app/ui/poster.slint
+msgid "Text"
+msgstr "Testo"
+
+#: crates/kalulu-app/ui/poster.slint
 msgid "Secondary"
 msgstr "Secondario"
 
 #: crates/kalulu-app/ui/poster.slint
 msgid "Typeface"
 msgstr "Carattere"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "Object size"
-msgstr "Grandezza dell'oggetto"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "Card size"
-msgstr "Grandezza del riquadro"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "Cover next to the title"
-msgstr "Copertina accanto al titolo"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "Song bar"
-msgstr "Barra del brano"
 
 #: crates/kalulu-app/ui/poster.slint
 msgid "Scannable code to listen"
@@ -7881,16 +8053,8 @@ msgid "Scan it with your phone"
 msgstr "Inquadralo col telefono"
 
 #: crates/kalulu-app/ui/poster.slint
-msgid "The video opens: save it"
-msgstr "Si apre il video: salvalo"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "The image opens: press and hold to save it"
-msgstr "Si apre l'immagine: tienila premuta per salvarla"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid " and add it to your story. Computer and phone must be on the same network."
-msgstr " e mettilo nella tua storia. Computer e telefono devono stare sulla stessa rete."
+msgid "On Android tap Share, then Instagram Stories. On iPhone save it, then add it from the gallery. Computer and phone must be on the same network."
+msgstr "Su Android tocca Condividi, poi Instagram Stories. Su iPhone salva e aggiungilo dalla galleria. Computer e telefono devono essere sulla stessa rete."
 
 #: crates/kalulu-app/ui/poster.slint
 msgid "Choose the app"
@@ -7913,30 +8077,6 @@ msgid "Copy link"
 msgstr "Copia link"
 
 #: crates/kalulu-app/ui/poster.slint
-msgid "Previous line"
-msgstr "Riga prima"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "Next line"
-msgstr "Riga dopo"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "1 line"
-msgstr "1 riga"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid " lines"
-msgstr " righe"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "Fewer lines"
-msgstr "Meno righe"
-
-#: crates/kalulu-app/ui/poster.slint
-msgid "More lines"
-msgstr "Più righe"
-
-#: crates/kalulu-app/ui/poster.slint
 msgid "Photo"
 msgstr "Foto"
 
@@ -7947,6 +8087,10 @@ msgstr "Immagine"
 #: crates/kalulu-app/ui/poster.slint
 msgid "Save video"
 msgstr "Salva video"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "Position"
+msgstr "Posizione"
 
 #: crates/kalulu-app/ui/poster.slint
 msgid "Clip"
@@ -7961,8 +8105,12 @@ msgid "What's on it"
 msgstr "Che cosa c'è"
 
 #: crates/kalulu-app/ui/poster.slint
-msgid "Signature"
-msgstr "Firma"
+msgid "There's a video ready to share"
+msgstr "C'è un video pronto da condividere"
+
+#: crates/kalulu-app/ui/poster.slint
+msgid "There's an image ready to share"
+msgstr "C'è un'immagine pronta da condividere"
 
 #: crates/kalulu-app/ui/prefs.slint
 msgid "Model"

@@ -77,7 +77,12 @@ pub(super) fn connect(app: &App) {
             e.poster_changed();
         })
     });
-    p.on_hold(|i| with(|e| e.hold_piece(e.sharing.borrow().boxes.get(i.max(0) as usize).map(|b| b.piece))));
+    p.on_hold(|i| {
+        with(|e| {
+            let piece = usize::try_from(i).ok().and_then(|i| e.sharing.borrow().boxes.get(i).map(|b| b.piece));
+            e.hold_piece(piece);
+        })
+    });
     p.on_grab(|x, y| with(|e| e.grab_piece(x, y)));
     p.on_pull(|x, y| with(|e| e.pull_piece(x, y)));
     p.on_drop(|| with(|e| e.drop_piece()));
