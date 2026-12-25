@@ -1,37 +1,20 @@
-Musica della home di prova / Music in the demo home
-Brani interi, ricodificati (96 kbps stereo; 80 kbps mono per Tom Lehrer).
-Full-length recordings, re-encoded (96 kbps stereo; 80 kbps mono for Tom Lehrer).
+Musica conservata nel sito / Music stored in this site
+Due registrazioni di pubblico dominio, coi testi sincronizzati. / Two public-domain recordings, with timed lyrics.
 
-Kevin MacLeod (incompetech.com)
-Licensed under Creative Commons: By Attribution 4.0 License
-http://creativecommons.org/licenses/by/4.0/
-  scimmie.mp3     "Monkeys Spinning Monkeys"
-  zitto.mp3       "Sneaky Snitch"
-  leggero.mp3     "Carefree"
-  ascensore.mp3   "Local Forecast - Elevator"
-  papera.mp3      "Fluffing a Duck"
-  cifra.mp3       "Cipher"
-  indagini.mp3    "Investigations"
-  carta.mp3       "Wallpaper"
-  https://incompetech.com/music/royalty-free/
+caruso.mp3   Enrico Caruso, "La donna è mobile" (Rigoletto), 1908 ca.
+             Musica di Giuseppe Verdi (1813-1901), parole di Francesco Maria Piave (1810-1876)
+             https://commons.wikimedia.org/wiki/File:La_Donna_E_Mobile_Rigoletto.ogg
 
-Broke For Free
-Licensed under Creative Commons: By Attribution 3.0
-http://creativecommons.org/licenses/by/3.0/
-  gufo.mp3        "Night Owl", da / from "Directionless EP"
-                  https://archive.org/details/Directionless_EP-8295
+stille.mp3   Ernestine Schumann-Heink, "Stille Nacht, heilige Nacht", Victor 88138, 1911
+             Musica di Franz Xaver Gruber (1787-1863), parole di Joseph Mohr (1792-1848)
+             Prime strofe, ripulite dal fruscio / first verses, hiss reduced
+             https://archive.org/details/78_stille-nacht-heilige-nacht-silent-night-holy-night_ernestine-schumann-heink-vic_gbia0290545a
 
-Tom Lehrer, pubblico dominio / public domain (donato dall'autore / released by the author)
-  elementi.mp3    "The Elements" (More of Tom Lehrer)
-  insieme.mp3     "We Will All Go Together When We Go" (More of Tom Lehrer)
-  lobacevski.mp3  "Lobachevsky" (Songs by Tom Lehrer)
-  nuovamath.mp3   "New Math" (That Was the Year That Was)
-  vaticano.mp3    "The Vatican Rag" (That Was the Year That Was)
-  https://commons.wikimedia.org/wiki/Category:Songs_by_Tom_Lehrer
-  I tempi delle parole / Lyric timings: sottotitoli sincronizzati di Wikimedia Commons.
+Brani famosi / Famous songs
+Non sono in questa cartella: mentre si guarda la pagina, il browser carica le anteprime ufficiali di 30 secondi
+da Apple Music. L'elenco completo, coi collegamenti ai brani interi, è in fondo alla pagina e in ../js/famosi.js.
+They are not stored here: the browser streams Apple Music's official 30-second previews while you are on the page.
+The full list, with links to the whole songs, is at the bottom of the page and in ../js/famosi.js.
 
-caruso.mp3        Enrico Caruso, "La donna è mobile", 1908 ca., pubblico dominio / public domain
-                  Musica di Giuseppe Verdi (1813-1901), parole di Francesco Maria Piave (1810-1876)
-                  https://commons.wikimedia.org/wiki/File:La_Donna_E_Mobile_Rigoletto.ogg
-
-Gli autori non sono legati a Kalulu e non lo approvano. / The artists are not connected to Kalulu and do not endorse it.
+Gli artisti e le case discografiche non sono legati a Kalulu e non lo approvano.
+The artists and labels are not connected to Kalulu and do not endorse it.
