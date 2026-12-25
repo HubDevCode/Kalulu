@@ -41,12 +41,57 @@ component NavBarItem inherits Rectangle {
     tap := TouchArea { clicked => { root.clicked(); } }
 }
 
+// Sugli schermi quadrati le voci stanno a sinistra: in basso ruberebbero l'altezza, che è quella che manca.
+component RailItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 50px;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        y: 2px;
+        width: root.selected ? 46px : 38px; height: 28px;
+        border-radius: 14px;
+        background: root.selected ? Theme.secondary-container : Theme.on-surface.with-alpha(tap.pressed ? 12% : 0%);
+        animate width { duration: 300ms; easing: ease-out-back; }
+        Icon { width: 22px; height: 22px; source: root.icon; tint: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant; }
+    }
+    Label { y: 32px; text: root.text; font-size: 10.5px; font-weight: root.selected ? 700 : 500; color: root.selected ? Theme.on-surface : Theme.on-surface-variant; }
+    tap := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component Rail inherits Rectangle {
+    width: Look.rail;
+    background: Theme.container;
+    TouchArea { }
+    VerticalLayout {
+        padding-top: Look.top + 4px;
+        padding-bottom: Look.bottom + 4px;
+        HorizontalLayout { height: 46px; alignment: center; IconButton { label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } } }
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            RailItem { text: "Home"; icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
+            RailItem { text: "Cerca"; icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
+            RailItem { text: "Libreria"; icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
+            RailItem { text: "DJ"; icon: @image-url("../assets/icons/dj.svg"); selected: Nav.page == Page.dj; clicked => { Nav.go(Page.dj); } }
+        }
+    }
+}
+
 // Le misure di Meld: la pastiglia sta sospesa sopra alla pagina, la barra è in fondo.
 export global Bars {
     out property <length> mini: Mini.height;
     out property <length> gap: Mini.gap;
-    out property <length> nav: 64px;
+    out property <length> nav: Look.square ? 0px : 64px;
     out property <length> side: Mini.side;
+    // Da dove comincia: accanto alla colonna delle voci, se c'è.
+    out property <length> start: root.side + Look.left + Look.rail;
     // C'è qualcosa da far suonare: altrimenti la pastiglia non serve.
     out property <bool> on: Player.songs.length > 0;
     out property <length> all: root.nav + (root.on ? root.mini + root.gap : 0px) + Look.bottom;
@@ -84,8 +129,8 @@ export component MobileBars inherits Rectangle {
     // Chiudendosi va sotto alla barra, che è disegnata dopo.
     grip := Puller {
         visible: Bars.on;
-        x: Bars.side + Look.left; y: root.down;
-        width: root.width - Bars.side * 2 - Look.left - Look.right;
+        x: Bars.start; y: root.down;
+        width: root.width - Bars.start - Bars.side - Look.right;
         height: Bars.on ? Bars.mini : 0px;
         handle-swipe-left: Mini.can-next;
         handle-swipe-right: Mini.has-previous;
@@ -131,7 +176,7 @@ export component MobileBars inherits Rectangle {
             }
         }
     }
-    Rectangle {
+    if !Look.square: Rectangle {
         y: root.height - self.height + self.height * root.rise;
         height: Bars.nav + Look.bottom;
         background: Theme.container;
@@ -172,18 +217,20 @@ export component SungLine inherits Rectangle {
 // Il testo chiuso, in fondo al player: si tira su e diventa la scheda.
 component LyricsStrip inherits Rectangle {
     in property <bool> pulled;
+    property <string> line: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "•  •  •" : Lyrics.verses[max(0, Lyrics.line)].text;
     background: Theme.secondary-container.with-alpha(Player.canvas-on ? 88% : 100%);
     clip: true;
-    Rectangle { y: 8px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(root.pulled ? 80% : 40%); animate width, background { duration: 200ms; easing: ease-out-back; } }
-    Label { x: 24px; y: 20px; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; }
-    Label { x: 24px; y: 44px; width: parent.width - 48px; text: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "•  •  •" : Lyrics.verses[max(0, Lyrics.line)].text; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
+    Rectangle { y: Look.square ? 5px : 8px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(root.pulled ? 80% : 40%); animate width, background { duration: 200ms; easing: ease-out-back; } }
+    if Look.square: Label { x: 14px; y: 14px; width: parent.width - 28px; horizontal-alignment: center; text: root.line == "" ? "Lyrics" : root.line; font-size: 15px; font-weight: 700; color: Theme.on-secondary-container; }
+    if !Look.square: Label { x: 24px; y: 20px; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; }
+    if !Look.square: Label { x: 24px; y: 44px; width: parent.width - 48px; text: root.line; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
 }
 
 // Pannello che sale dal basso e segue il dito; si chiude toccando fuori o trascinando giù. Il contenuto
 // si scorre, e quando è già in cima il dito porta giù tutta la scheda.
 component Sheet inherits Rectangle {
     in-out property <bool> open;
-    in property <length> tall: root.height * 78%;
+    in property <length> tall: Look.square ? root.height - Look.top - 6px : root.height * 78%;
     in property <string> title;
     // Senza titolo: lo ha già dentro.
     in property <bool> bare;
@@ -197,7 +244,7 @@ component Sheet inherits Rectangle {
     in property <length> peek;
     in property <bool> lifting;
     in property <length> lift;
-    property <length> head: root.bare ? 28px : 64px;
+    property <length> head: root.bare ? (Look.square ? 20px : 28px) : Look.square ? 48px : 64px;
     property <length> trip: max(1px, root.tall - root.peek);
     property <bool> pulled: swipe.axis == 2;
     out property <float> shown: root.pulled ? 1 - clamp(swipe.by-y / root.trip, 0, 1) : root.lifting ? clamp(root.lift / root.trip, 0, 1) : root.open ? 1 : 0;
@@ -225,9 +272,9 @@ component Sheet inherits Rectangle {
                 opacity: root.peek > 0px ? clamp(root.shown * 3 - 0.4, 0, 1) : 1;
                 Rectangle {
                     height: root.head;
-                    Rectangle { y: 10px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(root.pulled ? 90% : 50%); animate width, background { duration: 200ms; easing: ease-out-back; } }
-                    if !root.bare: Heading { x: 20px; y: 24px; text: root.title; }
-                    if root.tool != "": IconButton { x: parent.width - 52px; y: 18px; filled: true; label: root.tool; icon: root.tool-icon; clicked => { root.tool-clicked(); } }
+                    Rectangle { y: Look.square ? 6px : 10px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(root.pulled ? 90% : 50%); animate width, background { duration: 200ms; easing: ease-out-back; } }
+                    if !root.bare: Heading { x: 20px; y: Look.square ? 14px : 24px; text: root.title; }
+                    if root.tool != "": IconButton { x: parent.width - 52px; y: Look.square ? 6px : 18px; filled: true; label: root.tool; icon: root.tool-icon; clicked => { root.tool-clicked(); } }
                 }
                 @children
                 Rectangle { height: max(Look.bottom, Look.keys); }
@@ -246,9 +293,14 @@ export component MobilePlayer inherits Rectangle {
     changed hides => { Nav.risen = root.hides; }
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
     // Col telefono girato la copertina sta a sinistra e il resto a destra.
-    property <bool> wide: root.width > root.height;
+    property <bool> wide: root.width > root.height && !Look.square;
+    // Schermo quadrato: copertina a sinistra, titolo e tasti accanto, comandi sotto a tutta larghezza.
+    property <bool> square: Look.square;
+    property <length> cover: min(hole.height - 14px, root.width * 50%);
+    // I tasti ai lati della striscia del testo, e dove comincia lei.
+    property <length> flank: root.square ? 56px : 10px;
     // La riga del testo finisce a 68: sotto basta il posto della barra di sistema.
-    property <length> strip: root.wide ? 44px + Look.bottom : max(88px, 68px + Look.bottom);
+    property <length> strip: root.square ? 42px + Look.bottom : root.wide ? 44px + Look.bottom : max(88px, 68px + Look.bottom);
     // Toccando il Canvas i comandi si chiudono verso il basso e il titolo scende con loro, come in Meld.
     property <float> full: root.bare ? 0 : 1;
     animate full { duration: 420ms; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -283,9 +335,9 @@ export component MobilePlayer inherits Rectangle {
     Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
 
     page := Rectangle {
-        x: (Bars.side + Look.left) * root.left;
+        x: Bars.start * root.left;
         y: root.way * root.left;
-        width: root.width - (Bars.side * 2 + Look.left + Look.right) * root.left;
+        width: root.width - (Bars.start + Bars.side + Look.right) * root.left;
         height: Bars.mini + (root.height - Bars.mini) * root.shown;
         border-radius: Mini.round * root.left;
         clip: true;
@@ -301,7 +353,7 @@ export component MobilePlayer inherits Rectangle {
         TouchArea { }
         Puller {
             y: 0;
-            height: 64px + Look.top;
+            height: (root.square ? 0px : 64px) + Look.top;
             handle-swipe-down: true;
             dragged => { root.pull(self.by-y); }
             let-go => { root.drop(self.by-y, self.speed); }
@@ -312,8 +364,8 @@ export component MobilePlayer inherits Rectangle {
             padding-top: Look.top;
             // Col Canvas a tutto schermo restano solo copertina, titolo e barra.
             Rectangle {
-                height: root.wide ? 56px : 64px;
-                visible: root.full > 0;
+                height: root.square ? 0px : root.wide ? 56px : 64px;
+                visible: root.full > 0 && !root.square;
                 opacity: root.full;
                 HorizontalLayout {
                     padding: root.wide ? 8px : 12px;
@@ -323,32 +375,59 @@ export component MobilePlayer inherits Rectangle {
                     IconButton { filled: true; label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
                 }
             }
-            if Player.has-video && !root.wide: Rectangle { height: 40px * root.full; opacity: root.full; visible: root.full > 0; HorizontalLayout { alignment: center; ModeSwitch { } } }
-            if Look.line-shown && Look.line-above && !root.bare && Lyrics.synced: SungLine { }
+            if Player.has-video && !root.wide && !root.square: Rectangle { height: 40px * root.full; opacity: root.full; visible: root.full > 0; HorizontalLayout { alignment: center; ModeSwitch { } } }
+            if Look.line-shown && Look.line-above && !root.bare && !root.square && Lyrics.synced: SungLine { }
             hole := Rectangle {
                 vertical-stretch: 1;
-                min-height: root.wide ? 0px : 120px;
+                min-height: root.wide || root.square ? 0px : 120px;
                 slide := CoverSlide {
                     x: root.wide ? Look.left - column.x : 0px;
                     y: root.wide ? Look.top - hole.y : 0px;
-                    width: root.wide ? column.x - Look.left : parent.width;
+                    width: root.wide ? column.x - Look.left : root.square && !root.bare && !Player.canvas-alone ? root.cover + 32px : parent.width;
                     height: root.wide ? root.height - Look.top - root.strip : parent.height;
                     // Il braccio sporge a destra: il vinile è un po' più piccolo della copertina.
-                    size: min(self.height - 16px, self.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
+                    size: root.square ? root.cover : min(self.height - 16px, self.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
                     handle-down: true;
                     pulled(by) => { root.pull(by); }
                     let-go(by, speed) => { root.drop(by, speed); }
                     // Il tocco che ha appena svegliato il player non lo richiude.
                     tapped => { if root.woke { root.woke = false; } else if Player.canvas-on { root.by-itself = false; Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } }
                 }
+                if root.square && root.full > 0: VerticalLayout {
+                    x: Look.left + root.cover + 30px;
+                    width: parent.width - self.x - Look.right - 10px;
+                    opacity: root.full;
+                    padding-top: 6px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        IconButton { filled: true; label: "Chiudi"; icon: @image-url("../assets/icons/down.svg"); clicked => { Nav.expanded = false; } }
+                        if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: "Dispositivi"; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
+                        if root.width >= 440px: IconButton { filled: true; label: "Timer di spegnimento"; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
+                        IconButton { filled: true; label: "Altro"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-player-menu(0px, 0px); } }
+                    }
+                    VerticalLayout {
+                        vertical-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Marquee { text: Player.song.title; size: root.width >= 440px ? 24px : 20px; }
+                        Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 14px; color: Theme.primary; }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        IconButton { filled: true; label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+                        IconButton { filled: true; label: "Condividi"; enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } }
+                        if Player.has-video: IconButton { filled: true; label: "Video"; selected: Player.video-on; icon: @image-url("../assets/icons/video.svg"); clicked => { Player.show-video(!Player.video-on); } }
+                    }
+                }
             }
-            if root.bare && Lyrics.synced: SungLine { }
+            if root.bare && !root.square && Lyrics.synced: SungLine { }
             VerticalLayout {
-                padding-left: 20px; padding-right: 20px;
-                padding-top: 8px;
-                spacing: 12px;
+                padding-left: root.square ? 12px : 20px; padding-right: self.padding-left;
+                padding-top: root.square ? 2px : 8px;
+                spacing: root.square ? 4px : 12px;
                 vertical-stretch: 0;
-                HorizontalLayout {
+                if !root.square || root.bare: HorizontalLayout {
                     if Player.canvas-on: HorizontalLayout { padding-right: 12px; VerticalLayout { alignment: center; SmallCover { width: 56px; height: 56px; } } }
                     VerticalLayout {
                         horizontal-stretch: 1;
@@ -364,16 +443,17 @@ export component MobilePlayer inherits Rectangle {
             }
             Rectangle {
                 height: self.tall * root.full;
-                property <length> tall: root.wide ? 124px : 140px;
+                property <length> tall: root.square ? 64px : root.wide ? 124px : 140px;
                 opacity: root.full;
                 visible: root.full > 0;
                 clip: root.full < 1;
                 VerticalLayout {
                     y: 0; height: parent.tall;
-                    padding-left: 20px; padding-right: 20px; padding-top: 12px;
+                    padding-left: 20px; padding-right: 20px; padding-top: root.square ? 2px : 12px;
                     spacing: 12px;
-                Transport { size: root.wide ? 60px : 76px; side: root.wide ? 48px : 56px; playing: Player.playing; skip(n) => { Player.skip(n); } }
-                HorizontalLayout {
+                    alignment: start;
+                Transport { size: root.square ? 56px : root.wide ? 60px : 76px; side: root.square ? 46px : root.wide ? 48px : 56px; playing: Player.playing; skip(n) => { Player.skip(n); } }
+                if !root.square: HorizontalLayout {
                     alignment: space-between;
                     Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
                     HorizontalLayout {
@@ -385,21 +465,23 @@ export component MobilePlayer inherits Rectangle {
                 }
                 }
             }
-            Rectangle { height: root.wide ? Look.bottom : 32px - 20px * root.full; }
+            Rectangle { height: root.square ? 4px : root.wide ? Look.bottom : 32px - 20px * root.full; }
             if !root.wide: Rectangle { height: root.strip * root.full; }
         }
         LyricsStrip {
-            x: 10px + (root.wide ? Look.left : 0px); y: parent.height - self.height * root.full;
+            x: root.flank + (root.wide ? Look.left : 0px); y: parent.height - self.height * root.full;
             opacity: root.full;
-            width: (root.wide ? column.x - Look.left : parent.width) - 20px; height: root.strip;
+            width: (root.wide ? column.x - Look.left : parent.width) - root.flank * 2; height: root.strip;
             border-top-left-radius: Theme.large;
             border-top-right-radius: Theme.large;
             visible: verses.shown == 0 && root.full > 0;
         }
+        if root.square && root.full > 0: IconButton { x: 10px; y: parent.height - root.strip * root.full; opacity: root.full; filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
+        if root.square && root.full > 0: IconButton { x: parent.width - 50px; y: parent.height - root.strip * root.full; opacity: root.full; filled: true; label: "Coda"; icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
         pull := Puller {
-            x: 0;
+            x: root.square ? root.flank : 0px;
             y: parent.height - self.height;
-            width: root.wide ? column.x : parent.width;
+            width: root.wide ? column.x : parent.width - self.x * 2;
             height: root.strip;
             enabled: !root.bare;
             handle-swipe-up: true;
@@ -427,7 +509,7 @@ export component MobilePlayer inherits Rectangle {
         tool: Look.hide-controls ? "" : "Impostazioni del testo";
         tool-icon: @image-url("../assets/icons/text.svg");
         tool-clicked => { Nav.text-tools = true; }
-        tall: root.height - 24px - Look.top;
+        tall: root.height - (Look.square ? 6px : 24px) - Look.top;
         open <=> Nav.lyrics;
         at-top: words.at-top;
         words := LyricsView { vertical-stretch: 1; size: 0.75; }
@@ -443,7 +525,7 @@ export component MobilePlayer inherits Rectangle {
     Sheet {
         width: 100%; height: 100%;
         title: "Impostazioni del testo";
-        tall: min(root.height - 48px - Look.top, tools.preferred-height + 64px + Look.bottom);
+        tall: min(root.height - (Look.square ? 6px : 48px) - Look.top, tools.preferred-height + 64px + Look.bottom);
         open <=> Nav.text-tools;
         tools := LyricsTools { padding: 16px; padding-top: 0px; done => { Nav.text-tools = false; } all => { Prefs.show("lyrics"); } }
     }
@@ -455,7 +537,7 @@ export component MobileMenu inherits Rectangle {
         width: 100%; height: 100%;
         title: "";
         bare: true;
-        tall: min(root.height - 24px - Look.top, 720px);
+        tall: min(root.height - (Look.square ? 6px : 24px) - Look.top, 720px);
         open <=> Nav.menu;
         at-top: list.content-y > -1px;
         list := ScrollView {
@@ -485,7 +567,7 @@ export component Drawer inherits Rectangle {
             width: root.wide;
             height: root.height;
             face: 48px;
-            head: 84px;
+            head: Look.square ? 62px : 84px;
             top: Look.top;
             bottom: Look.bottom;
             curve: 28px;

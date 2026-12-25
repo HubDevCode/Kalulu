@@ -136,8 +136,8 @@ export component LibraryPage inherits Rectangle {
     // Senza elenco si può sempre tirare.
     property <length> gone;
     out property <bool> at-top: root.count == 0 || root.gone > -1px;
-    property <length> edge: Look.compact ? 12px : 24px;
-    property <int> columns: !Library.grid ? 1 : Look.columns > 0 ? Look.columns : max(2, floor((root.width - root.edge * 2) / (Look.compact ? 170px : 190px)));
+    property <length> edge: Look.square ? 8px : Look.compact ? 12px : 24px;
+    property <int> columns: !Library.grid ? 1 : Look.columns > 0 ? Look.columns : max(2, floor((root.width - root.edge * 2) / (Look.square ? 140px : Look.compact ? 170px : 190px)));
     property <length> cell: (root.width - root.edge * 2) / root.columns;
     property <bool> songs: Library.filter >= 4 && Library.filter <= 6;
     property <int> count: root.songs ? Library.songs.length : Library.items.length;
@@ -150,7 +150,7 @@ export component LibraryPage inherits Rectangle {
         TopBar {
             title: "La tua libreria";
             back: true;
-            IconButton { x: parent.width - 48px; y: 12px + Look.over; label: "Importa"; icon: @image-url("../assets/icons/import.svg"); clicked => { Imports.forget(); Nav.dialog = Dialog.import; } }
+            IconButton { x: parent.width - 48px; y: Look.nudge + Look.over; label: "Importa"; icon: @image-url("../assets/icons/import.svg"); clicked => { Imports.forget(); Nav.dialog = Dialog.import; } }
         }
         // Scelto album o podcast restano solo quelli, come in Meld.
         HorizontalLayout {
@@ -169,8 +169,8 @@ export component LibraryPage inherits Rectangle {
             if Library.filter == 3: ChipRow { options: ["×  Podcast"]; selected: 0; picked(i) => { Library.filter = -1; Library.changed(); } }
         }
         HorizontalLayout {
-            padding: 12px; padding-left: root.edge; padding-right: root.edge;
-            spacing: 12px;
+            padding: Look.square ? 6px : 12px; padding-left: root.edge; padding-right: root.edge;
+            spacing: Look.square ? 8px : 12px;
             sorter := SortButton { opened => { root.choosing = true; } }
             IconButton {
                 label: root.looking ? "Chiudi la ricerca" : "Cerca nella libreria";
@@ -180,7 +180,9 @@ export component LibraryPage inherits Rectangle {
                 clicked => { root.looking = !root.looking; if !root.looking { Library.query = ""; Library.changed(); } }
             }
             Rectangle { horizontal-stretch: 1; }
-            if !root.songs: ViewButtons { }
+            if !root.songs && !Look.square: ViewButtons { }
+            // Uno solo, che passa dall'elenco alla griglia.
+            if !root.songs && Look.square: IconButton { filled: true; label: Library.grid ? "Elenco" : "Griglia"; icon: Library.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); clicked => { Library.grid = !Library.grid; Library.changed(); } }
         }
         if root.looking: HorizontalLayout {
             padding-left: root.edge; padding-right: root.edge; padding-bottom: 10px;
@@ -269,7 +271,7 @@ export component LibraryPage inherits Rectangle {
     // Una playlist nuova, vuota.
     if !root.songs && Library.filter != 1 && Library.filter != 2 && Library.filter != 3: Rectangle {
         x: root.width - self.width - 16px; y: root.height - self.height - 16px - Look.under;
-        width: words.preferred-width; height: 56px;
+        width: Look.square ? 52px : words.preferred-width; height: Look.square ? 52px : 56px;
         border-radius: fab.pressed ? 28px : 16px;
         animate border-radius { duration: Theme.quick; easing: ease-out-back; }
         background: Theme.primary-container.mix(Theme.on-primary-container, fab.has-hover ? 92% : 100%);
@@ -280,14 +282,14 @@ export component LibraryPage inherits Rectangle {
         words := HorizontalLayout {
             padding-left: 16px; padding-right: 20px; spacing: 10px;
             VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/add.svg"); tint: Theme.on-primary-container; } }
-            Label { text: "Nuova playlist"; font-weight: 700; color: Theme.on-primary-container; }
+            if !Look.square: Label { text: "Nuova playlist"; font-weight: 700; color: Theme.on-primary-container; }
         }
         fab := TouchArea { clicked => { root.naming = true; } }
     }
     if root.choosing: TouchArea {
         clicked => { root.choosing = false; }
         Rectangle {
-            x: root.edge; y: 162px + Look.over;
+            x: root.edge; y: (Look.square ? 44px : 162px) + Look.over;
             width: 230px;
             height: options.preferred-height;
             border-radius: 20px;

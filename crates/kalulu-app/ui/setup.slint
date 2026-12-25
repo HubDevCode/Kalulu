@@ -210,29 +210,39 @@ component StepPage inherits Rectangle {
     property <string> kind: step.kind;
     // La figura resta ferma in alto, le scelte scorrono sotto.
     VerticalLayout {
-        spacing: 14px;
-        Label { text: step.title; font-size: Look.compact ? 26px : 32px; font-weight: 700; wrap: word-wrap; }
-        Muted { text: step.text; font-size: 15px; wrap: word-wrap; }
+        spacing: Look.square ? 8px : 14px;
+        Label { text: step.title; font-size: Look.square ? 21px : Look.compact ? 26px : 32px; font-weight: 700; wrap: word-wrap; }
+        Muted { text: step.text; font-size: Look.square ? 13px : 15px; wrap: word-wrap; }
         if root.kind == "rabbit": Rectangle {
             vertical-stretch: 1;
             Rectangle {
-                width: 200px; height: 200px;
-                border-radius: 100px;
+                width: Look.square ? 128px : 200px; height: self.width;
+                border-radius: self.width / 2;
                 clip: true;
                 Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
             }
         }
-        if root.kind == "theme": ThemeSample { song: root.song; }
-        if root.kind == "player" || root.kind == "canvas": HorizontalLayout { alignment: center; PlayerSample { song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; } }
-        if root.kind == "visualizer": Rectangle { height: Look.compact ? 220px : 240px; border-radius: 24px; clip: true; Stage { width: 100%; height: 100%; } }
-        if root.kind == "lyrics": Rectangle { height: 176px; border-radius: 24px; clip: true; background: Theme.container-low; WordsSample { x: 18px; width: parent.width - 36px; height: 100%; } }
-        if root.kind != "rabbit": scroll := ScrollView {
+        // Dove manca l'altezza le figure scorrono con le scelte, e il piccolo player ci sta di fianco.
+        if root.kind == "theme" && !Look.square: ThemeSample { song: root.song; }
+        if (root.kind == "player" || root.kind == "canvas") && !Look.square: HorizontalLayout { alignment: center; PlayerSample { song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; } }
+        if root.kind == "visualizer": Rectangle { height: Look.square ? 90px : Look.compact ? 220px : 240px; border-radius: 24px; clip: true; Stage { width: 100%; height: 100%; } }
+        if root.kind == "lyrics" && !Look.square: Rectangle { height: 176px; border-radius: 24px; clip: true; background: Theme.container-low; WordsSample { x: 18px; width: parent.width - 36px; height: 100%; } }
+        if root.kind != "rabbit": HorizontalLayout {
             vertical-stretch: 1;
+            spacing: 10px;
+            if Look.square && (root.kind == "player" || root.kind == "canvas"): Rectangle {
+                width: 178px * 0.6;
+                PlayerSample { x: (parent.width - self.width) / 2; y: (262px * 0.6 - self.height) / 2; transform-scale: 0.6; song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; }
+            }
+        scroll := ScrollView {
+            horizontal-stretch: 1;
             content-width: self.visible-width;
             VerticalLayout {
                 alignment: start;
                 spacing: 12px;
                 padding-bottom: 12px;
+                if root.kind == "theme" && Look.square: ThemeSample { song: root.song; }
+                if root.kind == "lyrics" && Look.square: Rectangle { height: 130px; border-radius: 24px; clip: true; background: Theme.container-low; WordsSample { x: 18px; width: parent.width - 36px; height: 100%; } }
                 if root.kind == "player": CoverChoice { song: root.song; }
                 if root.kind == "mix": TransitionChoice { }
                 if root.kind == "mix" && Mix.mode == Transition.crossfade: CrossfadeLength { }
@@ -244,6 +254,7 @@ component StepPage inherits Rectangle {
                     if row.kind != SettingKind.choice: SettingRow { setting: row; first: true; last: true; }
                 }
             }
+        }
         }
     }
 }
@@ -262,7 +273,7 @@ export component Setup inherits Rectangle {
     background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
     TouchArea { }
     card := Rectangle {
-        property <length> edge: Look.compact ? 20px : 36px;
+        property <length> edge: Look.square ? 10px : Look.compact ? 20px : 36px;
         width: Look.compact ? root.width : min(760px, root.width - 80px);
         height: Look.compact ? root.height - Look.top - max(Look.bottom, Look.keys) : min(root.height - 48px, 760px);
         y: Look.compact ? Look.top : (root.height - self.height) / 2;
@@ -287,9 +298,9 @@ export component Setup inherits Rectangle {
         }
         for one[i] in Start.steps: cell := Rectangle {
             x: (i - root.at) * parent.width;
-            y: card.edge + 52px;
+            y: card.edge + (Look.square ? 42px : 52px);
             width: parent.width;
-            height: parent.height - self.y - card.edge - 60px;
+            height: parent.height - self.y - card.edge - (Look.square ? 48px : 60px);
             visible: abs(i - root.at) < 0.999;
             if cell.visible: StepPage { x: card.edge; width: parent.width - self.x * 2; height: 100%; step: one; song: root.song; }
         }

@@ -346,7 +346,7 @@ export component Dialogs inherits Rectangle {
     if Look.compact: Rectangle { y: root.height; height: Look.keys > 0px ? 0px : Look.bottom; width: root.width - 20px; background: Theme.container-high; visible: root.shown == 1; }
     card := Rectangle {
         width: Look.compact ? root.width - 20px : min(root.width - 32px, root.sharing && !Poster.fixed ? 940px : root.sharing || Nav.dialog == Dialog.sleep ? 560px : 480px);
-        height: min(root.height - 48px, inside.preferred-height);
+        height: min(root.height - (Look.square ? 6px : 48px), inside.preferred-height);
         y: Look.compact ? root.height - self.height + (1 - root.shown) * (self.height + Look.bottom) : (root.height - self.height) / 2 + (1 - root.shown) * 24px;
         opacity: Look.compact ? 1 : root.shown;
         border-radius: Theme.extra-large;
@@ -361,9 +361,14 @@ export component Dialogs inherits Rectangle {
         handle-swipe-down: self.pressed-position.y < 72px;
         let-go => { if self.speed > self.fling || self.by-y > 120px { root.close(); } }
         Rectangle { visible: Look.compact; y: 10px; width: drag.axis == 2 ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(50%); animate width { duration: 200ms; easing: ease-out-back; } }
+        // Più alto dello schermo, si scorre.
+        Flickable {
+        interactive: Look.compact && self.content-height > self.height + 1px;
+        content-height: inside.preferred-height;
         inside := VerticalLayout {
-            padding: 24px;
-            spacing: 18px;
+            width: 100%;
+            padding: Look.square ? 16px : 24px;
+            spacing: Look.square ? 12px : 18px;
             alignment: start;
             // Il timer ha la sua intestazione, con la luna in mezzo.
             if Nav.dialog != Dialog.sleep: HorizontalLayout {
@@ -378,7 +383,7 @@ export component Dialogs inherits Rectangle {
                 }
                 IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
-            if root.sharing: ShareCard { room: root.height - 170px; words: Nav.dialog == Dialog.verses; }
+            if root.sharing: ShareCard { room: root.height - (Look.square ? 104px : 170px); words: Nav.dialog == Dialog.verses; }
             if Nav.dialog == Dialog.import: ImportDialog { done => { root.close(); } }
             if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }
             if Nav.dialog == Dialog.help: HelpDialog { room: root.height - 160px; }
@@ -435,6 +440,7 @@ export component Dialogs inherits Rectangle {
             if Nav.dialog == Dialog.guest: GuestCard { }
             if Nav.dialog == Dialog.token: TokenCard { }
             if Nav.dialog == Dialog.channels: ChannelsCard { room: root.height - 180px; }
+        }
         }
         }
     }

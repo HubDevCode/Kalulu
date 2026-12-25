@@ -7,7 +7,7 @@ import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
 import { Library, LibraryPage } from "library.slint";
 import { SearchPage, CollectionPage } from "pages.slint";
-import { Bars, MobileBars, MobilePlayer, MobileMenu, Drawer, SungLine } from "mobile.slint";
+import { Rail, Bars, MobileBars, MobilePlayer, MobileMenu, Drawer, SungLine } from "mobile.slint";
 import { Rise, Puller } from "pull.slint";
 import { Mini, MiniKind, MiniBody } from "mini.slint";
 import { MixEditor } from "mixer.slint";
@@ -63,7 +63,7 @@ component DjPage inherits ScrollView {
     content-width: self.visible-width;
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
-        padding-top: Look.compact ? 12px + Look.over : 28px;
+        padding-top: Look.compact ? (Look.square ? 4px : 12px) + Look.over : 28px;
         padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 20px;
         alignment: start;
@@ -455,6 +455,9 @@ export component App inherits Window {
     // Sotto questa larghezza l'app diventa quella del telefono.
     property <bool> compact: root.width < 700px || Look.bottom-bar || (Look.phone && root.height < 500px);
     changed compact => { Look.compact = root.compact; }
+    // Largo e alto quasi uguali, e poco: Titan, Q25, Passport, o mezzo schermo di un telefono normale.
+    property <bool> square: root.compact && root.width < 620px && root.height < root.width * 1.4 && root.height > root.width * 0.72;
+    changed square => { Look.square = root.square; }
     // Le barre del telefono e la tastiera, quando c'è.
     property <length> edge-top: root.safe-area-insets.top;
     // Nascosta la barra di sistema, la pagina non deve saltare in su.
@@ -475,7 +478,7 @@ export component App inherits Window {
     property <length> way: max(1px, root.height - Bars.all);
     property <float> rise: Rise.pulling ? Rise.at : Nav.expanded ? 1 : 0;
     animate rise { duration: Rise.pulling ? 0ms : 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
-    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.over = root.compact ? root.edge-top : 0px; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
+    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.square = root.square; Look.over = root.compact ? root.edge-top : 0px; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
@@ -553,16 +556,16 @@ export component App inherits Window {
     if !root.compact: Sidebar { visible: !root.covered; x: 0; y: 8px; height: root.height - 104px; }
     pane := Rectangle {
         visible: !root.covered;
-        x: root.compact ? Look.left : 264px;
+        x: root.compact ? Look.left + Look.rail : 264px;
         y: 0;
         width: root.width - self.x - (root.compact ? Look.right : root.side-panel ? 352px : 8px);
         height: root.height - self.y - (root.compact ? 0px : 96px);
         border-radius: root.compact ? 0px : Theme.large;
         clip: true;
         background: Theme.surface;
-        if Nav.page == Page.home: Refresher { at-top: home.at-top; top: 64px + Look.over; home := HomePage { width: 100%; height: 100%; } }
+        if Nav.page == Page.home: Refresher { at-top: home.at-top; top: (Look.square ? 0px : 64px) + Look.over; home := HomePage { width: 100%; height: 100%; } }
         if Nav.page == Page.search: SearchPage { width: 100%; height: 100%; }
-        if Nav.page == Page.library: Refresher { at-top: library.at-top; top: 64px + Look.over; library := LibraryPage { width: 100%; height: 100%; } }
+        if Nav.page == Page.library: Refresher { at-top: library.at-top; top: Look.head + Look.over; library := LibraryPage { width: 100%; height: 100%; } }
         if Nav.page == Page.collection && !Podcasts.inside: Refresher { at-top: collection.at-top; collection := CollectionPage { width: 100%; height: 100%; } }
         if Nav.page == Page.collection && Podcasts.inside: Refresher { at-top: podcast.at-top; podcast := PodcastPage { width: 100%; height: 100%; } }
         if Nav.page == Page.dj: DjPage { width: 100%; height: 100%; }
@@ -602,6 +605,7 @@ export component App inherits Window {
         skip(n) => { Player.skip(n); }
         close => { Nav.expanded = false; Nav.text-tools = false; if Nav.full { Nav.set-full(false); } }
     }
+    if root.square: Rail { visible: !root.covered; x: Look.left; y: 0; height: root.height; }
     if root.compact: MobileBars { visible: !root.covered; y: root.height - self.height; rise: root.rise; way: root.way; }
     if root.compact: Drawer { visible: !root.covered; width: 100%; height: 100%; }
     if root.compact: MobilePlayer { visible: root.prefs < 1 && !Rise.sinking; width: 100%; height: 100%; shown: root.rise; way: root.way; }

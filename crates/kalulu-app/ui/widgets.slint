@@ -550,7 +550,7 @@ component Segment inherits Rectangle {
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
-        padding-left: 20px; padding-right: 20px;
+        padding-left: Look.square ? 9px : 20px; padding-right: Look.square ? 9px : 20px;
         Label { text: root.text; font-weight: 600; color: root.ink; }
     }
     touch := TouchArea { clicked => { root.clicked(); } }

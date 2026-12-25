@@ -39,9 +39,9 @@ export global Past {
 export component HistoryPage inherits Rectangle {
     out property <bool> at-top: scroll.content-y > -1px;
     property <bool> wide: root.width >= 700px;
-    property <length> tall: (root.wide ? 300px : 230px) + Look.over;
+    property <length> tall: (root.wide ? 300px : Look.square ? 150px : 230px) + Look.over;
     property <length> scrolled: max(0px, -scroll.content-y);
-    property <float> gone: clamp(root.scrolled / (root.tall - 64px - Look.over), 0, 1);
+    property <float> gone: clamp(root.scrolled / (root.tall - Look.head - Look.over), 0, 1);
     property <bool> sorting;
     background: Theme.surface;
     clip: true;
@@ -92,7 +92,7 @@ export component HistoryPage inherits Rectangle {
             Rectangle {
                 background: Theme.surface;
                 // Senza contare le righe la pagina finirebbe prima dell'ultima.
-                min-height: max(root.height - 64px - Look.over, inside.min-height);
+                min-height: max(root.height - Look.head - Look.over, inside.min-height);
                 inside := VerticalLayout {
                     x: (parent.width - self.width) / 2;
                     width: min(parent.width, 840px);
@@ -177,11 +177,11 @@ export component HistoryPage inherits Rectangle {
         }
     }
     Rectangle {
-        y: 0; height: 64px + Look.over;
+        y: 0; height: Look.head + Look.over;
         opacity: root.scrolled >= root.tall - 80px - Look.over ? 1 : 0;
         animate opacity { duration: 180ms; }
         background: Theme.container;
-        Label { x: 64px; y: Look.over; width: parent.width - 80px; height: 64px; text: "Cronologia"; font-size: 22px; font-weight: 600; }
+        Label { x: 64px; y: Look.over; width: parent.width - 80px; height: Look.head; text: "Cronologia"; font-size: 22px; font-weight: 600; }
     }
-    IconButton { x: 8px; y: 12px + Look.over; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
+    IconButton { x: 8px; y: Look.nudge + Look.over; label: "Indietro"; filled: true; icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
 }

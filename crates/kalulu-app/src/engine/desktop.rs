@@ -57,6 +57,14 @@ fn key_of(text: &str) -> Option<Key> {
     })
 }
 
+/// La lettera con cui comincia una ricerca. Con i modificatori, tranne le maiuscole, è una scorciatoia.
+fn starts_search(ready: bool, key: Key, modifiers: i32) -> Option<char> {
+    match key {
+        Key::Char(c) if ready && modifiers & !4 == 0 && c.is_alphanumeric() => Some(c),
+        _ => None,
+    }
+}
+
 impl Engine {
     fn key(self: &Rc<Self>, text: &str, modifiers: i32, down: bool) -> bool {
         let Some(key) = key_of(text) else { return false };
@@ -77,6 +85,18 @@ impl Engine {
             media_keys: true,
             pairing: self.deck.connect.state().requests.iter().any(|r| r.needs_answer),
         };
+        // Un telefono con la tastiera vera: scrivendo si cerca, da qualunque pagina. Nel player restano le scorciatoie.
+        let free = context.modal == Modal::None && !nav.get_expanded() && !app.global::<crate::Prefs>().get_open() && !app.global::<crate::Show>().get_full();
+        if let Some(first) = starts_search(app.global::<Look>().get_square() && free, key, modifiers) {
+            let catalog = app.global::<Catalog>();
+            catalog.set_typing(true);
+            catalog.set_typed(first.to_string().into());
+            // Uscire e rientrare rifà la pagina, che così prende la tastiera.
+            nav.set_page(Page::Home);
+            nav.invoke_go(Page::Search);
+            catalog.invoke_search(first.to_string().into());
+            return true;
+        }
         let modifiers = Modifiers { ctrl: modifiers & 1 != 0, alt: modifiers & 2 != 0, shift: modifiers & 4 != 0, logo: modifiers & 8 != 0 };
         let found = self.shortcuts.borrow_mut().pressed(key, modifiers, context);
         if let Some(Some(shortcut)) = found {
@@ -219,6 +239,16 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typing_starts_a_search() {
+        assert_eq!(starts_search(true, Key::Char('k'), 0), Some('k'));
+        assert_eq!(starts_search(true, Key::Char('È'), 4), Some('È'));
+        assert_eq!(starts_search(true, Key::Char('k'), 1), None);
+        assert_eq!(starts_search(true, Key::Char('?'), 4), None);
+        assert_eq!(starts_search(true, Key::Space, 0), None);
+        assert_eq!(starts_search(false, Key::Char('k'), 0), None);
+    }
 
     #[test]
     fn keys_from_the_window() {

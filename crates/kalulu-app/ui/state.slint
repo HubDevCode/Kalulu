@@ -168,6 +168,8 @@ export global Mixing {
 
 // Ciò che si sfoglia.
 export global Catalog {
+    // Si è cominciato a scrivere fuori dal campo di ricerca.
+    in-out property <bool> typing;
     in property <[HomeShelf]> shelves;
     // C'è altro da caricare in fondo.
     in property <bool> more-home;

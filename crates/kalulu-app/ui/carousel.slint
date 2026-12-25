@@ -12,7 +12,7 @@ export component SectionTitle inherits HorizontalLayout {
     // 0 niente, 1 apre, 2 suona tutto, 3 casuale.
     in property <int> action;
     callback clicked;
-    height: root.label != "" || root.pictured || !Look.compact ? 60px : 50px;
+    height: Look.square ? (root.label != "" || root.pictured ? 52px : 40px) : root.label != "" || root.pictured || !Look.compact ? 60px : 50px;
     padding-bottom: 6px;
     spacing: 12px;
     if root.pictured: VerticalLayout { alignment: center; ArtistArt { width: 48px; height: 48px; song: root.thumb; } }
@@ -21,7 +21,7 @@ export component SectionTitle inherits HorizontalLayout {
         VerticalLayout {
             alignment: center;
             if root.label != "": Muted { text: root.label; font-size: 12px; }
-            Label { text: root.title; font-size: Look.compact ? 24px : 28px; font-weight: 700; color: Theme.primary; }
+            Label { text: root.title; font-size: Look.square ? 19px : Look.compact ? 24px : 28px; font-weight: 700; color: Theme.primary; }
         }
         if root.action == 1: TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     }
@@ -43,7 +43,7 @@ export component SectionTitle inherits HorizontalLayout {
 export component Carousel inherits Rectangle {
     in property <[Item]> items;
     // La scheda grande che si vorrebbe; quella vera riempie la riga.
-    in property <length> want: Look.compact ? 128px : 164px;
+    in property <length> want: Look.square ? 104px : Look.compact ? 128px : 164px;
     property <length> gap: 5px;
     property <int> count: root.items.length;
     property <length> small: clamp(root.want / 3, 40px, 56px);
@@ -200,7 +200,7 @@ export component SpeedDial inherits Rectangle {
     property <bool> tall: Look.compact;
     property <length> gap: 6px;
     property <int> columns: root.tall ? clamp(floor(root.width / 118px), 3, 6) : ceil((root.items.length + 1) / 3);
-    property <int> rows: !root.tall ? 3 : root.columns >= 6 ? 1 : root.columns >= 4 ? 2 : 3;
+    property <int> rows: !root.tall ? 3 : root.columns >= 6 ? 1 : root.columns >= 4 || Look.square ? 2 : 3;
     property <length> side: root.tall ? (root.width - (root.columns - 1) * root.gap) / root.columns : 140px;
     // Il dado sta in fondo alla prima pagina.
     property <int> dice: min(root.items.length, root.tall ? root.columns * root.rows - 1 : root.rows - 1);

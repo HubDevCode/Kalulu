@@ -12,7 +12,7 @@ import { Muted, Heading, IconButton, SongRow } from "widgets.slint";
 // Le righe di Meld, nel suo ordine (HomeShelfBuilder). Le stesse sul computer e sul telefono.
 export component HomePage inherits Rectangle {
     out property <bool> at-top: page.content-y > -1px;
-    property <length> edge: Look.compact ? 16px : 24px;
+    property <length> edge: Look.square ? 10px : Look.compact ? 16px : 24px;
     property <length> room: min(1400px, root.width) - root.edge * 2;
     background: Theme.surface;
     page := ScrollView {
@@ -21,15 +21,15 @@ export component HomePage inherits Rectangle {
             x: (page.visible-width - self.width) / 2;
             width: min(1400px, page.visible-width);
             padding-left: root.edge; padding-right: root.edge;
-            padding-top: Look.compact ? 72px + Look.over : 24px;
+            padding-top: Look.square ? 6px + Look.over : Look.compact ? 72px + Look.over : 24px;
             padding-bottom: 24px + Look.under;
-            spacing: Look.compact ? 18px : 24px;
+            spacing: Look.square ? 12px : Look.compact ? 18px : 24px;
             alignment: start;
-            // Sul computer il saluto e le icone scelte; sul telefono stanno nella testata.
-            if !Look.compact: HorizontalLayout {
+            // Sul computer e sugli schermi quadrati il saluto e le icone scelte; sul telefono stanno nella testata.
+            if !Look.compact || Look.square: HorizontalLayout {
                 height: 40px;
                 spacing: 6px;
-                Heading { text: Nav.greeting; font-size: 26px; font-weight: 700; horizontal-stretch: 1; }
+                Heading { text: Nav.greeting; font-size: Look.square ? 20px : 26px; font-weight: 700; horizontal-stretch: 1; }
                 for spot in Spots.icons: IconButton { filled: true; label: spot.text; icon: Spots.icon(spot.id); clicked => { Spots.visit(spot.id); } }
             }
             if Catalog.problem != "": Problem { }
@@ -50,7 +50,7 @@ export component HomePage inherits Rectangle {
                 }
                 if shelf.style == 0: SpeedDial { items: shelf.items; }
                 if shelf.style == 1: Carousel { items: shelf.items; }
-                if shelf.style == 2: SongPages { items: shelf.items; rows: shelf.rows; }
+                if shelf.style == 2: SongPages { items: shelf.items; rows: Look.square ? min(3, shelf.rows) : shelf.rows; }
                 if shelf.style == 3: MoodGrid { items: shelf.items; }
                 if shelf.style == 4: VerticalLayout {
                     spacing: 3px;
@@ -68,12 +68,12 @@ export component HomePage inherits Rectangle {
     changed many => { if root.low && Catalog.more-home { Catalog.load-more-home(); } }
 
     // Sul telefono la testata resta ferma mentre la pagina scorre: tutto sta sulla stessa riga.
-    if Look.compact: Rectangle {
+    if Look.compact && !Look.square: Rectangle {
         y: 0;
-        height: 64px + Look.over;
+        height: Look.head + Look.over;
         background: Theme.surface.with-alpha(94%);
         HorizontalLayout {
-            y: Look.over; height: 64px;
+            y: Look.over; height: Look.head;
             padding-left: 8px; padding-right: 8px;
             VerticalLayout { alignment: center; IconButton { label: "Menu"; icon: @image-url("../assets/icons/menu.svg"); clicked => { Nav.drawer = true; } } }
             Rectangle { horizontal-stretch: 1; }
@@ -81,7 +81,7 @@ export component HomePage inherits Rectangle {
         }
         // Al centro dello schermo, con il saluto sotto.
         VerticalLayout {
-            y: Look.over; height: 64px;
+            y: Look.over; height: Look.head;
             x: (root.width - self.width) / 2; width: 118px;
             alignment: center; spacing: 3px;
             Image { height: 20px; image-fit: contain; source: @image-url("../assets/logo.png"); }
