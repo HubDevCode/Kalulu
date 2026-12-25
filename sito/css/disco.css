@@ -141,7 +141,7 @@ html:not(.moto) .etichetta-lib { display: none; }
 .semi-dischi input:checked + span { rotate: none; transform: scale(1.12); }
 
 /* ---------- Scarica e retro della copertina ---------- */
-.sistemi { display: flex; flex-wrap: wrap; gap: 8px 20px; } .sistemi[hidden] { display: none; }
+
 .piede { display: grid; gap: clamp(48px, 6vw, 90px); padding-top: clamp(60px, 7vw, 110px); }
 .retro { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 14px clamp(28px, 5vw, 90px); grid-template-rows: auto 1fr; }
 .retro h2 { font-size: clamp(2rem, 3.6vw, 3.4rem); } .retro p { color: var(--on-surface-variant); }
@@ -155,7 +155,7 @@ html:not(.moto) .etichetta-lib { display: none; }
 .traccia-play:hover svg, .traccia-play:focus-visible svg, .traccia-play.suona svg { opacity: 1; } .traccia-play.suona { border-radius: 22px; }
 .piede-testo { margin-top: 0; }
 
-.scarica h2 { font-size: clamp(2.8rem, 5.6vw, 6.4rem); }
+.scarica h2 { font-size: clamp(min(2.8rem, 12vw), 5.6vw, 6.4rem); }
 
 /* ---------- La prova: tempi, testi e avvisi ---------- */
 .k-riga time { font: 400 calc(12.5 * var(--u))/1 Inter; font-feature-settings: "tnum"; color: var(--on-surface-variant); } .k-riga.suona time { display: none; }

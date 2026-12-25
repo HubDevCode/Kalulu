@@ -54,6 +54,7 @@
 <script defer src="js/musica.js"></script>
 <script defer src="js/giro.js"></script>
 <script defer src="js/natale.js"></script>
+<script defer src="js/scarica.js"></script>
 <script defer src="js/pagina.js"></script>
 <script defer src="js/prova.js"></script>
 <script defer src="js/disco.js"></script>
@@ -433,7 +434,7 @@
     <p class="grande" data-t="dap">Nothing to sign up for, and no usage data sent to us. Your library, history and settings live in a file on your computer.</p>
     <div>
       <p data-t="da1">You connect services one by one, and disconnect them whenever you like. To play music, find lyrics or recognise a song, Kalulu talks to them directly. Listen together rooms go through a server you can change.</p>
-      <p data-t="da2">This page has no cookies, trackers or outside fonts either. Covers, previews and clips come straight from Apple’s and Spotify’s servers, and the download button asks GitHub for the latest version.</p>
+      <p data-t="da2">This page has no cookies, trackers or outside fonts either. Covers, previews and clips come straight from Apple’s and Spotify’s servers, and the download buttons get the latest version’s files from GitHub.</p>
     </div>
     <div>
       <h3 data-t="sl">Free software</h3>
@@ -461,12 +462,14 @@
   <button class="coniglio-grande" type="button" aria-label="Make the rabbit pull a face" data-ta="aria-label:x14"><svg viewBox="-10 -10 680 680" aria-hidden="true"><path class="fondo"/><g><path class="linee"/><path class="pieni"/></g></svg></button>
   <div>
     <h2 id="t-scarica" data-t="sc">Headphones on</h2>
-    <p class="versione" role="status" data-t="scp">Published versions are on GitHub.</p>
+    <p class="versione" role="status" data-t="scp">The files are on GitHub, on the releases page.</p>
     <div class="tasti">
       <a class="tasto pieno grande" id="prendi" href="https://github.com/HubDevCode/Kalulu/releases" rel="noreferrer"><svg><use href="#i-scarica"/></svg><span data-t="scv">See the releases</span></a>
+      <button class="tasto pieno grande" id="riprova" type="button" data-t="scr" hidden>Try again</button>
       <a class="tasto tenue" href="https://github.com/HubDevCode/Kalulu" rel="noreferrer" data-t="scg">Project on GitHub</a>
     </div>
-    <ul class="sistemi" hidden></ul>
+    <h3 class="solo-js" id="t-file" data-t="sct">Every file</h3>
+    <ul class="file solo-js" aria-labelledby="t-file"></ul>
   </div>
 </section>
 </main>

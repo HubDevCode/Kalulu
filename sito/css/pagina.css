@@ -486,9 +486,30 @@ span.k-acceso { background: var(--secondary-container); color: var(--on-secondar
 .coniglio-grande .linee { fill: none; stroke: currentColor; stroke-width: 17; stroke-linecap: round; stroke-linejoin: round; }
 .coniglio-grande:focus-visible { outline-offset: -10px; }
 html:not(.js) .coniglio-grande { background: url("../img/icona.svg") center / contain no-repeat; }
-.scarica > div { display: grid; gap: 26px; }
+.scarica > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
 .scarica h2 { font-size: clamp(2.8rem, 6.6vw, 7.4rem); }
 .versione { max-width: 28em; font-size: 1.25rem; line-height: 1.45; }
+.tasto[hidden] { display: none; }
+.tasto[aria-disabled="true"] { background: var(--high); color: var(--on-surface-variant); cursor: default; }
+.tasto[aria-disabled="true"]:is(:hover, :active) { border-radius: 36px; transform: none; }
+.tasto[aria-disabled="true"] svg { display: none; }
+/* Un file per riga: a sinistra per chi è, a destra quanto pesa. */
+.file { display: grid; gap: 4px; container-type: inline-size; margin-top: -12px; }
+.file a { display: grid; grid-template: "nome quanto icona" "per quanto icona" / minmax(0, 1fr) auto 24px; align-items: center; column-gap: 16px; padding: 12px 22px; border-radius: 12px; background: var(--container); color: var(--on-surface); text-decoration: none; line-height: 1.3; transition: border-radius .3s var(--molla), background-color .2s; }
+.file li:first-child a { border-radius: 28px 28px 12px 12px; }
+.file li:last-child a { border-radius: 12px 12px 28px 28px; }
+.file a[href]:is(:hover, :focus-visible) { background: var(--highest); border-radius: 28px; }
+.file a[href][aria-current="true"] { background: var(--secondary-container); color: var(--on-secondary-container); border-radius: 28px; }
+.file b { grid-area: nome; font-weight: 700; }
+.file span { grid-area: per; font-size: 1rem; }
+.file small { grid-area: quanto; font-size: 1rem; text-align: right; font-feature-settings: "tnum"; }
+.file svg { grid-area: icona; width: 24px; height: 24px; color: var(--primary); }
+.file a:not([href]) { color: var(--on-surface-variant); }
+.file a:not([href]) svg { display: none; } .file a:not([href]) small { grid-column-end: icona; }
+@container (max-width: 480px) {
+  .file a { grid-template: "nome icona" "per icona" "quanto icona" / minmax(0, 1fr) 24px; }
+  .file small { text-align: left; }
+}
 
 .piede { padding: 40px var(--lato) 130px; background: var(--low); }
 .scrittona { width: 100%; height: auto; color: var(--primary); }
@@ -604,7 +625,7 @@ html:not(.moto) .solo-moto { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition-duration: .01ms !important; animation: none !important; }
 }
-@media (forced-colors: active) { .tasto, .mini, .testata, .gruppo span { border: 1px solid; } }
+@media (forced-colors: active) { .tasto, .file a, .mini, .testata, .gruppo span { border: 1px solid; } }
 @media (max-width: 899px) {
   html:not(.moto) .apertura { min-height: 100svh; margin: 0 calc(-1 * var(--lato)); padding-top: max(38svh, 230px); padding-inline: var(--lato); max-width: none; }
   html:not(.js) .apertura { background: linear-gradient(transparent 41svh, #3a141f 41svh); }

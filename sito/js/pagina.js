@@ -601,36 +601,53 @@ function coniglioGrande() {
 }
 
 /* ---------- Scaricamento ---------- */
+const FILE = Object.keys(KALULU.file);
 function scaricamento() {
-  const tasto = $("#prendi"), scritta = $("span", tasto), detto = $(".versione");
-  let dire = null; document.addEventListener("lingua", () => dire?.());
-  const sistema = /Android/i.test(navigator.userAgent) ? "android" : /Windows/i.test(navigator.userAgent) ? "windows" : /Linux|X11/i.test(navigator.userAgent) ? "linux" : "";
-  const NOMI = { linux: "Linux", windows: "Windows", android: "Android" }, elenco = $(".sistemi");
-  tasto.href = `https://github.com/${KALULU.repo}/releases`;
-  const una = new IntersectionObserver(async (v) => {
-    if (!v.some((x) => x.isIntersecting)) return;
-    una.disconnect();
-    try {
-      const r = await fetch(`https://api.github.com/repos/${KALULU.repo}/releases/latest`, { signal: AbortSignal.timeout(8000), referrerPolicy: "no-referrer" });
-      if (!r.ok) return;
-      const { tag_name: tag, assets = [] } = await r.json(), numero = String(tag).replace(/^v/, "");
-      if (tag !== KALULU.nuova && KALULU.precedenti.test(tag)) {
-        dire = () => { detto.textContent = T("j.vecchia", { n: numero }); scritta.textContent = T("j.versioni"); };
-        return dire();
-      }
-      const trova = (s) => assets.find((a) => a.name.endsWith(KALULU.file[s]) && a.browser_download_url.startsWith(`https://github.com/${KALULU.repo}/`));
-      const file = sistema && trova(sistema), mio = !!file;
-      // Gli altri sistemi si elencano solo se il loro file esiste davvero.
-      const altri = Object.keys(NOMI).filter((s) => s !== sistema && trova(s));
-      elenco.replaceChildren(...altri.map((s) => { const l = document.createElement("li"), a = document.createElement("a"); a.href = trova(s).browser_download_url; a.rel = "noreferrer"; a.textContent = NOMI[s]; l.append(a); return l; })); elenco.hidden = !altri.length;
-      if (mio) tasto.href = file.browser_download_url;
-      dire = () => {
-        detto.textContent = mio ? T("j.versione", { n: numero, m: round(file.size / 1048576) }) : T("j.scegli", { n: numero });
-        scritta.textContent = mio ? T("j.prendi", { n: numero }) : T("j.file");
-      };
-      dire();
-    } catch { /* Resta il collegamento alle versioni. */ }
-  }, { rootMargin: "600px" });
+  const tasto = $("#prendi"), scritta = $("span", tasto), detto = $(".versione"), riprova = $("#riprova"), elenco = $(".file");
+  let mio = null, uscita = null, stato = "cerca", preso = "";
+  const peso = (voce) => T("f.peso", { t: T(`f.${voce}.t`), m: uscita.file[voce].mega });
+  /** Collega un pulsante al suo file, o lo spegne: senza indirizzo non si può premere. */
+  const collega = (a, voce) => {
+    const file = uscita?.file[voce];
+    if (file) { a.href = file.indirizzo; a.removeAttribute("aria-disabled"); a.removeAttribute("role"); } else { a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); a.setAttribute("role", "link"); }
+    a.onclick = file ? () => { preso = voce; dire(); } : null;
+  };
+  const righe = FILE.map((voce) => {
+    const riga = document.createElement("li"), a = document.createElement("a"), icona = $("svg", tasto).cloneNode(true);
+    a.rel = "noreferrer"; a.append(...["b", "span", "small"].map((t) => document.createElement(t)), icona); riga.append(a); elenco.append(riga);
+    return { voce, a };
+  });
+  function dire() {
+    for (const { voce, a } of righe) {
+      const [nome, per, quanto] = a.children;
+      collega(a, voce); a.setAttribute("aria-current", mio?.file === voce);
+      nome.textContent = T(`f.${voce}`); per.textContent = T(`f.${voce}.p`);
+      quanto.textContent = uscita?.file[voce] ? peso(voce) : stato === "pronta" ? T("j.manca") : "";
+    }
+    const voce = mio?.file, c_e = voce && uscita?.file[voce], sistema = voce && T(`f.${voce.split("-")[0]}`);
+    riprova.hidden = stato !== "rete"; tasto.hidden = stato === "rete" || (mio && !voce);
+    collega(tasto, voce);
+    scritta.textContent = voce ? T(c_e || stato === "cerca" ? "j.prendi" : "j.presto", { s: sistema }) : T("scarica");
+    const frasi = [];
+    if (preso) frasi.push(T("j.partito"), T(`j.dopo.${preso.split("-")[0]}`));
+    else {
+      if (mio?.caso) frasi.push(T(`j.${mio.caso}`));
+      if (stato === "cerca") frasi.push(T("j.cerca"));
+      else if (stato === "rete") frasi.push(T("j.rete"));
+      else if (uscita.prima) frasi.push(T("j.vecchia"), uscita.numero && T("j.prima", { n: uscita.numero }));
+      else frasi.push(c_e ? T("j.versione", { n: uscita.numero, f: peso(voce) }) : voce ? T("j.senza", { n: uscita.numero, s: sistema }) : T("j.scegli", { n: uscita.numero }));
+    }
+    detto.textContent = frasi.filter(Boolean).join(" ");
+  }
+  async function cerca() {
+    stato = "cerca"; dire();
+    mio ??= await KALULU.sistema();
+    try { uscita = await KALULU.ultima(); stato = "pronta"; } catch { stato = "rete"; }
+    dire();
+  }
+  riprova.onclick = async () => { await cerca(); (riprova.hidden && !tasto.hidden ? tasto : riprova).focus(); };
+  document.addEventListener("lingua", dire); dire();
+  const una = new IntersectionObserver((v) => { if (v.some((x) => x.isIntersecting)) { una.disconnect(); cerca(); } }, { rootMargin: "600px" });
   una.observe($("#scarica"));
 }
 
