@@ -5,42 +5,69 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Ascolta su Kalulu</title>
-<link rel="icon" href="coniglio.png">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="../img/icona.svg" type="image/svg+xml">
+<script src="../js/config.js"></script>
+<script src="../js/scarica.js"></script>
+<script>
+  // La stagione vale anche qui: la decide config.js, poi la scelta fatta nel sito.
+  (() => { let festa = null; try { festa = localStorage.getItem("natale"); } catch {} if (window.KALULU?.festa() && festa !== "no") document.documentElement.classList.add("natale"); })();
+</script>
 <style>
-  :root { color-scheme: dark; --bg: #131217; --card: #201f26; --ink: #e8e2f0; --soft: #b9aecb; --main: #a78bfa; --on: #1f0f4d; }
+  @font-face { font-family: "Google Sans Flex"; src: url("../font/google-sans-flex.woff2") format("woff2"); font-weight: 400 900; font-stretch: 80% 140%; font-display: swap; }
+  :root { color-scheme: dark; --bg: #16102a; --alto: #3a2380; --ink: #f3edff; --soft: #c9bdea; --main: #b8a4ff; --on: #25105f; --piano: #ffffff1c; --solco: #37343f; }
+  @media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #faf7ff; --alto: #d9ccff; --ink: #231a3b; --soft: #594d78; --main: #5b38d6; --on: #fff; --piano: #5b38d61f; } }
+  .natale { --alto: #8d1420; --bg: #210a10; --soft: #f0c3c6; --main: #ff9d92; --on: #55060c; }
+  @media (prefers-color-scheme: light) { .natale { --alto: #ffc9c6; --bg: #fff8f6; --soft: #6d4142; --main: #ab222b; --on: #fff; --piano: #ab222b1f; } }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--bg); color: var(--ink); font: 16px/1.5 Inter, system-ui, sans-serif; }
-  main { width: min(420px, 100%); padding: 32px 24px; border-radius: 28px; background: var(--card); text-align: center; }
-  img { width: 96px; height: 96px; object-fit: contain; border-radius: 24px; }
-  h1 { margin: 12px 0 4px; font-size: 26px; line-height: 1.2; }
-  p { margin: 0 0 20px; color: var(--soft); }
-  a, button { display: block; width: 100%; min-height: 48px; margin-top: 10px; padding: 12px 20px; border: 0; border-radius: 24px; background: #35323f; color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  body { margin: 0; min-height: 100dvh; display: grid; grid-template-rows: minmax(150px, 1fr) auto; justify-items: center; gap: clamp(24px, 5vh, 56px); padding: 0 24px max(40px, 6vh); overflow-x: hidden; background: linear-gradient(var(--alto), var(--bg) 62%) fixed; color: var(--ink); font: 18px/1.5 "Google Sans Flex", system-ui, sans-serif; }
+  /* Mezzo disco che scende dal bordo di sopra, col coniglio sull'etichetta. */
+  .disco { align-self: end; position: relative; width: min(74vw, 46vh, 420px); aspect-ratio: 1; margin-top: -9vh; }
+  .disco i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 20deg, #fff0 0 6%, #ffffff30 11%, #fff0 17% 52%, #ffffff30 60%, #fff0 67%), repeating-radial-gradient(circle, #0d0c10 0 1.1%, var(--solco) 1.2% 1.45%); box-shadow: 0 30px 80px -24px #000; }
+  .disco img { position: absolute; inset: 30%; width: 40%; height: 40%; animation: gira 6s linear infinite; }
+  .fermo .disco img { animation-play-state: paused; }
+  @keyframes gira { to { rotate: 360deg; } }
+  main { width: min(27rem, 100%); }
+  h1 { margin: 0 0 10px; font-size: clamp(2.3rem, 11vw, 3.4rem); font-weight: 800; font-stretch: 118%; line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
+  p { margin: 0 0 26px; color: var(--soft); min-height: 3em; text-wrap: pretty; }
+  a, button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; margin-top: 10px; padding: 12px 24px; border: 0; border-radius: 28px; background: var(--piano); color: var(--ink); font: inherit; font-weight: 650; text-align: center; text-decoration: none; cursor: pointer; transition: border-radius .3s cubic-bezier(.34, 1.46, .5, 1); }
+  a:hover, button:hover { border-radius: 18px; } a:active, button:active { border-radius: 12px; }
   .main { background: var(--main); color: var(--on); }
-  a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
   [hidden] { display: none; }
+  /* Qualche fiocco, che cade da solo e non pesa. */
+  .fiocchi { display: none; } .natale .fiocchi { display: block; position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  .fiocchi b { position: absolute; top: -12px; left: var(--x); width: var(--l); height: var(--l); border-radius: 50%; background: #fff; opacity: .7; animation: cade var(--t) var(--r) linear infinite; }
+  @media (prefers-color-scheme: light) { .fiocchi b { background: #9fb4d8; } }
+  @keyframes cade { to { transform: translate(var(--v), 104vh); } }
+  @media (max-height: 560px) { body { grid-template-rows: auto auto; } .disco { width: 200px; margin-top: -80px; } p { min-height: 0; } }
+  @media (prefers-reduced-motion: reduce) { .disco img, .fiocchi b { animation: none; } .natale .fiocchi { display: none; } }
 </style>
 </head>
 <body>
+<div class="disco" aria-hidden="true"><i></i><img src="../img/icona.svg" alt=""></div>
+<div class="fiocchi" aria-hidden="true"></div>
 <main>
-  <img src="coniglio.png" alt="">
   <h1 id="title">Apro Kalulu…</h1>
   <p id="note" role="status">Se il browser lo chiede, consenti di aprire Kalulu.</p>
   <a class="main" id="open" hidden>Apri in Kalulu</a>
   <button id="stop" hidden>Annulla lo scaricamento</button>
-  <a id="get" href="https://github.com/HubDevCode/Kalulu/releases/latest">Scarica Kalulu</a>
+  <a id="get" href="../#scarica">Scarica Kalulu</a>
   <a id="youtube" href="https://music.youtube.com/" rel="noreferrer">Ascolta su YouTube Music</a>
 </main>
 <noscript>Per aprire Kalulu serve JavaScript.</noscript>
 <script>
-const REPO = "HubDevCode/Kalulu";
+if (document.documentElement.classList.contains("natale")) {
+  document.querySelector(".disco img").src = "../img/icona-natale.svg";
+  for (let i = 0; i < 16; i++) { const f = document.createElement("b"), c = (n) => (i * n) % 1; f.style.cssText = `--x:${(c(0.618) * 100).toFixed(0)}%;--l:${3 + (i % 4) * 1.5}px;--t:${11 + (i % 5) * 2.6}s;--r:-${(c(0.37) * 20).toFixed(1)}s;--v:${(i % 7) * 9 - 27}px`; document.querySelector(".fiocchi").append(f); }
+}
 const byId = (id) => document.getElementById(id);
 const say = (title, note) => { byId("title").textContent = title; byId("note").textContent = note; };
+// Il disco gira finché c'è qualcosa in corso.
+const riposa = () => document.body.classList.add("fermo");
 // Dall'indirizzo si prende solo un codice di brano: niente altro finisce nella pagina.
 const asked = new URLSearchParams(location.search).get("v") || "";
 const song = /^[\w-]{11}$/.test(asked) ? asked : "";
-const agent = navigator.userAgent;
-const phone = /Android|iPhone|iPad|iPod/i.test(agent);
-const system = phone ? "" : /Windows/i.test(agent) ? ".exe" : /Linux|X11/i.test(agent) ? ".AppImage" : "";
 let timer = 0, left = false;
 
 if (song) byId("youtube").href = "https://music.youtube.com/watch?v=" + song;
@@ -50,28 +77,25 @@ function gone() {
   left = true;
   clearInterval(timer);
   byId("stop").hidden = true;
-  say("Kalulu è aperto", "Puoi chiudere questa pagina.");
+  riposa(); say("Kalulu è aperto", "Puoi chiudere questa pagina.");
 }
 addEventListener("blur", gone);
 document.addEventListener("visibilitychange", () => { if (document.hidden) gone(); });
 
-async function latest() {
-  const answer = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
-  if (!answer.ok) throw new Error(answer.status);
-  const release = await answer.json();
-  const file = release.assets.find((a) => a.name.endsWith(system));
-  if (!file) throw new Error("manca il file");
-  return { version: release.tag_name, address: file.browser_download_url };
-}
+const DOPO = { linux: "Rendi eseguibile il file scaricato e aprilo.", windows: "Apri il file scaricato per installare Kalulu." };
 
-async function install() {
-  let file;
-  try { file = await latest(); } catch { say("Kalulu non si è aperto", "Se non è installato, scarica l'ultima versione da GitHub."); return; }
+async function install(own) {
+  let latest;
+  try { latest = await KALULU.ultima(); } catch { if (!left) say("Kalulu non si è aperto", "Se non è installato, scaricalo dal sito."); return; }
   if (left) return;
-  byId("get").href = file.address;
-  byId("get").textContent = `Scarica Kalulu ${file.version}`;
+  const file = latest.file[own];
+  if (!file) { say("Kalulu non si è aperto", "La versione nuova non è ancora uscita: quando c’è, si scarica dal sito."); return; }
+  byId("get").href = file.indirizzo;
+  byId("get").textContent = `Scarica Kalulu ${latest.numero} (${file.mega} MB)`;
+  // Su un telefono possono essere dati a pagamento: lo scaricamento parte solo se lo si chiede.
+  if (!DOPO[own]) { say("Kalulu non si è aperto", "Se non è installato, scaricalo da qui."); return; }
   let seconds = 5;
-  const count = () => say("Kalulu non si è aperto", `Se non è installato, tra ${seconds} secondi parte lo scaricamento dell'ultima versione.`);
+  const count = () => say("Kalulu non si è aperto", `Se non è installato, tra ${seconds} secondi parte lo scaricamento.`);
   count();
   byId("stop").hidden = false;
   timer = setInterval(() => {
@@ -79,23 +103,27 @@ async function install() {
     clearInterval(timer);
     byId("stop").hidden = true;
     removeEventListener("blur", gone);
-    say("Scaricamento avviato", system === ".exe" ? "Apri il file scaricato per installare Kalulu." : "Rendi eseguibile il file scaricato e aprilo.");
-    location.href = file.address;
+    say("Scaricamento avviato", DOPO[own]);
+    location.href = file.indirizzo;
   }, 1000);
 }
 byId("stop").onclick = () => { clearInterval(timer); byId("stop").hidden = true; say("Kalulu non si è aperto", "Scegli come continuare."); };
 
 if (!song) {
-  say("Kalulu", "Un lettore musicale per il computer.");
-} else if (!system) {
-  byId("get").hidden = phone;
-  say("Kalulu è per computer", "Da qui puoi ascoltare il brano su YouTube Music.");
-} else {
+  riposa();
+  say("Kalulu", "Un lettore musicale per computer e telefoni Android.");
+} else KALULU.sistema().then(({ file: own }) => {
+  if (!own) {
+    riposa();
+    byId("get").hidden = true;
+    say("Qui Kalulu non c’è", "Su questo dispositivo puoi ascoltare il brano su YouTube Music.");
+    return;
+  }
   byId("open").href = "kalulu://watch?v=" + song;
   byId("open").hidden = false;
   setTimeout(() => { location.href = byId("open").href; }, 150);
-  setTimeout(() => { if (!left) install(); }, 3000);
-}
+  setTimeout(() => { if (!left) install(own); }, 3000);
+});
 </script>
 </body>
 </html>

@@ -1,0 +1,44 @@
+/* Il vestito di Natale. Vale solo quando su <html> c'è la classe "natale", che mette config.js e che il fiocco in alto accende e spegne.
+   Per toglierlo per sempre: stagione "" in js/config.js. */
+
+html:not(.ha-natale) .festa { display: none; }
+.festa[aria-pressed="true"] { color: var(--primary); }
+.festa svg { transition: rotate .6s var(--molla); }
+.festa[aria-pressed="true"] svg { rotate: 60deg; }
+.festa[aria-pressed="false"] { opacity: .75; }
+
+/* La neve: sopra alla pagina, sotto a testata e mini player, e non prende mai i clic. */
+.neve { position: fixed; z-index: 18; inset: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; }
+.posata { position: absolute; z-index: 1; left: 0; max-width: none; pointer-events: none; }
+.natale .mini { overflow: visible; }
+.soglia { position: fixed; z-index: 18; left: 0; bottom: 0; width: 100%; height: 0; pointer-events: none; }
+html:not(.natale) :is(.luminarie, .neve, .posata) { display: none; }
+
+/* Il filo di luci appeso alla testata */
+.luminarie { position: fixed; z-index: 19; left: 12px; top: 60px; width: calc(100% - 24px); height: 62px; max-width: none; pointer-events: none; overflow: visible; transition: opacity .6s, transform .8s var(--calma); }
+.attesa .luminarie { opacity: 0; transform: translateY(-40px); }
+.luminarie .filo { fill: none; stroke: #1f3b2c; stroke-width: 2; }
+.luminarie .attacco { fill: #1f3b2c; }
+.luminarie g { --accesa: .8; color: var(--l); }
+.luminarie .bulbo { fill: color-mix(in srgb, currentColor calc(var(--accesa) * 100%), #2a2224); }
+.luminarie .alone { opacity: var(--accesa); }
+.luminarie .riflesso { fill: #fff; opacity: .7; }
+/* Senza musica si accendono a turno, a scatti come le luci vere: natale.js cambia il numero una volta al secondo, e non c'è niente da ridipingere nel mezzo. */
+.luminarie[data-turno="0"] [data-i="0"], .luminarie[data-turno="1"] [data-i="1"], .luminarie[data-turno="2"] [data-i="2"], .luminarie[data-turno="3"] [data-i="3"], .luminarie[data-turno="4"] [data-i="4"] { opacity: .4; }
+
+/* Il coniglio col cappello */
+.cappello { display: none; }
+.natale .cappello { display: inline; }
+.muso { overflow: visible; }
+
+/* Il lato B è un vinile rosso, come le edizioni di Natale; l'etichetta resta quella vera. */
+.natale .faccia-b > i { background: conic-gradient(from 20deg, #fff0 0 6%, #ffffff3d 11%, #fff0 17% 52%, #ffffff3d 60%, #fff0 67%), repeating-radial-gradient(circle, #a3141f 0 1.1%, #8a0f19 1.2% 1.5%); box-shadow: 0 0 0 2px #6d0a12, 0 40px 90px -30px #000; }
+/* Nelle domande il più è un fiocco. */
+.natale .risposte summary::after { background: var(--on-secondary-container); clip-path: none; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.500v19M3.800 7.250l16.400 9.500M20.200 7.250l-16.400 9.500M9.300 4.300 12 6.700l2.700-2.400M9.300 19.700 12 17.300l2.700 2.400M3.600 11.100l3.500-1.100-.8-3.600M20.400 12.900l-3.500 1.100.8 3.600M20.400 11.100l-3.500-1.100.8-3.600M3.600 12.900l3.500 1.100-.8 3.600'/%3E%3C/svg%3E") center / 28px no-repeat; }
+.natale .risposte details[open] summary::after { clip-path: none; rotate: 90deg; }
+/* La cassa è incartata: un nastro per lato, col colore del disco davanti. */
+.natale .legno::before, .natale .legno::after { left: auto; right: auto; width: 7%; background: linear-gradient(90deg, #0002, transparent 30% 70%, #0002), #f3ead9; border-radius: 0; }
+.natale .legno::before { left: 9%; } .natale .legno::after { right: 9%; }
+@media (max-width: 899px) { .luminarie { height: 50px; } }
+@media (max-width: 460px) { .ha-natale .testata .scritta { display: none; } }
+@media (prefers-reduced-motion: reduce) { .festa svg { transition: none; } }

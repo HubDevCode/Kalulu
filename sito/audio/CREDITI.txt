@@ -1,0 +1,20 @@
+Musica conservata nel sito / Music stored in this site
+Due registrazioni di pubblico dominio, coi testi sincronizzati. / Two public-domain recordings, with timed lyrics.
+
+caruso.mp3   Enrico Caruso, "La donna è mobile" (Rigoletto), 1908 ca.
+             Musica di Giuseppe Verdi (1813-1901), parole di Francesco Maria Piave (1810-1876)
+             https://commons.wikimedia.org/wiki/File:La_Donna_E_Mobile_Rigoletto.ogg
+
+stille.mp3   Ernestine Schumann-Heink, "Stille Nacht, heilige Nacht", Victor 88138, 1911
+             Musica di Franz Xaver Gruber (1787-1863), parole di Joseph Mohr (1792-1848)
+             Prime strofe, ripulite dal fruscio / first verses, hiss reduced
+             https://archive.org/details/78_stille-nacht-heilige-nacht-silent-night-holy-night_ernestine-schumann-heink-vic_gbia0290545a
+
+Brani famosi / Famous songs
+Non sono in questa cartella: mentre si guarda la pagina, il browser carica le anteprime ufficiali di 30 secondi
+da Apple Music. L'elenco completo, coi collegamenti ai brani interi, è in fondo alla pagina e in ../js/famosi.js.
+They are not stored here: the browser streams Apple Music's official 30-second previews while you are on the page.
+The full list, with links to the whole songs, is at the bottom of the page and in ../js/famosi.js.
+
+Gli artisti e le case discografiche non sono legati a Kalulu e non lo approvano.
+The artists and labels are not connected to Kalulu and do not endorse it.

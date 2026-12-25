@@ -1,0 +1,17 @@
+Immagini conservate nel sito / Pictures stored in this site
+
+caruso.webp   Enrico Caruso, 1910, Laveccha Studio, Chicago. Pubblico dominio / public domain
+              https://commons.wikimedia.org/wiki/File:Enrico_Caruso_tenor.jpg
+stille.webp   Ernestine Schumann-Heink, 1916, Moffett. Pubblico dominio / public domain
+              https://commons.wikimedia.org/wiki/File:Ernestine_Schumann-Heink_1916.jpg
+
+app-*.webp, en/app-*.webp   Schermate di Kalulu, disegnate dall'interfaccia vera dell'app. Le copertine che si vedono
+              dentro appartengono ai loro artisti e alle case discografiche.
+              Kalulu's own interface. The covers shown inside belong to their artists and labels.
+scena.webp, anteprima.jpg, icona*   Disegni di Kalulu / Kalulu's own artwork
+
+Copertine, Canvas e videoclip dei brani famosi / Covers, Canvas loops and music videos of the famous songs
+Non sono in questa cartella: si caricano dagli indirizzi ufficiali di Apple Music e Spotify mentre si guarda la pagina.
+Gli indirizzi sono in ../js/famosi.js. Appartengono ai loro artisti e alle case discografiche, che non sono legati a Kalulu.
+They are not stored here: they stream from Apple Music's and Spotify's official addresses, listed in ../js/famosi.js.
+They belong to their artists and labels, who are not connected to Kalulu.
