@@ -204,8 +204,12 @@ fn every_setting_does_what_it_says() {
     assert!(look.get_badge().to_rgba8().unwrap().as_bytes() != badge.as_bytes(), "l'icona non cambia");
     stage.rest(500);
     let data = std::path::PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
-    assert!(data.join("kalulu/icona.png").is_file());
-    assert!(std::fs::read_to_string(data.join("applications/kalulu-link.desktop")).unwrap().contains("Icon="));
+    if cfg!(windows) {
+        assert!(data.join("kalulu/icona.ico").is_file());
+    } else {
+        assert!(data.join("kalulu/icona.png").is_file());
+        assert!(std::fs::read_to_string(data.join("applications/kalulu-link.desktop")).unwrap().contains("Icon="));
+    }
     prefs.invoke_picked("app-icon".into(), 0);
     prefs.invoke_show("fonts".into());
     prefs.invoke_back();
