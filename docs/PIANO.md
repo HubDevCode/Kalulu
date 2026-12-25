@@ -92,7 +92,7 @@ Ciò che era nato sul telefono e adesso c'è anche nella finestra grande (`tests
 - «Icona di sistema» (`tray_icon`, accesa) e «Quando chiudi la finestra» (`tray`): «Chiudi Kalulu», che è il valore di partenza, o «Resta accanto all'orologio». Chi ha solo il vecchio `tray` ritrova lo stesso comportamento: diceva tutte e due le cose
 - Kalulu resta aperto solo se c'è l'icona e qualcuno la mostra. Se la barra sparisce per più di 10 secondi la finestra torna; se si riavvia prima, no
 - Clic: mostra la finestra, o la nasconde se è già davanti. Su Linux una finestra coperta non può passare davanti da sola: si richiude e si riapre
-- Provato su Linux con KWin senza schermo e un finto ospite delle icone: registrazione anche se la barra arriva dopo, menu, clic, doppio clic, barra che si riavvia o sparisce, secondo avvio, link, MPRIS, avviso, uscita. Nascosto e in ascolto usa l'1-2% del processore invece del 37%
+- Provato su Linux con KWin senza schermo e un ospite delle icone fatto apposta, più Quickshell vero per l'icona: registrazione anche se la barra arriva dopo, menu, clic, doppio clic, barra che si riavvia o sparisce, secondo avvio, link, MPRIS, avviso, uscita. Nascosto e in ascolto usa l'1-2% del processore invece del 37%
 - Slint (`vendor/i-slint-core/items/system_tray`) è ritoccato: icona a più misure, attesa della barra che parte dopo, nome proprio
 
 Restano solo del telefono: vibrazione, sensori, «Mi piace» nella notifica, fermarsi quando si toglie dalle app recenti.
