@@ -28,7 +28,7 @@ pub struct Lettering {
     glyphs: RefCell<HashMap<char, Glyph>>,
 }
 
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().filter(|c| !c.is_control()) {
         match c {
@@ -142,6 +142,10 @@ impl Lettering {
         glyph
     }
 
+    pub fn fonts(&self) -> Arc<fontdb::Database> {
+        self.fonts.clone()
+    }
+
     /// Larghezza di una scritta col carattere pieno, alto 1.
     pub fn width(&self, text: &str) -> f32 {
         text.chars().map(|c| self.glyph(c).advance).sum()
@@ -206,7 +210,8 @@ impl Lettering {
         }
     }
 
-    fn style(&self) -> String {
+    /// I caratteri da scrivere in `font-family`.
+    pub fn style(&self) -> String {
         if self.family.is_empty() { "'Google Sans', Roboto, Inter, 'Noto Sans', sans-serif".into() } else { format!("'{}', 'Noto Sans', sans-serif", escape(&self.family)) }
     }
 

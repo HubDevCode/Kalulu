@@ -11,6 +11,7 @@ pub mod mpris;
 pub mod output;
 pub mod player;
 pub mod queue;
+pub mod record;
 pub mod recovery;
 pub mod silence;
 pub mod sleep;

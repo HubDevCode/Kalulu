@@ -2,6 +2,7 @@
 //! Quelle a stella e a petali vengono dai numeri di `MaterialShapes.kt`.
 
 use std::f32::consts::{PI, TAU};
+use std::fmt::Write;
 
 /// Quanti raggi tiene una sagoma.
 pub const RAYS: usize = 128;
@@ -116,6 +117,16 @@ impl Outline {
         let i = i % RAYS;
         let (s, c) = (i as f32 / RAYS as f32 * TAU).sin_cos();
         (c * self.0[i], s * self.0[i])
+    }
+
+    /// La sagoma come tracciato SVG, per le immagini.
+    pub fn svg(&self, x: f32, y: f32, r: f32) -> String {
+        let mut path = String::new();
+        for i in 0..RAYS {
+            let (px, py) = self.point(i);
+            let _ = write!(path, "{} {:.1} {:.1} ", if i == 0 { 'M' } else { 'L' }, x + px * r, y + py * r);
+        }
+        path + "Z"
     }
 
     /// Il raggio in una direzione qualunque.

@@ -2945,6 +2945,7 @@ dependencies = [
  "kalulu-player",
  "kalulu-remote",
  "kalulu-services",
+ "kalulu-share",
  "kalulu-spotify",
  "kalulu-stems",
  "kalulu-together",
@@ -2964,7 +2965,6 @@ dependencies = [
  "sha2",
  "slint",
  "slint-build",
- "ttf-parser",
  "ureq",
 ]
 
@@ -3198,6 +3198,21 @@ dependencies = [
  "thiserror 2.0.24",
  "tungstenite",
  "ureq",
+]
+
+[[package]]
+name = "kalulu-share"
+version = "3.0.0"
+dependencies = [
+ "image",
+ "kalulu-player",
+ "kalulu-wrapped",
+ "qrcode",
+ "resvg",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

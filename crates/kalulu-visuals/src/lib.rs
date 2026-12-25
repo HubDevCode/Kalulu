@@ -438,6 +438,16 @@ impl Visuals {
         )
     }
 
+    /// Il filmato da far girare dietro a un brano qualunque, già scaricato: il Canvas, o la copertina animata.
+    pub fn backdrop_of(&self, song: &Song) -> Option<PathBuf> {
+        let account = self.0.spotify.lock().unwrap().clone();
+        let canvas = self.0.canvas.find(&query(song), account.as_ref()).ok().flatten();
+        canvas.and_then(|url| self.save(&url)).or_else(|| {
+            let cover = self.cover(song)?;
+            self.save(&cover.tall.unwrap_or(cover.url))
+        })
+    }
+
     /// Cerca in anticipo per il brano dopo, così quando parte è già pronto.
     pub fn prepare(&self, song: &Song) {
         let (this, song) = (self.clone(), song.clone());

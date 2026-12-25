@@ -149,9 +149,9 @@ public final class Main extends NativeActivity {
                 return start(new Intent(Intent.ACTION_VIEW, Uri.parse(text)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             case "share":
                 return start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null));
-            case "share-picture": {
+            case "share-file": {
                 Uri uri = Shared.of(new File(text));
-                Intent send = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri);
+                Intent send = new Intent(Intent.ACTION_SEND).setType(Shared.kind(text)).putExtra(Intent.EXTRA_STREAM, uri);
                 send.setClipData(ClipData.newRawUri(null, uri));
                 return start(Intent.createChooser(send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null));
             }

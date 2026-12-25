@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::engine::mini::Mini;
+use kalulu_share::ICONS;
 use kalulu_visuals::{Settings as Films, Size, Source};
 
 const DENSITIES: [f32; 10] = [2.0, 1.75, 1.5, 1.25, 1.15, 1.0, 0.85, 0.75, 0.65, 0.55];
@@ -10,20 +11,6 @@ const SIZE_NAMES: [&str; 4] = ["360p", "720p", "1080p", "Originale"];
 /// Zero è automatica.
 const HEIGHTS: [u32; 6] = [0, 2160, 1440, 1080, 720, 480];
 const HEIGHT_NAMES: [&str; 6] = ["Automatica", "2160p", "1440p", "1080p", "720p", "480p"];
-
-/// Le icone dell'app: il nome dell'ingresso nel manifesto e quello da leggere. La prima è quella di serie.
-const ICONS: [(&str, &str); 10] = [
-    ("natale", "Predefinita (Natale)"),
-    ("ritratto", "Ritratto"),
-    ("fedele", "Fedele"),
-    ("cuffie", "Cuffie"),
-    ("equalizzatore", "Equalizzatore"),
-    ("biscotto", "Biscotto"),
-    ("kappa", "Kappa"),
-    ("nota", "Nota"),
-    ("primopiano", "Primo piano"),
-    ("classica", "Classica"),
-];
 
 fn height_at(height: u32) -> i32 {
     HEIGHTS.iter().position(|h| *h == height).unwrap_or(5) as i32

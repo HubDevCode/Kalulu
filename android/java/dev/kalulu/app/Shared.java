@@ -10,10 +10,14 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Dà alle altre app le immagini che si condividono: solo quelle in `cache/condivisi`, solo da leggere. */
+/** Dà alle altre app le immagini e i video che si condividono: solo quelle in `cache/condivisi`, solo da leggere. */
 public final class Shared extends ContentProvider {
     static Uri of(File file) {
         return Uri.parse("content://dev.kalulu.app.condivisi/" + Uri.encode(file.getName()));
+    }
+
+    static String kind(String name) {
+        return name.endsWith(".mp4") ? "video/mp4" : "image/png";
     }
 
     private File file(Uri uri) {
@@ -40,7 +44,7 @@ public final class Shared extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return "image/png";
+        return kind(uri.getLastPathSegment());
     }
 
     @Override

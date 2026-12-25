@@ -157,6 +157,11 @@ impl Engine {
         self.save_settings();
     }
 
+    /// Il testo del brano in ascolto, se è arrivato.
+    pub(super) fn found_words(&self) -> Option<Text> {
+        self.words.found.borrow().clone()
+    }
+
     /// L'anticipo del brano più quello di tutti.
     fn lyrics_offset(&self) -> i64 {
         self.words.offset.get() + i64::from(self.saved.borrow().style.offset)

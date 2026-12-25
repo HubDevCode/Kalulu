@@ -1,29 +1,52 @@
-import { ScrollView } from "std-widgets.slint";
 import { Theme, Look } from "theme.slint";
-import { Nav, Dialog } from "state.slint";
 import { Lyrics } from "lyrics.slint";
 import { ContainedLoading } from "shapes.slint";
-import { Icon, Label, Muted, IconButton, Button, Field, Slider, Switch, ChipRow, ButtonGroup } from "widgets.slint";
+import { Label, Muted, IconButton, Button, Field, Slider, Switch, ChipRow, ButtonGroup } from "widgets.slint";
 
 export struct Swatch { ink: color, code: string }
 
-// L'immagine da condividere e i posti dove mandarla. La disegna Rust.
+// Uno stile tra cui scegliere, e che cosa ci si può regolare.
+export struct PosterKind { name: string, picture: image, ready: bool, back: bool, align: bool, cover: bool, sized: bool }
+
+// Le scelte, come in `kalulu_share::Style`: carattere e icona sono il posto nell'elenco.
+export struct PosterStyle {
+    format: int, layout: int, back: int, mood: int,
+    seed: string, back-color: string, ink: string, second: string,
+    font: int, align: int, text: float, size: float,
+    cover: bool, title: bool, artist: bool, words: bool, code: bool, bar: bool,
+    logo: bool, icon: bool, icon-name: int, place: int, mark: float,
+    film: int, film-back: int, seconds: float, strength: float, sharp: bool,
+}
+
+// L'immagine o il video da condividere e i posti dove mandarli. Li disegna Rust.
 export global Poster {
     in property <image> preview;
     in property <bool> busy;
-    in-out property <bool> story: true;
-    in-out property <int> layout;
-    in-out property <int> back;
-    in-out property <int> align;
-    in-out property <float> text: 1;
-    in-out property <float> size: 1;
-    in-out property <bool> logo: true;
-    in-out property <bool> cover: true;
-    // Codici dei colori, vuoti se li decide la copertina.
-    in-out property <string> back-color;
-    in-out property <string> ink;
-    in-out property <string> second;
+    in-out property <PosterStyle> style: { format: 1 };
+    // Si fa un video. Solo dei brani.
+    in-out property <bool> moving;
+    in property <bool> has-video;
+    in property <[PosterKind]> pages;
+    in property <[PosterKind]> films;
+    out property <PosterKind> kind: root.moving ? root.films[root.style.film] : root.pages[root.style.layout];
+    // Perché qualche stile dei video manca, o che cosa si aspetta.
+    in property <string> note;
+    in property <[string]> formats;
+    in property <[string]> backs;
+    in property <[string]> film-backs;
+    in property <[string]> moods;
+    in property <[string]> fonts;
+    in property <[string]> places;
+    in property <[image]> icons;
+    in property <[Swatch]> seeds;
     in property <[Swatch]> swatches;
+    // Il pezzo di brano, in secondi. `here` è dove sta suonando, se è questo.
+    in-out property <float> start;
+    in property <float> length;
+    in property <bool> here;
+    // Il video si sta facendo, e quanto manca.
+    in property <bool> making;
+    in property <float> part;
     // Una scheda del racconto dell'anno: è già finita, si sceglie solo la forma.
     in property <bool> fixed;
     // Il collegamento, se ce n'è uno.
@@ -31,23 +54,34 @@ export global Poster {
     // Il codice da inquadrare col telefono, e che cosa apre.
     in property <image> code;
     in property <string> phone;
+    // Che cosa si sta regolando; `sending` mostra invece dove mandarla.
+    in-out property <int> group;
+    in-out property <bool> sending;
     callback open-words();
     callback changed();
+    callback from-here();
     callback save();
+    callback stop();
     callback copy-image();
     callback copy-text();
     callback copy-link();
     callback send(int);
     callback to-phone();
     callback closed();
+    public pure function ratio() -> float { return root.style.format == 0 ? 1 : root.style.format == 2 ? 0.8 : 0.5625; }
+    public pure function clock(t: float) -> string { return floor(t / 60) + ":" + (mod(t, 60) < 10 ? "0" : "") + floor(mod(t, 60)); }
 }
+
+component Title inherits Label { font-weight: 600; }
 
 component Swatches inherits VerticalLayout {
     in property <string> title;
-    in-out property <string> chosen;
-    callback picked;
+    in property <string> auto: "Auto";
+    in property <[Swatch]> colors: Poster.swatches;
+    in property <string> chosen;
+    callback picked(string);
     spacing: 8px;
-    Label { text: root.title; font-weight: 600; }
+    Title { text: root.title; }
     Flickable {
         height: 44px;
         content-width: colors.preferred-width;
@@ -56,16 +90,16 @@ component Swatches inherits VerticalLayout {
             width: self.preferred-width;
             spacing: 8px;
             Rectangle {
-                width: 74px; height: 40px;
+                width: name.preferred-width + 32px; height: 40px;
                 border-radius: root.chosen == "" ? 20px : 12px;
                 background: root.chosen == "" ? Theme.primary : Theme.container-highest;
                 accessible-role: button;
                 accessible-label: root.title + ": automatico";
-                accessible-action-default => { root.chosen = ""; root.picked(); }
-                Label { text: "Auto"; font-weight: 600; horizontal-alignment: center; color: root.chosen == "" ? Theme.on-primary : Theme.on-surface-variant; }
-                TouchArea { clicked => { root.chosen = ""; root.picked(); } }
+                accessible-action-default => { root.picked(""); }
+                name := Label { text: root.auto; font-weight: 600; horizontal-alignment: center; color: root.chosen == "" ? Theme.on-primary : Theme.on-surface-variant; }
+                TouchArea { clicked => { root.picked(""); } }
             }
-            for one in Poster.swatches: Rectangle {
+            for one in root.colors: Rectangle {
                 width: 40px; height: 40px;
                 border-radius: root.chosen == one.code ? 12px : 20px;
                 animate border-radius { duration: 200ms; easing: ease-out; }
@@ -74,10 +108,10 @@ component Swatches inherits VerticalLayout {
                 border-color: root.chosen == one.code ? Theme.primary : Theme.outline-variant;
                 accessible-role: button;
                 accessible-label: root.title + ": " + one.code;
-                accessible-action-default => { root.chosen = one.code; root.picked(); }
-                TouchArea { clicked => { root.chosen = one.code; root.picked(); } }
+                accessible-action-default => { root.picked(one.code); }
+                TouchArea { clicked => { root.picked(one.code); } }
             }
-            Field { width: 130px; hint: "#rrggbb"; accepted => { root.chosen = self.text; root.picked(); } }
+            Field { width: 130px; hint: "#rrggbb"; accepted => { root.picked(self.text); } }
         }
     }
 }
@@ -91,9 +125,8 @@ component Goal inherits VerticalLayout {
     // Il logo è già un cerchio pieno col segno ritagliato.
     in property <bool> whole;
     callback clicked;
-    // Sul computer si vedono tutti in una riga.
-    property <length> disc: Look.compact ? 54px : 44px;
-    width: Look.compact ? 76px : 56px;
+    property <length> disc: 50px;
+    width: 72px;
     spacing: 6px;
     HorizontalLayout {
         alignment: center;
@@ -110,115 +143,334 @@ component Goal inherits VerticalLayout {
             tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
         }
     }
-    Muted { text: root.name; font-size: Look.compact ? 12px : 11px; horizontal-alignment: center; }
+    Muted { text: root.name; font-size: 12px; horizontal-alignment: center; }
 }
 
 component Amount inherits VerticalLayout {
     in property <string> name;
+    // Com'è scritto il valore; vuoto: in percentuale.
+    in property <string> shown;
     in property <float> from;
     in property <float> to;
-    in-out property <float> value;
-    callback moved;
+    in property <float> value;
+    callback moved(float);
     spacing: 2px;
-    Label { text: root.name + ": " + round(root.value * 100) + "%"; font-weight: 600; }
-    Slider { track: 10px; value: (root.value - root.from) / (root.to - root.from); changed-to(v) => { root.value = root.from + v * (root.to - root.from); root.moved(); } }
+    Title { text: root.name + ": " + (root.shown != "" ? root.shown : round(root.value * 100) + "%"); }
+    Slider { track: 10px; value: (root.value - root.from) / max(0.001, root.to - root.from); changed-to(v) => { root.moved(root.from + v * (root.to - root.from)); } }
+}
+
+component Choice inherits HorizontalLayout {
+    in property <string> name;
+    in property <bool> on;
+    callback turned(bool);
+    Label { text: root.name; horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+    Switch { label: root.name; on: root.on; toggled => { root.turned(self.on); } }
+}
+
+// Uno stile in piccolo, disegnato con le scelte di adesso.
+component Sample inherits VerticalLayout {
+    in property <PosterKind> kind;
+    in property <int> index;
+    property <bool> chosen: root.index == (Poster.moving ? Poster.style.film : Poster.style.layout);
+    function clicked() {
+        if Poster.moving { Poster.style.film = root.index; } else { Poster.style.layout = root.index; }
+        Poster.changed();
+    }
+    property <length> high: 128px;
+    width: max(88px, root.high * Poster.ratio() + 6px);
+    spacing: 6px;
+    opacity: root.kind.ready ? 1 : 0.38;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: root.high * Poster.ratio() + 6px; height: root.high + 6px;
+            border-radius: root.chosen ? 20px : 14px;
+            animate border-radius { duration: 200ms; easing: ease-out-back; }
+            background: root.chosen ? Theme.primary : tap.has-hover ? Theme.outline-variant : transparent;
+            accessible-role: button;
+            accessible-label: root.kind.name;
+            accessible-enabled: root.kind.ready;
+            accessible-checked: root.chosen;
+            accessible-action-default => { root.clicked(); }
+            Rectangle {
+                width: parent.width - 6px; height: parent.height - 6px;
+                border-radius: parent.border-radius - 3px;
+                clip: true;
+                background: Theme.container-highest;
+                Image { width: 100%; height: 100%; source: root.kind.picture; image-fit: cover; }
+            }
+            tap := TouchArea { enabled: root.kind.ready; clicked => { root.clicked(); } }
+        }
+    }
+    Label { text: root.kind.name; font-size: 12px; font-weight: root.chosen ? 700 : 500; color: root.chosen ? Theme.primary : Theme.on-surface-variant; horizontal-alignment: center; }
+}
+
+component Look-group inherits VerticalLayout {
+    spacing: 14px;
+    // Sul telefono scorrono di lato, sul computer si vedono tutti.
+    if Look.compact: Flickable {
+        height: 158px;
+        content-width: all.preferred-width;
+        content-height: 158px;
+        all := HorizontalLayout {
+            width: self.preferred-width;
+            spacing: 2px;
+            for one[i] in Poster.moving ? Poster.films : Poster.pages: Sample { kind: one; index: i; }
+        }
+    }
+    if !Look.compact: FlexboxLayout {
+        spacing: 6px;
+        for one[i] in Poster.moving ? Poster.films : Poster.pages: Sample { kind: one; index: i; }
+    }
+    if Poster.moving && Poster.note != "": Muted { text: Poster.note; wrap: word-wrap; }
+    Title { text: "Formato"; }
+    ButtonGroup { options: Poster.formats; selected: Poster.style.format; picked(i) => { Poster.style.format = i; Poster.changed(); } }
+    if Poster.kind.back: Title { text: "Sfondo"; }
+    if Poster.kind.back: ChipRow {
+        options: Poster.moving ? Poster.film-backs : Poster.backs;
+        selected: Poster.moving ? Poster.style.film-back : Poster.style.back;
+        picked(i) => {
+            if Poster.moving { Poster.style.film-back = i; } else { Poster.style.back = i; }
+            Poster.changed();
+        }
+    }
+}
+
+component Color-group inherits VerticalLayout {
+    spacing: 14px;
+    Title { text: "Tono"; }
+    ButtonGroup { options: Poster.moods; selected: Poster.style.mood; picked(i) => { Poster.style.mood = i; Poster.changed(); } }
+    Swatches { title: "Tavolozza"; auto: "Copertina"; colors: Poster.seeds; chosen: Poster.style.seed; picked(c) => { Poster.style.seed = c; Poster.changed(); } }
+    Swatches { title: "Sfondo"; chosen: Poster.style.back-color; picked(c) => { Poster.style.back-color = c; Poster.changed(); } }
+    Swatches { title: "Testo"; chosen: Poster.style.ink; picked(c) => { Poster.style.ink = c; Poster.changed(); } }
+    Swatches { title: "Secondario"; chosen: Poster.style.second; picked(c) => { Poster.style.second = c; Poster.changed(); } }
+}
+
+component Text-group inherits VerticalLayout {
+    spacing: 14px;
+    Title { text: "Carattere"; }
+    ChipRow { options: Poster.fonts; selected: Poster.style.font; picked(i) => { Poster.style.font = i; Poster.changed(); } }
+    if Poster.kind.align: Title { text: "Allineamento"; }
+    if Poster.kind.align: ButtonGroup { options: ["Sinistra", "Centro", "Destra"]; selected: Poster.style.align; picked(i) => { Poster.style.align = i; Poster.changed(); } }
+    Amount { name: "Grandezza del testo"; from: 0.5; to: 1.6; value: Poster.style.text; moved(v) => { Poster.style.text = v; Poster.changed(); } }
+    if Poster.kind.sized: Amount { name: Poster.moving ? "Grandezza dell'oggetto" : "Grandezza del riquadro"; from: 0.6; to: 1.1; value: Poster.style.size; moved(v) => { Poster.style.size = v; Poster.changed(); } }
+}
+
+component Show-group inherits VerticalLayout {
+    in property <bool> words;
+    spacing: 12px;
+    Choice { name: "Titolo"; on: Poster.style.title; turned(on) => { Poster.style.title = on; Poster.changed(); } }
+    Choice { name: "Artista"; on: Poster.style.artist; turned(on) => { Poster.style.artist = on; Poster.changed(); } }
+    if root.words && !Poster.moving: Choice { name: "Parole"; on: Poster.style.words; turned(on) => { Poster.style.words = on; Poster.changed(); } }
+    if Poster.kind.cover && !Poster.moving: Choice { name: "Copertina accanto al titolo"; on: Poster.style.cover; turned(on) => { Poster.style.cover = on; Poster.changed(); } }
+    if Poster.length > 0: Choice { name: "Barra del brano"; on: Poster.style.bar; turned(on) => { Poster.style.bar = on; Poster.changed(); } }
+    if Poster.address != "": Choice { name: "Codice da inquadrare per ascoltarlo"; on: Poster.style.code; turned(on) => { Poster.style.code = on; Poster.changed(); } }
+}
+
+component Sign-group inherits VerticalLayout {
+    spacing: 14px;
+    Choice { name: "Scritta Kalulu"; on: Poster.style.logo; turned(on) => { Poster.style.logo = on; Poster.changed(); } }
+    Choice { name: "Icona dell'app"; on: Poster.style.icon; turned(on) => { Poster.style.icon = on; Poster.changed(); } }
+    if Poster.style.icon: Flickable {
+        height: 60px;
+        content-width: icons.preferred-width;
+        content-height: 60px;
+        icons := HorizontalLayout {
+            width: self.preferred-width;
+            spacing: 8px;
+            for icon[i] in Poster.icons: Rectangle {
+                width: 60px; height: 60px;
+                border-radius: 18px;
+                background: i == Poster.style.icon-name ? Theme.primary : transparent;
+                accessible-role: button;
+                accessible-label: "Icona " + (i + 1);
+                accessible-checked: i == Poster.style.icon-name;
+                accessible-action-default => { Poster.style.icon-name = i; Poster.changed(); }
+                Image { width: 52px; height: 52px; source: icon; }
+                TouchArea { clicked => { Poster.style.icon-name = i; Poster.changed(); } }
+            }
+        }
+    }
+    if Poster.style.logo || Poster.style.icon: Title { text: "Dove"; }
+    if Poster.style.logo || Poster.style.icon: ChipRow { options: Poster.places; selected: Poster.style.place; picked(i) => { Poster.style.place = i; Poster.changed(); } }
+    if Poster.style.logo || Poster.style.icon: Amount { name: "Grandezza"; from: 0.6; to: 1.8; value: Poster.style.mark; moved(v) => { Poster.style.mark = v; Poster.changed(); } }
+}
+
+component Piece-group inherits VerticalLayout {
+    spacing: 14px;
+    function go(to: float) { Poster.start = clamp(to, 0, max(0, Poster.length - Poster.style.seconds)); Poster.changed(); }
+    Amount { name: "Comincia a"; shown: Poster.clock(Poster.start); from: 0; to: max(1, Poster.length - Poster.style.seconds); value: Poster.start; moved(v) => { root.go(v); } }
+    HorizontalLayout {
+        spacing: 4px;
+        IconButton { label: "Un secondo prima"; icon: @image-url("../assets/icons/remove.svg"); clicked => { root.go(Poster.start - 1); } }
+        IconButton { label: "Un secondo dopo"; icon: @image-url("../assets/icons/add.svg"); clicked => { root.go(Poster.start + 1); } }
+        if Poster.here: Button { text: "Da dove sto ascoltando"; tonal: true; icon: @image-url("../assets/icons/headphones.svg"); clicked => { Poster.from-here(); } }
+        Rectangle { }
+    }
+    Amount { name: "Durata"; shown: round(Poster.style.seconds) + " secondi"; from: 5; to: 60; value: Poster.style.seconds; moved(v) => { Poster.style.seconds = round(v); root.go(Poster.start); } }
+    Amount { name: "Movimento"; from: 0; to: 1.6; value: Poster.style.strength; moved(v) => { Poster.style.strength = v; Poster.changed(); } }
+    Choice { name: "Alta definizione (ci mette di più)"; on: Poster.style.sharp; turned(on) => { Poster.style.sharp = on; Poster.changed(); } }
+}
+
+component Send-group inherits VerticalLayout {
+    in property <bool> words;
+    spacing: 14px;
+    if !Poster.moving && !Poster.fixed: Flickable {
+        height: 76px;
+        content-width: goals.preferred-width;
+        content-height: 76px;
+        goals := HorizontalLayout {
+            width: self.preferred-width;
+            Goal { name: "Storia"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.style.format = 1; Poster.changed(); Poster.to-phone(); } }
+            Goal { name: "Instagram"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/logo-instagram.svg"); clicked => { Poster.send(0); } }
+            Goal { name: "WhatsApp"; tint: #25d366; icon: @image-url("../assets/icons/logo-whatsapp.svg"); clicked => { Poster.send(1); } }
+            Goal { name: "Telegram"; tint: #26a5e4; icon: @image-url("../assets/icons/logo-telegram.svg"); whole: true; clicked => { Poster.send(2); } }
+            Goal { name: "X"; tint: #000000; icon: @image-url("../assets/icons/logo-x.svg"); clicked => { Poster.send(3); } }
+            Goal { name: "Facebook"; tint: #0866ff; icon: @image-url("../assets/icons/logo-facebook.svg"); whole: true; clicked => { Poster.send(4); } }
+            Goal { name: "Threads"; tint: #000000; icon: @image-url("../assets/icons/logo-threads.svg"); clicked => { Poster.send(5); } }
+            Goal { name: "Reddit"; tint: #ff4500; icon: @image-url("../assets/icons/logo-reddit.svg"); whole: true; clicked => { Poster.send(6); } }
+            Goal { name: "Posta"; tint: Theme.primary; icon: @image-url("../assets/icons/mail.svg"); ink: Theme.on-primary; clicked => { Poster.send(7); } }
+        }
+    }
+    if Poster.phone != "": Rectangle {
+        border-radius: Theme.medium;
+        background: Theme.container-highest;
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 16px;
+            Rectangle { width: 132px; height: 132px; border-radius: 12px; background: white; Image { width: 116px; height: 116px; source: Poster.code; image-rendering: pixelated; } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Label { text: "Inquadralo col telefono"; font-size: 16px; font-weight: 700; wrap: word-wrap; }
+                Muted { text: (Poster.moving ? "Si apre il video: salvalo" : "Si apre l'immagine: tienila premuta per salvarla") + " e mettilo nella tua storia. Computer e telefono devono stare sulla stessa rete."; wrap: word-wrap; }
+                Muted { text: Poster.phone; font-size: 11px; }
+            }
+        }
+    }
+    FlexboxLayout {
+        spacing: 8px;
+        Button { text: Look.phone ? "Scegli l'app" : "Manda al telefono"; tonal: true; icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.to-phone(); } }
+        if !Poster.moving: Button { text: "Copia immagine"; tonal: true; icon: @image-url("../assets/icons/album.svg"); clicked => { Poster.copy-image(); } }
+        if root.words: Button { text: "Copia parole"; tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Poster.copy-text(); } }
+        if Poster.address != "": Button { text: "Copia link"; tonal: true; icon: @image-url("../assets/icons/link.svg"); clicked => { Poster.copy-link(); } }
+    }
+    if Poster.fixed: ButtonGroup { options: ["Quadrata", "Storia"]; selected: Poster.style.format; picked(i) => { Poster.style.format = i; Poster.changed(); } }
+}
+
+component Lines inherits HorizontalLayout {
+    spacing: 4px;
+    IconButton { label: "Riga prima"; enabled: Lyrics.from > 0; icon: @image-url("../assets/icons/up.svg"); clicked => { Lyrics.from -= 1; Poster.changed(); } }
+    IconButton { label: "Riga dopo"; enabled: Lyrics.from + Lyrics.count < Lyrics.verses.length; icon: @image-url("../assets/icons/down.svg"); clicked => { Lyrics.from += 1; Poster.changed(); } }
+    Title { text: Lyrics.count == 1 ? "1 riga" : Lyrics.count + " righe"; horizontal-alignment: center; horizontal-stretch: 1; }
+    IconButton { label: "Meno righe"; enabled: Lyrics.count > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.count -= 1; Poster.changed(); } }
+    IconButton { label: "Più righe"; enabled: Lyrics.count < 10; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.count += 1; Poster.changed(); } }
+}
+
+// L'anteprima viva, con sopra a che punto è il video.
+component Stage inherits VerticalLayout {
+    in property <length> high;
+    spacing: 12px;
+    if Poster.has-video && !Poster.fixed: HorizontalLayout {
+        alignment: center;
+        ButtonGroup { options: ["Immagine", "Video"]; selected: Poster.moving ? 1 : 0; picked(i) => { Poster.moving = i == 1; Poster.sending = false; Poster.group = 0; Poster.changed(); } }
+    }
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            height: root.high;
+            width: self.height * Poster.ratio();
+            animate width { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            border-radius: 20px;
+            background: Theme.container-highest;
+            clip: true;
+            if Poster.preview.width > 0: Image { width: 100%; height: 100%; source: Poster.preview; image-fit: cover; }
+            if Poster.busy: ContainedLoading { }
+            if Poster.making: Rectangle {
+                background: #000000b0;
+                TouchArea { }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    padding: 14px;
+                    Label { text: round(Poster.part * 100) + "%"; font-size: 28px; font-weight: 800; color: white; horizontal-alignment: center; }
+                    Rectangle {
+                        height: 8px; border-radius: 4px; background: #ffffff40;
+                        Rectangle { x: 0; width: parent.width * Poster.part; height: 100%; border-radius: 4px; background: white; }
+                    }
+                    HorizontalLayout { alignment: center; Button { text: "Annulla"; tonal: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Poster.stop(); } } }
+                }
+            }
+        }
+    }
+}
+
+component Actions inherits HorizontalLayout {
+    alignment: center;
+    spacing: 8px;
+    Button { text: Poster.moving ? "Salva video" : "Salva"; tonal: true; enabled: !Poster.making; icon: @image-url("../assets/icons/download.svg"); clicked => { Poster.save(); } }
+    if !Poster.fixed: Button { text: Poster.sending ? "Personalizza" : "Condividi"; tonal: true; icon: Poster.sending ? @image-url("../assets/icons/edit.svg") : @image-url("../assets/icons/share.svg"); clicked => { Poster.sending = !Poster.sending; } }
+}
+
+component Options inherits VerticalLayout {
+    in property <bool> words;
+    in property <length> high;
+    spacing: 14px;
+    if !Poster.sending && !Poster.fixed: ChipRow {
+        options: Poster.moving ? ["Stile", "Pezzo", "Colori", "Testo", "Che cosa c'è", "Firma"] : ["Stile", "Colori", "Testo", "Che cosa c'è", "Firma"];
+        selected: Poster.group;
+        picked(i) => { Poster.group = i; page.content-y = 0; }
+    }
+    page := Flickable {
+        // Il video ha un gruppo in più, dopo lo stile.
+        property <int> group: Poster.moving || Poster.group == 0 ? Poster.group : Poster.group + 1;
+        height: min(root.high - (Poster.sending || Poster.fixed ? 0px : 50px), all.preferred-height);
+        // Senza, il riquadro resta largo quanto il più stretto dei suoi pezzi.
+        max-width: 2000px;
+        content-height: all.preferred-height;
+        all := VerticalLayout {
+            width: page.width;
+            spacing: 14px;
+            if root.words && (Poster.group == 0 || Poster.sending): Lines { }
+            if Poster.sending || Poster.fixed: Send-group { words: root.words; }
+            if !Poster.sending && !Poster.fixed && page.group == 0: Look-group { }
+            if !Poster.sending && !Poster.fixed && page.group == 1: Piece-group { }
+            if !Poster.sending && !Poster.fixed && page.group == 2: Color-group { }
+            if !Poster.sending && !Poster.fixed && page.group == 3: Text-group { }
+            if !Poster.sending && !Poster.fixed && page.group == 4: Show-group { words: root.words; }
+            if !Poster.sending && !Poster.fixed && page.group == 5: Sign-group { }
+        }
+    }
 }
 
 export component ShareCard inherits VerticalLayout {
     in property <length> room;
     // Le righe del testo del brano in ascolto, o la scheda di ciò che si è scelto.
     in property <bool> words;
-    callback done;
     init => { if root.words { Poster.open-words(); } }
-    spacing: 12px;
-    page := Flickable {
-        height: min(root.room, all.preferred-height);
-        // Senza, il riquadro resta largo quanto il più stretto dei suoi pezzi.
-        max-width: 2000px;
-        content-height: all.preferred-height;
-        all := VerticalLayout {
-            width: page.width;
-            spacing: 16px;
-            HorizontalLayout {
-                alignment: center;
-                Rectangle {
-                    height: min(Look.compact ? 340px : 400px, root.room * 62%);
-                    width: self.height * (Poster.story ? 9 / 16 : 1);
-                    animate width { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-                    border-radius: 18px;
-                    background: Theme.container-highest;
-                    clip: true;
-                    if Poster.preview.width > 0: Image { width: 100%; height: 100%; source: Poster.preview; image-fit: contain; }
-                    if Poster.busy && Poster.preview.width == 0: ContainedLoading { }
-                }
-            }
-            if Poster.address != "" || root.words: Flickable {
-                height: 82px;
-                content-width: goals.preferred-width;
-                content-height: 82px;
-                goals := HorizontalLayout {
-                    width: self.preferred-width;
-                    spacing: Look.compact ? 2px : 0px;
-                    Goal { name: "Storia"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.story = true; Poster.changed(); Poster.to-phone(); } }
-                    Goal { name: "Instagram"; tint: @linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5 100%); icon: @image-url("../assets/icons/logo-instagram.svg"); clicked => { Poster.send(0); } }
-                    Goal { name: "WhatsApp"; tint: #25d366; icon: @image-url("../assets/icons/logo-whatsapp.svg"); clicked => { Poster.send(1); } }
-                    Goal { name: "Telegram"; tint: #26a5e4; icon: @image-url("../assets/icons/logo-telegram.svg"); whole: true; clicked => { Poster.send(2); } }
-                    Goal { name: "X"; tint: #000000; icon: @image-url("../assets/icons/logo-x.svg"); clicked => { Poster.send(3); } }
-                    Goal { name: "Facebook"; tint: #0866ff; icon: @image-url("../assets/icons/logo-facebook.svg"); whole: true; clicked => { Poster.send(4); } }
-                    Goal { name: "Threads"; tint: #000000; icon: @image-url("../assets/icons/logo-threads.svg"); clicked => { Poster.send(5); } }
-                    Goal { name: "Reddit"; tint: #ff4500; icon: @image-url("../assets/icons/logo-reddit.svg"); whole: true; clicked => { Poster.send(6); } }
-                    Goal { name: "Posta"; tint: Theme.primary; icon: @image-url("../assets/icons/mail.svg"); ink: Theme.on-primary; clicked => { Poster.send(7); } }
-                }
-            }
-            if Poster.phone != "": Rectangle {
-                border-radius: Theme.medium;
-                background: Theme.container-highest;
-                HorizontalLayout {
-                    padding: 14px;
-                    spacing: 16px;
-                    Rectangle { width: 132px; height: 132px; border-radius: 12px; background: white; Image { width: 116px; height: 116px; source: Poster.code; image-rendering: pixelated; } }
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 6px;
-                        Label { text: "Inquadralo col telefono"; font-size: 16px; font-weight: 700; wrap: word-wrap; }
-                        Muted { text: "Si apre l'immagine: tienila premuta per salvarla e mettila nella tua storia. Computer e telefono devono stare sulla stessa rete."; wrap: word-wrap; }
-                        Muted { text: Poster.phone; font-size: 11px; }
-                    }
-                }
-            }
-            FlexboxLayout {
-                spacing: 8px;
-                if Poster.fixed: Button { text: Look.phone ? "Manda" : "Manda al telefono"; icon: @image-url("../assets/icons/share.svg"); clicked => { Poster.to-phone(); } }
-                Button { text: "Salva"; tonal: true; icon: @image-url("../assets/icons/download.svg"); clicked => { Poster.save(); } }
-                Button { text: "Copia immagine"; tonal: true; icon: @image-url("../assets/icons/album.svg"); clicked => { Poster.copy-image(); } }
-                if root.words: Button { text: "Copia parole"; tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Poster.copy-text(); } }
-                if Poster.address != "": Button { text: "Copia link"; tonal: true; icon: @image-url("../assets/icons/link.svg"); clicked => { Poster.copy-link(); } }
-            }
-            if root.words: HorizontalLayout {
-                spacing: 4px;
-                IconButton { label: "Riga prima"; enabled: Lyrics.from > 0; icon: @image-url("../assets/icons/up.svg"); clicked => { Lyrics.from -= 1; Poster.changed(); } }
-                IconButton { label: "Riga dopo"; enabled: Lyrics.from + Lyrics.count < Lyrics.verses.length; icon: @image-url("../assets/icons/down.svg"); clicked => { Lyrics.from += 1; Poster.changed(); } }
-                Label { text: Lyrics.count == 1 ? "1 riga" : Lyrics.count + " righe"; font-weight: 600; horizontal-alignment: center; horizontal-stretch: 1; }
-                IconButton { label: "Meno righe"; enabled: Lyrics.count > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.count -= 1; Poster.changed(); } }
-                IconButton { label: "Più righe"; enabled: Lyrics.count < 10; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.count += 1; Poster.changed(); } }
-            }
-            HorizontalLayout { alignment: center; ButtonGroup { options: ["Quadrata", "Storia"]; selected: Poster.story ? 1 : 0; picked(i) => { Poster.story = i == 1; Poster.changed(); } } }
-            if !Poster.fixed: VerticalLayout {
-                spacing: 16px;
-                Label { text: "Stile"; font-weight: 600; }
-                ChipRow { options: ["Scheda", "Pagina", "Copertina", "Vinile", "Nota"]; selected: Poster.layout; picked(i) => { Poster.layout = i; Poster.changed(); } }
-                Label { text: "Sfondo"; font-weight: 600; }
-                ChipRow { options: ["Copertina sfocata", "Tinta unita", "Sfumatura", "Aurora", "Righe"]; selected: Poster.back; picked(i) => { Poster.back = i; Poster.changed(); } }
-                Swatches { title: "Colore dello sfondo"; chosen <=> Poster.back-color; picked => { Poster.changed(); } }
-                Swatches { title: "Colore del testo"; chosen <=> Poster.ink; picked => { Poster.changed(); } }
-                Swatches { title: "Colore secondario"; chosen <=> Poster.second; picked => { Poster.changed(); } }
-                Label { text: "Allineamento"; font-weight: 600; }
-                ChipRow { options: ["A sinistra", "Al centro", "A destra"]; selected: Poster.align; picked(i) => { Poster.align = i; Poster.changed(); } }
-                Amount { name: "Grandezza del testo"; from: 0.5; to: 1.6; value <=> Poster.text; moved => { Poster.changed(); } }
-                Amount { name: "Grandezza del riquadro"; from: 0.6; to: 1.1; value <=> Poster.size; moved => { Poster.changed(); } }
-                HorizontalLayout { Label { text: "Copertina accanto al titolo"; horizontal-stretch: 1; } Switch { label: "Copertina accanto al titolo"; on <=> Poster.cover; toggled => { Poster.changed(); } } }
-                HorizontalLayout { Label { text: "Scritta Kalulu"; horizontal-stretch: 1; } Switch { label: "Scritta Kalulu"; on <=> Poster.logo; toggled => { Poster.changed(); } } }
-            }
+    spacing: 14px;
+    property <length> tabs: Poster.has-video && !Poster.fixed ? 52px : 0px;
+    // Le scelte sono sempre alte uguali, così il riquadro non balla cambiando gruppo.
+    // Sul telefono l'anteprima resta ferma in alto e sotto scorrono le scelte; sul computer stanno di fianco.
+    if Look.compact || Poster.fixed: Stage { high: clamp(root.room * 40%, 160px, 420px); }
+    if Look.compact || Poster.fixed: Actions { }
+    if Poster.fixed: Options { high: root.room - clamp(root.room * 40%, 160px, 420px) - 68px; }
+    if Look.compact && !Poster.fixed: Rectangle {
+        height: root.room - clamp(root.room * 40%, 160px, 420px) - root.tabs - 68px;
+        Options { y: 0; width: 100%; height: self.preferred-height; words: root.words; high: parent.height; }
+    }
+    if !Look.compact && !Poster.fixed: HorizontalLayout {
+        spacing: 28px;
+        VerticalLayout {
+            width: 320px;
+            spacing: 14px;
+            alignment: start;
+            Stage { high: min(320px / Poster.ratio(), root.room - 124px, 520px); }
+            Actions { }
+        }
+        Rectangle {
+            height: min(root.room, 640px);
+            Options { y: 0; width: 100%; height: self.preferred-height; words: root.words; high: parent.height; }
         }
     }
 }
