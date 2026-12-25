@@ -5,7 +5,6 @@ use super::prefs::{Group, Row, group};
 use super::*;
 use kalulu_desktop::tray;
 use slint::CloseRequestResponse;
-use slint::private_unstable_api::re_exports::WindowInner;
 
 /// Una barra che si riavvia torna in pochi secondi: prima non vale la pena di riaprire la finestra.
 const GRACE: Duration = Duration::from_secs(10);
@@ -51,7 +50,7 @@ fn in_front(app: &App) -> bool {
         kalulu_windows::window::in_front()
     }
     #[cfg(not(windows))]
-    WindowInner::from_pub(app.window()).active()
+    slint::private_unstable_api::re_exports::WindowInner::from_pub(app.window()).active()
 }
 
 impl Engine {

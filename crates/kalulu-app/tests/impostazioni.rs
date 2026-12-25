@@ -217,6 +217,27 @@ fn every_setting_does_what_it_says() {
     prefs.invoke_back();
     assert!(!prefs.get_open());
 
+    // Per restare aperti serve l'icona: senza, la chiusura torna a chiudere tutto. Qui l'icona si può solo togliere.
+    prefs.invoke_show("".into());
+    prefs.invoke_find("appearance#closing".into());
+    let closing = || rows(&prefs).into_iter().find(|r| r.id == "closing").unwrap();
+    assert!(closing().enabled && closing().chosen == 0);
+    prefs.invoke_picked("closing".into(), 1);
+    assert_eq!(closing().chosen, 1);
+    stage.rest(600);
+    stage.shot("impostazioni-finestra");
+    prefs.invoke_toggled("tray".into(), false);
+    assert!(!closing().enabled && closing().chosen == 0);
+    stage.rest(300);
+    stage.shot("impostazioni-senza-icona");
+    prefs.invoke_close();
+    app.global::<Nav>().set_setup(true);
+    app.global::<Nav>().set_setup_step(9);
+    prefs.invoke_toggled("tray".into(), false);
+    stage.rest(1500);
+    stage.shot("impostazioni-abitudini");
+    app.global::<Nav>().set_setup(false);
+
     // E resta scritto.
     stage.rest(500);
     let folder = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());

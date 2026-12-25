@@ -87,6 +87,14 @@ Ciò che era nato sul telefono e adesso c'è anche nella finestra grande (`tests
 - Esc chiude ciò che sta più in alto, nello stesso ordine del tasto Indietro (`engine/back.rs`)
 - Icona a scelta e «Varie» (`engine/habits.rs`): schermo acceso, pausa a volume zero, ripresa con le cuffie Bluetooth. Le ultime due sono scritte ma provate solo in parte: mai con cuffie vere, e lo schermo acceso solo chiedendolo al desktop
 
+**Icona di sistema** (`engine/corner.rs`, `kalulu_desktop::tray`, `ui/tray.slint`), in Impostazioni › Aspetto › Finestra e icona di sistema:
+
+- «Icona di sistema» (`tray_icon`, accesa) e «Quando chiudi la finestra» (`tray`): «Chiudi Kalulu», che è il valore di partenza, o «Resta accanto all'orologio». Chi ha solo il vecchio `tray` ritrova lo stesso comportamento: diceva tutte e due le cose
+- Kalulu resta aperto solo se c'è l'icona e qualcuno la mostra. Se la barra sparisce per più di 10 secondi la finestra torna; se si riavvia prima, no
+- Clic: mostra la finestra, o la nasconde se è già davanti. Su Linux una finestra coperta non può passare davanti da sola: si richiude e si riapre
+- Provato su Linux con KWin senza schermo e un finto ospite delle icone: registrazione anche se la barra arriva dopo, menu, clic, doppio clic, barra che si riavvia o sparisce, secondo avvio, link, MPRIS, avviso, uscita. Nascosto e in ascolto usa l'1-2% del processore invece del 37%
+- Slint (`vendor/i-slint-core/items/system_tray`) è ritoccato: icona a più misure, attesa della barra che parte dopo, nome proprio
+
 Restano solo del telefono: vibrazione, sensori, «Mi piace» nella notifica, fermarsi quando si toglie dalle app recenti.
 
 ## Android
@@ -136,6 +144,7 @@ Provato in Wine:
 - [x] Le prove di tutte le librerie; `schermate`, `computer`, `telefono`; col motore vero e senza account `dal_vero`, `funzioni`, `impostazioni`, `ultime`, `condividi`
 - [x] Suono, dissolvenza e DJ, voce e base separate, equalizzatore, testi, Canvas, filmati, video da condividere, riepilogo, scarichi, playlist, podcast, comandi da altri programmi
 - [x] Il programma finito in una cartella con spazi e accenti: parte, registra i link, un secondo avvio passa il link al primo e la musica esce davvero
+- [x] Icona di sistema, con la barra finta di Wine: compare, torna dopo `TaskbarCreated`, clic, voci del menu, chiusura che nasconde o chiude, finestra che torna se la barra sparisce, secondo avvio e link da nascosta, uscita senza resti
 - [x] Installatore senza domande: installa, si ferma se Kalulu è aperto, disinstalla lasciando i dati
 - [x] Senza WebView2 Runtime la pagina risponde che manca, e il resto va avanti
 
@@ -143,7 +152,8 @@ Scritto ma mai provato su un sistema che lo sappia fare:
 
 - [ ] WebView2: accessi a Google, Spotify e Discord, e token di YouTube dalla pagina nascosta. La logica è provata con un Chromium vero su Linux; lo strato di WebView2 è solo compilato, perché il suo Runtime chiede di accettare una licenza
 - [ ] Comandi multimediali: Wine accetta titolo e stato ma non ripetizione, ordine casuale e posizione, quindi i tasti non si sono visti funzionare
-- [ ] Finestra, icona vicino all'orologio, scelta dei file, schermo acceso, ripresa con le cuffie Bluetooth, cambio di uscita mentre suona
+- [ ] Aspetto dell'icona vicino all'orologio, del suo menu e dell'avviso; la finestra coperta che passa davanti col clic
+- [ ] Finestra, scelta dei file, schermo acceso, ripresa con le cuffie Bluetooth, cambio di uscita mentre suona
 - [ ] Discord aperto sul computer (provato solo il canale, con un Discord finto), TV, casse e altri dispositivi veri
 
 Manca o è diverso:
