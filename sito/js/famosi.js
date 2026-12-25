@@ -103,7 +103,7 @@ const TAVOLE = {
 const SUONI = "https://audio-ssl.itunes.apple.com/itunes-assets/", FILMATI = "https://video-ssl.itunes.apple.com/itunes-assets/";
 for (const [k, b] of Object.entries(FAMOSI)) {
   Object.assign(b, { chiave: k, famoso: true, ombra: "#" + [1, 3, 5].map((i) => Math.round(parseInt(b.tinta.slice(i, i + 2), 16) * 0.2 + 6).toString(16).padStart(2, "0")).join("") });
-  b.suono = SUONI + b.anteprima; b.pagina = "https://music.apple.com/album/" + b.pagina;
+  b.suono = SUONI + b.anteprima; b.pagina = "https://music.apple.com/it/album/" + b.pagina;
   if (b.canvas) b.canvas = "https://canvaz.scdn.co/" + b.canvas;
   if (b.mossa) b.mossa = "https://mvod.itunes.apple.com/" + b.mossa;
   if (b.video) b.video = FILMATI + b.video;

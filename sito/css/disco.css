@@ -122,6 +122,7 @@ html:not(.moto) .girevole { width: min(420px, 80vw); } html:not(.moto) .faccia-a
 .moto .scaffale:not(.in-fila) .disco-scaffale span { opacity: 0; }
 .etichetta-lib { position: absolute; z-index: 2; top: -62px; font-weight: 800; font-size: clamp(1.4rem, 2.6vw, 2.3rem); font-stretch: 112%; letter-spacing: -.02em; color: var(--primary); pointer-events: none; }
 .etichetta-lib.uno { left: 0; } .etichetta-lib.due { right: 0; }
+html:not(.moto) .testi-lato { align-self: start; }
 html:not(.moto) .etichetta-lib { display: none; }
 .sagome .posto { position: relative; height: 100%; }
 .sagoma-album .posto, .sagoma-lista .posto { border-radius: 24px; overflow: hidden; transition: border-radius .5s var(--molla); }
