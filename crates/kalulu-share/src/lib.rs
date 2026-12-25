@@ -4,17 +4,22 @@
 use kalulu_lang::{mark, tr};
 mod export;
 mod film;
+mod fresh;
+mod originals;
 mod pages;
+mod place;
+mod says;
 mod pulse;
 mod sheet;
 mod sign;
 mod still;
 
 pub use export::{Job, Progress, export, listen};
-pub use film::{Clip, FILMS, Film, FilmStyle, Need};
+pub use film::{Clip, EFFECTS, FILMS, Film, FilmStyle, Need};
 pub use kalulu_wrapped::Lettering;
+pub use place::{PIECES, Piece, Placed, Spot, resting, spot_for};
 pub use pulse::Pulse;
-pub use sheet::{PAGES, PageStyle};
+pub use sheet::{Family, PAGES, PageStyle};
 pub use sign::{ICONS, icon as icon_file, small as icon};
 
 use kalulu_wrapped::fontdb;
@@ -79,9 +84,13 @@ pub struct Style {
     // I video.
     pub film: usize,
     pub film_back: usize,
+    /// Come entrano le parole nei video, tra [`EFFECTS`].
+    pub effect: usize,
     pub seconds: f32,
     pub strength: f32,
     pub sharp: bool,
+    /// Dove si è messo ogni pezzo, nell'ordine di [`Piece`].
+    pub spots: [Spot; PIECES.len()],
 }
 
 impl Default for Style {
@@ -112,9 +121,11 @@ impl Default for Style {
             mark: 1.0,
             film: 1,
             film_back: 0,
+            effect: 0,
             seconds: 15.0,
             strength: 1.0,
             sharp: false,
+            spots: Default::default(),
         }
     }
 }
@@ -289,6 +300,11 @@ impl Poster {
 
     /// L'immagine larga `width` pixel, in RGBA.
     pub fn draw(&self, style: &Style, width: u32) -> Option<image::RgbaImage> {
+        Some(self.compose(style, width)?.0)
+    }
+
+    /// L'immagine, e dov'è finito ogni suo pezzo.
+    pub fn compose(&self, style: &Style, width: u32) -> Option<(image::RgbaImage, Vec<Placed>)> {
         pages::draw(&self.shown(style), style, width)
     }
 }
