@@ -1,10 +1,10 @@
-Kalulu per Windows 10 e 11 (64 bit)
+Kalulu for Windows 10 and 11 (64-bit)
 
-Si apre con kalulu.exe: i file accanto devono restargli vicino.
+Open it with kalulu.exe: the files next to it must stay there.
 
-Due cose di Microsoft, gratis, che Kalulu non può portarsi dietro:
-- WebView2 Runtime, per gli accessi e per ascoltare da YouTube. Windows 11 e quasi tutti i Windows 10 ce l'hanno già.
-- Visual C++ Redistributable x64, solo per separare voce e base nel DJ.
+Two things from Microsoft, free, that Kalulu can't bring along:
+- WebView2 Runtime, to sign in and to listen from YouTube. Windows 11 and nearly every Windows 10 already have it.
+- Visual C++ Redistributable x64, only to separate vocals and instrumental in the DJ.
 
-Impostazioni in %APPDATA%\Kalulu, libreria e brani in %LOCALAPPDATA%\Kalulu.
-Kalulu è software libero, GPL-3.0: le licenze sono in «licenze».
+Settings are in %APPDATA%\Kalulu, library and songs in %LOCALAPPDATA%\Kalulu.
+Kalulu is free software, GPL-3.0: the licenses are in "licenze".

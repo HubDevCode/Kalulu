@@ -44,6 +44,8 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [x] Servizi: Last.fm, ListenBrainz, teal, Discord, SponsorBlock, riconoscimento (`kalulu-services`)
 - [x] Download e file locali (`kalulu-files`), Insieme (`kalulu-together`)
 - [x] Coda salvata ogni 30 secondi, voti, resoconti, preset, playlist qui e su YouTube con annulla, lista di Spotify in playlist (`kalulu-core`)
+- [x] Lingue: nel codice i testi sono in inglese, le altre lingue in `lang/`; `strumenti/lingue.py` tiene pari i file e le percentuali del README. Si cambia senza riavviare
+- [x] Aggiornamenti come in Meld (`updates.rs`, `engine/updating.rs`): controllo ogni ora, proposta, scaricamento verificato, installazione su Windows e Android, elenco delle versioni, novità alla prima apertura dopo un aggiornamento. Provati con versioni finte. Mancano l'installazione con root e Shizuku e le versioni notturne, che ancora non si pubblicano
 
 ### Mancava al confronto
 
@@ -121,7 +123,7 @@ Manca:
 
 - [ ] Voce e base separate nel DJ: il modello è troppo pesante, l'interruttore non c'è
 - [ ] Riconoscere ciò che suonano le altre app: Android non lo permette così
-- [ ] Discord senza account (vuole il programma del computer), widget, Android Auto, aggiornamento da dentro l'app
+- [ ] Discord senza account (vuole il programma del computer), widget, Android Auto
 - [x] Chiave definitiva di firma, fuori dal repository: in `android/firma.txt` c'è solo la sua impronta, e `android/apk.sh` rifiuta le altre. Su GitHub sta nei segreti `FIRMA_KEYSTORE` e `FIRMA_PASSWORD`
 
 ## Windows

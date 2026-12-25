@@ -1,188 +1,210 @@
 <div align="center">
 
-<img src="docs/immagini/icona.png" width="120" alt="Il coniglio di Kalulu con le cuffie">
+<img src="docs/immagini/icona.png" width="120" alt="The Kalulu bunny wearing headphones">
 
 # Kalulu
 
-**Spotify e YouTube Music, un player solo.**
+**Spotify and YouTube Music, one player.**
 
-La tua libreria di Spotify e l'audio di YouTube Music in un'app veloce, scritta in Rust,<br>
-che prende i colori da quello che ascolti.
+Your Spotify library and YouTube Music's audio in one fast app, written in Rust,<br>
+that takes its colours from whatever you're playing.
 
 ![Linux](https://img.shields.io/badge/Linux-x64-f28d6e?style=flat-square)
-![Windows](https://img.shields.io/badge/Windows-10_e_11-6e8df2?style=flat-square)
+![Windows](https://img.shields.io/badge/Windows-10_and_11-6e8df2?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8%2B-7ac77a?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-2024-b7410e?style=flat-square)
-[![Licenza GPL-3.0](https://img.shields.io/badge/licenza-GPL--3.0-a78bfa?style=flat-square)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=flat-square&logo=github-sponsors&logoColor=white)](https://github.com/sponsors/HubDevCode)
+[![GPL-3.0 licence](https://img.shields.io/badge/licence-GPL--3.0-a78bfa?style=flat-square)](LICENSE)
 
-**Italiano** · [English](README.en.md)
+[Website](https://kalulu.vercel.app) · [Download](#download) · [What it does](#what-it-does) · [On your phone](#on-your-phone) · [Shortcuts](#shortcuts) · [Building](#building) · [Questions](#questions)
 
-[Scarica](#scarica) · [Che cosa fa](#che-cosa-fa) · [Sul telefono](#sul-telefono) · [Scorciatoie](#scorciatoie) · [Compilare](#compilare) · [Domande](#domande)
-
-<img src="docs/immagini/home.webp" alt="La Home di Kalulu sul computer: accesso rapido, vinile che gira, testo e coda">
+<img src="docs/immagini/home.webp" alt="Kalulu's home on a computer: quick access, spinning vinyl, lyrics and queue">
 
 </div>
 
-> Le immagini usano brani, artisti e copertine inventati.
+> The pictures use made-up songs, artists and covers.
 
-## Scarica
+## Download
 
-Tutti i file sono nell'[ultima versione](https://github.com/HubDevCode/Kalulu/releases/latest).
+Every file is in the [latest release](https://github.com/HubDevCode/Kalulu/releases/latest).
 
-| Sistema | File | Note |
+| System | File | Notes |
 |---|---|---|
-| **Linux** | `Kalulu-<versione>-linux-x64.AppImage` | Ubuntu 24.04, Debian 13, Fedora 39 o più recenti, con PipeWire |
-| **Windows** | `Kalulu-<versione>-windows-x64.exe` | Windows 10 e 11 a 64 bit, si installa senza amministratore |
-| **Android** | `Kalulu-<versione>-android-universal.apk` | Android 8 o più recente, va bene per tutti |
-| Android, più leggero | `…-android-arm64-v8a.apk` | Quasi tutti i telefoni |
-| Android, x86 | `…-android-x86_64.apk` | Emulatori e pochi tablet |
+| **Linux** | `Kalulu-<version>-linux-x86_64.AppImage` | Ubuntu 24.04, Debian 13, Fedora 39 or newer, with PipeWire |
+| **Windows** | `Kalulu-<version>-windows-x64-setup.exe` | 64-bit Windows 10 and 11, no administrator needed |
+| **Android** | `Kalulu-<version>-android-universal.apk` | Android 8 or newer, works on all of them |
+| Android, smaller | `…-android-arm64-v8a.apk` | Almost every phone |
+| Android, x86 | `…-android-x86_64.apk` | Emulators and a few tablets |
 
 <details>
-<summary><b>Come si installa</b></summary>
+<summary><b>How to install</b></summary>
 
-**Linux.** Rendi eseguibile il file e aprilo:
+**Linux.** Make the file executable and open it:
 
 ```sh
-chmod +x Kalulu-*-linux-x64.AppImage
-./Kalulu-*-linux-x64.AppImage
+chmod +x Kalulu-*-linux-x86_64.AppImage
+./Kalulu-*-linux-x86_64.AppImage
 ```
 
-Per accedere agli account dentro l'app serve WebKitGTK (`webkit2gtk-4.1`), che molte distribuzioni hanno già.
+Signing in to your accounts inside the app needs WebKitGTK (`webkit2gtk-4.1`), which many distributions already have.
 
-**Windows.** Apri l'installatore. Il programma non è firmato, quindi SmartScreen può avvisare: «Ulteriori informazioni», poi «Esegui comunque». Serve WebView2, già presente su Windows 11 e su quasi tutti i Windows 10.
+**Windows.** Open the installer. The program isn't signed, so SmartScreen may warn you: choose “More info”, then “Run anyway”. It needs WebView2, already there on Windows 11 and on almost every Windows 10.
 
-**Android.** Apri l'APK e permetti l'installazione da questa origine quando il telefono lo chiede.
+**Android.** Open the APK and allow installing from that source when your phone asks.
 
-Accanto ai file c'è `SHA256SUMS`, per controllare che siano arrivati interi.
+`SHA256SUMS`, next to the files, lets you check they arrived intact.
 
 </details>
 
-## Che cosa fa
+## What it does
 
-### Un player che cambia faccia
+### A player that changes its look
 
-Vinile che gira, copertina, Canvas a tutto sfondo o videoclip: scegli tu. I colori di tutta l'app seguono il brano. Se stai fermo tre secondi i comandi svaniscono e restano la musica e le parole; muovi il mouse e tornano.
+Spinning vinyl, cover, full-background Canvas or music video: you choose. The whole app follows the song's colours. Stay still for three seconds and the controls fade away, leaving the music and the words; move the mouse and they come back.
 
-| Vinile e testo | Canvas a tutto sfondo |
+| Vinyl and lyrics | Full-background Canvas |
 |---|---|
-| <img src="docs/immagini/player-vinile.webp" alt="Player con il vinile a sinistra e il testo a destra"> | <img src="docs/immagini/player-canvas.webp" alt="Canvas a tutto sfondo con il testo al centro"> |
+| <img src="docs/immagini/player-vinile.webp" alt="Player with the vinyl on the left and lyrics on the right"> | <img src="docs/immagini/player-canvas.webp" alt="Full-background Canvas with centred lyrics"> |
 
-### Testi, parola per parola
+### Lyrics, word by word
 
-Si accendono mentre vengono cantati e arrivano da dieci fonti. Puoi tradurli, leggerne la pronuncia, correggerli, spostarli a tempo e farne una cartolina da condividere, ferma o in video.
+They light up as they are sung and come from ten sources. You can translate them, read their pronunciation, fix them, retime them, and turn them into a card to share, still or as a video.
 
-<img src="docs/immagini/condividi.webp" alt="La finestra per creare una cartolina con le parole di una canzone">
+<img src="docs/immagini/condividi.webp" alt="The window that makes a card out of a song's words">
 
 ### DJ Mixer
 
-Kalulu ascolta i brani, ne trova tempo, tonalità, strofe e ritornelli, poi li unisce come un DJ: a tempo, scambiando i bassi, con filtri ed eco. Può scegliere da solo il brano che lega meglio. Sul computer separa anche voce e base. Se preferisci, c'è la dissolvenza semplice, o niente.
+Kalulu listens to your songs, finds their tempo, key, verses and choruses, then joins them like a DJ would: on the beat, swapping the bass, with filters and echo. It can pick the next best match by itself. On computers it can also split vocals from the backing track. If you'd rather, there's a plain crossfade, or nothing at all.
 
-<img src="docs/immagini/dj-mixer.webp" alt="DJ Mixer con le forme d'onda dei due brani e il punto di passaggio">
+<img src="docs/immagini/dj-mixer.webp" alt="DJ Mixer with the waveforms of both songs and the transition point">
 
-I dettagli sono in [docs/DJ-MIXER.md](docs/DJ-MIXER.md).
+More in [docs/DJ-MIXER.md](docs/DJ-MIXER.md).
 
 ### Visualizer
 
-Sei stili (NCS, Corona, Barre, Onda, Stelle, Montagne) e sei tavolozze, nel pannello o a tutto schermo.
+Six styles and six palettes, in the side panel or full screen.
 
-<img src="docs/immagini/visualizer.webp" alt="Visualizer a corona attorno alla copertina">
+<img src="docs/immagini/visualizer.webp" alt="Ring visualizer around the cover">
 
-### La tua musica, tutta insieme
+### All your music in one place
 
-Playlist, album, artisti, podcast, brani scaricati e file che hai già sul dispositivo, in un'unica libreria.
+Playlists, albums, artists, podcasts, downloads and the files already on your device, in a single library.
 
-| Libreria | Podcast |
+| Library | Podcasts |
 |---|---|
-| <img src="docs/immagini/libreria.webp" alt="Libreria a griglia"> | <img src="docs/immagini/podcast.webp" alt="Pagina dei podcast"> |
+| <img src="docs/immagini/libreria.webp" alt="Library as a grid"> | <img src="docs/immagini/podcast.webp" alt="Podcasts page"> |
 
-### Statistiche e Wrapped
+### Stats and Wrapped
 
-Quanto ascolti, chi, quando, e a fine anno un racconto animato da guardare e condividere.
+How much you listen, to whom, when, and at the end of the year an animated story to watch and share.
 
-| I tuoi ascolti | Kalulu Wrapped |
+| Your listening | Kalulu Wrapped |
 |---|---|
-| <img src="docs/immagini/ascolti.webp" alt="Statistiche di ascolto giorno per giorno"> | <img src="docs/immagini/wrapped.webp" alt="La corsa degli artisti nel riepilogo dell'anno"> |
+| <img src="docs/immagini/ascolti.webp" alt="Listening stats day by day"> | <img src="docs/immagini/wrapped.webp" alt="The artists' race in the yearly recap"> |
 
-### Suono su misura, e in compagnia
+### Your sound, and your friends
 
-| Equalizzatore | Ascolta insieme |
+| Equalizer | Listen together |
 |---|---|
-| <img src="docs/immagini/equalizzatore.webp" alt="Equalizzatore con curva e profili pronti"> | <img src="docs/immagini/insieme.webp" alt="Una stanza con codice, partecipanti e proposte"> |
+| <img src="docs/immagini/equalizzatore.webp" alt="Equalizer with its curve and presets"> | <img src="docs/immagini/insieme.webp" alt="A room with its code, guests and suggestions"> |
 
 <details>
-<summary><b>Tutte le funzioni</b></summary>
+<summary><b>Every feature</b></summary>
 
-**Ascolto**
-- Passaggi senza pause, dissolvenza e DJ Mixer
-- Equalizzatore con profili, velocità e tonalità, volume pareggiato, silenzi saltati
-- Timer di spegnimento, radio da un brano, coda che si ritrova alla riapertura
-- Download per ascoltare senza rete e file già sul dispositivo
-- SponsorBlock per saltare le parti non musicali
+**Listening**
+- Gapless playback, crossfade and DJ Mixer
+- Equalizer with presets, speed and pitch, levelled volume, skipped silences
+- Sleep timer, radio from any song, a queue that's still there when you come back
+- Downloads for offline listening, and files already on your device
+- SponsorBlock to skip the parts that aren't music
 
-**Spotify e YouTube Music**
-- Libreria, playlist, «Mi piace» e mix di Spotify, abbinati ai brani di YouTube Music
-- Ricerca, Home, classifiche, novità, podcast e videoclip
-- Funziona anche senza accedere a niente
+**Spotify and YouTube Music**
+- Spotify library, playlists, likes and mixes, matched to YouTube Music songs
+- Search, home, charts, new releases, podcasts and music videos
+- Works without signing in to anything
 
-**Importare ed esportare**
-- Playlist da Spotify, Apple Music, Deezer, Tidal, Amazon Music, CSV, M3U o testo
-- Librerie e copie di sicurezza di Meld, InnerTune, ViMusic, Kreate, SimpMusic e altre app
-- Esportazione in CSV e M3U, copia di sicurezza automatica
+**Import and export**
+- Playlists from Spotify, Apple Music, Deezer, Tidal, Amazon Music, CSV, M3U or plain text
+- Libraries and backups from Meld, InnerTune, ViMusic, Kreate, SimpMusic and other apps
+- CSV and M3U export, automatic backups
 
-**Con gli altri e altrove**
-- Stanze per ascoltare insieme, con proposte da approvare
-- Musica su Google Cast, DLNA, Sonos e FCast, o su un altro dispositivo con Kalulu
-- Discord, Last.fm e ListenBrainz
-- Riconosce la canzone che stai sentendo
+**With others, and elsewhere**
+- Rooms to listen together, with suggestions to approve
+- Music on Google Cast, DLNA, Sonos and FCast, or on another device running Kalulu
+- Discord, Last.fm and ListenBrainz
+- Recognises the song playing around you
 
-**Sul computer**
-- Icona accanto all'orologio con i comandi; chiudendo la finestra scegli se uscire o restare in ascolto
-- Finestra piccola, tasti multimediali, scorciatoie, link `kalulu://`
-- Comandi per script e assistenti, in JSON o con MCP, spenti finché non li accendi
+**On your computer**
+- Tray icon with controls; choose whether closing the window quits or keeps playing
+- Small window, media keys, shortcuts, `kalulu://` links
+- Control from scripts and assistants, as JSON or MCP, off until you turn it on
 
-**Aspetto**
-- Material You dai colori della copertina, o un colore tuo; chiaro, scuro e nero puro
-- Tre mini lettori, icona a scelta e una configurazione iniziale che ti fa vedere le scelte prima di farle
+**Looks**
+- Material You from the cover's colours, or a colour of your own; light, dark and pure black
+- Three mini players, a choice of icons, and a first-run setup that previews your choices
 
-<img src="docs/immagini/impostazioni.webp" alt="Le impostazioni dell'aspetto">
+<img src="docs/immagini/impostazioni.webp" alt="Appearance settings">
 
 </details>
 
-## Sul telefono
+## On your phone
 
-La stessa app, ripensata per le dita: mini lettore da trascinare, notifica con i comandi, musica a schermo spento.
+The same app, rethought for fingers: a mini player you can drag, a notification with controls, music with the screen off.
 
-<img src="docs/immagini/telefono.webp" alt="Kalulu sul telefono: Home, player, testo e Canvas">
+<img src="docs/immagini/telefono.webp" alt="Kalulu on a phone: home, player, lyrics and Canvas">
 
-Sui telefoni piccoli e quadrati, con la tastiera sotto allo schermo, l'app cambia disposizione da sola. Inizi a scrivere da qualunque pagina e parte la ricerca.
+On small square phones, the ones with a keyboard below the screen, the layout changes by itself. Start typing on any page and the search begins.
 
-<img src="docs/immagini/quadrato.webp" alt="Kalulu su uno schermo quadrato: Home, player e testo">
+<img src="docs/immagini/quadrato.webp" alt="Kalulu on a square screen: home, player and lyrics">
 
-## Scorciatoie
+## Shortcuts
 
-| Tasto | Che cosa fa | Tasto | Che cosa fa |
+| Key | What it does | Key | What it does |
 |---|---|---|---|
-| `Spazio` | Suona o pausa | `T` | Player grande |
-| `N` · `Ctrl →` | Brano dopo | `F` | Schermo intero |
-| `P` · `Ctrl ←` | Brano prima | `L` | Testo |
-| `←` `→` | Indietro e avanti di qualche secondo | `Q` | Coda |
-| `0`–`9` | Vai a un decimo del brano | `V` | Video |
-| `↑` `↓` · `M` | Volume, muto | `D` | Dispositivi |
-| `S` · `R` | Casuale, ripeti | `Ctrl K` | Cerca |
-| `Ctrl ,` | Impostazioni | `Ctrl /` | Tutte le scorciatoie |
+| `Space` | Play or pause | `T` | Large player |
+| `N` · `Ctrl →` | Next song | `F` | Full screen |
+| `P` · `Ctrl ←` | Previous song | `L` | Lyrics |
+| `←` `→` | Back and forward a few seconds | `Q` | Queue |
+| `0`–`9` | Jump to a tenth of the song | `V` | Video |
+| `↑` `↓` · `M` | Volume, mute | `D` | Devices |
+| `S` · `R` | Shuffle, repeat | `Ctrl K` | Search |
+| `Ctrl ,` | Settings | `Ctrl /` | All shortcuts |
 
-## A che punto è
+## Updates
 
-La 3.0 è la riscrittura completa di Kalulu, che prima era in Go. Che cosa è provato, che cosa no e che cosa manca è scritto, voce per voce, in [docs/PIANO.md](docs/PIANO.md). In breve:
+Kalulu looks for a new version by itself, at most once an hour. When there's one it tells you what's new and, on Windows and Android, downloads it, checks it against GitHub's SHA-256 and opens the installer; on Linux it opens the download page. After an update, the first time you open Kalulu it shows what changed.
 
-- **Linux** è la versione più provata.
-- **Windows** finora è stato provato solo con Wine, non su un PC vero.
-- **Android** gira su telefono ed emulatore; mancano widget, Android Auto e voce e base separate nel DJ.
-- L'interfaccia per ora è solo in italiano.
+Everything is in **Settings → App update**, with the changelog of every version. You can turn the automatic check off.
 
-Hai trovato un problema? [Apri una segnalazione](https://github.com/HubDevCode/Kalulu/issues) dicendo sistema, versione e che cosa stavi facendo.
+## Languages
 
-## Compilare
+Kalulu starts in English. You can change language in **Settings → Content → App language**.
+
+<!-- languages -->
+| Language | Translated |
+|---|---|
+| English | ██████████ 100% |
+| Italian | ██████████ 100% |
+<!-- /languages -->
+
+Want to add yours? Run `strumenti/lingue.py --nuova fr`, translate the file it makes in `lang/fr` and add the language to `crates/kalulu-lang/src/lib.rs`. This table is updated by the same script.
+
+## Support
+
+Kalulu is free. If you like it, you can [support it with GitHub Sponsors](https://github.com/sponsors/HubDevCode). The same button is in the app, in **Settings → About**.
+
+## Where it stands
+
+3.0 is a complete rewrite of Kalulu, which used to be written in Go. What has been tested, what hasn't and what's missing is listed item by item in [docs/PIANO.md](docs/PIANO.md) (in Italian). In short:
+
+- **Linux** is the most tested version.
+- **Windows** has only been tested in Wine so far, not on a real PC.
+- **Android** runs on phones and in the emulator; widgets, Android Auto and vocal separation in the DJ are missing.
+- The interface is in English and Italian: see [Languages](#languages).
+
+Found a problem? [Open an issue](https://github.com/HubDevCode/Kalulu/issues) with your system, version and what you were doing.
+
+## Building
 
 ```sh
 git clone https://github.com/HubDevCode/Kalulu
@@ -190,109 +212,109 @@ cd Kalulu
 cargo run --release -p kalulu-app
 ```
 
-Su Linux servono Rust, clang, pkg-config, FFmpeg 9 e i file di sviluppo di PipeWire e fontconfig. La prima volta ci mette parecchio.
+On Linux you need Rust, clang, pkg-config, FFmpeg 9 and the development files of PipeWire and fontconfig. The first build takes a while.
 
 <details>
-<summary><b>Prove</b></summary>
+<summary><b>Tests</b></summary>
 
 ```sh
-cargo test -p kalulu-app               # disegna le schermate in target/schermate e prova i gesti
-cargo run --release -p kalulu-prova    # audio da YouTube, analisi e mix da terminale
+cargo test -p kalulu-app               # draws the screens in target/schermate and tries the gestures
+cargo run --release -p kalulu-prova    # YouTube audio, analysis and mixing from the terminal
 ```
 
 </details>
 
 <details>
-<summary><b>Pacchetti per Linux, Windows e Android</b></summary>
+<summary><b>Packages for Linux, Windows and Android</b></summary>
 
-**Linux.** Servono gcc, make, perl e meson. La FFmpeg nel pacchetto è la 9.1, come quella con cui si compila: se cambia versione maggiore, va cambiata anche in `linux/ffmpeg.sh`.
+**Linux.** You need gcc, make, perl and meson. The bundled FFmpeg is 9.1, like the one used to build: if its major version changes, change `linux/ffmpeg.sh` too.
 
 ```sh
 cargo build --release --locked -p kalulu-app
 linux/appimage.sh                      # target/linux/
 ```
 
-**Windows, da Linux.** Servono mingw-w64, il target `x86_64-pc-windows-gnu` di Rust, meson, 7z, zip e wine, usato solo per fare l'installatore.
+**Windows, from Linux.** You need mingw-w64, Rust's `x86_64-pc-windows-gnu` target, meson, 7z, zip and wine, used only to make the installer.
 
 ```sh
-windows/pacchetto.sh                   # target/windows/: cartella, zip e installatore
+windows/pacchetto.sh                   # target/windows/: folder, zip and installer
 ```
 
-**Android.** Servono l'SDK con l'NDK e `cargo-ndk`.
+**Android.** You need the SDK with the NDK, and `cargo-ndk`.
 
 ```sh
 android/apk.sh arm64-v8a x86_64 universale   # target/android/
 ```
 
-Senza altro, l'APK è firmata con una chiave di prova fatta sul momento. Quella vera si passa con `KALULU_KEYSTORE` e `KALULU_KEYSTORE_PASSWORD`, e la sua impronta deve essere quella in `android/firma.txt`.
+On its own, the APK is signed with a throwaway test key. The real one is passed with `KALULU_KEYSTORE` and `KALULU_KEYSTORE_PASSWORD`, and its fingerprint must match `android/firma.txt`.
 
 </details>
 
 <details>
-<summary><b>Pubblicare una versione</b></summary>
+<summary><b>Publishing a release</b></summary>
 
-Fa tutto GitHub, con `.github/workflows/pacchetti.yml`:
+GitHub does it all, with `.github/workflows/pacchetti.yml`:
 
-1. aggiorna `version` in `Cargo.toml`;
-2. manda un'etichetta con lo stesso numero, per esempio `v3.0.0`;
-3. GitHub costruisce e firma i pacchetti e prepara la versione **in bozza**;
-4. prova i file e pubblicala: il sito accende da solo i pulsanti per scaricare.
+1. update `version` in `Cargo.toml` and write what's new in `docs/versioni/<version>.md`: it's what the app shows after the update;
+2. push a tag with the same number, such as `v3.0.0`;
+3. GitHub builds and signs the packages and prepares a **draft** release;
+4. try the files and publish it: the website turns its download buttons on by itself.
 
-Per firmare l'APK servono i segreti `FIRMA_KEYSTORE` (il file della chiave in base64) e `FIRMA_PASSWORD`.
+Signing the APK needs the secrets `FIRMA_KEYSTORE` (the key file in base64) and `FIRMA_PASSWORD`.
 
 </details>
 
 <details>
-<summary><b>Com'è fatto</b></summary>
+<summary><b>How it's organised</b></summary>
 
-| Cartella | Contenuto |
+| Folder | What's inside |
 |---|---|
-| `crates/kalulu-app` | L'app e l'interfaccia, in [Slint](https://slint.dev) |
-| `crates/kalulu-core` | Coda, playlist, resoconti: unisce tutte le parti |
-| `crates/kalulu-player`, `kalulu-dj`, `kalulu-stems` | Suono, mix, voce e base separate |
-| `crates/kalulu-youtube`, `kalulu-token`, `kalulu-spotify` | I servizi musicali |
-| `crates/kalulu-lyrics`, `kalulu-visuals`, `kalulu-wrapped` | Testi, copertine animate e Canvas, riepilogo |
-| `crates/kalulu-data`, `kalulu-files`, `kalulu-import` | Dati, file e importazioni |
-| `crates/kalulu-together`, `kalulu-connect`, `kalulu-cast`, `kalulu-remote` | Stanze, altri dispositivi, TV e casse, comandi |
-| `crates/kalulu-desktop`, `kalulu-windows`, `kalulu-android`, `kalulu-phone` | Ciò che cambia da un sistema all'altro |
-| `linux`, `windows`, `android` | Script dei pacchetti |
-| `vendor` | Slint con qualche correzione |
-| `sito` | Il sito |
-| `docs` | [Piano e stato](docs/PIANO.md), [grafica](docs/GRAFICA.md), [DJ](docs/DJ-MIXER.md) |
+| `crates/kalulu-app` | The app and its interface, in [Slint](https://slint.dev) |
+| `crates/kalulu-core` | Queue, playlists, reports: ties everything together |
+| `crates/kalulu-player`, `kalulu-dj`, `kalulu-stems` | Sound, mixing, vocal separation |
+| `crates/kalulu-youtube`, `kalulu-token`, `kalulu-spotify` | The music services |
+| `crates/kalulu-lyrics`, `kalulu-visuals`, `kalulu-wrapped` | Lyrics, animated covers and Canvas, yearly recap |
+| `crates/kalulu-data`, `kalulu-files`, `kalulu-import` | Data, files and imports |
+| `crates/kalulu-together`, `kalulu-connect`, `kalulu-cast`, `kalulu-remote` | Rooms, other devices, TVs and speakers, remote control |
+| `crates/kalulu-desktop`, `kalulu-windows`, `kalulu-android`, `kalulu-phone` | What differs between systems |
+| `linux`, `windows`, `android` | Packaging scripts |
+| `vendor` | Slint with a few fixes |
+| `sito` | The website |
+| `docs` | [Plan and status](docs/PIANO.md), [design](docs/GRAFICA.md), [DJ](docs/DJ-MIXER.md) |
 
 </details>
 
-## Domande
+## Questions
 
 <details>
-<summary><b>Serve un account?</b></summary>
+<summary><b>Do I need an account?</b></summary>
 
-No. Senza account cerchi, ascolti e salvi musica. Collegando Spotify ritrovi la tua libreria, collegando Google quella di YouTube Music.
-</details>
-
-<details>
-<summary><b>L'audio viene da Spotify?</b></summary>
-
-No. Da Spotify arrivano libreria, playlist e Canvas; l'audio viene da YouTube Music.
+No. Without one you can search, listen and save music. Connect Spotify to find your library, connect Google for your YouTube Music one.
 </details>
 
 <details>
-<summary><b>Quanto costa? Ci sono pubblicità?</b></summary>
+<summary><b>Does the audio come from Spotify?</b></summary>
 
-È gratis, è software libero e Kalulu non aggiunge pubblicità.
+No. Your library, playlists and Canvas come from Spotify; the audio comes from YouTube Music.
 </details>
 
 <details>
-<summary><b>Può smettere di funzionare?</b></summary>
+<summary><b>What does it cost? Are there ads?</b></summary>
 
-Sì: dipende da servizi che non controlliamo. Quando cambiano qualcosa, può servire una versione nuova.
+It's free, it's open source, and Kalulu adds no ads.
 </details>
 
-## Grazie a
+<details>
+<summary><b>Could it stop working?</b></summary>
 
-- [Meld](https://github.com/FrancescoGrazioso/Meld), da cui vengono funzioni e logica, e [InnerTubeX](https://github.com/MetrolistGroup/innertubex)
-- [Slint](https://slint.dev), [FFmpeg](https://ffmpeg.org), [PipeWire](https://pipewire.org) e [ONNX Runtime](https://onnxruntime.ai)
+Yes: it relies on services we don't control. When they change something, a new version may be needed.
+</details>
 
-## Licenza
+## Thanks to
 
-[GPL-3.0](LICENSE). Kalulu è un progetto indipendente: non è fatto, approvato o sostenuto da Spotify, Google, YouTube, Apple o Discord. I marchi sono dei rispettivi proprietari.
+- [Meld](https://github.com/FrancescoGrazioso/Meld), where the features and logic come from, and [InnerTubeX](https://github.com/MetrolistGroup/innertubex)
+- [Slint](https://slint.dev), [FFmpeg](https://ffmpeg.org), [PipeWire](https://pipewire.org) and [ONNX Runtime](https://onnxruntime.ai)
+
+## Licence
+
+[GPL-3.0](LICENSE). Kalulu is an independent project: it isn't made, approved or endorsed by Spotify, Google, YouTube, Apple or Discord. Trademarks belong to their owners.

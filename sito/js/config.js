@@ -16,8 +16,8 @@ window.KALULU = {
   // Il nome di ogni file, con {v} al posto della versione: gli stessi che escono da linux/, windows/ e android/.
   // Un file che nella versione non c'è resta spento, e si accende da solo quando lo si aggiunge.
   file: {
-    linux: "Kalulu-{v}-linux-x64.AppImage",
-    windows: "Kalulu-{v}-windows-x64.exe",
+    linux: "Kalulu-{v}-linux-x86_64.AppImage",
+    windows: "Kalulu-{v}-windows-x64-setup.exe",
     android: "Kalulu-{v}-android-universal.apk",
     "android-arm": "Kalulu-{v}-android-arm64-v8a.apk",
     "android-x86": "Kalulu-{v}-android-x86_64.apk",

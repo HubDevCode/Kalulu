@@ -47,6 +47,8 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           rustup toolchain install "$RUST" --profile minimal
           rustup default "$RUST"
+      - name: Lingue
+        run: python3 strumenti/lingue.py --prova
       - name: Versione
         if: github.ref_type == 'tag'
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
@@ -130,6 +132,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: codice
+          sparse-checkout: docs/versioni
       - uses: actions/download-artifact@v4
         with:
           pattern: kalulu-*
@@ -143,6 +149,6 @@ jobs:
           find tutto -type f -exec mv {} file/ \;
           cd file
           n=${GITHUB_REF_NAME#v}
-          for f in linux-x64.AppImage windows-x64.exe android-universal.apk android-arm64-v8a.apk android-x86_64.apk; do [ -f "Kalulu-$n-$f" ]; done
+          for f in linux-x86_64.AppImage windows-x64-setup.exe android-universal.apk android-arm64-v8a.apk android-x86_64.apk; do [ -f "Kalulu-$n-$f" ]; done
           sha256sum -- * > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Kalulu $n" --generate-notes -- *
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Kalulu $n" --notes-file "../codice/docs/versioni/$n.md" -- *

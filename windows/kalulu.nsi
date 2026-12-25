@@ -13,7 +13,7 @@ SetCompressor /SOLID lzma
 ManifestDPIAware true
 VIProductVersion "${VERSIONE}.0"
 VIAddVersionKey "ProductName" "Kalulu"
-VIAddVersionKey "FileDescription" "Installazione di Kalulu"
+VIAddVersionKey "FileDescription" "Kalulu setup"
 VIAddVersionKey "FileVersion" "${VERSIONE}"
 VIAddVersionKey "ProductVersion" "${VERSIONE}"
 VIAddVersionKey "LegalCopyright" "GPL-3.0"
@@ -26,7 +26,13 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+; La prima vale per chi ha Windows in un'altra lingua.
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Italian"
+LangString APERTO ${LANG_ENGLISH} "Kalulu is open. Close it, from the icon next to the clock too, and try again."
+LangString APERTO ${LANG_ITALIAN} "Kalulu è aperto. Chiudilo, anche dall'icona vicino all'orologio, e riprova."
+LangString TUTTO ${LANG_ENGLISH} "Delete your settings, sign-ins, history and the songs downloaded in Kalulu too?"
+LangString TUTTO ${LANG_ITALIAN} "Cancellare anche impostazioni, accessi, cronologia e brani scaricati dentro Kalulu?"
 
 ; Un programma aperto non si può sostituire: si aspetta che venga chiuso.
 !macro ASPETTA dove
@@ -41,7 +47,7 @@ Function ${dove}Libero
       FileClose $0
       Return
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Kalulu è aperto. Chiudilo, anche dall'icona vicino all'orologio, e riprova." /SD IDCANCEL IDRETRY +3
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(APERTO)" /SD IDCANCEL IDRETRY +3
     SetErrorLevel 2
     Quit
   ${Loop}
@@ -82,7 +88,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Classes\kalulu"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\Kalulu"
   DeleteRegKey HKCU "${ELENCO}"
-  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Cancellare anche impostazioni, accessi, cronologia e brani scaricati dentro Kalulu?" /SD IDNO IDNO fine
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(TUTTO)" /SD IDNO IDNO fine
   RMDir /r "$APPDATA\Kalulu"
   RMDir /r "$LOCALAPPDATA\Kalulu"
   fine:

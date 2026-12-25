@@ -56,7 +56,7 @@ for file in "$out"/*.{exe,dll}; do
 done
 
 name=Kalulu-$version-windows-x64
-rm -rf "$work/Kalulu" "$work/$name".{zip,exe}
+rm -rf "$work/Kalulu" "$work/$name"{.zip,-setup.exe}
 cp -r "$out" "$work/Kalulu"
 (cd "$tmp" && zip -q -9 -r "$work/$name.zip" Kalulu)
 
@@ -68,6 +68,6 @@ mkdir "$tmp/nsis"
 export WINEPREFIX=$tmp/wine WINEDEBUG=-all WINEDLLOVERRIDES="winemenubuilder.exe=d;mscoree=d;mshtml=d" DISPLAY= WAYLAND_DISPLAY=
 wineboot -i >/dev/null 2>&1
 wine reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d null /f >/dev/null 2>&1
-(cd "$tmp" && wine nsis/nsis-3.11/makensis.exe /V2 /INPUTCHARSET UTF8 /DVERSIONE="$version" '/DDA=Kalulu' "/DFUORI=$name.exe" kalulu.nsi)
-cp "$tmp/$name.exe" "$work/"
-(cd "$work" && sha256sum "$name".{zip,exe} | tee SHA256SUMS && ls -l "$name".{zip,exe})
+(cd "$tmp" && wine nsis/nsis-3.11/makensis.exe /V2 /INPUTCHARSET UTF8 /DVERSIONE="$version" '/DDA=Kalulu' "/DFUORI=$name-setup.exe" kalulu.nsi)
+cp "$tmp/$name-setup.exe" "$work/"
+(cd "$work" && sha256sum "$name"{.zip,-setup.exe} | tee SHA256SUMS && ls -l "$name"{.zip,-setup.exe})

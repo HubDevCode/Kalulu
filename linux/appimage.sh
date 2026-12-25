@@ -1,5 +1,5 @@
 #!/bin/bash
-# Mette Kalulu per Linux in un file solo: target/linux/Kalulu-<versione>-linux-x64.AppImage
+# Mette Kalulu per Linux in un file solo: target/linux/Kalulu-<versione>-linux-x86_64.AppImage
 # Uso: linux/appimage.sh [programma]   (senza niente: quello di cargo build --release --locked -p kalulu-app)
 # Gira dove c'è almeno glibc 2.38: Ubuntu 24.04, Debian 13, Fedora 39 e quelli dopo.
 # PipeWire, fontconfig e WebKitGTK restano quelli del computer.
@@ -54,7 +54,7 @@ cargo metadata --format-version 1 --locked --filter-platform x86_64-unknown-linu
 for p in sorted(json.load(sys.stdin)["packages"], key=lambda p: p["name"]):
     if p["source"]: print(p["name"], p["version"], "-", p["license"] or "vedi il sorgente", "-", p["repository"] or "")' > "$app/usr/share/licenses/kalulu/librerie-Rust.txt"
 
-name=Kalulu-$version-linux-x64.AppImage
+name=Kalulu-$version-linux-x86_64.AppImage
 chmod +x "$from/appimagetool"
 # Estratto e senza schermo, così non serve FUSE per costruirla.
 (cd "$tmp" && ARCH=x86_64 "$from/appimagetool" --appimage-extract-and-run --no-appstream --runtime-file "$from/runtime" AppDir "$name")
