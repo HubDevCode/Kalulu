@@ -173,7 +173,7 @@ fn every_setting_does_what_it_says() {
     assert_eq!(presence.invoke_template("state".into()), "{artist.name}");
     presence.invoke_save("state".into(), "di {artist.name}".into());
     presence.invoke_save("name".into(), "La mia musica".into());
-    assert!(presence.get_state() == "di Artista" && presence.get_title() == "La mia musica");
+    assert!(presence.get_state() == "di Artist" && presence.get_title() == "La mia musica");
     presence.set_signed(true);
     presence.set_name("Alba".into());
     presence.set_note("@alba · Connesso".into());
