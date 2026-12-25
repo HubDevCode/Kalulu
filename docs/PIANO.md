@@ -56,7 +56,7 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [x] API remota (`kalulu-remote`): ricerca, playlist e riproduzione per script e assistenti, in JSON o come strumenti MCP; una chiave per programma, solo da questo computer se non si apre alla rete
 - [x] Cose da programma del computer (`kalulu-desktop`): link di YouTube, Meld e `kalulu://`, scorciatoie, controllo delle versioni su GitHub, una sola copia aperta, colori di Matugen, resoconti degli errori. I pacchetti si scaricano dalla pagina: su Linux non li installa neanche Meld. I tasti si riconoscono dal carattere che scrivono, non dalla posizione; un arresto fuori da Rust (per esempio in FFmpeg) non lascia resoconto
 - [x] Impostazioni nell'ordine di Meld, con ricerca e Servizi collegati. `tests/impostazioni.rs` apre ogni pagina e prova interruttori, scelte e cursori col motore vero
-- [ ] Impostazioni di Meld senza ancora una funzione dietro, quindi assenti: icona dell'app, disposizioni Canvas e Stage, tipi di player vintage e classico, sfondo a gradiente animato, ricerca fluttuante, finestra con cornice di sistema, avanzamento nella barra delle applicazioni, mini player su tutte le aree di lavoro, fonte di immagini e banner degli artisti, lingua dell'app, aggiornamenti, casuale classico, dimensione dei sottotitoli video, quando far partire la traduzione, testo originale con la pronuncia, ritaglio delle copertine, font Maple Mono, cronologia della coda, tenere le playlist scaricate
+- [ ] Impostazioni di Meld senza ancora una funzione dietro, quindi assenti: disposizioni Canvas e Stage, tipi di player vintage e classico, sfondo a gradiente animato, ricerca fluttuante, finestra con cornice di sistema, avanzamento nella barra delle applicazioni, mini player su tutte le aree di lavoro, fonte di immagini e banner degli artisti, lingua dell'app, aggiornamenti, casuale classico, dimensione dei sottotitoli video, quando far partire la traduzione, testo originale con la pronuncia, ritaglio delle copertine, font Maple Mono, cronologia della coda, tenere le playlist scaricate
 - [ ] Testi: Lyprio (vuole una chiave privata di Metrolist), pronuncia del thai senza rete
 
 Non si portano per ora: iOS e quello che esiste solo sui telefoni e non è scritto in «Android» (widget, Android Auto, Wear).
@@ -68,8 +68,9 @@ Limiti da sapere:
 - Nelle stanze un server senza cifratura si avvisa con un messaggio, senza la finestra di conferma di Meld.
 - Il sito di accesso si apre dentro Kalulu e vuole WebKitGTK; senza, resta il cookie incollato. Provato fino alla pagina di Google e Spotify, mai con un account. Le passkey non vanno: serve la password.
 - I passaggi del DJ a metà canzone sono provati su analisi vere e su suoni finti, non a orecchio.
-- Il controllo delle versioni nuove è scritto ma non collegato: serve il nome del progetto su GitHub.
-- `assets/kalulu.desktop` apre i link `kalulu://`, ma va installato a mano finché non c'è un pacchetto.
+- Il controllo delle versioni nuove (`updates.rs`) è scritto ma l'app non lo chiama ancora: le versioni nuove si cercano a mano.
+- I pacchetti li costruisce GitHub (`.github/workflows/pacchetti.yml`). Quella ricetta non è ancora mai girata; gli stessi script sul computer di casa sì.
+- Windows è stato provato solo con Wine: l'installatore, la finestra e l'icona accanto all'orologio. Mai su un PC vero.
 - Comandando un altro dispositivo, una lista di Spotify si avvia tutta dal menu e non da un brano a scelta.
 - Trasmissione e Device Connect non sono mai stati provati con dispositivi veri.
 - L'importazione da Amazon e quella dei backup di altre app sono provate solo con dati costruiti a mano.
@@ -113,7 +114,7 @@ Provato nell'emulatore (Android 14, x86_64), senza account:
 Scritto ma mai provato:
 
 - [ ] Accesso completo a Google, Spotify e Discord: serve un account vero
-- [ ] Telefono vero (arm64): suono, consumi, cuffie staccate, chiamate in arrivo, Bluetooth
+- [ ] Telefono vero (arm64): l'app si installa e la Home si carica; da provare suono, consumi, cuffie staccate, chiamate in arrivo, Bluetooth
 - [ ] Riconoscimento dal microfono (si è visto solo che chiede il permesso e ascolta), copertine animate, ripristino di una copia, importazione da file, Device Connect e trasmissione dal telefono
 
 Manca:
