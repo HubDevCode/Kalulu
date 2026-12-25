@@ -130,7 +130,7 @@ function copertinaFerma() {
   const el = $(".atto-copertina"), tela = $(".scena"), c = tela.getContext("2d"), apertura = $(".apertura"), t0 = tappe.find((t) => t.el === el);
   let w = 1, h = 1, dpr = 1, dove;
   return {
-    el, casa: () => dove,
+    el: guarda($(".fermo", el)), casa: () => dove,
     misura() {
       w = el.clientWidth; h = apertura.offsetTop + apertura.offsetHeight; dpr = min(devicePixelRatio || 1, 1.75); tela.width = round(w * dpr); tela.height = round(h * dpr); tela.style.height = `${h}px`;
       const riva = apertura.offsetTop + $("h1", apertura).offsetTop - 22, sole = max(min(w * 0.3, (riva - 84) * 0.4), 34);
@@ -168,7 +168,7 @@ function copertina() {
     const n = K.posto, disco = n("copertina"), film = n("canvas"), video = n("video");
     chiavi = [
       // u: quando la forma è fatta; prima: quanto ci mette; a, b: mezzi lati di quello che c'è dentro.
-      { u: 0.1, prima: 0.1, r: K.raggi(K.riquadro(w / 2 + 2, h / 2 + 2, 1)), a: w / 2, b: h / 2, x: w / 2, y: h / 2, brano: "luci", giro: 0 },
+      { u: 0.1, prima: 0.1, r: K.raggi(K.riquadro(w / 2 + 40, h / 2 + 40, 1)), a: w / 2, b: h / 2, x: w / 2, y: h / 2, brano: "luci", giro: 0 },
       { u: 0.6, prima: 0.5, r: K.raggi(K.riquadro(w * 0.36, h * 0.38, min(w * 0.36, h * 0.38) * 0.96)), a: w * 0.36, b: h * 0.38, x: lerp(w / 2, cx, 0.55), y: lerp(h / 2, cy, 0.55), brano: "luci", giro: 0 },
       { u: 1.05, prima: 0.45, r: r1(F.nove), a: R, b: R, brano: n("forme0"), giro: 1 },
       { u: 1.55, prima: 0.3, r: r1(F.trifoglio), a: R, b: R, brano: n("forme1"), giro: 1 },

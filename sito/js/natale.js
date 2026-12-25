@@ -96,7 +96,7 @@ function lampeggia() {
 // Cade su un canvas fisso; quella posata sta in un canvas piccolo dentro all'oggetto che la regge, così scorre con lui e si ridisegna solo se cambia.
 // Si comincia puliti. Quasi tutti i fiocchi si sciolgono appena toccano; ogni oggetto ne tiene un velo, e quando ha avuto la sua parte non ne prende più.
 const tela = document.createElement("canvas"), c = tela.getContext("2d"); tela.className = "neve"; tela.setAttribute("aria-hidden", "true");
-const CELLA = 3, RAGGIO = 24, POSA = 0.36, debole = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+const CELLA = 3, RAGGIO = 24, POSA = 0.45, debole = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
 let W = 1, H = 1, fiocchi = [], grani = [], sciolti = [], piani = [], vento = 0, chiaro = false, scritte = [];
 // Chi regge la neve: dove si appende, che cosa la regge, altezza massima del velo, raggio degli angoli.
 const DOVE = [[".testata", "", 6, 30], [".mini", "", 7, 34], [".scatola", ".app", 11, 24], [".fila-filmati li", ".filmato", 9, 30], [".risposte summary", "", 6, 14], [".apertura .tasto, .scarica .tasto", "", 5, 28], [".solco", "", 4, 24], [".cantante", "", 6, 28]];
@@ -158,7 +158,7 @@ function leggi() {
 const grano = (x, y, vx, vy, r) => { if (grani.length < 160) grani.push({ x, y, vx, vy, r, a: 1 }); };
 /** Aggiunge una manciata morbida attorno a una colonnina, finché ce n'è da dare. */
 function posa(p, b, i, quanta) {
-  for (let j = -7; j <= 7; j++) { const q = i + j; if (!(b.cima[q] > 0)) continue; const v = min(quanta * (1 - (j / 8) ** 2), max(b.cima[q] - b.h[q], 0), b.resta); b.h[q] += v; b.resta -= v; }
+  for (let j = -12; j <= 12; j++) { const q = i + j; if (!(b.cima[q] > 0)) continue; const v = min(quanta * (1 - (j / 13) ** 2) ** 2 * (0.8 + random() * 0.4), max(b.cima[q] - b.h[q], 0), b.resta); b.h[q] += v; b.resta -= v; }
   p.sporco = true;
 }
 /** Dopo una spinta la neve troppo ripida scivola, e dai bordi cade. */
@@ -247,14 +247,14 @@ function passo(dt) {
       const s = sotto(f.x, prima, f.y); if (!s) continue;
       // Il primo oggetto è la testata, larga quanto la finestra: quasi tutti le passano dietro, sennò sotto non nevicherebbe.
       const testata = s[0] === piani[0]; if (random() < (testata ? 0.75 : 0.25)) { f.tocca = testata; continue; }
-      if (random() < POSA && s[1].resta > 0) posa(...s, f.r * 0.34);
+      if (random() < POSA && s[1].resta > 0) posa(...s, f.r * 0.8);
       sciolti.push({ x: f.x, y: f.y, r: f.r, a: f.a }); nuovo(f);
     }
   }
   for (let i = sciolti.length - 1; i >= 0; i--) if ((sciolti[i].a -= dt * 1.6) <= 0) { sciolti[i] = sciolti.at(-1); sciolti.pop(); }
   for (let i = grani.length - 1; i >= 0; i--) {
     const g = grani[i], prima = g.y; g.vy += 560 * dt; g.vx *= 0.985; g.x += g.vx * dt; g.y += g.vy * dt; g.a -= dt * 1.1;
-    let via = g.a <= 0 || g.y > H + 10; if (!via && !scorre && g.vy > 60) { const s = sotto(g.x, prima, g.y); if (s) { via = true; if (random() < 0.2) posa(...s, g.r * 0.2); } }
+    let via = g.a <= 0 || g.y > H + 10; if (!via && !scorre && g.vy > 60) { const s = sotto(g.x, prima, g.y); if (s) { via = true; if (random() < 0.2) posa(...s, g.r * 0.4); } }
     if (via) { grani[i] = grani.at(-1); grani.pop(); }
   }
   for (const p of piani) if (p.tela && p.vicino) { for (const b of p.bordi) if (b.mosso > 0) assesta(p, b); }

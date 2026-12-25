@@ -162,7 +162,7 @@ html:not(.moto) .etichetta-lib { display: none; }
 .k-sheet .k-guarda { justify-self: start; background: var(--primary); color: var(--on-primary); }
 
 @media (min-width: 900px) and (max-width: 1240px) {
-  .moto .apertura > p { max-width: 45vw; font-size: 1.12rem; }
+  .moto .apertura > p { max-width: 45vw; font-size: 1.12rem; } .moto .apertura h1 { max-width: 52vw; }
   .moto .girevole { width: min(60svh, 38vw); margin: calc(min(60svh, 38vw) / -2) 0 0 calc(min(60svh, 38vw) / -2); }
 }
 @media (min-width: 900px) and (max-height: 820px) { .moto button.cartellino { bottom: 84px; padding: 7px 20px 9px; } .cartellino b { font-size: 1.1rem; white-space: nowrap; } .moto.natale .atto-dj .fermo, .moto.natale .atto-testi .fermo { padding-top: 112px; } }
@@ -191,7 +191,7 @@ html:not(.moto) .etichetta-lib { display: none; }
 }
 @media (max-width: 899px) and (max-height: 760px) { .apertura > .nota { display: none; } .apertura, .moto .apertura { gap: 12px; } .apertura h1 { font-size: clamp(1.95rem, 9vw, 3rem); } .apertura > p { font-size: 1.02rem; line-height: 1.38; } .apertura .tasto { min-height: 50px; } }
 @media (max-width: 480px) { .sotto .tasto.piccolo { width: 44px; padding: 0; } .sotto .tasto.piccolo span { display: none; } }
-@media (max-width: 345px) { .testata { gap: 2px; } .testata .tasto { padding: 0 13px; } }
+@media (max-width: 345px) { .testata { gap: 0; padding-left: 6px; } .testata .tondo { width: 42px; } .testata .tasto { padding: 0 11px; } }
 @media (max-width: 560px) { .scaffale ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } .scaffale li:nth-child(n + 16) { display: none; } .tracce { columns: 1; } }
 /* Senza testo sincronizzato resta una riga sola, e la coda ha più posto. */
 .k-testo.corto p:not(.viva) { display: none; }
