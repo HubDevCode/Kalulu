@@ -68,6 +68,24 @@ fn the_login_page_lives_inside_the_window() {
     stage.shot("sito-chiuso");
     nav.set_dialog(Dialog::None);
 
+    // I servizi cinesi: la pagina dove si entra davvero.
+    size(1280, 900);
+    for (dialog, place, name) in [(Dialog::Netease, "music.163.com", "netease"), (Dialog::Qqmusic, "y.qq.com", "qqmusic")] {
+        nav.set_dialog(dialog);
+        // Il riquadro nasce quando si disegna.
+        stage.rest(100);
+        stage.shot("sito");
+        stage.wait(place, 30, || site.get_ready() && site.get_place() == place);
+        stage.rest(if name == "netease" { 20000 } else { 8000 });
+        stage.shot(&format!("sito-{name}"));
+        // Senza accesso non si entra da soli.
+        assert!(site.get_open() && nav.get_dialog() == dialog);
+        site.invoke_leave();
+        nav.set_dialog(Dialog::None);
+        stage.rest(300);
+        stage.shot("sito");
+    }
+
     // Discord si apre dalle impostazioni, senza riquadri in mezzo.
     size(412, 860);
     app.global::<kalulu_app::Presence>().invoke_login();

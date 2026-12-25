@@ -26,7 +26,7 @@ pub mod track;
 mod web;
 
 pub use equalizer::{Equalizer, Spectrum};
-pub use library::{Library, More, Online, OpenError, Opened, Preferences};
+pub use library::{Elsewhere, Library, More, Online, OpenError, Opened, Preferences};
 #[cfg(target_os = "linux")]
 pub use mpris::Mpris as Controls;
 #[cfg(windows)]

@@ -144,6 +144,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 **Spotify and YouTube Music**
 - Spotify library, playlists, likes and mixes, matched to YouTube Music songs
 - Search, home, charts, new releases, podcasts and music videos
+- NetEase Cloud Music and QQ Music, if you turn them on: search, playlists, charts and lyrics, with songs matched to YouTube Music when your account can't play them in full
 - Works without signing in to anything
 
 **Import and export**
@@ -295,7 +296,7 @@ Signing the APK needs the secrets `FIRMA_KEYSTORE` (the key file in base64) and 
 | `crates/kalulu-app` | The app and its interface, in [Slint](https://slint.dev) |
 | `crates/kalulu-core` | Queue, playlists, reports: ties everything together |
 | `crates/kalulu-player`, `kalulu-dj`, `kalulu-stems` | Sound, mixing, vocal separation |
-| `crates/kalulu-youtube`, `kalulu-token`, `kalulu-spotify` | The music services |
+| `crates/kalulu-youtube`, `kalulu-token`, `kalulu-spotify`, `kalulu-cina` | The music services |
 | `crates/kalulu-lyrics`, `kalulu-visuals`, `kalulu-wrapped` | Lyrics, animated covers and Canvas, yearly recap |
 | `crates/kalulu-data`, `kalulu-files`, `kalulu-import` | Data, files and imports |
 | `crates/kalulu-together`, `kalulu-connect`, `kalulu-cast`, `kalulu-remote` | Rooms, other devices, TVs and speakers, remote control |
@@ -312,13 +313,15 @@ Signing the APK needs the secrets `FIRMA_KEYSTORE` (the key file in base64) and 
 <details>
 <summary><b>Do I need an account?</b></summary>
 
-No. Without one you can search, listen and save music. Connect Spotify to find your library, connect Google for your YouTube Music one.
+No. Without one you can search, listen and save music. Connect Spotify to find your library, connect Google for your YouTube Music one. NetEase Cloud Music and QQ Music work without an account too: sign in to find your playlists.
 </details>
 
 <details>
 <summary><b>Does the audio come from Spotify?</b></summary>
 
 No. Your library, playlists and Canvas come from Spotify; the audio comes from YouTube Music.
+
+NetEase Cloud Music and QQ Music are different: a song plays from there when it's free or your account can play it in full, and from YouTube Music otherwise.
 </details>
 
 <details>
@@ -336,8 +339,9 @@ Yes: it relies on services we don't control. When they change something, a new v
 ## Thanks to
 
 - [Meld](https://github.com/FrancescoGrazioso/Meld), where the features and logic come from, and [InnerTubeX](https://github.com/MetrolistGroup/innertubex)
+- [netease-qq-music-api](https://github.com/AstronW/netease-qq-music-api) and [QQMusicApi](https://github.com/L-1124/QQMusicApi), for how NetEase Cloud Music and QQ Music answer
 - [Slint](https://slint.dev), [FFmpeg](https://ffmpeg.org), [PipeWire](https://pipewire.org) and [ONNX Runtime](https://onnxruntime.ai)
 
 ## Licence
 
-[GPL-3.0](LICENSE). Kalulu is an independent project: it isn't made, approved or endorsed by Spotify, Google, YouTube, Apple or Discord. Trademarks belong to their owners.
+[GPL-3.0](LICENSE). Kalulu is an independent project: it isn't made, approved or endorsed by Spotify, Google, YouTube, Apple, Discord, NetEase or Tencent. Trademarks belong to their owners.

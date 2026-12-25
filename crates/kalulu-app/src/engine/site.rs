@@ -118,9 +118,14 @@ impl Engine {
 
     /// Il sito per entrare: quando si è entrati si legge il cookie e si va avanti da soli.
     pub(super) fn open_site(&self, which: Dialog) {
-        let (site, title) = if which == Dialog::Spotify { ("spotify", tr("Sign in to Spotify")) } else { ("google", tr("Sign in to YouTube Music")) };
+        let china = china::service(which);
+        let (site, title) = match which {
+            _ if let Some(service) = china => (service.key(), trf!("Sign in to {name}", name = service.name())),
+            Dialog::Spotify => ("spotify", tr("Sign in to Spotify").into()),
+            _ => ("google", tr("Sign in to YouTube Music").into()),
+        };
         self.waiting(false, "");
-        self.show_site(site, title, Some(which));
+        self.show_site(site, &title, Some(which));
     }
 
     /// Una pagina dei servizi collegati. Se qui non si può, nel browser del computer.
@@ -171,6 +176,7 @@ impl Engine {
             site.set_title(title.into());
             site.set_place(if who.is_some() { "" } else { host(address) }.into());
             site.set_outside(who.is_none());
+            site.set_wide(who.and_then(china::service).is_some());
             site.set_open(true);
         });
         let (w, h, _) = self.sites.room.get();
@@ -205,7 +211,11 @@ impl Engine {
                 match who {
                     Some(Dialog::Spotify) => self.login_spotify(cookie),
                     Some(Dialog::Google) => self.login_google(cookie),
-                    _ => {}
+                    who => {
+                        if let Some(service) = who.and_then(china::service) {
+                            self.login_china(service, cookie);
+                        }
+                    }
                 }
             }
             Seen::Left => {

@@ -148,7 +148,8 @@ impl Track {
 }
 
 fn is_file_id(id: &str) -> bool {
-    id.starts_with("local_")
+    // Neanche i brani di altri servizi: Meld conosce solo quelli di YouTube.
+    kalulu_youtube::elsewhere::is_unknown(id)
 }
 
 fn kind_name(kind: VideoKind) -> &'static str {

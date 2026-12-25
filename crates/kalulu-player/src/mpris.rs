@@ -269,10 +269,9 @@ fn metadata(state: &State) -> HashMap<String, OwnedValue> {
     if let Some(cover) = &song.thumbnail {
         put("mpris:artUrl", cover.as_str().into());
     }
-    put(
-        "xesam:url",
-        format!("https://music.youtube.com/watch?v={}", song.id).into(),
-    );
+    if let Some(page) = kalulu_youtube::elsewhere::song_page(&song.id) {
+        put("xesam:url", page.into());
+    }
     map
 }
 

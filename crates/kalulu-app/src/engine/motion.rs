@@ -328,7 +328,7 @@ impl Engine {
         let state = self.state.borrow().clone();
         let Some(app) = self.app.upgrade() else { return };
         let player = app.global::<Player>();
-        let song = state.song.clone().filter(|s| !s.id.starts_with("local_") && !s.is_podcast());
+        let song = state.song.clone().filter(|s| !kalulu_youtube::elsewhere::is_unknown(&s.id) && !s.is_podcast());
         player.set_has_video(song.is_some() && self.saved.borrow().motion.videos);
         let wanted = song.filter(|_| self.watching.get());
         let id = wanted.as_ref().map(|s| s.id.clone()).unwrap_or_default();

@@ -267,6 +267,8 @@ fn schermate() {
         ("playlist", Dialog::Playlist),
         ("importa", Dialog::Import),
         ("spotify", Dialog::Spotify),
+        ("netease", Dialog::Netease),
+        ("qqmusic", Dialog::Qqmusic),
         ("lastfm", Dialog::Lastfm),
         ("google", Dialog::Google),
         ("account", Dialog::Account),

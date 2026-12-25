@@ -417,34 +417,6 @@ msgid "{} likes to send"
 msgstr "{} mi piace da mandare"
 
 #: crates/kalulu-app/src/engine/accounts.rs
-msgid "All"
-msgstr "Tutto"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "Songs"
-msgstr "Brani"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "Video"
-msgstr "Video"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "Albums"
-msgstr "Album"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "Artists"
-msgstr "Artisti"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "Playlists"
-msgstr "Playlist"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "Podcasts"
-msgstr "Podcast"
-
-#: crates/kalulu-app/src/engine/accounts.rs
 msgid "Account connected"
 msgstr "Account collegato"
 
@@ -503,6 +475,54 @@ msgstr "Non riesco a leggere la copia: {why}"
 #: crates/kalulu-app/src/engine/accounts.rs
 msgid "Restored {} songs and {} playlists"
 msgstr "Ripresi {} brani e {} playlist"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "All"
+msgstr "Tutto"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Songs"
+msgstr "Brani"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Albums"
+msgstr "Album"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Artists"
+msgstr "Artisti"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Playlists"
+msgstr "Playlist"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Video"
+msgstr "Video"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Podcasts"
+msgstr "Podcast"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Your playlists on {name}"
+msgstr "Le tue playlist su {name}"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Today on {name}"
+msgstr "Oggi su {name}"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "Playlists from {name}"
+msgstr "Playlist di {name}"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "{name} charts"
+msgstr "Classifiche di {name}"
+
+#: crates/kalulu-app/src/engine/china.rs
+msgid "{name}: {error}"
+msgstr "{name}: {error}"
 
 #: crates/kalulu-app/src/engine/chosen.rs
 msgid "On the other device, start the whole list from the menu"
@@ -3233,6 +3253,10 @@ msgid "It stays on this computer: you decide whether to send it to anyone"
 msgstr "Resta su questo computer: decidi tu se mandarlo a qualcuno"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Home and search come from here, not from YouTube Music. You can turn on more than one"
+msgstr "Home e ricerca vengono da qui e non da YouTube Music. Puoi accenderne più di uno"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "On"
 msgstr "Attivata"
 
@@ -3277,10 +3301,6 @@ msgid "Spotify only"
 msgstr "Solo Spotify"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
-msgid "Hides the rows that come from YouTube Music"
-msgstr "Nasconde le righe che arrivano da YouTube Music"
-
-#: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Mixes and picks from your listening"
 msgstr "Mix e consigli dai tuoi ascolti"
 
@@ -3307,6 +3327,34 @@ msgstr "Sincronizza con YouTube Music"
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "With a Google account connected"
 msgstr "Con l'account Google collegato"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Sign out of {name}"
+msgstr "Esci da {name}"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Your playlists will disappear from Kalulu. Nothing changes on {name}."
+msgstr "Le tue playlist spariranno da Kalulu. Su {name} non cambia niente."
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Not needed to search. With it you get your playlists, and the songs you can play there"
+msgstr "Per cercare non serve. Con l'account trovi le tue playlist e i brani che puoi ascoltare lì"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Use {name}"
+msgstr "Usa {name}"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Playlists and charts on Home, and its songs in search"
+msgstr "Playlist e classifiche nella Home, e i suoi brani nella ricerca"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "{name} only"
+msgstr "Solo {name}"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Songs play from here when your account can play them in full. The others are found on YouTube Music."
+msgstr "I brani suonano da qui quando il tuo account può ascoltarli per intero. Gli altri si trovano su YouTube Music."
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Address copied"
@@ -4337,6 +4385,10 @@ msgid "Couldn't start the transfer to your phone: {why}"
 msgstr "Non riesco ad aprire il passaggio al telefono: {why}"
 
 #: crates/kalulu-app/src/engine/site.rs
+msgid "Sign in to {name}"
+msgstr "Accedi a {name}"
+
+#: crates/kalulu-app/src/engine/site.rs
 msgid "Sign in to Spotify"
 msgstr "Accedi a Spotify"
 
@@ -5108,6 +5160,30 @@ msgstr "pacchetto troppo lungo"
 msgid "invalid length"
 msgstr "lunghezza non valida"
 
+#: crates/kalulu-cina/src/audio.rs
+msgid "your account can't play it and it isn't on YouTube Music"
+msgstr "il tuo account non può ascoltarlo e su YouTube Music non c'è"
+
+#: crates/kalulu-cina/src/lib.rs
+msgid "no connection"
+msgstr "manca la connessione"
+
+#: crates/kalulu-cina/src/lib.rs
+msgid "the sign-in isn't valid or has expired"
+msgstr "l'accesso non è valido o è scaduto"
+
+#: crates/kalulu-cina/src/lib.rs
+msgid "the service is limiting requests, try again later"
+msgstr "il servizio sta limitando le richieste, riprova più tardi"
+
+#: crates/kalulu-cina/src/lib.rs
+msgid "unreadable answer"
+msgstr "risposta non leggibile"
+
+#: crates/kalulu-cina/src/lib.rs
+msgid "this page isn't there any more"
+msgstr "questa pagina non c'è più"
+
 #: crates/kalulu-connect/src/crypto.rs
 msgid "invalid key"
 msgstr "chiave non valida"
@@ -5197,8 +5273,8 @@ msgid "this playlist needs a YouTube Music sign-in"
 msgstr "per questa playlist serve l'accesso a YouTube Music"
 
 #: crates/kalulu-core/src/playlists.rs
-msgid "files on this computer can't go to YouTube Music"
-msgstr "i file del computer non possono andare su YouTube Music"
+msgid "only songs from YouTube Music can go to YouTube Music"
+msgstr "su YouTube Music possono andare solo i brani di YouTube Music"
 
 #: crates/kalulu-core/src/playlists.rs
 msgid "the playlist changed on YouTube Music: try again"
@@ -5404,10 +5480,6 @@ msgstr "ci sono più di {MAX_TRACKS} brani"
 msgid "it doesn't exist, or it's private"
 msgstr "non esiste, o è privata"
 
-#: crates/kalulu-import/src/lib.rs
-msgid "the sign-in isn't valid or has expired"
-msgstr "l'accesso non è valido o è scaduto"
-
 #: crates/kalulu-lyrics/src/lib.rs
 msgid "the lyrics service isn't responding: {}"
 msgstr "il servizio dei testi non risponde: {}"
@@ -5415,10 +5487,6 @@ msgstr "il servizio dei testi non risponde: {}"
 #: crates/kalulu-lyrics/src/lib.rs
 msgid "the lyrics service answers {}"
 msgstr "il servizio dei testi risponde {}"
-
-#: crates/kalulu-lyrics/src/lib.rs
-msgid "unreadable answer"
-msgstr "risposta non leggibile"
 
 #: crates/kalulu-lyrics/src/lib.rs
 msgid "this service needs a key"
@@ -5451,10 +5519,6 @@ msgstr "indirizzo non valido"
 #: crates/kalulu-player/src/film.rs
 msgid "unknown clip format"
 msgstr "formato del filmato sconosciuto"
-
-#: crates/kalulu-player/src/library.rs
-msgid "no connection"
-msgstr "manca la connessione"
 
 #: crates/kalulu-player/src/mpris.rs
 msgid "Kalulu doesn't open addresses from here"
@@ -6905,6 +6969,10 @@ msgid "Kalulu reads your Spotify library and finds the same songs on YouTube Mus
 msgstr "Kalulu legge la tua libreria di Spotify e trova gli stessi brani su YouTube Music. L'accesso resta su questo "
 
 #: crates/kalulu-app/ui/accounts.slint
+msgid "You get your playlists, and the songs your account can play. Your sign-in stays on this "
+msgstr "Trovi le tue playlist e i brani che il tuo account può ascoltare. L'accesso resta su questo "
+
+#: crates/kalulu-app/ui/accounts.slint
 msgid "With an account you get your likes, your playlists and picks made for you. Your sign-in stays on this "
 msgstr "Con l'account ritrovi i tuoi mi piace, le playlist e consigli fatti per te. L'accesso resta su questo "
 
@@ -6927,6 +6995,14 @@ msgstr "Altri modi per accedere"
 #: crates/kalulu-app/ui/accounts.slint
 msgid "Open open.spotify.com in the browser where you're already signed in, press F12, Application, Cookies, and paste the value of sp_dc here."
 msgstr "Apri open.spotify.com nel browser dove hai già fatto l'accesso, premi F12, Applicazione, Cookie, e copia qui il valore di sp_dc."
+
+#: crates/kalulu-app/ui/accounts.slint
+msgid "Open music.163.com in the browser where you're already signed in, press F12, Application, Cookies, and paste the value of MUSIC_U here."
+msgstr "Apri music.163.com nel browser dove sei già entrato, premi F12, Applicazione, Cookie, e incolla qui il valore di MUSIC_U."
+
+#: crates/kalulu-app/ui/accounts.slint
+msgid "Open y.qq.com in the browser where you're already signed in, press F12, Network, reload, pick a request to y.qq.com and paste the Cookie line here."
+msgstr "Apri y.qq.com nel browser dove sei già entrato, premi F12, Rete, ricarica, scegli una richiesta a y.qq.com e incolla qui la riga Cookie."
 
 #: crates/kalulu-app/ui/accounts.slint
 msgid "Open music.youtube.com in the browser where you're already signed in, press F12, Network, reload, pick a \"browse\" request and paste the Cookie line here."
@@ -7515,6 +7591,14 @@ msgstr "Collega Spotify"
 #: crates/kalulu-app/ui/menu.slint
 msgid "Connect YouTube Music"
 msgstr "Collega YouTube Music"
+
+#: crates/kalulu-app/ui/menu.slint
+msgid "Connect NetEase Cloud Music"
+msgstr "Collega NetEase Cloud Music"
+
+#: crates/kalulu-app/ui/menu.slint
+msgid "Connect QQ Music"
+msgstr "Collega QQ Music"
 
 #: crates/kalulu-app/ui/menu.slint
 msgid "Connect Last.fm"

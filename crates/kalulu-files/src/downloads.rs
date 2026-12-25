@@ -374,7 +374,7 @@ impl Inner {
     ) -> Result<(), Stop> {
         // La copia nuova si fa di lato: un file con il nome giusto è sempre intero.
         let side = part.with_extension(to.extension().unwrap_or_default());
-        let source = format!("https://music.youtube.com/watch?v={}", song.id);
+        let source = kalulu_youtube::elsewhere::song_page(&song.id).unwrap_or_default();
         let mut info = vec![
             ("title", song.title.clone()),
             ("artist", crate::artists(song)),

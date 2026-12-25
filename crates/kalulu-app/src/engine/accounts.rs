@@ -49,6 +49,8 @@ pub(super) struct Secrets {
     lastfm: Keys,
     scrobble: Vec<Scrobble>,
     discord: Option<presence::DiscordAccount>,
+    /// NetEase Cloud Music e QQ Music.
+    china: Vec<(kalulu_cina::Service, kalulu_cina::Account)>,
     /// Chi traduce i testi, con la sua chiave.
     translator: kalulu_lyrics::Engine,
 }
@@ -117,6 +119,17 @@ impl Access {
 
     pub fn translator(&self) -> kalulu_lyrics::Engine {
         self.get().translator
+    }
+
+    pub fn china(&self) -> Vec<(kalulu_cina::Service, kalulu_cina::Account)> {
+        self.get().china
+    }
+
+    pub fn set_china(&self, service: kalulu_cina::Service, account: Option<kalulu_cina::Account>) {
+        self.change(|s| {
+            s.china.retain(|c| c.0 != service);
+            s.china.extend(account.map(|a| (service, a)));
+        });
     }
 
     pub fn set_translator(&self, engine: kalulu_lyrics::Engine) {
@@ -235,6 +248,9 @@ pub(super) struct Choices {
     // Servizi
     pub spotify_home: bool,
     pub spotify_only: bool,
+    /// I servizi cinesi accesi, e quelli che riempiono Home e ricerca al posto di YouTube Music.
+    pub china: Vec<kalulu_cina::Service>,
+    pub china_alone: Vec<kalulu_cina::Service>,
     pub from_listening: bool,
     pub push_likes: bool,
     pub pull_likes: bool,
@@ -342,6 +358,8 @@ impl Default for Choices {
             folder: String::new(),
             spotify_home: true,
             spotify_only: false,
+            china: Vec::new(),
+            china_alone: Vec::new(),
             from_listening: true,
             push_likes: true,
             pull_likes: true,
@@ -395,6 +413,7 @@ impl Choices {
             classic_picks: self.classic_radio,
             spotify: self.spotify_home,
             spotify_only: self.spotify_only,
+            alone: !self.china_only().is_empty(),
             from_listening: self.from_listening,
             shown: self.shown.clone(),
             ..Default::default()
@@ -460,7 +479,11 @@ pub(super) fn connect(app: &App) {
         with(|e| match which {
             Dialog::Spotify => e.login_spotify(cookie.trim().into()),
             Dialog::Google => e.login_google(cookie.trim().into()),
-            _ => {}
+            _ => {
+                if let Some(service) = china::service(which) {
+                    e.login_china(service, cookie.trim().into());
+                }
+            }
         })
     });
     accounts.set_window(kalulu_token::can_login());
@@ -548,6 +571,7 @@ impl Engine {
         self.online.set_preferences(c.preferences());
         *self.filter.lock().unwrap() = c.filter.clone();
         self.home.set_options(c.home());
+        self.china.set_alone(!c.china_only().is_empty());
         self.use_translator();
         self.remote.set_filter(c.filter.clone());
         self.votes.set_options(c.votes());
@@ -597,11 +621,16 @@ impl Engine {
                 _ if likes.pending > 0 => trf!("{} likes to send", likes.pending).into(),
                 _ => SharedString::new(),
             });
-            let mut kinds = [tr("All"), tr("Songs"), tr("Video"), tr("Albums"), tr("Artists"), tr("Playlists"), tr("Podcasts")].to_vec();
-            if !secrets.spotify_name.is_empty() {
-                kinds.push("Spotify");
+            let scopes = china::scopes(&self.saved.borrow().choices, !secrets.spotify_name.is_empty());
+            let catalog = app.global::<Catalog>();
+            // Le voci cambiano posto: si torna alla prima.
+            let before = self.scopes.borrow().get(catalog.get_kind().max(0) as usize).copied();
+            let kind = scopes.iter().position(|s| Some(s.1) == before).unwrap_or(0);
+            if before.is_some() && catalog.get_kind() != kind as i32 {
+                catalog.set_kind(kind as i32);
             }
-            app.global::<Catalog>().set_kinds(list(kinds.into_iter().map(Into::into).collect()));
+            catalog.set_kinds(list(scopes.iter().map(|s| s.0.into()).collect()));
+            self.scopes.replace(scopes.into_iter().map(|s| s.1).collect());
         });
         self.show_photo();
         self.refresh_prefs();
@@ -653,7 +682,7 @@ impl Engine {
         });
     }
 
-    fn logged_in(&self) {
+    pub(super) fn logged_in(&self) {
         self.waiting(false, "");
         self.visuals.set_spotify(self.spotify.is_logged_in().then(|| self.spotify.clone()));
         self.tell_account();
@@ -871,6 +900,8 @@ impl Engine {
                 self.load_home(true);
             }
             Dialog::Discord => self.leave_discord(),
+            Dialog::Netease => self.logout_china(kalulu_cina::Service::NetEase),
+            Dialog::Qqmusic => self.logout_china(kalulu_cina::Service::Qq),
             _ => {
                 self.access.change(|s| {
                     s.scrobble.retain(|a| matches!(a.service, Service::LastFm { .. }) != (which == Dialog::Lastfm));

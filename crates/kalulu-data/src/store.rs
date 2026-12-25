@@ -109,6 +109,12 @@ impl Data {
         Ok(())
     }
 
+    /// Toglie da uno spazio ciò che non si aggiorna da più di `age` millisecondi.
+    pub fn drop_older(&self, space: &str, age: i64) -> Result<()> {
+        self.0.connection.lock().unwrap().execute("DELETE FROM store WHERE space = ? AND at < ?", params![space, now_ms() - age])?;
+        Ok(())
+    }
+
     pub fn get<T: DeserializeOwned>(&self, space: &str, key: &str) -> Result<Option<T>> {
         Ok(self.get_with_age(space, key)?.map(|(v, _)| v))
     }

@@ -621,6 +621,7 @@ impl<'a> Sheet<'a> {
         let options = Options {
             fontdb: self.l.fonts(),
             font_family: "Noto Sans".into(),
+            font_resolver: kalulu_wrapped::han_first(),
             image_href_resolver: ImageHrefResolver {
                 resolve_data: ImageHrefResolver::default_data_resolver(),
                 // Mai file o indirizzi: solo le immagini fatte qui.

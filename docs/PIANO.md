@@ -39,6 +39,7 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [x] Player: FFmpeg, PipeWire, coda, gapless, dissolvenza, mix DJ, normalizzazione, cache, MPRIS, equalizzatore, velocità e tono, spettro, timer, silenzi (`kalulu-player`)
 - [x] Dati: libreria, playlist, cronologia, statistiche, impostazioni, backup, database di Meld (`kalulu-data`)
 - [x] Spotify: accesso, libreria, ricerca, modifiche, abbinamento, coda, "mi piace", home, mix (`kalulu-spotify`)
+- [x] NetEase Cloud Music e QQ Music (`kalulu-cina`, `engine/china.rs`), spenti finché non si accendono in Servizi collegati: ricerca, album, artisti, playlist, classifiche, testi, «Solo …» per ognuno: se ne possono accendere più d'uno, Spotify compreso, e riempiono insieme Home e ricerca (provato con NetEase e QQ; con Spotify serve un account). L'audio viene da lì se il brano è libero o se l'account lo può ascoltare per intero, se no lo stesso brano si cerca su YouTube Music e poi sull'altro servizio. `tests/cina.rs` li prova dal vivo senza account
 - [x] Home e libreria mescolata, anche in un ordine scelto a mano (`kalulu-home`)
 - [x] Testi: 10 fonti, parola per parola, modifica, pronuncia, traduzione (anche DeepL senza chiave), elenco dei modelli AI (`kalulu-lyrics`)
 - [x] Servizi: Last.fm, ListenBrainz, teal, Discord, SponsorBlock, riconoscimento (`kalulu-services`)
@@ -69,6 +70,10 @@ Limiti da sapere:
 - Discord: con l'account collegato (OAuth ufficiale, con l'app Kalulu registrata su Discord) parla col server; senza, col programma aperto sul computer. L'accesso è provato fino alla pagina di Discord, mai con un account.
 - Nelle stanze un server senza cifratura si avvisa con un messaggio, senza la finestra di conferma di Meld.
 - Il sito di accesso si apre dentro Kalulu e vuole WebKitGTK; senza, resta il cookie incollato. Provato fino alla pagina di Google e Spotify, mai con un account. Le passkey non vanno: serve la password.
+- NetEase e QQ Music: provati dall'Italia e senza account. Accesso, playlist personali, brani del giorno e audio per gli abbonati non sono mai stati provati, e neanche l'uso dalla Cina, dove YouTube Music non si raggiunge: lì suona solo ciò che danno i due servizi. Circa 1 brano su 25 delle classifiche non si trova da nessuna parte.
+- Dal telefono QQ Music si apre col modulo di QQ (password o codice): chi entra con WeChat deve incollare il cookie. NetEase chiede il numero, con prefisso a scelta. Nell'emulatore (Android 14) provati moduli, Home, classifica, ascolto, brano dopo e testi.
+- QQ Music risponde «nessun artista» se se ne chiedono più di 40 per volta; NetEase blocca alcune pagine se il dispositivo non ha un numero fisso.
+- I titoli in cinese vogliono un font cinese nel sistema: dove manca, i caratteri restano vuoti.
 - I passaggi del DJ a metà canzone sono provati su analisi vere e su suoni finti, non a orecchio.
 - Il controllo delle versioni nuove (`updates.rs`) è scritto ma l'app non lo chiama ancora: le versioni nuove si cercano a mano.
 - I pacchetti li costruisce GitHub (`.github/workflows/pacchetti.yml`). Quella ricetta non è ancora mai girata; gli stessi script sul computer di casa sì.

@@ -8,7 +8,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -24,6 +24,8 @@ pub enum Source {
     /// I sottotitoli del video.
     Captions,
     YouTube,
+    /// Il servizio da cui viene il brano.
+    Elsewhere,
 }
 
 impl Source {
@@ -50,13 +52,14 @@ impl Source {
             Self::SimpMusic => "SimpMusic",
             Self::Captions => tr("YouTube subtitles"),
             Self::YouTube => "YouTube Music",
+            Self::Elsewhere => "NetEase · QQ Music",
         }
     }
 
     pub fn by_name(name: &str) -> Option<Self> {
         let all = Self::CHOICES
             .into_iter()
-            .chain([Self::SimpMusic, Self::Captions, Self::YouTube]);
+            .chain([Self::SimpMusic, Self::Captions, Self::YouTube, Self::Elsewhere]);
         all.into_iter().find(|s| s.name() == name)
     }
 
@@ -102,7 +105,19 @@ pub(crate) struct Sources {
     agent: ureq::Agent,
     youtube: YouTube,
     apple: Mutex<Option<String>>,
+    pub(crate) elsewhere: OnceLock<Ask>,
 }
+
+/// Il testo com'è scritto dal servizio: righe LRC, tempi di ogni parola e traduzione.
+#[derive(Debug, Clone, Default)]
+pub struct Raw {
+    pub lines: String,
+    pub timed: String,
+    pub translated: String,
+}
+
+/// Chiede il testo al servizio da cui viene il brano.
+pub type Ask = Box<dyn Fn(&str) -> Result<Option<Raw>, String> + Send + Sync>;
 
 type Found = Result<Option<Lyrics>, Error>;
 
@@ -119,6 +134,62 @@ fn from_text(raw: &str, source: Source, id: Option<String>) -> Option<Lyrics> {
     (!lyrics.lines.is_empty()).then_some(lyrics)
 }
 
+/// «作词 : X», «编曲：Y»: chi ha fatto il brano, scritto come se fosse testo.
+fn is_credit(line: &str) -> bool {
+    let name = line.split_once(['：', ':']).map(|(name, _)| name.trim());
+    name.is_some_and(|n| !n.is_empty() && n.chars().count() <= 16 && !n.chars().any(char::is_numeric))
+}
+
+/// `[inizio,durata](inizio,durata,0)parola(…)…`, in millisecondi.
+fn read_timed(text: &str) -> Vec<Line> {
+    static PART: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\((\d+),(\d+),\d+\)([^(]*(?:\([^\d(][^(]*)*)").unwrap());
+    static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\[(\d+),(\d+)\]").unwrap());
+    let number = |c: &regex::Captures, i: usize| c[i].parse::<u64>().unwrap_or(0);
+    let read = |line: &str| {
+        let head = HEAD.captures(line)?;
+        let (start, length) = (number(&head, 1), number(&head, 2));
+        let words: Vec<Word> = PART
+            .captures_iter(&line[head[0].len()..])
+            .filter(|c| !c[3].trim().is_empty())
+            .map(|c| Word {
+                text: c[3].trim().into(),
+                start: number(&c, 1),
+                end: number(&c, 1) + number(&c, 2),
+                space: c[3].ends_with(' '),
+                background: false,
+            })
+            .collect();
+        let text = words.iter().map(|w| if w.space { format!("{} ", w.text) } else { w.text.clone() }).collect::<String>();
+        (!words.is_empty()).then(|| Line { start, end: Some(start + length), text: text.trim_end().into(), words, ..Default::default() })
+    };
+    text.lines().filter_map(read).collect()
+}
+
+fn read_elsewhere(raw: &Raw) -> Option<Lyrics> {
+    // Le prime righe possono essere JSON coi nomi degli autori.
+    let clean = |t: &str| t.lines().filter(|l| !l.trim_start().starts_with('{')).collect::<Vec<_>>().join("\n");
+    let mut lyrics = from_text(&clean(&raw.lines), Source::Elsewhere, None).unwrap_or_else(|| Lyrics {
+        source: Source::Elsewhere.name().into(),
+        ..Default::default()
+    });
+    let timed = read_timed(&clean(&raw.timed));
+    if !timed.is_empty() {
+        lyrics.lines = timed;
+    }
+    // «Titolo - Artista» sta sopra ai nomi degli autori.
+    if lyrics.lines.len() > 1 && lyrics.lines[0].text.contains(" - ") && is_credit(&lyrics.lines[1].text) {
+        lyrics.lines.remove(0);
+    }
+    let credits = lyrics.lines.iter().take_while(|l| is_credit(&l.text)).count();
+    lyrics.lines.drain(..credits);
+    let translated = text::parse(&clean(&raw.translated)).lines;
+    for line in &mut lyrics.lines {
+        let near = translated.iter().filter(|t| t.start.abs_diff(line.start) < 400).min_by_key(|t| t.start.abs_diff(line.start));
+        line.translation = near.map(|t| t.text.trim().to_string()).filter(|t| !t.is_empty() && t != "//" && *t != line.text);
+    }
+    (!lyrics.lines.is_empty()).then_some(lyrics)
+}
+
 impl Sources {
     pub fn new(youtube: YouTube) -> Self {
         let agent = ureq::Agent::config_builder()
@@ -132,6 +203,7 @@ impl Sources {
             agent,
             youtube,
             apple: Mutex::default(),
+            elsewhere: OnceLock::new(),
         }
     }
 
@@ -213,8 +285,16 @@ impl Sources {
             Source::SimpMusic => self.simp_music(request),
             Source::Captions => self.captions(&request.id, language),
             Source::YouTube => self.youtube(&request.id),
+            Source::Elsewhere => self.elsewhere(&request.id),
         };
         Ok(found?.filter(Lyrics::is_usable))
+    }
+
+    fn elsewhere(&self, id: &str) -> Found {
+        let Some(ask) = self.elsewhere.get().filter(|_| kalulu_youtube::elsewhere::is_chinese(id)) else {
+            return Ok(None);
+        };
+        Ok(ask(id).map_err(|_| Error::Unexpected)?.and_then(|raw| read_elsewhere(&raw)))
     }
 
     fn better_lyrics(&self, r: &Request, language: &str) -> Found {
@@ -1366,5 +1446,32 @@ mod tests {
         let tracks = [track("it", true), track("en", false), track("it-CH", false)];
         assert_eq!(preferred(&tracks, "it").unwrap().language, "it-CH");
         assert_eq!(preferred(&tracks[..2], "it").unwrap().language, "en");
+    }
+}
+
+#[cfg(test)]
+mod elsewhere_tests {
+    use super::*;
+
+    #[test]
+    fn words_of_the_service_lose_the_credits() {
+        let raw = Raw {
+            lines: "[00:00.00]晴天 - 周杰伦 (Jay Chou)\n[00:02.25]词：周杰伦\n[00:04.50]曲：周杰伦\n[00:29.25]故事的小黄花\n[00:32.70]从出生那年就飘着".into(),
+            translated: "[00:29.25]The little yellow flower\n[00:32.70]//".into(),
+            ..Default::default()
+        };
+        let lyrics = read_elsewhere(&raw).unwrap();
+        assert_eq!(lyrics.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["故事的小黄花", "从出生那年就飘着"]);
+        assert_eq!(lyrics.lines[0].translation.as_deref(), Some("The little yellow flower"));
+        assert_eq!(lyrics.lines[1].translation, None);
+    }
+
+    #[test]
+    fn every_word_has_its_time() {
+        let raw = Raw { timed: "{\"t\":0}\n[0,1000](0,1000,0) 作词 : 周杰伦\n[24080,500](24080,280,0)半(24360,210,0)夜\n[30000,900](30000,400,0)Hello (30400,500,0)you (all)".into(), ..Default::default() };
+        let lyrics = read_elsewhere(&raw).unwrap();
+        assert_eq!((lyrics.lines.len(), lyrics.lines[0].start, lyrics.lines[0].end), (2, 24080, Some(24580)));
+        assert_eq!((lyrics.lines[0].text.as_str(), lyrics.lines[0].words[1].end), ("半夜", 24570));
+        assert_eq!(lyrics.lines[1].text, "Hello you (all)");
     }
 }

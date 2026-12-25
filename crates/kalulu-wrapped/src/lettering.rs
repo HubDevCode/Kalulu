@@ -3,7 +3,7 @@
 
 use crate::space::{Color, Point, Pose, Picture, Scene, lit, shade};
 use resvg::tiny_skia::{PathBuilder, Pixmap, Transform};
-use resvg::usvg::{Options, Tree, fontdb};
+use resvg::usvg::{FontResolver, Options, Tree, fontdb};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -102,6 +102,23 @@ fn turned(points: &[(f32, f32)]) -> f32 {
         let (a, b) = (points[i], points[(i + 1) % points.len()]);
         a.0 * b.1 - b.0 * a.1
     }).sum()
+}
+
+/// I caratteri cinesi col font del semplificato, se c'è: senza, varrebbe il primo che li ha, spesso quello giapponese.
+pub fn han_first() -> FontResolver<'static> {
+    let usual = FontResolver::default_fallback_selector();
+    FontResolver {
+        select_fallback: Box::new(move |c, used, fonts| {
+            let han = matches!(c, '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{323af}');
+            let simplified = han.then(|| {
+                let families = [fontdb::Family::Name("Noto Sans CJK SC"), fontdb::Family::Name("Microsoft YaHei")];
+                let weight = fonts.face(*used.first()?)?.weight;
+                fonts.query(&fontdb::Query { families: &families, weight, ..Default::default() })
+            });
+            simplified.flatten().filter(|id| !used.contains(id) && fonts.with_face_data(*id, |data, index| ttf_parser::Face::parse(data, index).is_ok_and(|f| f.glyph_index(c).is_some())) == Some(true)).or_else(|| usual(c, used, fonts))
+        }),
+        ..Default::default()
+    }
 }
 
 impl Lettering {
@@ -231,7 +248,7 @@ impl Lettering {
     /// Disegna un foglio SVG largo `w` e alto `h`, `scale` pixel per punto.
     pub fn sheet(&self, inside: &str, (w, h): (f32, f32), scale: f32) -> Option<Pixmap> {
         let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">{inside}</svg>"#);
-        let options = Options { fontdb: self.fonts.clone(), font_family: "Noto Sans".into(), ..Default::default() };
+        let options = Options { fontdb: self.fonts.clone(), font_family: "Noto Sans".into(), font_resolver: han_first(), ..Default::default() };
         let tree = Tree::from_str(&svg, &options).map_err(|e| eprintln!("racconto: {e}")).ok()?;
         let mut pixels = Pixmap::new(((w * scale).round() as u32).max(1), ((h * scale).round() as u32).max(1))?;
         resvg::render(&tree, Transform::from_scale(scale, scale), &mut pixels.as_mut());

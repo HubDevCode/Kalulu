@@ -64,7 +64,8 @@ component WebLink inherits Rectangle {
 
 // Gli accessi di Meld: il sito vero per Spotify e Google, nome e password per gli altri.
 export component LoginDialog inherits VerticalLayout {
-    property <bool> site: Nav.dialog == Dialog.spotify || Nav.dialog == Dialog.google;
+    property <bool> china: Nav.dialog == Dialog.netease || Nav.dialog == Dialog.qqmusic;
+    property <bool> site: Nav.dialog == Dialog.spotify || Nav.dialog == Dialog.google || root.china;
     property <bool> lastfm: Nav.dialog == Dialog.lastfm;
     property <bool> teal: Nav.dialog == Dialog.teal;
     property <bool> brainz: Nav.dialog == Dialog.listenbrainz;
@@ -89,6 +90,7 @@ export component LoginDialog inherits VerticalLayout {
     if root.site: Muted {
         text: Nav.dialog == Dialog.spotify
             ? @tr("Kalulu reads your Spotify library and finds the same songs on YouTube Music. Your sign-in stays on this ") + Look.here + "."
+            : root.china ? @tr("You get your playlists, and the songs your account can play. Your sign-in stays on this ") + Look.here + "."
             : @tr("With an account you get your likes, your playlists and picks made for you. Your sign-in stays on this ") + Look.here + ".";
         wrap: word-wrap;
     }
@@ -102,7 +104,7 @@ export component LoginDialog inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 if Accounts.busy: LoadingShape { width: 36px; }
-                if !Accounts.busy: Icon { width: 28px; height: 28px; source: Nav.dialog == Dialog.spotify ? @image-url("../assets/icons/spotify.svg") : @image-url("../assets/icons/artist.svg"); tint: Theme.on-secondary-container; }
+                if !Accounts.busy: Icon { width: 28px; height: 28px; source: Nav.dialog == Dialog.spotify ? @image-url("../assets/icons/spotify.svg") : root.china ? @image-url("../assets/icons/note.svg") : @image-url("../assets/icons/artist.svg"); tint: Theme.on-secondary-container; }
             }
             Label { horizontal-stretch: 1; text: Accounts.busy ? @tr("One moment, checking the sign-in…") : @tr("The sign-in page is closed"); font-weight: 600; wrap: word-wrap; color: Theme.on-secondary-container; }
             if !Accounts.busy: VerticalLayout { alignment: center; Button { text: @tr("Open again"); tonal: true; icon: @image-url("../assets/icons/globe.svg"); clicked => { Accounts.open-window(Nav.dialog); } } }
@@ -112,13 +114,15 @@ export component LoginDialog inherits VerticalLayout {
     if root.site && root.by-hand: Muted {
         text: Nav.dialog == Dialog.spotify
             ? @tr("Open open.spotify.com in the browser where you're already signed in, press F12, Application, Cookies, and paste the value of sp_dc here.")
+            : Nav.dialog == Dialog.netease ? @tr("Open music.163.com in the browser where you're already signed in, press F12, Application, Cookies, and paste the value of MUSIC_U here.")
+            : Nav.dialog == Dialog.qqmusic ? @tr("Open y.qq.com in the browser where you're already signed in, press F12, Network, reload, pick a request to y.qq.com and paste the Cookie line here.")
             : @tr("Open music.youtube.com in the browser where you're already signed in, press F12, Network, reload, pick a \"browse\" request and paste the Cookie line here.");
         wrap: word-wrap;
     }
     if root.teal: Muted { text: @tr("Your plays on teal.fm are public: anyone can read them."); wrap: word-wrap; }
     if root.lastfm || root.teal: Field { hint: root.teal ? @tr("Username, for example name.bsky.social") : @tr("Username"); edited(t) => { root.name = t; } }
     if !root.site || root.by-hand: Field {
-        hint: root.lastfm ? @tr("Password") : root.teal ? @tr("App password") : root.site ? (Nav.dialog == Dialog.spotify ? "sp_dc" : "Cookie") : root.brainz ? @tr("ListenBrainz user token") : @tr("Sonosphere token");
+        hint: root.lastfm ? @tr("Password") : root.teal ? @tr("App password") : root.site ? (Nav.dialog == Dialog.spotify ? "sp_dc" : Nav.dialog == Dialog.netease ? "MUSIC_U" : "Cookie") : root.brainz ? @tr("ListenBrainz user token") : @tr("Sonosphere token");
         secret: true;
         edited(t) => { root.word = t; }
         accepted => { root.connect(); }

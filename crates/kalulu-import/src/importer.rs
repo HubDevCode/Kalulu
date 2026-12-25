@@ -429,7 +429,7 @@ impl Importer {
                 .like_all(&songs)
                 .map_err(|e| Error::Save(e.to_string()))?;
         } else {
-            let local_song = songs.iter().any(|s| s.id.starts_with("local_"));
+            let local_song = songs.iter().any(|s| kalulu_youtube::elsewhere::is_unknown(&s.id));
             if *destination == Destination::NewOnYouTube && local_song {
                 return Err(Error::LocalFiles);
             }

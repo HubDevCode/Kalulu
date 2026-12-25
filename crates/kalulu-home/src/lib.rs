@@ -45,6 +45,8 @@ pub struct Options {
     pub spotify: bool,
     /// Solo Spotify e le righe che nascono qui.
     pub spotify_only: bool,
+    /// Il resto della home viene da un altro servizio: qui solo le righe che nascono da ciò che si ascolta.
+    pub alone: bool,
     /// Mix e consigli da quello che si ascolta.
     pub from_listening: bool,
     pub shown: Visibility,
@@ -58,6 +60,7 @@ impl Default for Options {
             classic_picks: false,
             spotify: true,
             spotify_only: false,
+            alone: false,
             from_listening: true,
             shown: Default::default(),
             spotify_order: Default::default(),
@@ -338,7 +341,11 @@ impl Home {
         let pinned = content.pinned.clone();
         content
             .speed_dial
-            .retain(|i| pinned.contains(i.id()) || !(filter.blocks(i) || filter.hides(i)));
+            // Con un altro servizio da solo, i consigli di YouTube non c'entrano.
+            .retain(|i| {
+                let stranger = options.alone && !kalulu_youtube::elsewhere::is_chinese(i.id());
+                pinned.contains(i.id()) || !(stranger || filter.blocks(i) || filter.hides(i))
+            });
         for feed in &mut content.chip_feeds {
             feed.sections = filter.home(std::mem::take(&mut feed.sections));
         }
@@ -351,7 +358,7 @@ impl Home {
         };
         spotify = order.apply(spotify, |s| &s.order_name);
         spotify.retain(|s| !order.is_off(&s.order_name));
-        let only = options.spotify_only && options.spotify && !spotify.is_empty();
+        let only = options.alone || options.spotify_only && options.spotify && !spotify.is_empty();
         if only {
             shelves.retain(|s| {
                 ["speed_dial", "keep_listening", "forgotten_favorites"].contains(&s.key.as_str())
@@ -719,6 +726,9 @@ impl Home {
     /// Carica altre righe: prima quelle della home, poi quelle di un filtro alla volta.
     pub fn load_more(&self) -> Result<(), Error> {
         let options = self.options();
+        if options.alone {
+            return Ok(());
+        }
         if options.spotify_only
             && options.spotify
             && !self.0.state.lock().unwrap().spotify.is_empty()

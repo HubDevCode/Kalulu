@@ -1,12 +1,16 @@
 //! I servizi collegati: Spotify, Discord, ascolti, dispositivi, programmi e stanze.
 
-use kalulu_lang::{tr, trf};
+use kalulu_lang::{mark, tr, trf};
 use kalulu_services::discord::Listen;
 use super::*;
+use kalulu_cina::Service as China;
 use kalulu_connect::PeerState;
 use kalulu_remote::State as Served;
 use kalulu_services::scrobble::Service;
 use kalulu_together::Options as Room;
+
+/// Sotto a ogni «Solo…».
+const ONLY: &str = mark("Home and search come from here, not from YouTube Music. You can turn on more than one");
 
 /// I codici di Discord per i tipi di attività.
 const KINDS: [u8; 4] = [0, 2, 3, 5];
@@ -44,6 +48,8 @@ impl Engine {
         let near = devices.peers.iter().find(|p| p.state == PeerState::Connected);
         let root = page(SERVICES, tr("Connected services"), "", vec![group("", vec![
             Row::link("s:spotify", "Spotify", &if spotify.is_empty() { tr("Not signed in").into() } else { state(true, &spotify) }).icon(24),
+            self.china_link(c, China::NetEase).icon(28),
+            self.china_link(c, China::Qq).icon(29),
             Row::link("s:discord", "Discord", &state(c.discord.enabled, &self.discord_note())).icon(25),
             Row::link("s:scrobble", "Scrobbling", &state(!names.is_empty(), &names.join(", "))).icon(21),
             Row::link("s:connect", "Device Connect", &state(devices.enabled, near.map_or(tr("Not signed in"), |p| &p.name))).icon(16),
@@ -53,6 +59,8 @@ impl Engine {
         let mut pages = vec![
             root,
             self.spotify_page(c, &spotify),
+            self.china_page(c, China::NetEase),
+            self.china_page(c, China::Qq),
             discord_page(c, self.access.discord().is_some()),
             scrobble_page(c, &accounts),
             connect_page(&devices, c),
@@ -73,7 +81,10 @@ impl Engine {
             group(tr("Account"), vec![account]),
             group(tr("Home"), vec![
                 Row::toggle("spotify-home", tr("Show Spotify on Home"), "", c.spotify_home, |s, on| s.choices.spotify_home = on).when(on),
-                Row::toggle("spotify-only", tr("Spotify only"), tr("Hides the rows that come from YouTube Music"), c.spotify_only, |s, on| s.choices.spotify_only = on).when(on && c.spotify_home),
+                Row::switch("spotify-only", tr("Spotify only"), tr(ONLY), c.spotify_only, |e, on| {
+                    e.choose(|s| s.choices.spotify_only = on);
+                    e.china_changed();
+                }).when(on && c.spotify_home),
                 Row::toggle("from-listening", tr("Mixes and picks from your listening"), "", c.from_listening, |s, on| s.choices.from_listening = on).when(on && c.spotify_home),
             ]),
             group(tr("Like"), vec![
@@ -81,6 +92,40 @@ impl Engine {
                 Row::toggle("pull-likes", tr("Get likes from Spotify"), tr("What you like on Spotify is liked here too"), c.pull_likes, |s, on| s.choices.pull_likes = on).when(on),
                 Row::toggle("youtube-likes", tr("Sync with YouTube Music"), tr("With a Google account connected"), c.likes_to_youtube, |s, on| s.choices.likes_to_youtube = on),
             ]),
+        ])
+    }
+
+    fn china_link(&self, c: &Choices, service: China) -> Row {
+        let name = self.china_account(service).map(|a| a.name).unwrap_or_default();
+        Row::link(&format!("s:{}", service.key()), service.name(), &state(c.china.contains(&service), &name))
+    }
+
+    fn china_page(&self, c: &Choices, service: China) -> Page {
+        let (key, name) = (service.key(), service.name());
+        let id = |what: &str| format!("{key}-{what}");
+        let address = match service {
+            China::NetEase => "s:netease",
+            China::Qq => "s:qqmusic",
+        };
+        let which = china::dialog(service);
+        let on = c.china.contains(&service);
+        let account = match self.china_account(service) {
+            Some(who) => Row::action(&id("out"), &who.name, &trf!("Sign out of {name}", name = name), move |e| e.logout(which))
+                .asks(&trf!("Your playlists will disappear from Kalulu. Nothing changes on {name}.", name = name)),
+            None => Row::action(&id("in"), tr("Connect account"), tr("Not needed to search. With it you get your playlists, and the songs you can play there"), move |e| e.open_login(which)),
+        };
+        page(address, name, SERVICES, vec![
+            group("", vec![
+                Row::switch(&id("on"), &trf!("Use {name}", name = name), tr("Playlists and charts on Home, and its songs in search"), on, move |e, on| {
+                    e.choose(|s| s.choices.use_china(service, on));
+                    e.china_changed();
+                }),
+                Row::switch(&id("only"), &trf!("{name} only", name = name), tr(ONLY), c.china_only().contains(&service), move |e, on| {
+                    e.choose(|s| s.choices.set_china_only(service, on));
+                    e.china_changed();
+                }).when(on),
+            ]),
+            noted(tr("Account"), tr("Songs play from here when your account can play them in full. The others are found on YouTube Music."), vec![account]),
         ])
     }
 

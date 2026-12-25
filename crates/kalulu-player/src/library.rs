@@ -156,6 +156,17 @@ pub trait Library: Send + Sync {
     fn failed(&self, _: &Song, _: &Opened, _: Option<&Failure>) {}
 }
 
+/// Un altro servizio coi suoi brani, che possono avere anche il loro audio.
+pub trait Elsewhere: Send + Sync {
+    fn owns(&self, id: &str) -> bool;
+    /// L'audio del servizio; `None` se chi ascolta non può averlo o se è tra gli esclusi.
+    fn audio(&self, song: &Song, excluded: &HashSet<String>, quality: AudioQuality) -> Option<kalulu_youtube::Audio>;
+    /// Lo stesso brano su YouTube Music.
+    fn twin(&self, song: &Song) -> Result<Song, OpenError>;
+    /// Brani simili; vuoto se conviene chiederli a YouTube. Con `last` non c'è più nessun altro a cui chiedere.
+    fn radio(&self, song: &Song, last: bool) -> Vec<Song>;
+}
+
 /// Dice dove si trova un brano scaricato o locale, se c'è.
 pub type Files = Box<dyn Fn(&Song) -> Option<(Meta, PathBuf)> + Send + Sync>;
 /// Toglie i brani bloccati dai consigli.
@@ -179,6 +190,7 @@ pub struct Online {
     files: Files,
     filter: Filter,
     resume: std::sync::OnceLock<Resume>,
+    elsewhere: std::sync::OnceLock<Box<dyn Elsewhere>>,
     preferences: std::sync::Mutex<Preferences>,
 }
 
@@ -190,6 +202,7 @@ impl Online {
             files,
             filter,
             resume: Default::default(),
+            elsewhere: Default::default(),
             preferences: Default::default(),
         })
     }
@@ -197,6 +210,15 @@ impl Online {
     /// Si sceglie una volta sola, prima di ascoltare.
     pub fn set_resume(&self, resume: Resume) {
         self.resume.set(resume).ok();
+    }
+
+    /// Chi conosce i brani che non sono di YouTube. Si sceglie una volta sola.
+    pub fn set_elsewhere(&self, elsewhere: Box<dyn Elsewhere>) {
+        self.elsewhere.set(elsewhere).ok();
+    }
+
+    fn elsewhere(&self, id: &str) -> Option<&dyn Elsewhere> {
+        self.elsewhere.get().map(|e| &**e).filter(|e| e.owns(id))
     }
 
     pub fn set_preferences(&self, preferences: Preferences) {
@@ -243,7 +265,14 @@ impl Online {
             excluded: excluded.clone(),
             ..Default::default()
         };
-        let audio = match self.youtube.open_any(&song.id, &options).map_err(refused)? {
+        let opening = match self.elsewhere(&song.id) {
+            Some(other) => match other.audio(song, excluded, self.preferences().quality) {
+                Some(audio) => Opening::Audio(audio.into()),
+                None => self.youtube.open_any(&other.twin(song)?.id, &options).map_err(refused)?,
+            },
+            None => self.youtube.open_any(&song.id, &options).map_err(refused)?,
+        };
+        let audio = match opening {
             Opening::Audio(audio) => audio,
             Opening::Live(live) => {
                 let meta = Meta {
@@ -290,10 +319,30 @@ impl Library for Online {
     }
 
     fn radio(&self, song: &Song) -> Result<More, OpenError> {
-        let radio = self
-            .youtube
-            .radio(&song.id, self.preferences().classic_radio)
-            .map_err(refused)?;
+        let youtube = |id: &str| {
+            self.youtube
+                .radio(id, self.preferences().classic_radio)
+                .map_err(refused)
+        };
+        let radio = if let Some(other) = self.elsewhere(&song.id) {
+            let alone = |songs| More {
+                songs: (self.filter)(songs),
+                next: None,
+            };
+            let similar = other.radio(song, false);
+            if !similar.is_empty() {
+                return Ok(alone(similar));
+            }
+            match other.twin(song).and_then(|twin| youtube(&twin.id)) {
+                Ok(radio) => radio,
+                Err(error) => {
+                    let songs = other.radio(song, true);
+                    return if songs.is_empty() { Err(error) } else { Ok(alone(songs)) };
+                }
+            }
+        } else {
+            youtube(&song.id)?
+        };
         Ok(More {
             songs: (self.filter)(radio.songs),
             next: radio.next,

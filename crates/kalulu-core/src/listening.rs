@@ -224,7 +224,7 @@ impl Core {
 
     /// Cerca quello che serve sapere del brano, senza fermare il resto.
     fn look_up(&self, song: &Song) {
-        if self.options.sponsor && self.segments.0 != song.id {
+        if self.options.sponsor && self.segments.0 != song.id && !kalulu_youtube::elsewhere::is_unknown(&song.id) {
             let (sponsor, messages, music, song) = (
                 self.sponsor.clone(),
                 self.messages.clone(),
@@ -239,7 +239,7 @@ impl Core {
         let discord = &self.options.discord;
         let artist = song.artists.first().and_then(|a| a.id.clone());
         if let Some(artist) =
-            artist.filter(|a| discord.enabled && discord.artist_icon && self.artist.0 != *a)
+            artist.filter(|a| !kalulu_youtube::elsewhere::is_chinese(a) && discord.enabled && discord.artist_icon && self.artist.0 != *a)
         {
             let (youtube, messages) = (self.youtube.clone(), self.messages.clone());
             std::thread::spawn(move || {

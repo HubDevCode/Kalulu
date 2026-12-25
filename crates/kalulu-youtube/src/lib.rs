@@ -12,6 +12,7 @@ pub use captions::{Caption, Cue};
 mod cipher;
 mod client;
 mod format;
+pub mod elsewhere;
 pub mod health;
 pub mod hls;
 mod live;

@@ -108,6 +108,9 @@ final class Site {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
+        if (!site.optString("agent").isEmpty()) {
+            settings.setUserAgentString(site.optString("agent"));
+        }
         // Ciò che una pagina scrive nella sua console non finisce nel registro di Android.
         view.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -196,10 +199,11 @@ final class Site {
             return;
         }
         String url = view.getUrl();
-        String cookie = proof.length() > 0 && url != null && url.startsWith(home) ? CookieManager.getInstance().getCookie(home) : null;
-        for (String one : cookie == null ? new String[0] : cookie.split("; ")) {
-            for (int i = 0; i < proof.length(); i++) {
-                if (one.startsWith(proof.optString(i) + "=") && one.length() > proof.optString(i).length() + 1) {
+        if (proof.length() > 0 && atHome(url)) {
+            // Un cookie può valere solo per la pagina dove si è finiti, come y.music.163.com.
+            for (String place : new String[] {home, url}) {
+                String cookie = CookieManager.getInstance().getCookie(place);
+                if (cookie != null && proven(cookie)) {
                     close();
                     Bridge.say("site", "cookie:" + cookie);
                     return;
@@ -207,6 +211,24 @@ final class Site {
             }
         }
         SCREEN.postDelayed(this::look, 700);
+    }
+
+    /** Il sito di casa, o la sua versione per telefoni. */
+    private boolean atHome(String url) {
+        Uri page = url == null ? Uri.EMPTY : Uri.parse(url);
+        String host = page.getHost(), ours = Uri.parse(home).getHost();
+        return "https".equals(page.getScheme()) && host != null && ours != null && (host.equals(ours) || host.endsWith("." + ours));
+    }
+
+    private boolean proven(String cookie) {
+        for (String one : cookie.split("; ")) {
+            for (int i = 0; i < proof.length(); i++) {
+                if (one.startsWith(proof.optString(i) + "=") && one.length() > proof.optString(i).length() + 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void pad(WindowInsets insets) {

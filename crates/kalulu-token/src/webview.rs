@@ -4,7 +4,7 @@
 use crate::Seen;
 use crate::chromium::{Goal, Hidden, News, Page, Visit, Wire};
 use crate::messages::{COOKIE, COPIED, FRAME, PLACE_AT, RETURN, RETURNED, tell};
-use crate::sites::{GOOGLE, SPOTIFY, Site};
+use crate::sites::{self, Site};
 use serde_json::Value;
 use std::io::{BufRead, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -237,10 +237,9 @@ pub(crate) fn hidden(agent: &str) -> ! {
 
 /// Il sito dove si entra, o una pagina da guardare e basta.
 pub(crate) fn visit(name: &str) -> ! {
-    let known = |site: Site| Goal { start: site.start.to_string_lossy().into(), home: site.home.to_string_lossy().into(), proof: site.proof };
+    let known = |site: &'static Site| Goal { start: site.start.to_string_lossy().into(), home: site.home.to_string_lossy().into(), proof: site.proof };
     let goal = match name {
-        "google" => known(GOOGLE),
-        "spotify" => known(SPOTIFY),
+        _ if let Some(site) = sites::known(name) => known(site),
         // Senza cifratura solo da questo computer, per le prove.
         _ if name.starts_with("https://") || name.starts_with("http://127.0.0.1:") => Goal { start: name.into(), home: name.into(), proof: &[] },
         _ => std::process::exit(2),
