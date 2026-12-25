@@ -138,6 +138,7 @@ Stessa app e stessa interfaccia del computer, per Windows 10 e 11 a 64 bit. Si c
 | `~/.config`, `~/.local/share`, `~/.cache` | `%APPDATA%\Kalulu`, `%LOCALAPPDATA%\Kalulu` |
 
 **Nessuna prova è su Windows vero.** Tutto ciò che segue è in Wine 11, senza schermo e con un'uscita audio finta.
+Per rifarle: driver `Graphics=null`, poi una volta `explorer /desktop=prova,1280x900` e `wineserver -k`; senza, Wine 11.23 divide per zero nei DPI e l'app non si apre.
 
 Provato in Wine:
 
