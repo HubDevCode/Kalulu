@@ -248,9 +248,9 @@ pub(super) struct Choices {
     // Servizi
     pub spotify_home: bool,
     pub spotify_only: bool,
-    /// I servizi cinesi accesi, e quello che da solo riempie Home e ricerca.
+    /// I servizi cinesi accesi, e quelli che riempiono Home e ricerca al posto di YouTube Music.
     pub china: Vec<kalulu_cina::Service>,
-    pub china_only: Option<kalulu_cina::Service>,
+    pub china_alone: Vec<kalulu_cina::Service>,
     pub from_listening: bool,
     pub push_likes: bool,
     pub pull_likes: bool,
@@ -359,7 +359,7 @@ impl Default for Choices {
             spotify_home: true,
             spotify_only: false,
             china: Vec::new(),
-            china_only: None,
+            china_alone: Vec::new(),
             from_listening: true,
             push_likes: true,
             pull_likes: true,
@@ -413,7 +413,7 @@ impl Choices {
             classic_picks: self.classic_radio,
             spotify: self.spotify_home,
             spotify_only: self.spotify_only,
-            alone: self.china_only().is_some(),
+            alone: !self.china_only().is_empty(),
             from_listening: self.from_listening,
             shown: self.shown.clone(),
             ..Default::default()
@@ -571,7 +571,7 @@ impl Engine {
         self.online.set_preferences(c.preferences());
         *self.filter.lock().unwrap() = c.filter.clone();
         self.home.set_options(c.home());
-        self.china.set_only(c.china_only());
+        self.china.set_alone(!c.china_only().is_empty());
         self.use_translator();
         self.remote.set_filter(c.filter.clone());
         self.votes.set_options(c.votes());

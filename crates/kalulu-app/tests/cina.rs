@@ -76,6 +76,49 @@ fn a_chinese_service_fills_the_app() {
         assert!(names().len() > 7);
         prefs.set_open(false);
     }
+    // Due «Solo» insieme: Home e ricerca mostrano tutti e due, e YouTube Music no.
+    for key in ["netease", "qqmusic"] {
+        prefs.invoke_show(format!("s:{key}").into());
+        prefs.invoke_toggled(format!("{key}-only").into(), true);
+    }
+    for key in ["netease", "qqmusic"] {
+        prefs.invoke_show(format!("s:{key}").into());
+        assert!(on(&format!("{key}-only")).on, "{key}");
+    }
+    stage.shot("cina-insieme-pagina");
+    prefs.set_open(false);
+    assert_eq!(names()[5..], ["NetEase Cloud Music", "QQ Music"]);
+    nav.invoke_go(Page::Home);
+    let services = ["NetEase Cloud Music", "QQ Music"];
+    let own = ["Quick access", "Keep listening", "Forgotten favorites"];
+    stage.wait("tutti e due nella Home", 25, || {
+        let all = titles();
+        services.iter().all(|s| all.iter().any(|t| t.contains(s))) && all.iter().all(|t| own.contains(&t.as_str()) || services.iter().any(|s| t.contains(s)))
+    });
+    println!("        {:?}", titles());
+    stage.rest(5000);
+    stage.shot("cina-insieme-home");
+    nav.invoke_go(Page::Search);
+    for kind in [1, 0] {
+        catalog.set_results(Default::default());
+        catalog.set_kind(kind);
+        catalog.invoke_search("周杰伦".into());
+        stage.wait("ricerca insieme", 20, || catalog.get_results().row_count() > 0);
+        let ids: Vec<String> = catalog.get_results().iter().map(|i| i.song.id.to_string()).collect();
+        println!("        {} risultati: {:?}", ids.len(), &ids[..6]);
+        assert!(ids.iter().all(|i| i.starts_with("netease") || i.starts_with("qqmusic")));
+        assert!(["netease", "qqmusic"].iter().all(|k| ids[..12].iter().any(|i| i.starts_with(k))));
+    }
+    catalog.set_typing(true);
+    stage.rest(3000);
+    stage.shot("cina-insieme-ricerca");
+    // Spento il «Solo» di uno resta l'altro.
+    prefs.invoke_show("s:netease".into());
+    prefs.invoke_toggled("netease-only".into(), false);
+    prefs.set_open(false);
+    nav.invoke_go(Page::Home);
+    stage.wait("resta solo l'altro", 10, || titles().iter().all(|t| !t.contains("NetEase")) && titles().iter().any(|t| t.contains("QQ Music")));
+
     for (name, dialog) in [("netease", Dialog::Netease), ("qqmusic", Dialog::Qqmusic)] {
         app.global::<kalulu_app::Accounts>().set_window(false);
         nav.set_dialog(dialog);

@@ -18,6 +18,7 @@ use md5::Digest;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -142,7 +143,8 @@ struct Inner {
     device: String,
     accounts: Mutex<[Option<Account>; 2]>,
     /// Con «solo» acceso i consigli non escono dal servizio.
-    only: Mutex<Option<Service>>,
+    /// Home e ricerca vengono dai servizi scelti e non da YouTube Music.
+    alone: AtomicBool,
     youtube: YouTube,
     data: Data,
 }
@@ -168,7 +170,7 @@ impl China {
             guid: identity(&data, "qq", 32),
             device: identity(&data, "netease", 52),
             accounts: Mutex::default(),
-            only: Mutex::default(),
+            alone: AtomicBool::default(),
             youtube,
             data,
         }))
@@ -182,8 +184,8 @@ impl China {
         self.0.accounts.lock().unwrap()[at(service)] = account;
     }
 
-    pub fn set_only(&self, only: Option<Service>) {
-        *self.0.only.lock().unwrap() = only;
+    pub fn set_alone(&self, alone: bool) {
+        self.0.alone.store(alone, Ordering::Relaxed);
     }
 
     /// Prova un cookie e dice di chi è. Non lo tiene: lo decide chi chiama.

@@ -3249,6 +3249,10 @@ msgid "It stays on this computer: you decide whether to send it to anyone"
 msgstr "Resta su questo computer: decidi tu se mandarlo a qualcuno"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Home and search come from here, not from YouTube Music. You can turn on more than one"
+msgstr "Home e ricerca vengono da qui e non da YouTube Music. Puoi accenderne più di uno"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "On"
 msgstr "Attivata"
 
@@ -3291,10 +3295,6 @@ msgstr "Mostra Spotify nella Home"
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Spotify only"
 msgstr "Solo Spotify"
-
-#: crates/kalulu-app/src/engine/prefs/services.rs
-msgid "Hides the rows that come from YouTube Music"
-msgstr "Nasconde le righe che arrivano da YouTube Music"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Mixes and picks from your listening"
@@ -3347,10 +3347,6 @@ msgstr "Playlist e classifiche nella Home, e i suoi brani nella ricerca"
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "{name} only"
 msgstr "Solo {name}"
-
-#: crates/kalulu-app/src/engine/prefs/services.rs
-msgid "Home and search come from here, not from YouTube Music"
-msgstr "Home e ricerca vengono da qui e non da YouTube Music"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Songs play from here when your account can play them in full. The others are found on YouTube Music."

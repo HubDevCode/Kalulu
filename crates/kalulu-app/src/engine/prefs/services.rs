@@ -1,6 +1,6 @@
 //! I servizi collegati: Spotify, Discord, ascolti, dispositivi, programmi e stanze.
 
-use kalulu_lang::{tr, trf};
+use kalulu_lang::{mark, tr, trf};
 use kalulu_services::discord::Listen;
 use super::*;
 use kalulu_cina::Service as China;
@@ -8,6 +8,9 @@ use kalulu_connect::PeerState;
 use kalulu_remote::State as Served;
 use kalulu_services::scrobble::Service;
 use kalulu_together::Options as Room;
+
+/// Sotto a ogni «Solo…».
+const ONLY: &str = mark("Home and search come from here, not from YouTube Music. You can turn on more than one");
 
 /// I codici di Discord per i tipi di attività.
 const KINDS: [u8; 4] = [0, 2, 3, 5];
@@ -78,11 +81,8 @@ impl Engine {
             group(tr("Account"), vec![account]),
             group(tr("Home"), vec![
                 Row::toggle("spotify-home", tr("Show Spotify on Home"), "", c.spotify_home, |s, on| s.choices.spotify_home = on).when(on),
-                Row::switch("spotify-only", tr("Spotify only"), tr("Hides the rows that come from YouTube Music"), c.spotify_only, |e, on| {
-                    e.choose(|s| {
-                        s.choices.spotify_only = on;
-                        s.choices.china_only = s.choices.china_only.filter(|_| !on);
-                    });
+                Row::switch("spotify-only", tr("Spotify only"), tr(ONLY), c.spotify_only, |e, on| {
+                    e.choose(|s| s.choices.spotify_only = on);
                     e.china_changed();
                 }).when(on && c.spotify_home),
                 Row::toggle("from-listening", tr("Mixes and picks from your listening"), "", c.from_listening, |s, on| s.choices.from_listening = on).when(on && c.spotify_home),
@@ -120,7 +120,7 @@ impl Engine {
                     e.choose(|s| s.choices.use_china(service, on));
                     e.china_changed();
                 }),
-                Row::switch(&id("only"), &trf!("{name} only", name = name), tr("Home and search come from here, not from YouTube Music"), c.china_only() == Some(service), move |e, on| {
+                Row::switch(&id("only"), &trf!("{name} only", name = name), tr(ONLY), c.china_only().contains(&service), move |e, on| {
                     e.choose(|s| s.choices.set_china_only(service, on));
                     e.china_changed();
                 }).when(on),

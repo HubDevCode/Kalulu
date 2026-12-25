@@ -145,7 +145,7 @@ impl Elsewhere for China {
 
     fn radio(&self, song: &Song, last: bool) -> Vec<Song> {
         let similar = self.similar(song);
-        if !similar.is_empty() || !(last || self.0.only.lock().unwrap().is_some()) {
+        if !similar.is_empty() || !(last || self.0.alone.load(std::sync::atomic::Ordering::Relaxed)) {
             return similar;
         }
         // Senza consigli restano gli altri brani dell'artista.
