@@ -491,6 +491,7 @@ impl Engine {
                     let mut s = e.sharing.borrow_mut();
                     s.cover = Some(Arc::new(picture));
                     s.tint = tint;
+                    s.samples = None;
                 }
                 e.show_swatches();
                 e.poster_changed();

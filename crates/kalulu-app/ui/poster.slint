@@ -350,7 +350,7 @@ component Send-group inherits VerticalLayout {
     }
     FlexboxLayout {
         spacing: 8px;
-        Button { text: Look.phone ? "Manda con…" : "Manda al telefono"; tonal: true; icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.to-phone(); } }
+        Button { text: Look.phone ? "Scegli l'app" : "Manda al telefono"; tonal: true; icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.to-phone(); } }
         if !Poster.moving: Button { text: "Copia immagine"; tonal: true; icon: @image-url("../assets/icons/album.svg"); clicked => { Poster.copy-image(); } }
         if root.words: Button { text: "Copia parole"; tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Poster.copy-text(); } }
         if Poster.address != "": Button { text: "Copia link"; tonal: true; icon: @image-url("../assets/icons/link.svg"); clicked => { Poster.copy-link(); } }

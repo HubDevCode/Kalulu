@@ -76,7 +76,12 @@ unsafe fn encoder(name: &CStr, layout: ff::AVPixelFormat, size: Size) -> Option<
         c.color_trc = ff::AVColorTransferCharacteristic_AVCOL_TRC_BT709;
         c.colorspace = ff::AVColorSpace_AVCOL_SPC_BT709;
         c.color_range = ff::AVColorRange_AVCOL_RANGE_MPEG;
-        c.flags |= ff::AV_CODEC_FLAG_GLOBAL_HEADER as c_int;
+        // MediaCodec per averla prima dovrebbe codificare un'immagine finta, e poi può credere d'aver finito:
+        // il file la prende dalla prima immagine vera.
+        #[cfg(not(target_os = "android"))]
+        {
+            c.flags |= ff::AV_CODEC_FLAG_GLOBAL_HEADER as c_int;
+        }
         let mut options = ptr::null_mut();
         if name == c"libx264" {
             c.bit_rate = 0;
@@ -242,7 +247,8 @@ impl Writer {
                 }
                 loop {
                     match ff::avcodec_receive_packet(codec, self.packet) {
-                        EOF => return Ok(()),
+                        EOF if frame.is_null() => return Ok(()),
+                        EOF => return Err(Error::Decode("l'encoder si è fermato prima della fine".into())),
                         AGAIN => break,
                         code => check(code)?,
                     }
