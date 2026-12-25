@@ -253,6 +253,7 @@ pub(super) struct Phone {
     pub awake: i32,
 }
 
+#[cfg(not(target_os = "android"))]
 impl Choices {
     pub fn has_tray(&self) -> bool {
         self.tray_icon.unwrap_or(self.tray)
