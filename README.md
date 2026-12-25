@@ -43,6 +43,39 @@ windows/pacchetto.sh                   # target/windows/: cartella, zip e instal
 
 Che cosa è provato e che cosa no è in [docs/PIANO.md](docs/PIANO.md#windows).
 
+### Linux
+
+Servono gcc, make, perl e meson; il resto si scarica da solo. La FFmpeg dentro al pacchetto è la 9.1, quella con cui si compila il programma: se quella di sistema cambia versione maggiore, va cambiata anche in `linux/ffmpeg.sh`.
+
+```sh
+cargo build --release --locked -p kalulu-app
+linux/appimage.sh                      # target/linux/Kalulu-<versione>-linux-x64.AppImage
+```
+
+Gira da Ubuntu 24.04, Debian 13 e Fedora 39 in poi (glibc 2.38), con PipeWire.
+
+### Android
+
+Servono l'SDK con l'NDK e `cargo-ndk`. Ogni nome è un'APK; quella universale contiene le altre due.
+
+```sh
+android/apk.sh arm64-v8a x86_64 universale   # target/android/Kalulu-<versione>-android-<quale>.apk
+```
+
+La firma viene da `android/prova.keystore`, che non sta nel git: Android aggiorna l'app solo se la firma resta la stessa, quindi va conservata.
+
+### Pubblicare
+
+Il sito e il controllo delle versioni cercano questi nomi nell'ultima versione su GitHub (etichetta `v3.0.0`):
+
+| File | Da |
+|---|---|
+| `Kalulu-3.0.0-linux-x64.AppImage` | `linux/appimage.sh` |
+| `Kalulu-3.0.0-windows-x64.exe` | `windows/pacchetto.sh` |
+| `Kalulu-3.0.0-android-universal.apk` | `android/apk.sh universale` |
+| `Kalulu-3.0.0-android-arm64-v8a.apk` | `android/apk.sh arm64-v8a` |
+| `Kalulu-3.0.0-android-x86_64.apk` | `android/apk.sh x86_64` |
+
 ## Cartelle
 
 | Cartella | Contenuto |
