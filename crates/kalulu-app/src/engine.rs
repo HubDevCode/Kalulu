@@ -121,7 +121,9 @@ struct Saved {
     motion: kalulu_visuals::Settings,
     remote: kalulu_remote::Settings,
     library: library::View,
+    /// Le scelte per condividere una cosa, e quelle per una frase.
     poster: kalulu_share::Style,
+    phrase: kalulu_share::Style,
 }
 
 impl Default for Saved {
@@ -143,7 +145,8 @@ impl Default for Saved {
             motion: Default::default(),
             remote: Default::default(),
             library: Default::default(),
-            poster: Default::default(),
+            poster: kalulu_share::Style::bare(),
+            phrase: kalulu_share::Style::phrase(),
         }
     }
 }

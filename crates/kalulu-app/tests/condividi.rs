@@ -19,29 +19,30 @@ fn a_song_becomes_a_video() {
     stage.wait("testo", 40, || app.global::<Lyrics>().get_verses().row_count() > 4);
     player.invoke_toggle();
     app.global::<Lyrics>().set_from(6);
-    app.global::<Lyrics>().set_count(2);
 
     nav.set_dialog(Dialog::Verses);
     stage.shot("condividi");
     stage.wait("immagine", 20, || poster.get_preview().size().width > 0 && !poster.get_busy());
-    stage.wait("stili in piccolo", 30, || poster.get_pages().iter().all(|p| p.picture.size().width > 0));
+    stage.wait("stili in piccolo", 30, || poster.get_pages().iter().all(|f| f.kinds.iter().all(|p| p.picture.size().width > 0)));
     stage.rest(800);
     stage.shot("condividi");
     assert!(poster.get_has_video() && poster.get_length() > 100.0);
 
-    poster.set_style(PosterStyle { seconds: 5.0, icon_name: 4, ..poster.get_style() });
+    poster.set_style(PosterStyle { icon_name: 4, ..poster.get_style() });
+    assert!(poster.get_verses().row_count() > 4 && poster.get_group() == 0);
     poster.set_moving(true);
     poster.invoke_changed();
     stage.wait("anteprima", 10, || !poster.get_busy() && poster.get_preview().size().width == 360);
     let first = poster.get_preview().to_rgba8().unwrap();
     stage.wait("si muove", 5, || poster.get_preview().to_rgba8().is_some_and(|p| p.as_bytes() != first.as_bytes()));
-    stage.wait("filmato e testo", 60, || !poster.get_note().starts_with("Cerco"));
+    stage.wait("filmato e testo", 60, || !poster.get_note().starts_with("Looking") && !poster.get_note().starts_with("Cerco"));
     println!("        parte da {} s; {}", poster.get_start(), poster.get_note());
     stage.rest(3000);
     stage.shot("condividi-video");
 
-    for (i, film) in poster.get_films().iter().enumerate().filter(|(i, f)| f.ready && [0, 1, 3, 5].contains(i)) {
-        poster.set_style(PosterStyle { film: i as i32, ..poster.get_style() });
+    let films: Vec<_> = poster.get_films().iter().flat_map(|f| f.kinds.iter().collect::<Vec<_>>()).collect();
+    for (i, film) in films.into_iter().map(|f| (f.index, f)).filter(|(i, f)| f.ready && [0, 1, 3, 13].contains(i)) {
+        poster.set_style(PosterStyle { film: i, ..poster.get_style() });
         poster.invoke_changed();
         poster.invoke_to_phone();
         assert!(poster.get_making());

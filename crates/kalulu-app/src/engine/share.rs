@@ -3,7 +3,7 @@
 use kalulu_lang::{mark, tr, trf};
 use super::*;
 use super::reel::Reel;
-use kalulu_share::{self as studio, Style};
+use kalulu_share::{self as studio, Family, Piece, Placed, Spot, Style};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
@@ -24,7 +24,23 @@ pub(super) struct Sharing {
     pub title: String,
     artist: String,
     address: String,
+    /// Si manda una frase: valgono le sue scelte.
     pub words: bool,
+    /// Tutte le righe del testo.
+    pub text: Vec<String>,
+    /// Si aspetta di sapere se c'è un testo, prima di disegnare.
+    waiting: bool,
+    /// Si è già scelto qualcosa: non si cambia più stile da soli.
+    touched: bool,
+    /// Dove si sono messi i pezzi, e lo stile per cui valgono.
+    spots: [Spot; studio::PIECES.len()],
+    worn: (usize, usize, bool),
+    /// Le righe scelte l'ultima volta che si è guardato.
+    pub picked: (usize, usize),
+    /// Dove sono i pezzi nell'anteprima, quale si sta regolando e da dove lo si trascina.
+    boxes: Vec<Placed>,
+    held: Option<Piece>,
+    pulled: Option<Placed>,
     cover: Option<Arc<image::RgbImage>>,
     /// Una scheda del racconto dell'anno, che si disegna da sola.
     still: Option<crate::story::Still>,
@@ -38,7 +54,7 @@ pub(super) struct Sharing {
     /// Il passaggio al telefono, se aperto.
     pub phone: Option<Phone>,
     /// Gli stili in piccolo: per quali scelte sono stati disegnati, e chi li disegna adesso.
-    samples: Option<(bool, Style)>,
+    samples: Option<(bool, Style, (usize, usize))>,
     drawer: Drawer,
 }
 
@@ -74,10 +90,18 @@ pub(super) fn connect(app: &App) {
     p.on_open_words(|| with(|e| e.share_words()));
     p.on_changed(|| {
         with(|e| {
+            e.choices_changed();
             e.keep_poster();
             e.poster_changed();
         })
     });
+    p.on_hold(|i| with(|e| e.hold_piece(e.sharing.borrow().boxes.get(i.max(0) as usize).map(|b| b.piece))));
+    p.on_grab(|x, y| with(|e| e.grab_piece(x, y)));
+    p.on_pull(|x, y| with(|e| e.pull_piece(x, y)));
+    p.on_drop(|| with(|e| e.drop_piece()));
+    p.on_put(|x, y| with(|e| e.set_spot(|spot| Spot { moved: true, x, y, ..spot })));
+    p.on_resize(|size| with(|e| e.resize_piece(size)));
+    p.on_put_back(|all| with(|e| e.put_back(all)));
     p.on_save(|| with(|e| if e.is_film() { e.save_film() } else { e.save_poster() }));
     p.on_copy_image(|| with(|e| e.copy_poster(tr("Image copied"))));
     p.on_copy_text(|| with(|e| e.copy(&e.share_text(false), tr("Lyrics copied"))));
@@ -301,9 +325,11 @@ fn style_of(s: &PosterStyle) -> Style {
         mark: s.mark,
         film: at(s.film),
         film_back: at(s.film_back),
+        effect: at(s.effect),
         seconds: s.seconds,
         strength: s.strength,
         sharp: s.sharp,
+        spots: Default::default(),
     }
 }
 
@@ -336,6 +362,7 @@ fn shown_style(s: &Style, icon: &str) -> PosterStyle {
         mark: s.mark,
         film: s.film.min(studio::FILMS.len() - 1) as i32,
         film_back: s.film_back as i32,
+        effect: s.effect as i32,
         seconds: s.seconds,
         strength: s.strength,
         sharp: s.sharp,
@@ -344,23 +371,75 @@ fn shown_style(s: &Style, icon: &str) -> PosterStyle {
 
 /// Riscrive i nomi degli stili nella lingua scelta.
 pub(super) fn name_choices(app: &App) {
-    fill(&app.global::<Poster>());
+    let p = app.global::<Poster>();
+    fill(&p, p.get_verses().row_count() > 0);
 }
 
-/// Gli elenchi tra cui si sceglie, che non dipendono dal brano.
-fn fill(p: &Poster) {
+/// Gli elenchi tra cui si sceglie. Con le parole vengono prima gli stili fatti per loro.
+fn fill(p: &Poster, words: bool) {
     let names = |all: &[&'static str]| list(all.iter().map(|n| tr(n).into()).collect());
     p.set_formats(names(&studio::FORMATS));
     p.set_backs(names(&studio::BACKS));
     p.set_film_backs(names(&studio::FILM_BACKS));
+    p.set_effects(names(&studio::EFFECTS));
     p.set_moods(names(&studio::MOODS));
     p.set_places(names(&studio::PLACES));
     p.set_fonts(list(studio::families().iter().map(|f| tr(f.0).into()).collect()));
     p.set_icons(list(studio::ICONS.iter().map(|i| studio::icon(i.0)).map(|i| Image::from_rgba8(SharedPixelBuffer::clone_from_slice(i.as_raw(), i.width(), i.height()))).collect()));
     p.set_seeds(list(studio::SEEDS.iter().filter_map(|(_, code)| Some(swatch(studio::parse(code)?))).collect()));
-    let kind = |name: &'static str| PosterKind { name: tr(name).into(), ready: true, ..Default::default() };
-    p.set_pages(list(studio::PAGES.iter().map(|k| PosterKind { back: k.back, align: k.align, cover: k.cover, sized: k.sized, ..kind(k.name) }).collect()));
-    p.set_films(list(studio::FILMS.iter().map(|k| PosterKind { back: k.back, align: true, sized: k.sized, ready: k.need == studio::Need::Nothing, ..kind(k.name) }).collect()));
+    let kind = |index: usize, name: &'static str| PosterKind { index: index as i32, name: tr(name).into(), ready: true, ..Default::default() };
+    let families = |rows: Vec<(Family, PosterKind)>, films: bool| {
+        let both = if films { tr("Cover and phrase") } else { tr("Cover with the phrase") };
+        let mut all = vec![(Family::Words, tr("Phrase")), (Family::Both, both), (Family::Cover, tr("Cover only"))];
+        if !words {
+            all.reverse();
+        }
+        let family = |(family, name): (Family, &'static str)| {
+            let kinds: Vec<PosterKind> = rows.iter().filter(|r| r.0 == family).map(|r| r.1.clone()).collect();
+            (!kinds.is_empty()).then(|| PosterFamily { name: name.into(), kinds: list(kinds) })
+        };
+        list(all.into_iter().filter_map(family).collect())
+    };
+    let page = |(i, k): (usize, &studio::PageStyle)| (k.family, PosterKind { back: k.back, align: k.align, cover: k.cover, sized: k.sized, words: k.family == Family::Both, ..kind(i, k.name) });
+    p.set_pages(families(studio::PAGES.iter().enumerate().map(page).collect(), false));
+    let film = |(i, k): (usize, &studio::FilmStyle)| {
+        let family = if k.is_words() { Family::Words } else { Family::Both };
+        (family, PosterKind { back: k.back, align: true, cover: k.is_words(), words: !k.is_words(), ready: k.need == studio::Need::Nothing, ..kind(i, k.name) })
+    };
+    p.set_films(families(studio::FILMS.iter().enumerate().map(film).collect(), true));
+    show_kind(p);
+}
+
+/// Cambia uno stile nel suo elenco.
+pub(super) fn change_kind(p: &Poster, moving: bool, index: usize, change: impl FnOnce(PosterKind) -> PosterKind) {
+    let families = if moving { p.get_films() } else { p.get_pages() };
+    for family in families.iter() {
+        if let Some((at, kind)) = family.kinds.iter().enumerate().find(|(_, k)| k.index == index as i32) {
+            return family.kinds.set_row_data(at, change(kind));
+        }
+    }
+}
+
+/// Che cosa si può regolare dello stile scelto.
+fn show_kind(p: &Poster) {
+    let (style, moving) = (p.get_style(), p.get_moving());
+    change_kind(p, moving, if moving { style.film } else { style.layout }.max(0) as usize, |kind| {
+        p.set_kind(kind.clone());
+        kind
+    });
+}
+
+/// La coppia di righe che torna più volte: di solito è il ritornello.
+fn chorus(lines: &[String]) -> usize {
+    let same = |a: usize, b: usize| lines[a].to_lowercase() == lines[b].to_lowercase();
+    let last = lines.len().saturating_sub(1);
+    let times = |i: usize| (0..last).filter(|j| same(i, *j) && same(i + 1, j + 1)).count();
+    // A pari volte vale la prima.
+    let best = (0..last).map(|i| (times(i), i)).max_by_key(|(n, i)| (*n, usize::MAX - i));
+    match best {
+        Some((n, i)) if n > 1 => i,
+        _ => lines.len() / 3,
+    }
 }
 
 fn swatch(color: [u8; 3]) -> Swatch {
@@ -374,37 +453,68 @@ fn window_image(picture: &image::RgbaImage) -> SharedPixelBuffer<slint::Rgba8Pix
 
 /// Uno stile dei video in piccolo, fermo. Senza testo a tempo fa vedere il titolo.
 fn film_sample(poster: &studio::Poster, style: &Style, mut sung: Vec<studio::Sung>, clip: Option<&studio::Clip>, width: u32) -> Option<image::RgbaImage> {
-    if sung.is_empty() {
+    if sung.is_empty() && poster.lines.is_empty() && studio::FILMS[style.film].is_words() {
         sung.push(studio::Sung { text: poster.title.clone(), start: poster.at - 2.0, end: poster.at, ..Default::default() });
     }
     let mut film = studio::Film::new(poster, style, sung, clip, Default::default(), poster.at, width);
     let (w, h) = film.size();
     let mut pixels = vec![0; (w * h * 4) as usize];
-    film.draw(0.4, &mut pixels, 1);
+    film.draw(1.2, &mut pixels, 1);
     image::RgbaImage::from_raw(w, h, pixels)
 }
 
 /// La finestra con un brano d'esempio, per le schermate: gli stili sono disegnati davvero.
 pub(crate) fn sample(app: &App, poster: &studio::Poster, moving: bool) {
     let p = app.global::<Poster>();
-    fill(&p);
-    let style = Style { film: 2, layout: 5, ..Default::default() };
+    let style = Style::phrase();
     p.set_style(shown_style(&style, "natale"));
-    p.set_has_video(true);
     p.set_moving(moving);
+    let verses: Vec<SharedString> = app.global::<Lyrics>().get_verses().iter().filter(|v| !v.gap && !v.text.trim().is_empty()).map(|v| v.text).collect();
+    fill(&p, true);
+    p.set_from(poster.lines.first().and_then(|l| verses.iter().position(|v| v == l.as_str())).unwrap_or(1) as i32);
+    p.set_count(poster.lines.len() as i32);
+    p.set_verses(list(verses));
+    p.set_has_video(true);
     p.set_length(poster.length);
     p.set_start(poster.at);
     p.set_here(true);
     p.set_swatches(list([poster.tint, [255, 255, 255], [30, 215, 96]].map(swatch).into()));
     let reel = |film: usize, width: u32| film_sample(poster, &Style { film, ..style.clone() }, Vec::new(), None, width);
-    for (rows, film) in [(p.get_pages(), false), (p.get_films(), true)] {
-        for (i, row) in rows.iter().enumerate() {
+    for film in [false, true] {
+        for i in 0..if film { studio::FILMS.len() } else { studio::PAGES.len() } {
             let picture = if film { reel(i, SAMPLE) } else { poster.draw(&Style { layout: i, ..style.clone() }, SAMPLE) };
-            rows.set_row_data(i, PosterKind { picture: picture.map(|p| Image::from_rgba8(window_image(&p))).unwrap_or_default(), ready: true, ..row });
+            change_kind(&p, film, i, |kind| PosterKind { picture: picture.map(|p| Image::from_rgba8(window_image(&p))).unwrap_or_default(), ready: true, ..kind });
         }
     }
+    let boxes = if moving { studio::Film::new(poster, &style, Vec::new(), None, Default::default(), poster.at, SAMPLE).boxes().to_vec() } else { poster.compose(&style, SAMPLE).map(|c| c.1).unwrap_or_default() };
+    show_pieces(&p, &boxes, Some(Piece::Words), &style);
     let shown = if moving { reel(style.film, PREVIEW) } else { poster.draw(&style, PREVIEW) };
     p.set_preview(shown.map(|p| Image::from_rgba8(window_image(&p))).unwrap_or_default());
+}
+
+/// I pezzi dell'anteprima e quello che si sta regolando.
+fn show_pieces(p: &Poster, boxes: &[Placed], held: Option<Piece>, style: &Style) {
+    let row = boxes.iter().position(|b| Some(b.piece) == held);
+    p.set_pieces(list(boxes.iter().map(|b| tr(studio::PIECES[b.piece as usize]).into()).collect()));
+    p.set_held(row.map_or(-1, |r| r as i32));
+    if let Some(row) = row {
+        show_held(p, &boxes[row]);
+        let (from, to, size) = match boxes[row].piece {
+            Piece::Words => (0.5, 1.6, style.text),
+            Piece::Sign => (0.6, 1.8, style.mark),
+            piece => (0.4, 2.0, style.spots[piece as usize].size),
+        };
+        p.set_held_from(from);
+        p.set_held_to(to);
+        p.set_held_size(size);
+    }
+}
+
+fn show_held(p: &Poster, b: &Placed) {
+    p.set_held_x(b.x - b.w / 2.0);
+    p.set_held_y(b.y - b.h / 2.0);
+    p.set_held_w(b.w);
+    p.set_held_h(b.h);
 }
 
 impl Engine {
@@ -414,6 +524,17 @@ impl Engine {
         self.ui(|app| app.global::<Nav>().set_dialog(Dialog::Share));
         if item.kind == Kind::Song {
             let turn = self.sharing.borrow().turn;
+            self.sharing.borrow_mut().waiting = true;
+            self.ui(|app| app.global::<Poster>().set_finding(true));
+            // Il testo di solito arriva subito; se no si comincia dalla copertina.
+            work(
+                || std::thread::sleep(Duration::from_secs(3)),
+                move |e, ()| {
+                    if e.sharing.borrow().turn == turn && std::mem::take(&mut e.sharing.borrow_mut().waiting) {
+                        e.poster_changed();
+                    }
+                },
+            );
             self.with_song(&item.song, move |e, song| {
                 if e.sharing.borrow().turn == turn {
                     e.film_of(song);
@@ -447,8 +568,9 @@ impl Engine {
         let address = if song.id.is_empty() || song.id.starts_with("local_") { String::new() } else { self.song_address(&song.id) };
         self.start_sharing(&song, address, true);
         let playing = self.state.borrow().song.clone();
-        if let Some(playing) = playing.filter(|s| s.id == song.id.as_str()) {
-            self.film_of(playing);
+        match playing.filter(|s| s.id == song.id.as_str()) {
+            Some(playing) => self.film_of(playing),
+            None => self.look_for_words(),
         }
     }
 
@@ -463,16 +585,22 @@ impl Engine {
             turn,
             ..Default::default()
         });
-        let (style, icon) = (self.saved.borrow().poster.clone(), self.saved.borrow().choices.phone.icon.clone());
+        let mut style = if words { self.saved.borrow().phrase.clone() } else { self.saved.borrow().poster.clone() };
+        style.words = words;
+        let icon = self.saved.borrow().choices.phone.icon.clone();
         self.ui(|app| {
             let p = app.global::<Poster>();
-            fill(&p);
+            p.set_moving(false);
+            p.set_verses(Default::default());
+            p.set_finding(false);
             p.set_style(shown_style(&style, &icon));
+            fill(&p, words);
+            p.set_pieces(Default::default());
+            p.set_held(-1);
             p.set_fixed(false);
             p.set_has_video(false);
-            p.set_moving(false);
             p.set_making(false);
-            p.set_group(0);
+            p.set_group(if words { 0 } else { 1 });
             p.set_sending(false);
             p.set_length(0.0);
             p.set_note("".into());
@@ -525,7 +653,7 @@ impl Engine {
         let app = self.app.upgrade()?;
         let p = app.global::<Poster>();
         let (s, saved) = (self.sharing.borrow(), self.saved.borrow());
-        let lines = if s.words { self.shared_lines() } else { Vec::new() };
+        let lines = self.shared_lines();
         let poster = studio::Poster {
             lines,
             title: short_title(&s.title, &s.artist).to_owned(),
@@ -543,6 +671,7 @@ impl Engine {
         if saved.poster.icon_name.is_empty() && style.icon_name == saved.choices.phone.icon {
             style.icon_name.clear();
         }
+        style.spots = s.spots;
         Some((poster, style))
     }
 
@@ -552,6 +681,9 @@ impl Engine {
 
     /// Una scelta diversa, o è arrivato un pezzo: si ridisegna ciò che si guarda.
     pub(super) fn poster_changed(self: &Rc<Self>) {
+        if self.sharing.borrow().waiting {
+            return;
+        }
         self.draw_samples();
         if self.is_film() { self.show_film() } else { self.draw_poster() }
     }
@@ -564,17 +696,21 @@ impl Engine {
         let Some((poster, style)) = self.poster() else { return };
         let moving = self.is_film();
         // Ciò che non cambia le miniature, o che ognuna ha di suo.
-        let key = Style { layout: 0, film: 0, seconds: 0.0, strength: 1.0, sharp: false, ..style.clone() };
+        let style = Style { spots: Default::default(), ..style };
+        let effect = if moving { style.effect } else { 0 };
+        let key = Style { layout: 0, film: 0, seconds: 0.0, strength: 1.0, sharp: false, effect, ..style.clone() };
+        let picked = self.picked_lines();
         let mut s = self.sharing.borrow_mut();
         let first = s.samples.is_none();
-        if s.samples.as_ref() == Some(&(moving, key.clone())) {
+        if s.samples.as_ref() == Some(&(moving, key.clone(), picked)) {
             return;
         }
-        s.samples = Some((moving, key));
+        s.samples = Some((moving, key, picked));
         let turn = s.drawer.0.fetch_add(1, Relaxed) + 1;
         let latest = s.drawer.0.clone();
-        let (sung, clip) = (s.reel.lines(), s.reel.clip());
+        let clip = s.reel.clip();
         drop(s);
+        let sung = self.sung_lines(poster.at, style.seconds);
         std::thread::spawn(move || {
             #[cfg(target_os = "android")]
             crate::phone::step_aside();
@@ -599,10 +735,7 @@ impl Engine {
                     }
                     e.ui(|app| {
                         let p = app.global::<Poster>();
-                        let rows = if moving { p.get_films() } else { p.get_pages() };
-                        if let Some(row) = rows.row_data(i) {
-                            rows.set_row_data(i, PosterKind { picture: Image::from_rgba8(picture), ..row });
-                        }
+                        change_kind(&p, moving, i, |kind| PosterKind { picture: Image::from_rgba8(picture), ..kind });
                     });
                 });
             }
@@ -615,20 +748,209 @@ impl Engine {
     }
 
     /// Chi disegna l'immagine com'è scelta adesso, largo quanto gli si chiede.
-    fn drawer(&self) -> Option<Box<dyn Fn(u32) -> Option<image::RgbaImage> + Send>> {
+    fn drawer(&self) -> Option<Box<dyn Fn(u32) -> Option<(image::RgbaImage, Vec<Placed>)> + Send>> {
         if let Some(still) = self.sharing.borrow().still.clone() {
             let story = self.app.upgrade()?.global::<Poster>().get_style().format == 1;
-            return Some(Box::new(move |width| still(story, width)));
+            return Some(Box::new(move |width| still(story, width).map(|p| (p, Vec::new()))));
         }
         let (poster, style) = self.poster()?;
-        Some(Box::new(move |width| poster.draw(&style, width)))
+        Some(Box::new(move |width| poster.compose(&style, width)))
+    }
+
+    /// Dalla quale e quante righe si mandano.
+    pub(super) fn picked_lines(&self) -> (usize, usize) {
+        let Some(app) = self.app.upgrade() else { return (0, 0) };
+        let p = app.global::<Poster>();
+        (p.get_from().max(0) as usize, p.get_count().max(1) as usize)
     }
 
     fn shared_lines(&self) -> Vec<String> {
-        let Some(app) = self.app.upgrade() else { return Vec::new() };
-        let lyrics = app.global::<Lyrics>();
-        let (from, count) = (lyrics.get_from().max(0) as usize, lyrics.get_count().max(0) as usize);
-        lyrics.get_verses().iter().skip(from).take(count).map(|v| if v.gap { "♪".into() } else { v.text.to_string() }).filter(|t| !t.trim().is_empty()).collect()
+        let (from, count) = self.picked_lines();
+        self.sharing.borrow().text.iter().skip(from).take(count).cloned().collect()
+    }
+
+    /// Il testo del brano, coi tempi se ci sono. Da adesso la protagonista è la frase.
+    pub(super) fn words_arrived(self: &Rc<Self>, turn: u32, lines: Vec<String>, sung: Vec<studio::Sung>) {
+        let Some(app) = self.app.upgrade() else { return };
+        if self.sharing.borrow().turn != turn {
+            return;
+        }
+        let here = self.position().ms as f32 / 1000.0;
+        let (p, lyrics) = (app.global::<Poster>(), app.global::<Lyrics>());
+        let mut s = self.sharing.borrow_mut();
+        s.waiting = false;
+        p.set_finding(false);
+        let (from, count) = if s.words {
+            // La riga scelta nella pagina del testo. Lo stesso verso può tornare: vale quello più vicino.
+            let at = lyrics.get_from().max(0) as usize;
+            let text = lyrics.get_verses().row_data(at).map(|v| v.text.trim().to_owned()).unwrap_or_default();
+            (lines.iter().enumerate().filter(|(_, l)| **l == text).min_by_key(|(i, _)| i.abs_diff(at)).map_or(0, |(i, _)| i), 2)
+        } else if p.get_here() && !sung.is_empty() {
+            (sung.iter().rposition(|l| l.start <= here + 0.3).unwrap_or(0), 2)
+        } else {
+            (chorus(&lines), 2)
+        };
+        let any = !lines.is_empty();
+        s.reel.sung = Some(sung);
+        s.text = lines.clone();
+        s.samples = None;
+        s.picked = (from, count.min(lines.len().max(1)));
+        let switch = any && !s.words && !s.touched;
+        s.words |= switch;
+        drop(s);
+        p.set_from(from as i32);
+        p.set_count(count.min(lines.len().max(1)) as i32);
+        p.set_verses(list(lines.into_iter().map(Into::into).collect()));
+        if switch {
+            let saved = self.saved.borrow();
+            p.set_style(shown_style(&Style { words: true, ..saved.phrase.clone() }, &saved.choices.phone.icon));
+            p.set_group(0);
+        } else if !any && p.get_group() == 0 {
+            p.set_group(1);
+        }
+        fill(&p, any);
+        self.choices_changed();
+        self.sharing.borrow_mut().touched = false;
+        self.aim_film();
+        self.show_parts();
+        self.poster_changed();
+    }
+
+    /// Ciò che va d'accordo con le scelte nuove: un altro stile ha altri posti, e una frase vuole uno stile che la mostri.
+    fn choices_changed(&self) {
+        let Some(app) = self.app.upgrade() else { return };
+        let p = app.global::<Poster>();
+        let (mut style, moving, picked) = (p.get_style(), p.get_moving(), self.picked_lines());
+        let mut s = self.sharing.borrow_mut();
+        s.touched = true;
+        s.waiting = false;
+        let again = std::mem::replace(&mut s.picked, picked) != picked;
+        let blind = |layout: i32| studio::PAGES.get(layout.max(0) as usize).is_some_and(|l| l.family == Family::Cover);
+        if again && !s.text.is_empty() {
+            style.words = true;
+            if !moving && blind(style.layout) {
+                style.layout = Style::phrase().layout as i32;
+            }
+        }
+        let worn = (style.layout as usize, style.film as usize, moving);
+        if std::mem::replace(&mut s.worn, worn) != worn {
+            s.spots = Default::default();
+            s.held = None;
+        }
+        drop(s);
+        p.set_style(style);
+        show_kind(&p);
+    }
+
+    /// L'anteprima è disegnata: si sa dov'è ogni pezzo.
+    pub(super) fn pieces_arrived(&self, moving: bool, boxes: Vec<Placed>) {
+        if self.is_film() != moving {
+            return;
+        }
+        let mut s = self.sharing.borrow_mut();
+        if s.pulled.is_some() {
+            // Il dito è già più avanti.
+            return;
+        }
+        s.boxes = boxes;
+        drop(s);
+        self.show_held_piece();
+    }
+
+    fn show_held_piece(&self) {
+        let Some((_, style)) = self.poster() else { return };
+        let s = self.sharing.borrow();
+        self.ui(|app| show_pieces(&app.global::<Poster>(), &s.boxes, s.held, &style));
+    }
+
+    fn hold_piece(&self, piece: Option<Piece>) {
+        self.sharing.borrow_mut().held = piece;
+        self.show_held_piece();
+    }
+
+    /// Il dito si appoggia sull'anteprima: prende il pezzo più piccolo che ha sotto.
+    fn grab_piece(&self, x: f32, y: f32) {
+        let edge = 0.02;
+        let under = |b: &&Placed| (b.x - x).abs() <= b.w / 2.0 + edge && (b.y - y).abs() <= b.h / 2.0 + edge;
+        let found = self.sharing.borrow().boxes.iter().filter(under).min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h))).copied();
+        self.sharing.borrow_mut().pulled = found;
+        self.hold_piece(found.map(|b| b.piece));
+    }
+
+    /// `x` e `y` sono la strada fatta dal dito, in parti dell'anteprima.
+    fn pull_piece(self: &Rc<Self>, x: f32, y: f32) {
+        let Some(placed) = self.sharing.borrow().pulled else { return };
+        let Some((_, mut style)) = self.poster() else { return };
+        // Vicino al centro ci va da sé.
+        let near = |v: f32| if (v - 0.5).abs() < 0.018 { 0.5 } else { v };
+        let to = (near(placed.x + x), near(placed.y + y));
+        let spot = studio::spot_for(&style, &placed, to);
+        style.spots[placed.piece as usize] = spot;
+        let at = studio::resting(&style, &placed);
+        self.sharing.borrow_mut().spots[placed.piece as usize] = spot;
+        self.ui(|app| {
+            let p = app.global::<Poster>();
+            show_held(&p, &Placed { x: at.0, y: at.1, ..placed });
+            p.set_middle_x((at.0 - 0.5).abs() < 0.001);
+            p.set_middle_y((at.1 - 0.5).abs() < 0.001);
+        });
+        self.poster_changed();
+    }
+
+    fn drop_piece(self: &Rc<Self>) {
+        let held = self.sharing.borrow_mut().pulled.take().is_some();
+        self.ui(|app| {
+            let p = app.global::<Poster>();
+            p.set_middle_x(false);
+            p.set_middle_y(false);
+            if held {
+                p.set_group(2);
+            }
+        });
+        if held {
+            self.poster_changed();
+        }
+    }
+
+    fn set_spot(self: &Rc<Self>, change: impl FnOnce(Spot) -> Spot) {
+        let Some(piece) = self.sharing.borrow().held else { return };
+        {
+            let spot = &mut self.sharing.borrow_mut().spots[piece as usize];
+            *spot = change(*spot);
+        }
+        self.poster_changed();
+    }
+
+    fn resize_piece(self: &Rc<Self>, size: f32) {
+        let held = self.sharing.borrow().held;
+        self.ui(|app| {
+            let p = app.global::<Poster>();
+            p.set_held_size(size);
+            // Parole e firma hanno la grandezza tra le scelte che si ricordano.
+            match held {
+                Some(Piece::Words) => p.set_style(PosterStyle { text: size, ..p.get_style() }),
+                Some(Piece::Sign) => p.set_style(PosterStyle { mark: size, ..p.get_style() }),
+                _ => {}
+            }
+        });
+        match held {
+            Some(Piece::Words | Piece::Sign) => {
+                self.keep_poster();
+                self.poster_changed();
+            }
+            _ => self.set_spot(|spot| Spot { size, ..spot }),
+        }
+    }
+
+    /// Rimette il pezzo dove lo vuole lo stile, o tutti.
+    fn put_back(self: &Rc<Self>, all: bool) {
+        let mut s = self.sharing.borrow_mut();
+        match s.held {
+            Some(piece) if !all => s.spots[piece as usize] = Spot::default(),
+            _ => s.spots = Default::default(),
+        }
+        drop(s);
+        self.poster_changed();
     }
 
     fn keep_poster(&self) {
@@ -636,7 +958,12 @@ impl Engine {
             return;
         }
         if let Some((_, style)) = self.poster() {
-            self.saved.borrow_mut().poster = style;
+            // I posti valgono per questa volta: con un'altra frase non tornerebbero.
+            let style = Style { spots: Default::default(), ..style };
+            let words = self.sharing.borrow().words;
+            let mut saved = self.saved.borrow_mut();
+            *if words { &mut saved.phrase } else { &mut saved.poster } = style;
+            drop(saved);
             self.apply_soon(600);
         }
     }
@@ -653,13 +980,14 @@ impl Engine {
         self.sharing.borrow_mut().drawing = Some(false);
         let real = self.sharing.borrow().phone.is_some();
         work(
-            move || (draw(PREVIEW), real.then(|| draw(REAL)).flatten().map(|p| png(&p))),
+            move || (draw(PREVIEW), real.then(|| draw(REAL)).flatten().map(|p| png(&p.0))),
             move |e, (picture, full)| {
                 if e.sharing.borrow().turn != turn {
                     return;
                 }
                 let again = e.sharing.borrow_mut().drawing.take() == Some(true);
-                if let Some(picture) = picture {
+                if let Some((picture, boxes)) = picture {
+                    e.pieces_arrived(false, boxes);
                     e.ui(|app| {
                         let p = app.global::<Poster>();
                         // Intanto si può essere passati al video.
@@ -685,7 +1013,7 @@ impl Engine {
         work(
             move || draw(REAL),
             |e, picture| match picture {
-                Some(picture) => done(e, picture),
+                Some((picture, _)) => done(e, picture),
                 None => e.toast(tr("Couldn't make the image")),
             },
         );
@@ -724,7 +1052,7 @@ impl Engine {
     fn share_text(&self, link: bool) -> String {
         let s = self.sharing.borrow();
         let name = if s.artist.is_empty() { s.title.clone() } else { format!("{} · {}", s.title, s.artist) };
-        let mut text = if s.words { format!("{}\n\n{name}", self.shared_lines().join("\n")) } else { name };
+        let mut text = if s.words && !s.text.is_empty() { format!("{}\n\n{name}", self.shared_lines().join("\n")) } else { name };
         if link && !s.address.is_empty() {
             text = format!("{text}\n{}", s.address);
         }
@@ -819,6 +1147,14 @@ mod tests {
     fn the_choices_come_back_the_same() {
         let style = Style { format: 2, layout: 7, seed: "1787e0".into(), icon_name: "kappa".into(), film: 6, seconds: 22.0, code: true, ..Default::default() };
         assert_eq!(style_of(&shown_style(&style, "natale")), style);
+    }
+
+    #[test]
+    fn the_chorus_is_what_comes_back() {
+        let lines: Vec<String> = ["uno", "due", "torna qui", "da me", "tre", "Torna qui", "da me", "fine"].map(Into::into).into();
+        assert_eq!(chorus(&lines), 2);
+        assert_eq!(chorus(&lines[..4]), 1);
+        assert_eq!(chorus(&[]), 0);
     }
 
     #[test]

@@ -58,6 +58,8 @@ pub const PAGES: [PageStyle; 36] = [
     page(mark("Film strip"), Cover, fresh::strip, false, false, false),
 ];
 
+pub(crate) const COVER: usize = 20;
+pub(crate) const QUOTE: usize = 23;
 const MARKER: usize = 24;
 const TYPED: usize = 26;
 const NEON: usize = 17;

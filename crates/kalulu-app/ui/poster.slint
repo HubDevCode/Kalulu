@@ -1,12 +1,13 @@
 import { Theme, Look } from "theme.slint";
-import { Lyrics } from "lyrics.slint";
 import { ContainedLoading } from "shapes.slint";
 import { Label, Muted, IconButton, Button, Field, Slider, Switch, ChipRow, ButtonGroup } from "widgets.slint";
 
 export struct Swatch { ink: color, code: string }
 
 // Uno stile tra cui scegliere, e che cosa ci si può regolare.
-export struct PosterKind { name: string, picture: image, ready: bool, back: bool, align: bool, cover: bool, sized: bool }
+export struct PosterKind { index: int, name: string, picture: image, ready: bool, back: bool, align: bool, cover: bool, words: bool, sized: bool }
+// Gli stili che si somigliano: solo frase, copertina e frase, solo copertina.
+export struct PosterFamily { name: string, kinds: [PosterKind] }
 
 // Le scelte, come in `kalulu_share::Style`: carattere e icona sono il posto nell'elenco.
 export struct PosterStyle {
@@ -15,7 +16,7 @@ export struct PosterStyle {
     font: int, align: int, text: float, size: float,
     cover: bool, title: bool, artist: bool, words: bool, code: bool, bar: bool,
     logo: bool, icon: bool, icon-name: int, place: int, mark: float,
-    film: int, film-back: int, seconds: float, strength: float, sharp: bool,
+    film: int, film-back: int, effect: int, seconds: float, strength: float, sharp: bool,
 }
 
 // L'immagine o il video da condividere e i posti dove mandarli. Li disegna Rust.
@@ -26,9 +27,39 @@ export global Poster {
     // Si fa un video. Solo dei brani.
     in-out property <bool> moving;
     in property <bool> has-video;
-    in property <[PosterKind]> pages;
-    in property <[PosterKind]> films;
-    out property <PosterKind> kind: root.moving ? root.films[root.style.film] : root.pages[root.style.layout];
+    in property <[PosterFamily]> pages;
+    in property <[PosterFamily]> films;
+    // Lo stile scelto.
+    in property <PosterKind> kind;
+    // Il testo del brano e le righe scelte.
+    in property <[string]> verses;
+    in property <bool> finding;
+    in-out property <int> from;
+    in-out property <int> count: 2;
+    // Nel video: solo le righe scelte, e lungo quanto loro.
+    in-out property <bool> only: true;
+    in-out property <bool> fit: true;
+    in property <[string]> effects;
+    // I pezzi dell'anteprima; quello che si regola, dov'è in parti dell'anteprima e quanto è grande.
+    in property <[string]> pieces;
+    in property <int> held: -1;
+    in property <float> held-x;
+    in property <float> held-y;
+    in property <float> held-w;
+    in property <float> held-h;
+    in property <float> held-size;
+    in property <float> held-from;
+    in property <float> held-to: 1;
+    // È proprio in mezzo.
+    in property <bool> middle-x;
+    in property <bool> middle-y;
+    callback hold(int);
+    callback grab(float, float);
+    callback pull(float, float);
+    callback drop();
+    callback put(float, float);
+    callback resize(float);
+    callback put-back(bool);
     // Perché qualche stile dei video manca, o che cosa si aspetta.
     in property <string> note;
     in property <[string]> formats;
@@ -55,6 +86,7 @@ export global Poster {
     in property <image> code;
     in property <string> phone;
     // Che cosa si sta regolando; `sending` mostra invece dove mandarla.
+    // 0 frase, 1 stile, 2 posizione, 3 pezzo, 4 colori, 5 testo, 6 che cosa c'è, 7 firma.
     in-out property <int> group;
     in-out property <bool> sending;
     callback open-words();
@@ -170,7 +202,7 @@ component Choice inherits HorizontalLayout {
 // Uno stile in piccolo, disegnato con le scelte di adesso.
 component Sample inherits VerticalLayout {
     in property <PosterKind> kind;
-    in property <int> index;
+    property <int> index: root.kind.index;
     property <bool> chosen: root.index == (Poster.moving ? Poster.style.film : Poster.style.layout);
     function clicked() {
         if Poster.moving { Poster.style.film = root.index; } else { Poster.style.layout = root.index; }
@@ -205,22 +237,132 @@ component Sample inherits VerticalLayout {
     Label { text: root.kind.name; font-size: 12px; font-weight: root.chosen ? 700 : 500; color: root.chosen ? Theme.primary : Theme.on-surface-variant; horizontal-alignment: center; }
 }
 
-component Look-group inherits VerticalLayout {
-    spacing: 14px;
-    // Sul telefono scorrono di lato, sul computer si vedono tutti.
-    if Look.compact: Flickable {
-        height: 158px;
-        content-width: all.preferred-width;
-        content-height: 158px;
-        all := HorizontalLayout {
-            width: self.preferred-width;
-            spacing: 2px;
-            for one[i] in Poster.moving ? Poster.films : Poster.pages: Sample { kind: one; index: i; }
+component Lines inherits HorizontalLayout {
+    spacing: 4px;
+    IconButton { label: @tr("Previous line"); enabled: Poster.from > 0; icon: @image-url("../assets/icons/up.svg"); clicked => { Poster.from -= 1; Poster.changed(); } }
+    IconButton { label: @tr("Next line"); enabled: Poster.from + Poster.count < Poster.verses.length; icon: @image-url("../assets/icons/down.svg"); clicked => { Poster.from += 1; Poster.changed(); } }
+    if Look.square: Rectangle { horizontal-stretch: 1; }
+    if !Look.square: Title { text: Poster.count == 1 ? @tr("1 line") : Poster.count + @tr(" lines"); horizontal-alignment: center; horizontal-stretch: 1; }
+    IconButton { label: @tr("Fewer lines"); enabled: Poster.count > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Poster.count -= 1; Poster.changed(); } }
+    IconButton { label: @tr("More lines"); enabled: Poster.count < 10; icon: @image-url("../assets/icons/add.svg"); clicked => { Poster.count += 1; Poster.changed(); } }
+}
+
+// Le righe del testo: si tocca quella da mandare, e quelle accanto si aggiungono.
+component Phrase-group inherits VerticalLayout {
+    in property <length> room;
+    spacing: 12px;
+    property <length> step: 44px;
+    function pick(i: int) {
+        if i == Poster.from - 1 && Poster.count < 10 {
+            Poster.from = i;
+            Poster.count += 1;
+        } else if i == Poster.from + Poster.count && Poster.count < 10 {
+            Poster.count += 1;
+        } else if i == Poster.from && Poster.count > 1 {
+            Poster.from += 1;
+            Poster.count -= 1;
+        } else if i == Poster.from + Poster.count - 1 && Poster.count > 1 {
+            Poster.count -= 1;
+        } else {
+            Poster.from = i;
+            Poster.count = 1;
+        }
+        Poster.changed();
+    }
+    if Poster.verses.length == 0: Muted { text: Poster.finding ? @tr("Looking for lyrics…") : @tr("No lyrics for this song"); }
+    if Poster.verses.length > 0: Lines { }
+    if Poster.verses.length > 0 && Poster.moving: ChipRow { options: Poster.effects; selected: Poster.style.effect; picked(i) => { Poster.style.effect = i; Poster.changed(); } }
+    if Poster.verses.length > 0: Rectangle {
+        height: max(root.step * 3.4, root.room - (Poster.moving ? 108px : 60px));
+        border-radius: Theme.medium;
+        background: Theme.container-highest;
+        clip: true;
+        list := Flickable {
+            property <int> from: Poster.from;
+            property <int> count: Poster.count;
+            // La frase resta in vista anche cambiandola con le frecce.
+            function show() {
+                if -self.content-y > root.step * self.from || -self.content-y + self.height < root.step * (self.from + self.count) {
+                    self.content-y = -clamp(root.step * (self.from - 1), 0px, max(0px, self.content-height - self.height));
+                }
+            }
+            init => { self.show(); }
+            changed from => { self.show(); }
+            changed height => { self.show(); }
+            content-height: root.step * Poster.verses.length;
+            for verse[i] in Poster.verses: Rectangle {
+                property <bool> on: i >= Poster.from && i < Poster.from + Poster.count;
+                x: 0;
+                y: root.step * i;
+                height: root.step;
+                background: self.on ? Theme.primary : Theme.on-surface.with-alpha(tap.pressed ? 12% : tap.has-hover ? 8% : 0%);
+                accessible-role: button;
+                accessible-label: verse;
+                accessible-checked: self.on;
+                accessible-action-default => { root.pick(i); }
+                Label { x: 16px; width: parent.width - 32px; height: 100%; text: verse; font-size: 15px; font-weight: parent.on ? 700 : 500; overflow: elide; vertical-alignment: center; color: parent.on ? Theme.on-primary : Theme.on-surface; }
+                tap := TouchArea { clicked => { root.pick(i); } }
+            }
         }
     }
-    if !Look.compact: FlexboxLayout {
-        spacing: 6px;
-        for one[i] in Poster.moving ? Poster.films : Poster.pages: Sample { kind: one; index: i; }
+    if Poster.verses.length > 0 && Poster.moving: Choice { name: @tr("Only the chosen lines"); on: Poster.only; turned(on) => { Poster.only = on; Poster.changed(); } }
+    if Poster.verses.length > 0 && Poster.moving: Choice { name: @tr("As long as the phrase"); on: Poster.fit; turned(on) => { Poster.fit = on; Poster.changed(); } }
+}
+
+// Dove sta ogni pezzo: lo si trascina nell'anteprima, o si tocca uno dei nove posti pronti.
+component Place-group inherits VerticalLayout {
+    spacing: 14px;
+    Muted { text: Look.phone || Look.compact ? @tr("Drag the pieces right in the preview, or pick one here.") : @tr("Drag the pieces in the preview with the mouse, or pick one here."); wrap: word-wrap; }
+    ChipRow { options: Poster.pieces; selected: Poster.held; picked(i) => { Poster.hold(i); } }
+    if Poster.held >= 0: HorizontalLayout {
+        spacing: 18px;
+        Rectangle {
+            width: 138px; height: 138px;
+            border-radius: Theme.medium;
+            background: Theme.container-highest;
+            for i in 9: Rectangle {
+                property <int> column: mod(i, 3);
+                property <int> line: floor(i / 3);
+                x: 3px + 44px * self.column; y: 3px + 44px * self.line;
+                width: 44px; height: 44px;
+                accessible-role: button;
+                accessible-label: [@tr("Top left"), @tr("Top center"), @tr("Top right"), @tr("Left"), @tr("Center"), @tr("Right"), @tr("Bottom left"), @tr("Bottom center"), @tr("Bottom right")][i];
+                accessible-action-default => { Poster.put(self.column / 2, self.line / 2); }
+                Rectangle { width: spot.pressed ? 26px : spot.has-hover ? 20px : 14px; height: self.width; border-radius: self.width / 2; background: spot.pressed || spot.has-hover ? Theme.primary : Theme.on-surface-variant; animate width { duration: 160ms; easing: ease-out-back; } }
+                spot := TouchArea { clicked => { Poster.put(parent.column / 2, parent.line / 2); } }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            Amount { name: @tr("Size"); from: Poster.held-from; to: Poster.held-to; value: Poster.held-size; moved(v) => { Poster.resize(v); } }
+            HorizontalLayout { alignment: start; Button { text: @tr("Put it back"); tonal: true; icon: @image-url("../assets/icons/refresh.svg"); clicked => { Poster.put-back(false); } } }
+        }
+    }
+    if !Poster.moving && Poster.kind.sized: Amount { name: @tr("Card size"); from: 0.6; to: 1.1; value: Poster.style.size; moved(v) => { Poster.style.size = v; Poster.changed(); } }
+    HorizontalLayout { alignment: start; Button { text: @tr("Everything as in the style"); icon: @image-url("../assets/icons/refresh.svg"); clicked => { Poster.hold(-1); Poster.put-back(true); } } }
+}
+
+component Look-group inherits VerticalLayout {
+    spacing: 14px;
+    for family in Poster.moving ? Poster.films : Poster.pages: VerticalLayout {
+        spacing: 8px;
+        Title { text: family.name; }
+        // Sul telefono scorrono di lato, sul computer si vedono tutti.
+        if Look.compact: Flickable {
+            height: 158px;
+            content-width: all.preferred-width;
+            content-height: 158px;
+            all := HorizontalLayout {
+                width: self.preferred-width;
+                spacing: 2px;
+                for one in family.kinds: Sample { kind: one; }
+            }
+        }
+        if !Look.compact: FlexboxLayout {
+            spacing: 6px;
+            for one in family.kinds: Sample { kind: one; }
+        }
     }
     if Poster.moving && Poster.note != "": Muted { text: Poster.note; wrap: word-wrap; }
     Title { text: @tr("Format"); }
@@ -242,7 +384,7 @@ component Color-group inherits VerticalLayout {
     ButtonGroup { options: Poster.moods; selected: Poster.style.mood; picked(i) => { Poster.style.mood = i; Poster.changed(); } }
     Swatches { title: @tr("Palette"); auto: @tr("Cover"); colors: Poster.seeds; chosen: Poster.style.seed; picked(c) => { Poster.style.seed = c; Poster.changed(); } }
     Swatches { title: @tr("Background"); chosen: Poster.style.back-color; picked(c) => { Poster.style.back-color = c; Poster.changed(); } }
-    Swatches { title: @tr("Lyrics"); chosen: Poster.style.ink; picked(c) => { Poster.style.ink = c; Poster.changed(); } }
+    Swatches { title: @tr("Text"); chosen: Poster.style.ink; picked(c) => { Poster.style.ink = c; Poster.changed(); } }
     Swatches { title: @tr("Secondary"); chosen: Poster.style.second; picked(c) => { Poster.style.second = c; Poster.changed(); } }
 }
 
@@ -253,16 +395,14 @@ component Text-group inherits VerticalLayout {
     if Poster.kind.align: Title { text: @tr("Alignment"); }
     if Poster.kind.align: ButtonGroup { options: [@tr("Left"), @tr("Center"), @tr("Right")]; selected: Poster.style.align; picked(i) => { Poster.style.align = i; Poster.changed(); } }
     Amount { name: @tr("Text size"); from: 0.5; to: 1.6; value: Poster.style.text; moved(v) => { Poster.style.text = v; Poster.changed(); } }
-    if Poster.kind.sized: Amount { name: Poster.moving ? @tr("Object size") : @tr("Card size"); from: 0.6; to: 1.1; value: Poster.style.size; moved(v) => { Poster.style.size = v; Poster.changed(); } }
 }
 
 component Show-group inherits VerticalLayout {
-    in property <bool> words;
     spacing: 12px;
+    if Poster.verses.length > 0 && Poster.kind.words: Choice { name: @tr("Phrase"); on: Poster.style.words; turned(on) => { Poster.style.words = on; Poster.changed(); } }
+    if Poster.kind.cover: Choice { name: @tr("Cover"); on: Poster.style.cover; turned(on) => { Poster.style.cover = on; Poster.changed(); } }
     Choice { name: @tr("Title"); on: Poster.style.title; turned(on) => { Poster.style.title = on; Poster.changed(); } }
     Choice { name: @tr("Artist"); on: Poster.style.artist; turned(on) => { Poster.style.artist = on; Poster.changed(); } }
-    if root.words && !Poster.moving: Choice { name: @tr("Words"); on: Poster.style.words; turned(on) => { Poster.style.words = on; Poster.changed(); } }
-    if Poster.kind.cover && !Poster.moving: Choice { name: @tr("Cover next to the title"); on: Poster.style.cover; turned(on) => { Poster.style.cover = on; Poster.changed(); } }
     if Poster.length > 0: Choice { name: @tr("Song bar"); on: Poster.style.bar; turned(on) => { Poster.style.bar = on; Poster.changed(); } }
     if Poster.address != "": Choice { name: @tr("Scannable code to listen"); on: Poster.style.code; turned(on) => { Poster.style.code = on; Poster.changed(); } }
 }
@@ -307,13 +447,12 @@ component Piece-group inherits VerticalLayout {
         if Poster.here: Button { text: @tr("From where I'm listening"); tonal: true; icon: @image-url("../assets/icons/headphones.svg"); clicked => { Poster.from-here(); } }
         Rectangle { }
     }
-    Amount { name: @tr("Duration"); shown: round(Poster.style.seconds) + @tr(" seconds"); from: 5; to: 60; value: Poster.style.seconds; moved(v) => { Poster.style.seconds = round(v); root.go(Poster.start); } }
+    Amount { name: @tr("Duration"); shown: round(Poster.style.seconds) + @tr(" seconds"); from: 5; to: 60; value: Poster.style.seconds; moved(v) => { Poster.fit = false; Poster.style.seconds = round(v); root.go(Poster.start); } }
     Amount { name: @tr("Motion"); from: 0; to: 1.6; value: Poster.style.strength; moved(v) => { Poster.style.strength = v; Poster.changed(); } }
     Choice { name: @tr("High definition (takes longer)"); on: Poster.style.sharp; turned(on) => { Poster.style.sharp = on; Poster.changed(); } }
 }
 
 component Send-group inherits VerticalLayout {
-    in property <bool> words;
     spacing: 14px;
     if !Poster.moving && !Poster.fixed: Flickable {
         height: 76px;
@@ -352,20 +491,10 @@ component Send-group inherits VerticalLayout {
         spacing: 8px;
         Button { text: Look.phone ? @tr("Choose the app") : @tr("Send to phone"); tonal: true; icon: @image-url("../assets/icons/phone.svg"); clicked => { Poster.to-phone(); } }
         if !Poster.moving: Button { text: @tr("Copy image"); tonal: true; icon: @image-url("../assets/icons/album.svg"); clicked => { Poster.copy-image(); } }
-        if root.words: Button { text: @tr("Copy lyrics"); tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Poster.copy-text(); } }
+        if Poster.verses.length > 0: Button { text: @tr("Copy lyrics"); tonal: true; icon: @image-url("../assets/icons/lyrics.svg"); clicked => { Poster.copy-text(); } }
         if Poster.address != "": Button { text: @tr("Copy link"); tonal: true; icon: @image-url("../assets/icons/link.svg"); clicked => { Poster.copy-link(); } }
     }
     if Poster.fixed: ButtonGroup { options: [@tr("Square"), @tr("Story")]; selected: Poster.style.format; picked(i) => { Poster.style.format = i; Poster.changed(); } }
-}
-
-component Lines inherits HorizontalLayout {
-    spacing: 4px;
-    IconButton { label: @tr("Previous line"); enabled: Lyrics.from > 0; icon: @image-url("../assets/icons/up.svg"); clicked => { Lyrics.from -= 1; Poster.changed(); } }
-    IconButton { label: @tr("Next line"); enabled: Lyrics.from + Lyrics.count < Lyrics.verses.length; icon: @image-url("../assets/icons/down.svg"); clicked => { Lyrics.from += 1; Poster.changed(); } }
-    if Look.square: Rectangle { horizontal-stretch: 1; }
-    if !Look.square: Title { text: Lyrics.count == 1 ? @tr("1 line") : Lyrics.count + @tr(" lines"); horizontal-alignment: center; horizontal-stretch: 1; }
-    IconButton { label: @tr("Fewer lines"); enabled: Lyrics.count > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.count -= 1; Poster.changed(); } }
-    IconButton { label: @tr("More lines"); enabled: Lyrics.count < 10; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.count += 1; Poster.changed(); } }
 }
 
 // L'anteprima viva, con sopra a che punto è il video.
@@ -374,7 +503,7 @@ component Stage inherits VerticalLayout {
     spacing: 12px;
     if Poster.has-video && !Poster.fixed: HorizontalLayout {
         alignment: center;
-        ButtonGroup { options: [Look.square ? @tr("Photo") : @tr("Image"), @tr("Video")]; selected: Poster.moving ? 1 : 0; picked(i) => { Poster.moving = i == 1; Poster.sending = false; Poster.group = 0; Poster.changed(); } }
+        ButtonGroup { options: [Look.square ? @tr("Photo") : @tr("Image"), @tr("Video")]; selected: Poster.moving ? 1 : 0; picked(i) => { Poster.moving = i == 1; Poster.sending = false; if Poster.group == 3 { Poster.group = 1; } Poster.changed(); } }
     }
     HorizontalLayout {
         alignment: center;
@@ -386,6 +515,37 @@ component Stage inherits VerticalLayout {
             background: Theme.container-highest;
             clip: true;
             if Poster.preview.width > 0: Image { width: 100%; height: 100%; source: Poster.preview; image-fit: cover; }
+            if Poster.middle-x: Rectangle { width: 1px; height: 100%; background: Theme.primary; }
+            if Poster.middle-y: Rectangle { width: 100%; height: 1px; background: Theme.primary; }
+            if Poster.held >= 0 && !Poster.sending && !Poster.fixed: Rectangle {
+                x: parent.width * Poster.held-x - 5px;
+                y: parent.height * Poster.held-y - 5px;
+                width: parent.width * Poster.held-w + 10px;
+                height: parent.height * Poster.held-h + 10px;
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: Theme.primary;
+            }
+            if !Poster.fixed && !Poster.sending: finger := TouchArea {
+                property <bool> going;
+                mouse-cursor: self.going ? grabbing : grab;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        self.going = false;
+                        Poster.grab(self.mouse-x / self.width, self.mouse-y / self.height);
+                    } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                        Poster.drop();
+                        self.going = false;
+                    }
+                }
+                moved => {
+                    // Un tocco sceglie il pezzo senza spostarlo.
+                    if self.going || abs((self.mouse-x - self.pressed-x) / 1px) + abs((self.mouse-y - self.pressed-y) / 1px) > 7 {
+                        self.going = true;
+                        Poster.pull((self.mouse-x - self.pressed-x) / self.width, (self.mouse-y - self.pressed-y) / self.height);
+                    }
+                }
+            }
             if Poster.busy: ContainedLoading { }
             if Poster.making: Rectangle {
                 background: #000000b0;
@@ -414,39 +574,49 @@ component Actions inherits HorizontalLayout {
 }
 
 component Options inherits VerticalLayout {
-    in property <bool> words;
     in property <length> high;
+    property <bool> choosing: !Poster.sending && !Poster.fixed;
+    property <bool> words: Poster.verses.length > 0 || Poster.finding;
+    // I gruppi che ci sono: senza testo manca la frase, nelle immagini il pezzo di brano.
+    property <[string]> names: [@tr("Phrase"), @tr("Style"), @tr("Position"), @tr("Clip"), @tr("Colors"), @tr("Text"), @tr("What's on it"), @tr("Signature")];
+    property <int> first: root.words ? 0 : 1;
     spacing: 14px;
-    if !Poster.sending && !Poster.fixed: ChipRow {
-        options: Poster.moving ? [@tr("Style"), @tr("Clip"), @tr("Colors"), @tr("Lyrics"), @tr("What's on it"), @tr("Signature")] : [@tr("Style"), @tr("Colors"), @tr("Lyrics"), @tr("What's on it"), @tr("Signature")];
-        selected: Poster.group;
-        picked(i) => { Poster.group = i; page.content-y = 0; }
+    if root.choosing: ChipRow {
+        options: Poster.moving
+            ? (root.words ? root.names : [root.names[1], root.names[2], root.names[3], root.names[4], root.names[5], root.names[6], root.names[7]])
+            : (root.words ? [root.names[0], root.names[1], root.names[2], root.names[4], root.names[5], root.names[6], root.names[7]] : [root.names[1], root.names[2], root.names[4], root.names[5], root.names[6], root.names[7]]);
+        selected: Poster.group - root.first - (!Poster.moving && Poster.group > 3 ? 1 : 0);
+        picked(i) => {
+            Poster.group = i + root.first + (!Poster.moving && i + root.first > 2 ? 1 : 0);
+            page.content-y = 0;
+        }
     }
     page := Flickable {
-        // Il video ha un gruppo in più, dopo lo stile.
-        property <int> group: Poster.moving || Poster.group == 0 ? Poster.group : Poster.group + 1;
-        height: min(root.high - (Poster.sending || Poster.fixed ? 0px : 50px), all.preferred-height);
+        property <length> room: root.high - (root.choosing ? 50px : 0px);
+        height: min(self.room, all.preferred-height);
         // Senza, il riquadro resta largo quanto il più stretto dei suoi pezzi.
         max-width: 2000px;
         content-height: all.preferred-height;
         all := VerticalLayout {
             width: page.width;
             spacing: 14px;
-            if root.words && (Poster.group == 0 || Poster.sending): Lines { }
-            if Poster.sending || Poster.fixed: Send-group { words: root.words; }
-            if !Poster.sending && !Poster.fixed && page.group == 0: Look-group { }
-            if !Poster.sending && !Poster.fixed && page.group == 1: Piece-group { }
-            if !Poster.sending && !Poster.fixed && page.group == 2: Color-group { }
-            if !Poster.sending && !Poster.fixed && page.group == 3: Text-group { }
-            if !Poster.sending && !Poster.fixed && page.group == 4: Show-group { words: root.words; }
-            if !Poster.sending && !Poster.fixed && page.group == 5: Sign-group { }
+            if Poster.sending && Poster.verses.length > 0: Lines { }
+            if !root.choosing: Send-group { }
+            if root.choosing && Poster.group == 0: Phrase-group { room: page.room; }
+            if root.choosing && Poster.group == 1: Look-group { }
+            if root.choosing && Poster.group == 2: Place-group { }
+            if root.choosing && Poster.group == 3: Piece-group { }
+            if root.choosing && Poster.group == 4: Color-group { }
+            if root.choosing && Poster.group == 5: Text-group { }
+            if root.choosing && Poster.group == 6: Show-group { }
+            if root.choosing && Poster.group == 7: Sign-group { }
         }
     }
 }
 
 export component ShareCard inherits VerticalLayout {
     in property <length> room;
-    // Le righe del testo del brano in ascolto, o la scheda di ciò che si è scelto.
+    // Si parte da una riga del testo che si sta ascoltando.
     in property <bool> words;
     init => { if root.words { Poster.open-words(); } }
     spacing: 14px;
@@ -459,7 +629,7 @@ export component ShareCard inherits VerticalLayout {
         VerticalLayout { width: 38%; alignment: center; Stage { high: root.room - 56px - root.tabs; } }
         Rectangle {
             height: root.room - 56px;
-            Options { y: 0; width: 100%; height: self.preferred-height; words: root.words; high: parent.height; }
+            Options { y: 0; width: 100%; height: self.preferred-height; high: parent.height; }
         }
     }
     if Look.square && !Poster.fixed: Actions { }
@@ -468,7 +638,7 @@ export component ShareCard inherits VerticalLayout {
     if Poster.fixed: Options { high: root.room - clamp(root.room * 40%, 160px, 420px) - 68px; }
     if Look.compact && !Look.square && !Poster.fixed: Rectangle {
         height: root.room - clamp(root.room * 40%, 160px, 420px) - root.tabs - 68px;
-        Options { y: 0; width: 100%; height: self.preferred-height; words: root.words; high: parent.height; }
+        Options { y: 0; width: 100%; height: self.preferred-height; high: parent.height; }
     }
     if !Look.compact && !Poster.fixed: HorizontalLayout {
         spacing: 28px;
@@ -481,7 +651,7 @@ export component ShareCard inherits VerticalLayout {
         }
         Rectangle {
             height: min(root.room, 640px);
-            Options { y: 0; width: 100%; height: self.preferred-height; words: root.words; high: parent.height; }
+            Options { y: 0; width: 100%; height: self.preferred-height; high: parent.height; }
         }
     }
 }

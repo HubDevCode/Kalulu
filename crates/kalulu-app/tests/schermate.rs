@@ -112,9 +112,9 @@ fn schermate() {
         }
         let poster = app.global::<Poster>();
         nav.set_dialog(Dialog::Verses);
-        for (kind, moving, groups) in [("", false, 5), ("-video", true, 6)] {
+        for (kind, moving) in [("", false), ("-video", true)] {
             kalulu_app::sample_share(&app, moving);
-            for group in 0..groups {
+            for group in (0..8).filter(|g| moving || *g != 3) {
                 poster.set_group(group);
                 shot(&format!("{name}{kind}{group}"));
             }

@@ -73,6 +73,8 @@ const fn film(name: &'static str, need: Need, back: bool, play: fn(&mut Film, &m
     FilmStyle { name, need, back, set: if matches!(need, Need::Words) { Set::Beside } else { Set::Object }, titled: false, play }
 }
 
+pub(crate) const PHRASE: usize = 13;
+
 pub const FILMS: [FilmStyle; 16] = [
     FilmStyle { set: Set::Behind, ..film("Canvas", Need::Clip, false, canvas) },
     film(mark("Vinyl"), Need::Nothing, true, vinyl),
