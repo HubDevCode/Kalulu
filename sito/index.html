@@ -38,7 +38,7 @@
     if (tema === "chiaro" || tema === "scuro") document.documentElement.dataset.tema = tema;
     c.add("js");
     // Su uno schermo piccolo e basso (telefoni quadrati, o girati) le scene ferme non ci stanno: la pagina scorre normale.
-    const basso = matchMedia("(max-width: 899px) and (max-height: 540px)");
+    const basso = matchMedia("(max-width: 899px) and (max-height: 540px), (min-width: 500px) and (max-width: 899px) and (max-height: 640px)");
     if (!basso.matches && !matchMedia("(prefers-reduced-motion: reduce)").matches) c.add("moto", "attesa");
     basso.onchange = () => { if (!/INPUT/.test(document.activeElement?.tagName) && !window.K?.ascolto?.va) location.reload(); };
     // La stagione: la decide config.js, poi vale la scelta di chi guarda.

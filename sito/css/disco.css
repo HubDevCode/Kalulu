@@ -176,9 +176,9 @@ html:not(.moto) .etichetta-lib { display: none; }
   .sotto .copertina { border-radius: 5px; }
   .moto button.cartellino { top: 51.5svh; width: max-content; max-width: 88vw; padding: 7px 18px 8px; } .cartellino > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cartellino b { font-size: 1.05rem; } .cartellino span { display: none; }
   .moto .atto-testi .fermo { padding-top: 106px; }
-  .piatto .dati { white-space: nowrap; } .moto .fasi li { font-size: 1.05rem; }
+  .piatto .dati { white-space: nowrap; } .piatto > :nth-child(2) { min-width: 0; } .piatto > :nth-child(2) span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .moto .fasi li { font-size: clamp(.84rem, 3.9vw, 1.05rem); white-space: nowrap; }
   .apertura h1 { font-size: clamp(2.2rem, 10vw, 3.6rem); }
-  .atto-filmati { --fw: min(62vw, 50svh * .5625); }
+  .atto-filmati { --fw: min(62vw, 45svh * .5625); }
   .moto .filmati-testa { top: 106px; translate: none; width: auto; right: var(--lato); } .moto .filmati-testa h2 { font-size: 2.3rem; } .moto .filmati-testa p { font-size: 1.05rem; margin-top: 10px; }
   .moto .fila-filmati li { top: auto; bottom: 118px; margin-top: 0; }
   .moto .gira-testo { top: 106px; translate: none; width: auto; right: var(--lato); } .moto .gira-testo h2 { font-size: 2.3rem; } .gira-testo p { font-size: 1.05rem; margin-top: 10px; }
@@ -190,7 +190,19 @@ html:not(.moto) .etichetta-lib { display: none; }
   .corona { height: 58svh; } .visualizer figcaption { background: #04050a; }
 }
 @media (max-width: 899px) and (max-height: 760px) { .apertura > .nota { display: none; } .apertura, .moto .apertura { gap: 12px; } .apertura h1 { font-size: clamp(1.95rem, 9vw, 3rem); } .apertura > p { font-size: 1.02rem; line-height: 1.38; } .apertura .tasto { min-height: 50px; } }
+/* Telefoni bassi: nelle scene ferme restano il titolo, la figura e una frase corta. */
+@media (max-width: 899px) and (max-height: 680px) {
+  .moto :is(.filmati-testa, .gira-testo, .dj-testa) p, .moto .testi-lato .spunte, .moto .due-forme .nota, .moto button.cartellino { display: none; }
+  .moto .didascalia { bottom: 94px; } .moto .colori h2 { font-size: 1.6rem; margin-bottom: 6px; } .moto .aspetti h3 { font-size: 2.1rem; margin-bottom: 4px; } .moto .aspetti p { min-height: 0; }
+  .moto :is(.colori, .aspetti, .due-forme, .testo-player) p { font-size: .98rem; line-height: 1.36; }
+  .moto .due-forme { bottom: 90px; gap: 6px; } .moto .due-forme h2 { font-size: 1.6rem; } .moto .finestra { top: 31%; } .moto .testo-player { bottom: 80px; }
+  .moto .palco { --largo: 25svh; }
+  .moto .atto-dj .fermo { justify-content: flex-start; gap: 6px; padding-top: 104px; } .moto .corsia { height: 34px; } .moto .corsie { margin: 4px 0; }
+}
+/* Schermi bassi: la home di prova tiene la sua misura e si scorre. */
+@media (max-width: 899px) and (max-height: 640px) { .app { max-height: none; } }
 @media (max-width: 480px) { .sotto .tasto.piccolo { width: 44px; padding: 0; } .sotto .tasto.piccolo span { display: none; } }
+@media (max-width: 385px) { .testata { gap: 2px; } .testata .tasto { padding: 0 15px; } }
 @media (max-width: 345px) { .testata { gap: 0; padding-left: 6px; } .testata .tondo { width: 42px; } .testata .tasto { padding: 0 11px; } }
 @media (max-width: 560px) { .scaffale ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } .scaffale li:nth-child(n + 16) { display: none; } .tracce { columns: 1; } }
 /* Senza testo sincronizzato resta una riga sola, e la coda ha più posto. */

@@ -23,9 +23,8 @@ html:not(.natale) :is(.luminarie, .neve, .posata) { display: none; }
 .luminarie .bulbo { fill: color-mix(in srgb, currentColor calc(var(--accesa) * 100%), #2a2224); }
 .luminarie .alone { opacity: var(--accesa); }
 .luminarie .riflesso { fill: #fff; opacity: .7; }
-/* Senza musica i colori si accendono a turno, a scatti come le luci vere: così non si ridipinge a ogni fotogramma. */
-@keyframes lucina { 0%, 60% { opacity: 1; } 60.01%, 100% { opacity: .5; } }
-.moto:not(.quiete) .luminarie:not(.suona) g { animation: lucina 5s calc(var(--i) * -1s) infinite step-end; }
+/* Senza musica si accendono a turno, a scatti come le luci vere: natale.js cambia il numero una volta al secondo, e non c'è niente da ridipingere nel mezzo. */
+.luminarie[data-turno="0"] [data-i="0"], .luminarie[data-turno="1"] [data-i="1"], .luminarie[data-turno="2"] [data-i="2"], .luminarie[data-turno="3"] [data-i="3"], .luminarie[data-turno="4"] [data-i="4"] { opacity: .4; }
 
 /* Il coniglio col cappello */
 .cappello { display: none; }

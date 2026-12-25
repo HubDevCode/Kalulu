@@ -137,7 +137,7 @@ function copertinaFerma() {
       dove = w >= 900 ? { sx: w * 0.665, sy: h * 0.38, sr: min(w * 0.165, h * 0.27), by: h * 0.68 } : { sx: w * 0.5, sy: max(riva - sole * 1.18, sole + 80), sr: sole, by: riva };
     },
     muovi() {
-      const s = t0.disco ? { ...brani[t0.disco], neve: brani.luci.neve } : brani.luci; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      t0.ora = t0.disco; const s = t0.disco ? { ...brani[t0.disco], neve: brani.luci.neve } : brani.luci; c.setTransform(dpr, 0, 0, dpr, 0, 0);
       K.scena(c, { x: 0, y: 0, w, h, ...dove, amp: min(h, H) * 0.02, wl: max(w * 0.42, 420), s, t: 2 }, () => K.disegnaConiglio(c, dove.sx, dove.sy + dove.sr * 0.2, dove.sr * 2.05, "#fff3ee", 2, 0, 0.25)); return false;
     },
   };

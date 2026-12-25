@@ -87,8 +87,9 @@ function appendi() {
 }
 appendi();
 /** Con la musica ogni colore segue la sua fascia di suono. */
+let accese = false;
 function lampeggia() {
-  const l = MOTO && K.ascolto?.livelli?.(); luci.classList.toggle("suona", !!l); if (!l) return;
+  const l = MOTO && K.ascolto?.livelli?.(); if (!l) { if (conta % 60 === 0) luci.dataset.turno = conta / 60 % 5; if (accese) { accese = false; for (const g of bulbi.flat()) g.style.removeProperty("--accesa"); } return; } accese = true; delete luci.dataset.turno;
   bulbi.forEach((g, i) => { const v = stretta((l[[1, 5, 12, 20, 30][i]] - 0.25) * 1.7, 0.12); for (const b of g) b.style.setProperty("--accesa", v.toFixed(2)); });
 }
 
@@ -308,7 +309,7 @@ const soglia = document.createElement("i"); soglia.className = "soglia"; soglia.
 function misura() {
   const larga = daRifare || innerWidth !== W; daRifare = false; W = innerWidth; H = innerHeight; tela.width = W; tela.height = H;
   if (!acceso()) return raccogli();
-  document.body.append(tela, soglia); const quanti = MOTO ? round(stretta(W * H / 11000, 26, 130) * (debole ? 0.5 : 1)) : 0;
+  document.body.append(tela, soglia); const quanti = MOTO ? round(stretta(W * H / 13000, 24, 110) * (debole ? 0.5 : 1)) : 0;
   while (fiocchi.length < quanti) fiocchi.push(nuovo({}, (random() * 1.3 - 0.5) * H)); fiocchi.length = quanti;
   tinta(); if (larga || !piani.length) { appendi(); raccogli(); } sveglia();
 }
