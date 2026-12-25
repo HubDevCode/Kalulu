@@ -307,7 +307,7 @@ impl China {
     /// Fa una lettura e riprova se il servizio inciampa. Se non risponde più vale l'ultima copia buona.
     fn steady(&self, what: &str, ask: impl Fn() -> Result<Value>) -> Result<Value> {
         // Gli indirizzi dell'audio scadono, le ricerche sono troppe: non si copiano.
-        let copied = !["player/url", "UrlGetVkey", "/search", "Search", "SmartBox"].iter().any(|w| what.contains(w));
+        let copied = !["player/url", "UrlGetVkey", "search", "Search", "SmartBox"].iter().any(|w| what.contains(w));
         let key = format!("{:x}", md5::Md5::digest(what));
         let mut wait = 400;
         let error = loop {

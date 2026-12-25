@@ -341,7 +341,11 @@ impl Home {
         let pinned = content.pinned.clone();
         content
             .speed_dial
-            .retain(|i| pinned.contains(i.id()) || !(filter.blocks(i) || filter.hides(i)));
+            // Con un altro servizio da solo, i consigli di YouTube non c'entrano.
+            .retain(|i| {
+                let stranger = options.alone && !kalulu_youtube::elsewhere::is_chinese(i.id());
+                pinned.contains(i.id()) || !(stranger || filter.blocks(i) || filter.hides(i))
+            });
         for feed in &mut content.chip_feeds {
             feed.sections = filter.home(std::mem::take(&mut feed.sections));
         }

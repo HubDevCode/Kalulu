@@ -151,6 +151,7 @@ fn catalogo_dal_vivo() {
                     assert!(page.songs.iter().all(|s| s.thumbnail.is_some() && !s.artists.is_empty()));
                     assert!(kind != Kind::Artists || page.albums.len() > 5);
                 }
+                assert!(china.search(service, "周杰伦", Kind::Artists, 50).unwrap().len() > 3, "{name}");
                 assert!(!china.suggestions(service, "周杰").unwrap().is_empty());
                 let rows = china.home(service).unwrap();
                 assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), [Row::Recommended, Row::Charts]);
@@ -163,6 +164,7 @@ fn catalogo_dal_vivo() {
             });
         }
     });
+    assert!(china.qq_site_search("周杰伦", 10).unwrap().len() > 3);
     let words = china.words("netease_33894312").unwrap().unwrap();
     assert!(words.lines.contains("[00:") && words.timed.contains('('));
     assert!(china.words("qqmusic_0039MnYb0qxYhV").unwrap().unwrap().lines.contains("[00:"));

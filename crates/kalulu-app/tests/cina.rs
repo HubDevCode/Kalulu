@@ -37,6 +37,7 @@ fn a_chinese_service_fills_the_app() {
         prefs.set_open(false);
 
         nav.invoke_go(Page::Home);
+        stage.rest(1500);
         stage.wait("solo il servizio", 25, || !titles().is_empty() && titles().iter().all(|t| t.contains(name)));
         stage.rest(3500);
         stage.shot(&format!("cina-{key}-home"));
@@ -46,7 +47,9 @@ fn a_chinese_service_fills_the_app() {
         for (kind, wanted) in [(3, Kind::Artist), (2, Kind::Album), (1, Kind::Song)] {
             catalog.set_results(Default::default());
             catalog.set_kind(kind);
-            catalog.invoke_search(song.into());
+            // QQ Music non trova un artista se accanto c'è un titolo.
+            let artist = song.split(' ').next_back().unwrap();
+            catalog.invoke_search(if kind == 1 { song } else { artist }.into());
             stage.wait("ricerca", 20, || catalog.get_results().row_count() > 0);
             assert!(catalog.get_results().iter().all(|i| i.kind == wanted && i.song.id.starts_with(key)), "{wanted:?}");
         }
@@ -68,6 +71,10 @@ fn a_chinese_service_fills_the_app() {
         stage.wait("classifica", 25, || catalog.get_songs().row_count() > 5);
         stage.rest(2500);
         stage.shot(&format!("cina-{key}-classifica"));
+        prefs.invoke_show(format!("s:{key}").into());
+        prefs.invoke_toggled(format!("{key}-only").into(), false);
+        assert!(names().len() > 7);
+        prefs.set_open(false);
     }
     for (name, dialog) in [("netease", Dialog::Netease), ("qqmusic", Dialog::Qqmusic)] {
         app.global::<kalulu_app::Accounts>().set_window(false);

@@ -145,9 +145,19 @@ impl China {
             Kind::Albums => 2,
             Kind::Playlists => 3,
         };
+        // Con più di 40 artisti per volta risponde che non ce n'è nessuno.
+        let limit = limit.min(30);
         let param = json!({ "grp": 0, "num_per_page": limit, "page_num": 1, "query": text, "search_type": number, "searchid": random().to_string() });
-        let found = self.qq("music.search.SearchCgiService", "DoSearchForQQMusicDesktop", param)?;
-        let found = &found["body"];
+        let found = self.qq("music.search.SearchCgiService", "DoSearchForQQMusicDesktop", param);
+        if kind == Kind::Songs && !found.as_ref().is_ok_and(|f| !list(&f["body"]["song"]["list"]).is_empty()) {
+            // La ricerca del sito è un'altra strada: se non va neanche lei vale la prima risposta.
+            if let Ok(songs) = self.qq_site_search(text, limit)
+                && !songs.is_empty()
+            {
+                return Ok(songs.into_iter().map(Item::Song).collect());
+            }
+        }
+        let found = &found?["body"];
         let t = crate::text;
         Ok(match kind {
             Kind::Songs => songs(&found["song"]["list"]).into_iter().map(Item::Song).collect(),
@@ -161,6 +171,13 @@ impl China {
                 all.filter_map(|p| playlist(ME, t(&p["dissid"]), t(&p["dissname"]), t(&p["imgurl"]), p["song_count"].as_u64(), t(&p["creator"]["name"]))).collect()
             }
         })
+    }
+
+    pub(crate) fn qq_site_search(&self, text: &str, limit: usize) -> Result<Vec<Song>> {
+        let request = self.0.agent.get("https://c.y.qq.com/soso/fcgi-bin/client_search_cp").query_pairs([("format", "json"), ("p", "1"), ("cr", "1"), ("new_json", "1")]);
+        let request = request.query("n", limit.to_string()).query("w", text).header("User-Agent", AGENT).header("Referer", "https://y.qq.com/");
+        let reply: Value = request.call()?.body_mut().read_json()?;
+        Ok(songs(&reply["data"]["song"]["list"]))
     }
 
     pub(crate) fn qq_suggestions(&self, text: &str) -> Result<Vec<String>> {
