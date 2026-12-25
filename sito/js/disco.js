@@ -77,9 +77,12 @@ function cassa() {
   function misura() {
     const r = fermo.getBoundingClientRect(); w = r.width; h = innerHeight; stretto = w < 900;
     const c = pagina.casa?.() || { sx: w * 0.72, sy: h * 0.36, sr: h * 0.27 };
-    // Sul telefono la cassa sta accanto al coniglio, e i suoi comandi tra lei e il titolo.
-    const riva = c.by || h * 0.4; lato = stretto ? min(w * 0.36, (riva - 150) / 1.5) : min(h * 0.335, w * 0.21); cx = stretto ? w * 0.66 : w * 0.822; cy = stretto ? riva - 56 - lato / 2 : h * 0.585;
+    // Sugli schermi stretti la cassa sta sotto ai pulsanti: i dischi a sinistra, i comandi accanto.
+    const testo = $(".apertura"); el.classList.toggle("sotto", stretto);
+    lato = stretto ? stretta(innerHeight * 0.135, 66, 136) : min(h * 0.335, w * 0.21);
+    cx = stretto ? parseFloat(getComputedStyle(fermo).paddingLeft) + lato / 2 : w * 0.822; cy = stretto ? testo.offsetTop + testo.offsetHeight - 22 - lato / 2 : h * 0.585;
     el.style.setProperty("--disco", `${lato.toFixed(0)}px`); el.style.left = `${cx}px`; el.style.top = `${cy}px`;
+    barra.style.left = stretto ? "" : `${min(0, w - 14 - cx - barra.offsetWidth / 2)}px`; barra.style.width = stretto ? `${min(w - cx - lato * 1.44 - 16, 300)}px` : "";
   }
   riempi(); document.addEventListener("stagione", () => { riempi(); misura(); }); document.addEventListener("lingua", () => scegli(ora));
   if (!MOTO) { misura(); addEventListener("resize", misura); }
@@ -89,16 +92,19 @@ function cassa() {
       const dopo = (i - ora + n) % n, meta = dopo === n - 1 ? -1 : dopo; // L'ultimo sfogliato resta sdraiato davanti.
       if (meta - d.p > n / 2) d.p = meta + 1; d.p = MOTO ? lerp(d.p, meta, 1 - Math.exp(-dt * 7)) : meta;
       const p = d.p, su = max(p, 0), giu = stretta(-p);
-      const x = su * lato * 0.075 * (1 + su * 0.02), y = -su * lato * 0.088 + giu * lato * 0.62, z = -su * lato * 0.3 + giu * lato * 0.2;
+      const x = su * lato * (stretto ? 0.115 : 0.075) * (1 + su * 0.02), y = -su * lato * (stretto ? 0.03 : 0.088) + giu * lato * 0.62, z = -su * lato * 0.3 + giu * lato * 0.2;
       const lx = (caso(i) - 0.5) * w * 1.5, ly = (caso(i + 40) - 0.6) * h * 1.2;
       const e = d.e.style, o = (p > 6.4 ? stretta(7.4 - p) : 1) * (1 - giu * 0.999);
       e.transform = `translate3d(${(x + lx * via).toFixed(1)}px,${(y + ly * via + sin(t * 0.9 + i) * 2.4 * (MOTO ? 1 : 0)).toFixed(1)}px,${(z + via * 260 * caso(i + 9)).toFixed(1)}px) rotateX(${(-giu * 82 + via * 70 * (caso(i + 3) - 0.5)).toFixed(1)}deg) rotateY(${(-13 + via * 90 * (caso(i + 5) - 0.5)).toFixed(1)}deg) rotateZ(${((caso(i + 7) - 0.5) * 2.4 * (p > 0.5 ? 1 : 0) + via * 60 * (caso(i) - 0.5)).toFixed(1)}deg)`;
       e.opacity = (o * (1 - dolce(tra(u, 0.38, 0.62)))).toFixed(2); e.zIndex = 40 - round(p * 2); e.visibility = o < 0.02 ? "hidden" : ""; e.filter = p > 0.3 ? `brightness(${max(1 - p * 0.075, 0.55).toFixed(2)})` : "";
     });
     barra.style.opacity = 1 - dolce(tra(u, 0.02, 0.2)); legno.style.opacity = 1 - dolce(tra(u, 0.1, 0.34)); legno.style.transform = `translateY(${(via * h * 0.5).toFixed(1)}px)`; el.inert = u > 0.35;
+    if (MOTO) copre(u < 0.2);
   }
+  // Dove i dischi hanno già i loro comandi, il player in fondo aspetta.
+  const mini = $(".mini"); function copre(si) { mini.classList.toggle("cede", si && stretto); }
   let prima = 0;
-  if (!MOTO) return posa(0, 0, 1);
+  if (!MOTO) { new IntersectionObserver((v) => copre(v.at(-1).isIntersecting || v.at(-1).boundingClientRect.top > 0)).observe(barra); return posa(0, 0, 1); }
   pagina.aggiungi({
     el, misura,
     muovi(u, ms, t) {

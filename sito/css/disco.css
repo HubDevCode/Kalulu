@@ -161,11 +161,19 @@ html:not(.moto) .etichetta-lib { display: none; }
 .k-verso small { display: block; margin-top: calc(3 * var(--u)); font-size: calc(13 * var(--u)); font-weight: 400; white-space: normal; }
 .k-sheet .k-guarda { justify-self: start; background: var(--primary); color: var(--on-primary); }
 
+@media (min-width: 900px) and (max-width: 1240px) {
+  .moto .apertura > p { max-width: 45vw; font-size: 1.12rem; }
+  .moto .girevole { width: min(60svh, 38vw); margin: calc(min(60svh, 38vw) / -2) 0 0 calc(min(60svh, 38vw) / -2); }
+}
+@media (min-width: 900px) and (max-height: 820px) { .moto button.cartellino { bottom: 84px; padding: 7px 20px 9px; } .cartellino b { font-size: 1.1rem; white-space: nowrap; } .moto.natale .atto-dj .fermo, .moto.natale .atto-testi .fermo { padding-top: 112px; } }
 @media (max-width: 1240px) { .testata nav { display: none; } .testata .marchio { margin-right: auto; } }
 @media (max-width: 1100px) { .scaffale ul { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 899px) {
-  .cassa-barra { padding: 4px; } .cassa-barra .tasto span, .cassa-conta span { display: none; } .cassa-barra .tasto.piccolo { width: 44px; padding: 0; } .cassa-conta { width: 9.5rem; } .legno { display: none; }
-  .cassa-barra { top: calc(var(--disco) * .5 + 6px); }
+  .legno { display: none; }
+  .apertura, .moto .apertura { --cassa: clamp(66px, 13.5vh, 136px); padding-bottom: calc(var(--cassa) * 1.2 + 40px); width: auto; right: var(--lato); max-width: 40rem; }
+  .cassa.sotto .cassa-barra { left: calc(var(--disco) * 1.44); top: 0; translate: 0 -50%; display: grid; grid-template: "conta conta conta" "indietro avanti suona" / 44px 44px 1fr; gap: 4px; padding: 0; background: none; }
+  .sotto .cassa-conta { grid-area: conta; width: auto; text-align: left; padding-left: 10px; } .sotto .tasto { justify-self: start; }
+  .sotto .copertina { border-radius: 5px; }
   .moto button.cartellino { top: 51.5svh; width: max-content; max-width: 88vw; padding: 7px 18px 8px; } .cartellino > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cartellino b { font-size: 1.05rem; } .cartellino span { display: none; }
   .moto .atto-testi .fermo { padding-top: 106px; }
   .piatto .dati { white-space: nowrap; } .moto .fasi li { font-size: 1.05rem; }
@@ -181,6 +189,9 @@ html:not(.moto) .etichetta-lib { display: none; }
   .scaffale ul { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 12px; }
   .corona { height: 58svh; } .visualizer figcaption { background: #04050a; }
 }
+@media (max-width: 899px) and (max-height: 760px) { .apertura > .nota { display: none; } .apertura, .moto .apertura { gap: 12px; } .apertura h1 { font-size: clamp(1.95rem, 9vw, 3rem); } .apertura > p { font-size: 1.02rem; line-height: 1.38; } .apertura .tasto { min-height: 50px; } }
+@media (max-width: 480px) { .sotto .tasto.piccolo { width: 44px; padding: 0; } .sotto .tasto.piccolo span { display: none; } }
+@media (max-width: 345px) { .testata { gap: 2px; } .testata .tasto { padding: 0 13px; } }
 @media (max-width: 560px) { .scaffale ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } .scaffale li:nth-child(n + 16) { display: none; } .tracce { columns: 1; } }
 /* Senza testo sincronizzato resta una riga sola, e la coda ha più posto. */
 .k-testo.corto p:not(.viva) { display: none; }

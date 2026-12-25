@@ -87,7 +87,7 @@ K.copri = (c, che, x, y, w, h, zoom = 1) => {
 let messo = "", mio = "s0", nero = false;
 /** Colora la pagina come un brano, o a metà tra due. */
 function colora(a, b = a, k = 0) {
-  k = round(k * 24) / 24;
+  k = round(k * 10) / 10;
   const chiave = a + b + k + chiaro() + nero;
   if (chiave === messo) return;
   messo = chiave;
@@ -112,12 +112,35 @@ const guarda = (el) => { occhio.observe(el); return el; };
 
 function misura() {
   W = radice.clientWidth; H = innerHeight;
-  const s = scrollY;
+  const s = scrollY, blocchi = $$("main > .blocco, .piede");
+  radice.classList.remove("pigra");
   for (const t of tappe) { const r = t.el.getBoundingClientRect(); t.su = r.top + s; t.h = r.height; }
   alto = max(radice.scrollHeight - H, 1);
+  // I blocchi lontani tengono il loro posto ma non si ricalcolano: un cambio di colore tocca solo quello che si vede.
+  const interne = blocchi.map((b) => { const c = getComputedStyle(b); return b.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom); });
+  blocchi.forEach((b, i) => { b.style.containIntrinsicSize = `auto ${interne[i]}px`; });
+  radice.classList.add("pigra");
   for (const a of atti) a.misura?.();
   giro?.misura();
   sporco = true; sveglia();
+}
+
+/** Con la pagina ferma la copertina è un disegno solo: la stessa scena, coi colori del disco davanti. */
+function copertinaFerma() {
+  const el = $(".atto-copertina"), tela = $(".scena"), c = tela.getContext("2d"), apertura = $(".apertura"), t0 = tappe.find((t) => t.el === el);
+  let w = 1, h = 1, dpr = 1, dove;
+  return {
+    el, casa: () => dove,
+    misura() {
+      w = el.clientWidth; h = apertura.offsetTop + apertura.offsetHeight; dpr = min(devicePixelRatio || 1, 1.75); tela.width = round(w * dpr); tela.height = round(h * dpr); tela.style.height = `${h}px`;
+      const riva = apertura.offsetTop + $("h1", apertura).offsetTop - 22, sole = max(min(w * 0.3, (riva - 84) * 0.4), 34);
+      dove = w >= 900 ? { sx: w * 0.665, sy: h * 0.38, sr: min(w * 0.165, h * 0.27), by: h * 0.68 } : { sx: w * 0.5, sy: max(riva - sole * 1.18, sole + 80), sr: sole, by: riva };
+    },
+    muovi() {
+      const s = t0.disco ? { ...brani[t0.disco], neve: brani.luci.neve } : brani.luci; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      K.scena(c, { x: 0, y: 0, w, h, ...dove, amp: min(h, H) * 0.02, wl: max(w * 0.42, 420), s, t: 2 }, () => K.disegnaConiglio(c, dove.sx, dove.sy + dove.sr * 0.2, dove.sr * 2.05, "#fff3ee", 2, 0, 0.25)); return false;
+    },
+  };
 }
 
 /* ---------- 1. Copertina: attesa, apertura, forme, aspetti ---------- */
@@ -175,7 +198,7 @@ function copertina() {
   /** Dove sta il sole e il coniglio quando la scena riempie la pagina. */
   const casa = () => largo
     ? { sx: w * 0.665, sy: h * 0.38, sr: min(w * 0.165, h * 0.27), by: h * 0.68 }
-    : { sx: w * 0.31, sy: max(riva - sole * 1.12, sole * 0.78 + 76), sr: sole * 0.78, by: riva };
+    : { sx: w * 0.5, sy: max(riva - sole * 1.18, sole * 0.78 + 80), sr: sole * 0.78, by: riva };
   /** Il colore del mare e del sole: quello del disco tirato fuori dalla cassa. */
   const mare = () => (t0.disco ? { ...brani[t0.disco], neve: brani.luci.neve } : brani.luci);
   /** Dentro la forma: la scena disegnata, la copertina vera o il suo filmato. */
@@ -648,7 +671,7 @@ document.addEventListener("lingua", () => { sporco = true; requestAnimationFrame
 function avvia() {
   barra = mini();
   const con = (a, sel) => { if (a) { a.tappa = sel && tappe.find((t) => t.el === $(sel)); atti.push(a); } return a; };
-  const prima = MOTO ? con(copertina(), ".atto-copertina") : { attesa: null }; pagina.casa = prima.casa;
+  const prima = con(MOTO ? copertina() : copertinaFerma(), ".atto-copertina"); pagina.casa = prima.casa;
   if (!MOTO) testi();
   if (MOTO) { con(player(), ".atto-player"); con(testi(), ".atto-testi"); con(schermo()); }
   con(dj(), ".atto-dj"); con(coniglioGrande());

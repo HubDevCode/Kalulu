@@ -9,7 +9,10 @@ html:not(.ha-natale) .festa { display: none; }
 
 /* La neve: sopra alla pagina, sotto a testata e mini player, e non prende mai i clic. */
 .neve { position: fixed; z-index: 18; inset: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; }
-html:not(.natale) .luminarie { display: none; }
+.posata { position: absolute; z-index: 1; left: 0; max-width: none; pointer-events: none; }
+.natale .mini { overflow: visible; }
+.soglia { position: fixed; z-index: 18; left: 0; bottom: 0; width: 100%; height: 0; pointer-events: none; }
+html:not(.natale) :is(.luminarie, .neve, .posata) { display: none; }
 
 /* Il filo di luci appeso alla testata */
 .luminarie { position: fixed; z-index: 19; left: 12px; top: 60px; width: calc(100% - 24px); height: 62px; max-width: none; pointer-events: none; overflow: visible; transition: opacity .6s, transform .8s var(--calma); }
@@ -20,8 +23,9 @@ html:not(.natale) .luminarie { display: none; }
 .luminarie .bulbo { fill: color-mix(in srgb, currentColor calc(var(--accesa) * 100%), #2a2224); }
 .luminarie .alone { opacity: var(--accesa); }
 .luminarie .riflesso { fill: #fff; opacity: .7; }
-@keyframes lucina { 0%, 42% { opacity: 1; } 50%, 92% { opacity: .45; } 100% { opacity: 1; } }
-.moto:not(.quiete) .luminarie:not(.suona) g { animation: lucina 3.6s calc(var(--i) * -.72s) infinite ease-in-out; }
+/* Senza musica i colori si accendono a turno, a scatti come le luci vere: così non si ridipinge a ogni fotogramma. */
+@keyframes lucina { 0%, 60% { opacity: 1; } 60.01%, 100% { opacity: .5; } }
+.moto:not(.quiete) .luminarie:not(.suona) g { animation: lucina 5s calc(var(--i) * -1s) infinite step-end; }
 
 /* Il coniglio col cappello */
 .cappello { display: none; }

@@ -15,6 +15,7 @@
   --lato: clamp(20px, 5vw, 88px);
   --chiaro-fisso: #fff3ee;
   --sfuma: .3s;
+  --scatti: steps(5); /* Ogni passo ricalcola la pagina: cinque bastano, diciotto la rallentano. */
   scrollbar-color: var(--secondary-container) var(--surface);
   scroll-padding-top: 96px;
 }
@@ -24,9 +25,9 @@
 
 /* Al cambio brano i colori sfumano insieme, come nell'app. */
 .moto {
-  transition: --primary var(--sfuma), --on-primary var(--sfuma), --primary-container var(--sfuma), --on-primary-container var(--sfuma),
-    --secondary-container var(--sfuma), --on-secondary-container var(--sfuma), --on-surface var(--sfuma), --on-surface-variant var(--sfuma),
-    --outline-variant var(--sfuma), --surface var(--sfuma), --low var(--sfuma), --container var(--sfuma), --high var(--sfuma), --highest var(--sfuma);
+  transition: --primary var(--sfuma) var(--scatti), --on-primary var(--sfuma) var(--scatti), --primary-container var(--sfuma) var(--scatti), --on-primary-container var(--sfuma) var(--scatti),
+    --secondary-container var(--sfuma) var(--scatti), --on-secondary-container var(--sfuma) var(--scatti), --on-surface var(--sfuma) var(--scatti), --on-surface-variant var(--sfuma) var(--scatti),
+    --outline-variant var(--sfuma) var(--scatti), --surface var(--sfuma) var(--scatti), --low var(--sfuma) var(--scatti), --container var(--sfuma) var(--scatti), --high var(--sfuma) var(--scatti), --highest var(--sfuma) var(--scatti);
 }
 
 *, ::before, ::after { box-sizing: border-box; }
@@ -95,6 +96,7 @@ html:not(.js) .solo-js { display: none; }
 /* Le scene ferme mentre si scorre */
 .atto { position: relative; }
 .fermo { position: relative; padding: 120px var(--lato) 80px; }
+.pigra :is(.blocco, .piede) { content-visibility: auto; }
 .blocco { position: relative; padding: clamp(96px, 13vw, 190px) var(--lato); }
 
 /* 1. Copertina */
@@ -112,10 +114,11 @@ html:not(.js) .solo-js { display: none; }
 .aspetti h3 { font-size: 1.6rem; margin-bottom: 6px; }
 .cartellino { display: none; }
 
-.moto .fermo { position: sticky; top: 0; height: 100vh; height: 100svh; padding: 0 var(--lato); overflow: clip; }
+.moto .fermo { position: sticky; top: 0; height: 100vh; height: 100svh; padding: 0 var(--lato); overflow: clip; content-visibility: auto; }
 .moto .atto-copertina { height: 620vh; }
 .moto .scena { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
-.moto .scena-ferma { display: none; }
+.js .scena-ferma { display: none; }
+html:not(.moto) .scena { display: block; position: absolute; z-index: -1; left: 0; top: 0; width: 100%; }
 .moto .apertura { position: absolute; inset: 0 auto 0 var(--lato); width: min(44rem, 100% - 2 * var(--lato)); min-height: 0; padding-bottom: 116px; }
 .moto .didascalia { position: absolute; left: var(--lato); top: 50%; width: min(30rem, 40vw); translate: 0 -50%; opacity: 0; will-change: transform, opacity; }
 .moto .aspetti ol { display: block; }
@@ -319,7 +322,7 @@ span.k-acceso { background: var(--secondary-container); color: var(--on-secondar
 .k-destra { grid-area: destra; display: flex; align-items: center; justify-content: flex-end; gap: 0; } .k-volume { display: flex; align-items: center; gap: calc(6 * var(--u)); margin-right: calc(6 * var(--u)); color: var(--on-surface-variant); } .k-volume svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
 .k-volume input { appearance: none; width: calc(62 * var(--u)); height: calc(24 * var(--u)); margin: 0; cursor: pointer; background: linear-gradient(90deg, var(--primary) var(--v, 80%), var(--secondary-container) 0) center / 100% calc(8 * var(--u)) no-repeat; border-radius: calc(4 * var(--u)); } .k-volume input::-webkit-slider-thumb { appearance: none; width: calc(4 * var(--u)); height: calc(22 * var(--u)); border-radius: calc(2 * var(--u)); background: var(--primary); } .k-volume input::-moz-range-thumb { border: 0; width: calc(4 * var(--u)); height: calc(22 * var(--u)); border-radius: calc(2 * var(--u)); background: var(--primary); }
 .mini { visibility: visible; }
-.mini.via { opacity: 0; visibility: hidden; transform: translateY(60px); transition: opacity .3s, transform .4s, visibility 0s .3s; }
+.mini:is(.via, .cede) { opacity: 0; visibility: hidden; transform: translateY(60px); transition: opacity .3s, transform .4s, visibility 0s .3s; }
 .zitto { color: inherit; }
 .zitto[hidden] { display: none; }
 .lingua { font-weight: 700; font-size: .95rem; }
@@ -602,7 +605,8 @@ html:not(.moto) .solo-moto { display: none; }
 }
 @media (forced-colors: active) { .tasto, .mini, .testata, .gruppo span { border: 1px solid; } }
 @media (max-width: 899px) {
-  html:not(.moto) .apertura { min-height: 100svh; margin: 0 calc(-1 * var(--lato)); padding: 38svh var(--lato) 104px; max-width: none; background: linear-gradient(transparent 41svh, #3a141f 41svh); }
+  html:not(.moto) .apertura { min-height: 100svh; margin: 0 calc(-1 * var(--lato)); padding-top: max(38svh, 230px); padding-inline: var(--lato); max-width: none; }
+  html:not(.js) .apertura { background: linear-gradient(transparent 41svh, #3a141f 41svh); }
   html:not(.moto) .scena-ferma { height: 42svh; object-position: 73% 50%; }
 }
 @media (max-width: 380px) {
