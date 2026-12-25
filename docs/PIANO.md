@@ -71,6 +71,7 @@ Limiti da sapere:
 - Nelle stanze un server senza cifratura si avvisa con un messaggio, senza la finestra di conferma di Meld.
 - Il sito di accesso si apre dentro Kalulu e vuole WebKitGTK; senza, resta il cookie incollato. Provato fino alla pagina di Google e Spotify, mai con un account. Le passkey non vanno: serve la password.
 - NetEase e QQ Music: provati dall'Italia e senza account. Accesso, playlist personali, brani del giorno e audio per gli abbonati non sono mai stati provati, e neanche l'uso dalla Cina, dove YouTube Music non si raggiunge: lì suona solo ciò che danno i due servizi. Circa 1 brano su 25 delle classifiche non si trova da nessuna parte.
+- Dal telefono QQ Music si apre col modulo di QQ (password o codice): chi entra con WeChat deve incollare il cookie. NetEase chiede il numero, con prefisso a scelta. Nell'emulatore (Android 14) provati moduli, Home, classifica, ascolto, brano dopo e testi.
 - QQ Music risponde «nessun artista» se se ne chiedono più di 40 per volta; NetEase blocca alcune pagine se il dispositivo non ha un numero fisso.
 - I titoli in cinese vogliono un font cinese nel sistema: dove manca, i caratteri restano vuoti.
 - I passaggi del DJ a metà canzone sono provati su analisi vere e su suoni finti, non a orecchio.
