@@ -62,7 +62,7 @@ impl Browser {
                     _ => trf!("Sign in to {name}", name = "QQ Music"),
                 };
                 let site = known;
-                json!({ "title": title, "start": site.start.to_str().ok()?, "home": site.home.to_str().ok()?, "proof": site.proof })
+                json!({ "title": title, "start": site.start.to_str().ok()?, "home": site.home.to_str().ok()?, "proof": site.proof, "agent": site.agent.and_then(|a| a.to_str().ok()).unwrap_or_default() })
             }
             _ if site.starts_with("https://discord.com/") => json!({ "title": tr("Sign in to Discord"), "start": site, "returns": true }),
             _ if site.starts_with("https://") => json!({ "title": tr("Web page"), "start": site }),
