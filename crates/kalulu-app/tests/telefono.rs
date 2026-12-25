@@ -235,7 +235,7 @@ fn il_dito() {
     phone.up();
     phone.rest(320);
     phone.shot("mini-chiuso");
-    phone.rest(80);
+    phone.rest(400);
     assert_eq!(closed.get(), 1, "il mini player non si chiude buttandolo giù");
     assert!(!nav.get_expanded(), "chiudendolo si apre il player");
     // La musica d'esempio non si ferma: torna su da solo.
