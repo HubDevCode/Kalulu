@@ -9,7 +9,7 @@ const SPACE: &str = "abbinamenti-cina";
 const VERSION: u32 = 1;
 const MISS_MS: i64 = 7 * 24 * 3_600_000;
 /// Con nomi scritti in due alfabeti diversi la durata deve dare la conferma.
-const SAME_MS: u64 = 3_000;
+const SAME_MS: u64 = 2_000;
 /// Parole che dicono di quale versione si tratta: non sono traduzioni.
 const VERSIONS: [&str; 24] = [
     "live", "remix", "mix", "cover", "acoustic", "instrumental", "inst", "karaoke", "demo", "version", "ver", "dj", "edit", "piano", "feat", "ft",
@@ -95,6 +95,16 @@ pub(crate) fn query(song: &Song) -> Query {
     }
 }
 
+/// «甲乙丙丁 (你我怎么两清)» → «甲乙丙丁»: tra parentesi c'è spesso un verso. Le versioni non si toccano.
+pub(crate) fn bare(title: &str) -> Option<String> {
+    let title = title.replace('（', "(").replace('）', ")");
+    let (name, rest) = title.split_once('(')?;
+    let words = rest.to_lowercase();
+    let version = words.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| VERSIONS.contains(&w)) || words.contains(['版', '伴', '奏']);
+    let name = name.trim();
+    (!version && !name.is_empty() && rest.trim_end().ends_with(')')).then(|| name.into())
+}
+
 impl China {
     /// Cerca una volta sola e se lo ricorda. `None` se su YouTube Music non c'è.
     pub fn find_twin(&self, song: &Song) -> std::result::Result<Option<Song>, kalulu_youtube::Error> {
@@ -104,24 +114,33 @@ impl China {
         {
             return Ok(known.song);
         }
-        let query = query(song);
-        let mut steps = matching::plan(&query, false);
-        // Certi artisti di là hanno solo il nome in lettere latine: col solo titolo si trovano lo stesso.
-        if let Some(album) = &query.album {
-            steps.insert(steps.len() - 1, Step { text: format!("{} {album}", query.title), videos: false, isrc: false });
-        }
-        let mut found = None;
-        for step in steps {
-            let filter = if step.videos { Filter::Videos } else { Filter::Songs };
-            let page = self.0.youtube.search_only(&step.text, filter)?;
-            let songs: Vec<Song> = page.items.into_iter().filter_map(|i| if let Item::Song(s) = i { Some(s) } else { None }).filter(|s| !s.unavailable).collect();
-            if let Some((best, _)) = matching::best(&query, songs.iter().map(|s| alike(&query, s)).collect()) {
-                found = songs.into_iter().find(|s| s.id == best.id);
-                break;
-            }
+        let mut query = query(song);
+        let mut found = self.look_for(&query)?;
+        if found.is_none()
+            && let Some(title) = bare(&query.title)
+        {
+            query.title = title;
+            found = self.look_for(&query)?;
         }
         // Se il disco non va si cerca di nuovo la prossima volta.
         self.0.data.put(SPACE, &song.id, &Known { song: found.clone(), version: VERSION }).ok();
         Ok(found)
+    }
+
+    fn look_for(&self, query: &Query) -> std::result::Result<Option<Song>, kalulu_youtube::Error> {
+        let mut steps = matching::plan(query, false);
+        // Certi artisti di là hanno solo il nome in lettere latine: col solo titolo si trovano lo stesso.
+        if let Some(album) = &query.album {
+            steps.insert(steps.len() - 1, Step { text: format!("{} {album}", query.title), videos: false, isrc: false });
+        }
+        for step in steps {
+            let filter = if step.videos { Filter::Videos } else { Filter::Songs };
+            let page = self.0.youtube.search_only(&step.text, filter)?;
+            let songs: Vec<Song> = page.items.into_iter().filter_map(|i| if let Item::Song(s) = i { Some(s) } else { None }).filter(|s| !s.unavailable).collect();
+            if let Some((best, _)) = matching::best(query, songs.iter().map(|s| alike(query, s)).collect()) {
+                return Ok(songs.into_iter().find(|s| s.id == best.id));
+            }
+        }
+        Ok(None)
     }
 }

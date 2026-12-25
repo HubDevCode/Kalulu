@@ -96,6 +96,31 @@ fn another_song_stays_out() {
     assert_eq!(twin::untranslated("Faded", "Faded"), "Faded");
 }
 
+#[test]
+fn a_verse_in_brackets_can_go() {
+    assert_eq!(twin::bare("甲乙丙丁 (你我怎么两清)").as_deref(), Some("甲乙丙丁"));
+    for kept in ["晴天", "晴天 (Live)", "过渡期 (Piano)", "风吹过 (烟嗓版)", "（只有括号）"] {
+        assert_eq!(twin::bare(kept), None, "{kept}");
+    }
+}
+
+/// Quando il servizio non risponde vale l'ultima copia; per le ricerche no.
+#[test]
+fn a_copy_stands_in_for_a_silent_service() {
+    let (china, _folder) = real();
+    let good = china.steady("/api/toplist{}", || Ok(json!({ "list": [1] })));
+    assert_eq!(good, china.steady("/api/toplist{}", || Err(Error::Refused("rotto".into()))));
+    assert!(china.steady("/api/toplist{}", || Err(Error::SignedOut)).is_err());
+    china.steady("/api/cloudsearch/pc{}", || Ok(json!({}))).unwrap();
+    assert!(china.steady("/api/cloudsearch/pc{}", || Err(Error::Refused("rotto".into()))).is_err());
+    let tries = std::cell::Cell::new(0);
+    let late = china.steady("altro", || {
+        tries.set(tries.get() + 1);
+        if tries.get() < 3 { Err(Error::Busy) } else { Ok(json!(1)) }
+    });
+    assert_eq!((late, tries.get()), (Ok(json!(1)), 3));
+}
+
 fn real() -> (China, tempfile::TempDir) {
     let folder = tempfile::tempdir().unwrap();
     let data = Data::open(&folder.path().join("prova.db")).unwrap();
