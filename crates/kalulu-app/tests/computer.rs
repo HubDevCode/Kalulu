@@ -194,7 +194,7 @@ fn il_mouse() {
     assert!(flat != mouse.draw(), "la copertina non si inclina");
     look.set_cover_live(false);
 
-    // Fermi tre secondi, tasti e icone svaniscono e il resto non si sposta; il mouse li riporta.
+    // Fermi tre secondi, tasti e icone svaniscono e il resto scende al loro posto; il mouse li riporta.
     player.set_playing(true);
     mouse.to(700.0, 850.0);
     mouse.rest(2000);
@@ -203,6 +203,9 @@ fn il_mouse() {
     assert!(!nav.get_resting(), "il conto non riparte");
     mouse.rest(1800);
     assert!(nav.get_resting(), "i tasti restano");
+    mouse.rest(300);
+    mouse.shot("player-scende");
+    mouse.rest(900);
     mouse.shot("player-fermo");
     mouse.to(760.0, 830.0);
     mouse.rest(50);

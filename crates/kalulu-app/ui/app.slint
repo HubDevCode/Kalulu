@@ -319,11 +319,13 @@ component FullPlayer inherits Rectangle {
     property <length> stage: Player.canvas-alone ? root.room : Player.canvas-on ? min(root.room, left.width * 84%) : min(root.room, root.height * (Look.cover == CoverStyle.vinyl ? 32% : 36%), left.width * 60%);
     Backdrop { width: 100%; height: 100%; visible: !film.covers; }
     // Fermi per tre secondi mentre suona, tasti e icone svaniscono: restano Canvas, copertina, titolo, testo e
-    // barra, ognuno al suo posto. Muovendo il mouse torna tutto.
+    // barra, che scendono nel posto lasciato libero. Muovendo il mouse torna tutto; il testo di fianco sta fermo.
     property <bool> quiet: Player.playing && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open && !Cinema.open;
     changed quiet => { if !root.quiet { Nav.resting = false; } }
     property <float> keys: Nav.resting ? 0 : 1;
     animate keys { duration: Nav.resting ? 600ms : 180ms; easing: ease-out; }
+    property <float> sunk: Nav.resting ? 1 : 0;
+    animate sunk { duration: Nav.resting ? 700ms : 400ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     property <length> last-x;
     property <length> last-y;
     function stir(x: length, y: length) {
@@ -383,17 +385,26 @@ component FullPlayer inherits Rectangle {
                     }
                 }
                 Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
-                Transport { opacity: root.keys; size: 72px; playing: root.playing; skip(n) => { root.skip(n); } }
-                if !root.bare: PlayerKeys {
+                Rectangle {
+                    height: below.preferred-height * (1 - root.sunk);
                     opacity: root.keys;
-                    narrow: left.width < 600px;
-                    tight: left.width < 410px;
-                    liked: root.liked;
-                    song: root.song;
-                    open-dj => { root.open-dj(); }
-                    tools(x, y) => { root.tools-x = x; root.tools-y = y; Nav.text-tools = true; }
+                    clip: root.sunk > 0;
+                    below := VerticalLayout {
+                        y: 0;
+                        height: self.preferred-height;
+                        spacing: 16px;
+                        Transport { size: 72px; playing: root.playing; skip(n) => { root.skip(n); } }
+                        if !root.bare: PlayerKeys {
+                            narrow: left.width < 600px;
+                            tight: left.width < 410px;
+                            liked: root.liked;
+                            song: root.song;
+                            open-dj => { root.open-dj(); }
+                            tools(x, y) => { root.tools-x = x; root.tools-y = y; Nav.text-tools = true; }
+                        }
+                    }
                 }
-                Rectangle { vertical-stretch: 2; }
+                Rectangle { vertical-stretch: 2 - 1.5 * root.sunk; }
             }
             if !root.split: Rectangle { horizontal-stretch: 1; }
             if root.split: Rectangle {
