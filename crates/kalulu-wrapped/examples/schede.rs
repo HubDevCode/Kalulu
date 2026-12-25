@@ -1,7 +1,6 @@
 //! Prova senza finestra: disegna ogni scheda a più istanti, le immagini da condividere e i passaggi, e misura
 //! quanto costa un fotogramma. `cargo run -p kalulu-wrapped --example schede -- cartella [nome-scheda]`
 
-use kalulu_wrapped::cards::Card;
 use kalulu_wrapped::lettering::hex;
 use kalulu_wrapped::show::Show;
 use kalulu_wrapped::space::Color;

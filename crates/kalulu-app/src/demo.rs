@@ -295,13 +295,10 @@ fn more(app: &App, songs: &[Song]) {
     together.set_joins(list([person("Vera", false, false)]));
     together.set_wishes(list([Wish { id: "1".into(), from: "Leo".into(), song: songs[2].clone() }]));
     stats.set_habits(list((0..105).map(|d| if d > 102 { -1.0 } else { (d as f32 * 2.3).sin().max(0.0) })));
-    let ranked = |from: usize| {
-        list(songs[from..from + 5].iter().map(|song| Ranked { song: song.clone(), note: "3 h 12 min".into(), part: 1.0 }).collect::<Vec<_>>())
-    };
     let recap = app.global::<Recap>();
     recap.set_year(2026);
     recap.set_invited(true);
-    let songs: Vec<Song> = all.iter().collect();
+    let songs = songs.to_vec();
     recap.on_start({
         let app = app.as_weak();
         move || {

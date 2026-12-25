@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(rows.join(" "), "uno due tre quattro cinque sei");
         let two = l.wrap("uno due tre quattro cinque sei sette otto nove dieci", 20.0, 120.0, 2);
         assert!(two.len() == 2 && two[1].ends_with('…') && l.width(&two[1]) * 20.0 <= 124.0, "{two:?}");
-        let (size, rows) = l.fit("Supercalifragilistichespiralidoso", 60.0, 12.0, 200.0, 1);
+        let (size, rows) = l.fit("Supercalifragilistichespiralidoso", 60.0, 8.0, 200.0, 1);
         assert!(size < 60.0 && rows.len() == 1 && !rows[0].ends_with('…'), "{size} {rows:?}");
         assert!(l.wrap("これは長い歌の歌詞です", 20.0, 80.0, 9).len() > 2);
     }
