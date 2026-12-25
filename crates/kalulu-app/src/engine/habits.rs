@@ -63,7 +63,7 @@ impl Engine {
         if self.habits.icon.borrow().as_ref() == Some(&name) {
             return;
         }
-        let png = kalulu_share::icon(&name);
+        let png = kalulu_share::icon_file(&name);
         let Some(icon) = log("icona", image::load_from_memory(&png)) else { return };
         let icon = image::imageops::thumbnail(&icon.into_rgba8(), 256, 256);
         let shown = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(icon.as_raw(), icon.width(), icon.height()));

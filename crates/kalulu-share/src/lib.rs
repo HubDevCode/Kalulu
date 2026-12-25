@@ -14,7 +14,7 @@ pub use film::{Clip, FILMS, Film, FilmStyle, Need};
 pub use kalulu_wrapped::Lettering;
 pub use pulse::Pulse;
 pub use sheet::{PAGES, PageStyle};
-pub use sign::{ICONS, small as icon};
+pub use sign::{ICONS, icon as icon_file, small as icon};
 
 use kalulu_wrapped::fontdb;
 use kalulu_wrapped::space::Color;

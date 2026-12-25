@@ -77,6 +77,18 @@ Limiti da sapere:
 
 Da provare con un account vero, che qui non c'era: tutto l'accesso a Spotify e a Google.
 
+## Computer e telefono alla pari
+
+Ciò che era nato sul telefono e adesso c'è anche nella finestra grande (`tests/computer.rs` lo prova col mouse):
+
+- Mini lettore di Meld (Espressivo, Moderno, Vintage, sfondi e tasti) nella barra e nella finestra piccola; trascinandolo di lato cambia brano, in su apre il player, in giù chiude la musica
+- Aggiornare la pagina aperta col tasto in fondo al menu o con F5; icone a scelta in cima alla Home; «Suona dopo» e «Metti in coda» passando sopra a una riga
+- Player: dispositivi, timer e riga del testo; copertina lucida che segue il mouse; davanti al solo Canvas e nel videoclip i comandi spariscono da fermi
+- Esc chiude ciò che sta più in alto, nello stesso ordine del tasto Indietro (`engine/back.rs`)
+- Icona a scelta e «Varie» (`engine/habits.rs`): schermo acceso, pausa a volume zero, ripresa con le cuffie Bluetooth. Le ultime due sono scritte ma provate solo in parte: mai con cuffie vere, e lo schermo acceso solo chiedendolo al desktop
+
+Restano solo del telefono: vibrazione, sensori, «Mi piace» nella notifica, fermarsi quando si toglie dalle app recenti.
+
 ## Android
 
 Stessa app e stessa interfaccia (la vista stretta), da Android 8 in su. `android/apk.sh` fa l'APK con i soli strumenti dell'SDK; prima serve `android/ffmpeg.sh`. Java sta in `android/java`, il ponte in `kalulu-phone`, ciò che cambia nell'app in `phone.rs` ed `engine/pocket.rs`.

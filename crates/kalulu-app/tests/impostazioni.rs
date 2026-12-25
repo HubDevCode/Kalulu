@@ -197,6 +197,16 @@ fn every_setting_does_what_it_says() {
     assert!(!listed().contains(&"stats".into()));
     prefs.invoke_picked("icon:2".into(), 18);
     assert_eq!(spots.get_icons().iter().map(|s| s.id.to_string()).collect::<Vec<_>>(), ["stats", "history", "settings"]);
+    // L'icona scelta arriva alla finestra e, su disco, a chi apre i link.
+    prefs.invoke_show("appearance".into());
+    let badge = look.get_badge().to_rgba8().expect("la finestra non ha icona");
+    prefs.invoke_picked("app-icon".into(), 6);
+    assert!(look.get_badge().to_rgba8().unwrap().as_bytes() != badge.as_bytes(), "l'icona non cambia");
+    stage.rest(500);
+    let data = std::path::PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
+    assert!(data.join("kalulu/icona.png").is_file());
+    assert!(std::fs::read_to_string(data.join("applications/kalulu-link.desktop")).unwrap().contains("Icon="));
+    prefs.invoke_picked("app-icon".into(), 0);
     prefs.invoke_show("fonts".into());
     prefs.invoke_back();
     assert_eq!(prefs.get_page(), "appearance");
