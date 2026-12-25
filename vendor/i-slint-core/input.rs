@@ -1525,6 +1525,11 @@ impl MouseInputState {
         self.delayed_previous_target.as_ref().and_then(|x| x.upgrade()).or_else(|| self.top_item())
     }
 
+    /// Kalulu: forget a press still waiting to be forwarded, its touch was cancelled.
+    pub(crate) fn forget_delayed(&mut self) {
+        self.delayed = None;
+    }
+
     /// Send queued exits to items absent from the resolved dispatch.
     fn send_delayed_exit_events(&mut self, window_adapter: &Rc<dyn WindowAdapter>) {
         let cursor = &mut MouseCursorInner::BuiltIn(BuiltInMouseCursor::Default);
@@ -2652,13 +2657,17 @@ impl TouchState {
             GestureRecognitionState::Idle => {
                 if self.primary_touch_id == Some(id) {
                     self.primary_touch_id = None;
-                    events.push(MouseEvent::Released {
-                        position,
-                        button: PointerEventButton::Left,
-                        click_count: 0,
-                        touch_finger_id: id + 1,
-                        event_time: None,
-                    });
+                    // Kalulu: the system took the finger away (the back gesture). That's no release, or
+                    // whatever is under it gets clicked.
+                    if !is_cancelled {
+                        events.push(MouseEvent::Released {
+                            position,
+                            button: PointerEventButton::Left,
+                            click_count: 0,
+                            touch_finger_id: id + 1,
+                            event_time: None,
+                        });
+                    }
                     events.push(MouseEvent::Exit);
                 }
             }
@@ -2935,7 +2944,7 @@ mod touch_tests {
 
         let evs =
             state.process(1, pt(100.0, 200.0), TouchPhase::Cancelled, None, Default::default());
-        assert_eq!(classify(&evs), vec![Ev::Released(100.0, 200.0), Ev::Exit]);
+        assert_eq!(classify(&evs), vec![Ev::Exit]);
     }
 
     #[test]

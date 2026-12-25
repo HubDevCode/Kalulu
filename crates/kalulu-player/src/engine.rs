@@ -31,6 +31,8 @@ pub struct Next {
     pub transition: Option<Transition>,
     /// Parti separate dei due brani, se il piano le usa.
     pub parts: Option<[Arc<Parts>; 2]>,
+    /// Appena è pronto, qualunque sia il punto del brano che esce: si è premuto avanti.
+    pub now: bool,
 }
 
 enum Command {
@@ -319,6 +321,10 @@ impl Worker {
             if busy == Some(next.deck.key) {
                 return;
             }
+            // Un piano rifatto nel frattempo non annulla il salto già chiesto.
+            if !next.now && self.next.as_ref().is_some_and(|n| n.now && n.deck.key == next.deck.key) {
+                return;
+            }
             let start = next.transition.as_ref().map_or(0.0, |t| t.in_offset);
             next.deck.track.seek((start * 1000.0).round() as u64);
         }
@@ -359,6 +365,9 @@ impl Worker {
             }
             Command::Seek(ms) => {
                 self.cut();
+                if let Some(next) = &mut self.next {
+                    next.now = false;
+                }
                 let deck = match std::mem::replace(&mut self.source, Playing::Nothing) {
                     Playing::One(deck) => Some(deck),
                     Playing::Mix(mix) if mix.done > mix.start => Some(mix.incoming),
@@ -368,6 +377,7 @@ impl Worker {
                             deck: mix.incoming,
                             transition: Some(mix.plan),
                             parts: mix.parts,
+                            now: false,
                         }));
                         Some(mix.out)
                     }
@@ -599,30 +609,30 @@ impl Worker {
         let Playing::One(out) = &self.source else {
             return;
         };
-        if self.stop_at_end {
-            return;
-        }
         let Some(Next {
             deck,
             transition: Some(plan),
             parts,
+            now,
         }) = &self.next
         else {
             return;
         };
-        let Some(total) = out
-            .track
-            .duration_ms()
-            .map(|ms| ms * u64::from(RATE) / 1000)
-        else {
+        if self.stop_at_end && !now {
             return;
-        };
+        }
         let frames = |secs: f64| (secs * f64::from(RATE)) as u64;
         let position = out.track.position();
+        let known = out.track.duration_ms().map(|ms| ms * u64::from(RATE) / 1000);
+        let Some(total) = known.or(now.then(|| position + frames(plan.length))) else {
+            return;
+        };
         let left = total.saturating_sub(position);
-        let mix_at = plan
-            .out_start
-            .map_or_else(|| total.saturating_sub(frames(plan.length)), frames);
+        let mix_at = if *now {
+            position
+        } else {
+            plan.out_start.map_or_else(|| total.saturating_sub(frames(plan.length)), frames)
+        };
         if mix_at > position + 4 * BLOCK as u64 {
             return;
         }
@@ -773,6 +783,7 @@ mod tests {
             deck: deck(2, 1),
             transition: None,
             parts: None,
+            now: false,
         }));
         assert_eq!(
             [s.event(), s.event(), s.event()],
@@ -810,6 +821,7 @@ mod tests {
             deck: deck(2, 8),
             transition: plan,
             parts: None,
+            now: false,
         }));
         assert_eq!(s.event(), Event::Started(1));
         assert_eq!(s.event(), Event::Started(2));
@@ -873,6 +885,7 @@ mod tests {
             deck: deck(2, 2),
             transition: None,
             parts: None,
+            now: false,
         }));
         assert_eq!(s.event(), Event::Started(1));
         s.engine.skip();
@@ -881,9 +894,32 @@ mod tests {
             deck: deck(3, 2),
             transition: None,
             parts: None,
+            now: false,
         }));
         s.engine.stop_at_end(true);
         assert_eq!(s.event(), Event::Ended(2));
+    }
+
+    #[test]
+    fn avanti_sfuma_da_qualunque_punto() {
+        let s = scene(1.0);
+        s.engine.play(deck(1, 30));
+        assert_eq!(s.event(), Event::Started(1));
+        s.engine.seek(12_000);
+        std::thread::sleep(Duration::from_millis(200));
+        let settings = kalulu_dj::Settings { mode: kalulu_dj::Mode::Crossfade, crossfade: 1.0, ..Default::default() };
+        let transition = kalulu_dj::plan(None, None, &settings);
+        // Vale anche se ci si doveva fermare a fine brano, e un piano rifatto subito dopo non lo annulla.
+        s.engine.stop_at_end(true);
+        let two = deck(2, 10);
+        s.engine.set_next(Some(Next { deck: two.clone(), transition: transition.clone(), parts: None, now: true }));
+        s.engine.set_next(Some(Next { deck: two, transition, parts: None, now: false }));
+        assert_eq!(s.event(), Event::Started(2));
+        let heard = s.engine.heard();
+        assert!(heard.position_ms < 500 && heard.mix.is_some_and(|m| m.0 == 1), "{heard:?}");
+        std::thread::sleep(Duration::from_millis(1300));
+        let heard = s.engine.heard();
+        assert!((900..2200).contains(&heard.position_ms) && heard.mix.is_none(), "{heard:?}");
     }
 
     #[test]

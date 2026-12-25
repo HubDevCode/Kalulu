@@ -11,6 +11,12 @@ export global Mix {
     // Da 1 a 15 secondi.
     in-out property <float> crossfade: 0.5;
 
+    // Premendo avanti: se sfumare, da 1 a 15 secondi, e dopo quanto ascolto, da 0 a 120.
+    in-out property <bool> skip-fade: true;
+    in-out property <float> skip-length: 0.2143;
+    in-out property <float> skip-after: 0.1667;
+    out property <int> skip-wait: round(root.skip-after * 24) * 5;
+
     // Valgono con ogni stile.
     in-out property <bool> skip-silence: true;
     in-out property <bool> loudness: true;
@@ -65,9 +71,17 @@ component Option inherits Panel {
 component ModeCard inherits Option {
     in property <image> icon;
     in property <string> text;
-    height: Look.compact ? 92px : 112px;
-    VerticalLayout {
-        padding: Look.compact ? 16px : 20px;
+    height: Look.compact ? 84px : 112px;
+    // Sul telefono stanno in tre su una riga: icona e nome, la spiegazione è sotto a tutte.
+    if Look.compact: VerticalLayout {
+        padding: 8px;
+        alignment: center;
+        spacing: 8px;
+        HorizontalLayout { alignment: center; Icon { source: root.icon; tint: root.ink; } }
+        Label { text: root.title; font-weight: 700; color: root.ink; horizontal-alignment: center; }
+    }
+    if !Look.compact: VerticalLayout {
+        padding: 20px;
         spacing: 12px;
         HorizontalLayout {
             spacing: 12px;
@@ -78,11 +92,16 @@ component ModeCard inherits Option {
     }
 }
 
-export component TransitionChoice inherits GridLayout {
-    spacing: 12px;
-    ModeCard { row: Look.compact ? 0 : 0; col: Look.compact ? 0 : 0; title: "Nessuna"; text: "Un brano dopo l'altro, senza pause"; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
-    ModeCard { row: Look.compact ? 1 : 0; col: Look.compact ? 0 : 1; title: "Dissolvenza"; text: "Un brano sfuma nel successivo"; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
-    ModeCard { row: Look.compact ? 2 : 0; col: Look.compact ? 0 : 2; title: "DJ Mixer"; text: "Mixa a tempo, con bassi, filtri ed eco"; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
+export component TransitionChoice inherits VerticalLayout {
+    property <[string]> about: ["Un brano dopo l'altro, senza pause", "Un brano sfuma nel successivo", "Mixa a tempo, con bassi, filtri ed eco"];
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: Look.compact ? 8px : 12px;
+        ModeCard { title: "Nessuna"; text: root.about[0]; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
+        ModeCard { title: "Dissolvenza"; text: root.about[1]; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
+        ModeCard { title: "DJ Mixer"; text: root.about[2]; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
+    }
+    if Look.compact: Muted { horizontal-alignment: center; wrap: word-wrap; text: root.about[Mix.mode == Transition.none ? 0 : Mix.mode == Transition.crossfade ? 1 : 2]; }
 }
 
 export component CrossfadeLength inherits VerticalLayout {
@@ -180,6 +199,9 @@ export component MixBasics inherits VerticalLayout {
     if Mix.mode == Transition.dj: SwitchRow { title: "Usa i finali"; text: "Comincia il mix quando il brano si svuota, non solo negli ultimi secondi"; on <=> Mix.outros; toggled => { Nav.settings-changed(); } }
     // Il modello è troppo pesante per un telefono.
     if Mix.mode == Transition.dj && !Look.phone: SwitchRow { title: "Voce e base separate"; text: Mix.parts-note; on <=> Mix.parts; toggled => { Mix.parts-changed(); } }
+    SwitchRow { title: "Sfuma anche premendo avanti"; text: "Da qualunque punto del brano, invece di staccare di colpo"; on <=> Mix.skip-fade; toggled => { Nav.settings-changed(); } }
+    if Mix.skip-fade: SliderRow { title: "Durata premendo avanti"; text: "Per quanto si sentono insieme i due brani"; shown: round(1 + Mix.skip-length * 14) + " s"; value <=> Mix.skip-length; edited => { Nav.settings-changed(); } }
+    if Mix.skip-fade: SliderRow { title: "Solo dopo un po' di ascolto"; text: Mix.skip-wait == 0 ? "Sfuma sempre, anche se il brano è appena cominciato" : "Se il brano lo hai ascoltato meno di così, avanti cambia subito"; shown: Mix.skip-wait + " s"; value <=> Mix.skip-after; edited => { Nav.settings-changed(); } }
     SwitchRow { title: "Salta i silenzi"; text: "Toglie il vuoto all'inizio e alla fine dei brani"; on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: "Pareggia il volume"; text: "Il brano che entra suona forte come quello che esce"; on <=> Mix.loudness; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: "Album senza mix"; text: "I brani dello stesso album si attaccano come sul disco"; on <=> Mix.gapless; toggled => { Nav.settings-changed(); } }

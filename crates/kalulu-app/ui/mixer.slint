@@ -43,30 +43,72 @@ component TrackLine inherits HorizontalLayout {
     }
 }
 
-// Tutto il brano in piccolo, col punto in cui cade la transizione.
+// Tutto il brano in piccolo, col punto in cui cade la transizione. In quello che suona una linea segue la
+// musica, e toccando l'onda o una delle parti qui sotto ci si va.
 component Overview inherits Rectangle {
     in property <DeckInfo> info;
     in property <bool> from-mark;
-    height: 28px;
+    in property <bool> playing;
+    property <length> tall: 28px;
+    property <bool> known: root.info.wave.length > 0;
+    pure function clock(at: float) -> string {
+        return floor(at * Player.seconds / 60) + ":" + (mod(floor(at * Player.seconds), 60) < 10 ? "0" : "") + mod(floor(at * Player.seconds), 60);
+    }
+    height: root.playing ? 64px : 36px;
     for level[i] in info.wave: Rectangle {
         property <float> at: i / info.wave.length;
         x: root.width * self.at;
-        y: (root.height - self.height) / 2;
+        y: (root.tall - self.height) / 2;
         width: max(1px, root.width / info.wave.length - 2px);
-        height: root.height * level;
+        height: root.tall * level;
         border-radius: 1px;
         background: (root.from-mark ? self.at >= info.mark : self.at <= info.mark) ? Theme.primary : Theme.on-surface-variant.with-alpha(35%);
     }
+    if root.playing && root.known: TouchArea {
+        x: 0; y: 0;
+        height: root.tall;
+        mouse-cursor: pointer;
+        clicked => { Player.seek(clamp(self.mouse-x / self.width, 0, 1)); }
+    }
     // Intro e pause sottili, strofe a metà, ritornelli e drop pieni.
     for part in info.sections: Rectangle {
-        x: root.width * part.from + 1px;
-        y: root.height + 3px;
-        width: max(2px, root.width * (part.to - part.from) - 2px);
-        height: 4px;
-        border-radius: 2px;
-        background: part.kind == 2 ? Theme.primary : Theme.on-surface-variant.with-alpha(part.kind == 1 ? 55% : 22%);
+        property <bool> here: root.playing && Player.progress >= part.from && Player.progress < part.to;
+        x: root.width * part.from;
+        y: root.tall;
+        width: max(4px, root.width * (part.to - part.from));
+        height: root.playing ? 20px : 8px;
+        property <bool> held;
+        Rectangle {
+            x: 1px;
+            y: root.playing ? 10px - self.height / 2 : 3px;
+            width: parent.width - 2px;
+            height: !root.playing ? 4px : parent.held ? 12px : parent.here ? 10px : 7px;
+            animate height { duration: Theme.quick; easing: ease-out; }
+            border-radius: self.height / 2;
+            background: part.kind == 2 ? Theme.primary : Theme.on-surface-variant.with-alpha(part.kind == 1 ? 55% : 22%);
+        }
+        if root.playing: TouchArea {
+            accessible-role: button;
+            accessible-label: "Vai a " + root.clock(part.from) + (part.kind == 2 ? ", ritornello o drop" : part.kind == 1 ? ", strofa" : ", intro o pausa");
+            accessible-action-default => { Player.seek(part.from); }
+            mouse-cursor: pointer;
+            changed pressed => { parent.held = self.pressed; }
+            clicked => { Player.seek(part.from); }
+        }
     }
-    if info.wave.length > 0: Rectangle { x: root.width * info.mark; width: 2px; border-radius: 1px; background: Theme.on-surface; }
+    if root.known: Rectangle { x: root.width * info.mark; y: 0; width: 2px; height: root.tall; border-radius: 1px; background: Theme.on-surface; }
+    if root.playing && root.known: Rectangle {
+        x: root.width * clamp(Player.progress, 0, 1) - 1.5px; y: -4px;
+        width: 3px; height: root.tall + 22px;
+        border-radius: 1.5px;
+        background: Theme.tertiary;
+        Rectangle { y: -3px; width: 9px; height: 9px; border-radius: 4.5px; background: Theme.tertiary; }
+    }
+    if root.playing: Rectangle {
+        y: root.height - 16px; height: 16px;
+        Muted { x: 0; text: root.clock(Player.progress); font-size: 12px; color: Theme.tertiary; font-weight: 700; }
+        Muted { x: parent.width - self.width; text: root.clock(1); font-size: 12px; }
+    }
 }
 
 // Perché questi due brani, in quale punto e che cosa fa il modello.
@@ -234,9 +276,9 @@ export component MixEditor inherits Panel {
             }
         }
         Rectangle {
-            height: 28px;
+            height: above.height;
             opacity: root.arrived;
-            Overview { width: 100%; info: Player.deck; from-mark: true; }
+            above := Overview { width: 100%; info: Player.deck; from-mark: true; playing: !Mixing.live && Player.songs.length > 0; }
         }
         if !Mixing.ready: Rectangle {
             opacity: root.arrived;
@@ -287,9 +329,9 @@ export component MixEditor inherits Panel {
             }
         }
         Rectangle {
-            height: 28px;
+            height: below.height;
             opacity: root.arrived;
-            Overview { width: 100%; info: Player.next-deck; }
+            below := Overview { width: 100%; info: Player.next-deck; playing: Mixing.live; }
         }
         bottom-line := Rectangle {
             height: 52px;

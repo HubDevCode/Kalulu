@@ -46,6 +46,11 @@ pub enum Repeat {
 pub struct Settings {
     /// Nessuna transizione, dissolvenza o mix da DJ.
     pub transition: kalulu_dj::Settings,
+    /// Premendo avanti il brano sfuma nel prossimo, da qualunque punto; per quanti secondi, e solo se lo si
+    /// è ascoltato almeno per tanti.
+    pub skip_fade: bool,
+    pub skip_fade_length: f64,
+    pub skip_fade_after: f64,
     /// I brani dello stesso album si attaccano senza transizione.
     pub gapless_albums: bool,
     /// `None` lascia il volume originale.
@@ -76,6 +81,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             transition: Default::default(),
+            skip_fade: true,
+            skip_fade_length: 4.0,
+            skip_fade_after: 20.0,
             gapless_albums: true,
             loudness: Some(Loudness::default()),
             autoplay: true,
@@ -1524,6 +1532,7 @@ impl Core {
 
     fn skip_next(&mut self) {
         match self.following(true) {
+            Some(index) if self.fade_to(index) => {}
             Some(index) => self.go_to(index),
             None if !self.queue.is_empty()
                 && (self.settings.autoplay
@@ -1538,6 +1547,59 @@ impl Core {
             }
             None => {}
         }
+    }
+
+    /// Sfuma subito nel prossimo, se si vuole, se è già pronto e se questo si è ascoltato abbastanza.
+    /// Il resto lo fa il motore, come in un passaggio normale: quando si sente il nuovo lo dice lui.
+    fn fade_to(&mut self, index: usize) -> bool {
+        let s = &self.settings;
+        let heard = self.listening.as_ref().map_or(0.0, |l| l.heard_ms as f64 / 1000.0);
+        let free = s.skip_fade
+            && s.transition.mode != Mode::Off
+            && self.playing
+            && self.status == Status::Playing
+            && self.room.is_none()
+            && self.shared.speaker().is_none()
+            && heard >= s.skip_fade_after;
+        let (Some(current), Some(next), true) = (&self.current, &self.next, free) else {
+            return false;
+        };
+        let (Some(playing), Some(loaded)) = (&current.loaded, &next.loaded) else {
+            return false;
+        };
+        let wanted = self.queue.get(index).is_some_and(|e| e.key == next.entry.key);
+        let left = current.duration_ms().saturating_sub(self.shared.position_ms()) as f64 / 1000.0;
+        let length = s.skip_fade_length.min(left).min(next.duration_ms() as f64 / 2000.0);
+        if !wanted
+            || length < 1.0
+            || !playing.opened.is_complete()
+            || playing.opened.is_live()
+            || loaded.opened.is_live()
+            || self.library.resume(&next.entry.song) > 0
+        {
+            return false;
+        }
+        let analysis = |slot: &Slot| self.shared.analysis(&slot.entry.song.id);
+        let settings = kalulu_dj::Settings {
+            mode: Mode::Crossfade,
+            crossfade: length,
+            loudness_match: s.transition.loudness_match && s.loudness.is_none(),
+            ..s.transition.clone()
+        };
+        let (a, b) = (analysis(current), analysis(next));
+        let transition = kalulu_dj::plan(a.as_deref(), b.as_deref(), &settings);
+        let deck = Deck {
+            key: next.deck,
+            track: loaded.track.clone(),
+        };
+        self.shared.set_transition(transition.clone());
+        self.shared.engine.set_next(Some(Next {
+            deck,
+            transition,
+            parts: None,
+            now: true,
+        }));
+        true
     }
 
     /// Posto che viene dopo quello attuale. Il brano ripetuto conta solo quando finisce da sé.
@@ -1898,6 +1960,7 @@ impl Core {
             deck,
             transition,
             parts,
+            now: false,
         }));
         if let Some((key, plan, out, incoming)) = wanted {
             self.start_split(key, after, plan, out, incoming);
@@ -2678,6 +2741,33 @@ mod tests {
         assert_eq!(s.player.next_transition().unwrap().length, 2.0);
         assert_eq!(s.started(), "b8");
         assert!(s.player.position().mix.is_some());
+    }
+
+    #[test]
+    fn avanti_sfuma_solo_dopo_un_po() {
+        let skipped = |after: f64, mode: Mode| {
+            let transition = kalulu_dj::Settings { mode, ..Default::default() };
+            let s = scene(Settings { transition, skip_fade_length: 2.0, skip_fade_after: after, ..quiet() });
+            s.player.play(songs("a60 b60"), 0, None);
+            assert_eq!(s.started(), "a60");
+            if mode == Mode::Off {
+                std::thread::sleep(Duration::from_secs(2));
+            } else {
+                while s.player.next_transition().is_none() {
+                    s.events.recv_timeout(Duration::from_secs(20)).unwrap();
+                }
+            }
+            std::thread::sleep(Duration::from_secs(1));
+            s.player.next();
+            assert_eq!(s.started(), "b60");
+            let mixing = s.player.position().mix.is_some();
+            s.wait("la coda non va avanti", |st| st.queue.current_index() == Some(1));
+            mixing
+        };
+        assert!(skipped(0.5, Mode::Crossfade), "non sfuma");
+        assert!(skipped(0.5, Mode::Dj), "col DJ non sfuma");
+        assert!(!skipped(600.0, Mode::Crossfade), "sfuma anche se si è ascoltato poco");
+        assert!(!skipped(0.5, Mode::Off), "sfuma anche senza passaggi");
     }
 
     #[test]

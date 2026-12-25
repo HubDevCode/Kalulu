@@ -896,6 +896,9 @@ impl Engine {
         });
         mix.set_preset(PRESETS.iter().position(|p| *p == transition.preset).unwrap_or(2) as i32);
         mix.set_crossfade(((transition.crossfade - 1.0) / 14.0) as f32);
+        mix.set_skip_fade(saved.player.skip_fade);
+        mix.set_skip_length(((saved.player.skip_fade_length - 1.0) / 14.0) as f32);
+        mix.set_skip_after((saved.player.skip_fade_after / 120.0) as f32);
         mix.set_skip_silence(transition.skip_silence);
         mix.set_loudness(transition.loudness_match);
         mix.set_outros(transition.mix_outros);
@@ -1035,6 +1038,9 @@ impl Engine {
             }
             transition.crossfade = 1.0 + 14.0 * f64::from(mix.get_crossfade());
             saved.player.gapless_albums = mix.get_gapless();
+            saved.player.skip_fade = mix.get_skip_fade();
+            saved.player.skip_fade_length = (1.0 + 14.0 * f64::from(mix.get_skip_length())).round();
+            saved.player.skip_fade_after = (f64::from(mix.get_skip_after()) * 24.0).round() * 5.0;
         });
         self.apply_soon(250);
         self.refresh_prefs();

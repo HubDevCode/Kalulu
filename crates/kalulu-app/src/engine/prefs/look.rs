@@ -67,8 +67,8 @@ fn mini_page(m: &Mini) -> Page {
     }
     let mut groups = vec![group("Stile", style)];
     if m.kind == 0 {
-        let mut rows = vec![Row::toggle("mini-cookie", "Copertina a forma di biscotto", "", m.cookie, |s, on| s.choices.mini.cookie = on)];
-        if m.cookie {
+        let mut rows = vec![Row::toggle("mini-cookie", "Copertina a forma di biscotto", "", m.scalloped, |s, on| s.choices.mini.scalloped = on)];
+        if m.scalloped {
             rows.push(Row::toggle("mini-spin", "Ruota la forma a biscotto quando è in riproduzione", "", m.spin, |s, on| s.choices.mini.spin = on));
         }
         rows.extend([

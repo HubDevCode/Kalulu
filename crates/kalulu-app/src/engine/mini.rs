@@ -15,7 +15,7 @@ pub(super) struct Mini {
     pub add: bool,
     pub like: bool,
     pub follow: bool,
-    pub cookie: bool,
+    pub scalloped: bool,
     pub spin: bool,
     pub ring: bool,
     pub tap_cover: bool,
@@ -39,7 +39,7 @@ impl Default for Mini {
             add: true,
             like: true,
             follow: false,
-            cookie: true,
+            scalloped: true,
             spin: true,
             ring: false,
             tap_cover: false,
@@ -82,7 +82,7 @@ pub(super) fn fill(app: &App, m: &Mini) {
     mini.set_add(m.add);
     mini.set_like(m.like);
     mini.set_follow(m.follow);
-    mini.set_cookie(m.cookie);
+    mini.set_cookie(m.scalloped);
     mini.set_spin(m.spin);
     mini.set_ring(m.ring);
     mini.set_tap_cover(m.tap_cover);

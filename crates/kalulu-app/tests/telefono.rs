@@ -1,6 +1,6 @@
 //! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
 
-use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside, Mini, MiniKind, MiniBack};
+use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside, Mini, MiniKind, MiniBack, Catalog};
 use i_slint_core::input::TouchPhase;
 use i_slint_core::lengths::LogicalPoint;
 use i_slint_core::platform::InternalEvent;
@@ -249,6 +249,123 @@ fn il_dito() {
     player.set_songs(songs);
     phone.rest(500);
 
+    // Il gesto Indietro lasciato a metà: il sistema si prende il dito, e i fogli dal basso restano dove sono.
+    nav.set_expanded(true);
+    phone.rest(600);
+    let taken = |x: f32, y: f32, to: f32, wait: u64| {
+        phone.down(x, y);
+        phone.rest(wait);
+        phone.slide(to, y + 4.0, 60);
+        phone.touch(TouchPhase::Cancelled);
+        phone.rest(600);
+    };
+    for (name, wait) in [("menu", 0), ("menu", 200), ("queue", 0), ("queue", 200), ("lyrics", 0), ("lyrics", 200)] {
+        let set = |on: bool| match name {
+            "menu" => nav.set_menu(on),
+            "queue" => nav.set_queue(on),
+            _ => nav.set_lyrics(on),
+        };
+        let open = || match name {
+            "menu" => nav.get_menu(),
+            "queue" => nav.get_queue(),
+            _ => nav.get_lyrics(),
+        };
+        set(true);
+        phone.rest(600);
+        for (x, y, to) in [(2.0, 90.0, 40.0), (2.0, 600.0, 40.0), (410.0, 90.0, 370.0), (410.0, 600.0, 370.0), (4.0, 90.0, 6.0)] {
+            taken(x, y, to, wait);
+            assert!(open() && nav.get_expanded(), "{name}: il gesto lasciato a metà a {x},{y} lo chiude");
+        }
+        set(false);
+        phone.rest(600);
+    }
+    // Toccando fuori invece si chiude ancora.
+    nav.set_menu(true);
+    phone.rest(600);
+    phone.tap(200.0, 60.0);
+    phone.rest(400);
+    assert!(!nav.get_menu() && nav.get_expanded(), "toccando fuori il menu non si chiude da solo");
+    nav.set_expanded(false);
+    phone.rest(600);
+
+    // Tre copertine in una riga stanno intere e ferme; con quattro il dito passa lo spazio dalle prime alle ultime.
+    let catalog = app.global::<Catalog>();
+    let shelves = catalog.get_shelves();
+    let quick = shelves.iter().find(|s| s.style == 2).expect("mancano le scelte rapide");
+    let fill = |count: usize| {
+        let items: Vec<_> = quick.items.iter().take(count).collect();
+        let shelf = kalulu_app::HomeShelf { style: 1, items: slint::ModelRc::new(slint::VecModel::from(items)), ..quick.clone() };
+        catalog.set_shelves(slint::ModelRc::new(slint::VecModel::from(vec![shelf])));
+    };
+    let started = Rc::new(RefCell::new(String::new()));
+    let last = started.clone();
+    player.on_start(move |item| drop(last.replace(item.song.title.to_string())));
+    let title = |i: usize| quick.items.row_data(i).unwrap().song.title.to_string();
+    let touched = |x: f32, y: f32| {
+        started.take();
+        phone.tap(x, y);
+        started.take()
+    };
+    nav.invoke_go(Page::Home);
+    fill(3);
+    phone.rest(400);
+    phone.shot("tre-copertine");
+    let y = 400.0;
+    for (x, i) in [(20.0, 0), (134.0, 0), (146.0, 1), (260.0, 1), (275.0, 2), (390.0, 2)] {
+        assert_eq!(touched(x, y), title(i), "tre copertine, a {x}");
+    }
+    let still = phone.pixels();
+    phone.down(330.0, y);
+    phone.slide(130.0, y, 120);
+    phone.up();
+    phone.rest(700);
+    assert!(same(&still, &phone.pixels(), 260, 500), "tre copertine intere si spostano");
+    fill(4);
+    phone.rest(400);
+    let start = phone.pixels();
+    phone.shot("quattro-inizio");
+    assert_eq!([touched(120.0, y), touched(240.0, y), touched(390.0, y)], [title(0), title(1), title(3)]);
+    phone.down(330.0, y);
+    phone.slide(262.0, y, 200);
+    phone.rest(200);
+    phone.shot("quattro-in-mezzo");
+    phone.slide(190.0, y, 120);
+    phone.up();
+    phone.rest(900);
+    phone.shot("quattro-fine");
+    assert_eq!([touched(25.0, y), touched(80.0, y), touched(180.0, y), touched(300.0, y)], [title(0), title(1), title(2), title(3)]);
+    phone.down(130.0, y);
+    phone.slide(270.0, y, 200);
+    phone.up();
+    phone.rest(900);
+    assert!(same(&start, &phone.pixels(), 260, 500), "tornando indietro la prima non è di nuovo grande");
+    catalog.set_shelves(shelves);
+    phone.rest(300);
+
+    // Nel DJ i tre passaggi stanno in una riga; toccando una parte del brano ci si va, e così l'onda.
+    nav.invoke_go(Page::Dj);
+    phone.rest(400);
+    phone.shot("dj");
+    let sought = Rc::new(std::cell::Cell::new(-1.0));
+    let at = sought.clone();
+    player.on_seek(move |to| at.set(to));
+    let parts: Vec<_> = player.get_deck().sections.iter().collect();
+    let last = parts.last().expect("il brano d'esempio non ha parti").clone();
+    let (left, wide) = (32.0, 412.0 - 64.0);
+    let row = (300..520).step_by(4).find(|y| {
+        sought.set(-1.0);
+        phone.tap(left + wide * (last.from + last.to) / 2.0, *y as f32);
+        (sought.get() - last.from).abs() < 0.001
+    });
+    let row = row.expect("toccando una parte non ci si va") as f32;
+    phone.tap(left + wide * 0.4, row - 20.0);
+    assert!((sought.get() - 0.4).abs() < 0.02, "toccando l'onda si va a {}", sought.get());
+    player.set_progress(0.62);
+    phone.rest(200);
+    phone.shot("dj-toccato");
+    nav.invoke_go(Page::Home);
+    phone.rest(200);
+
     // I tre tipi di Meld, coi loro sfondi e tutti i tasti.
     let mini = app.global::<Mini>();
     mini.set_can_follow(true);
@@ -271,6 +388,12 @@ fn il_dito() {
     mini.set_back(MiniBack::Themed);
     mini.set_kind(MiniKind::Modern);
     phone.rest(200);
+    let weak = app.as_weak();
+    player.on_toggle(move || {
+        let app = weak.unwrap();
+        let player = app.global::<Player>();
+        player.set_playing(!player.get_playing());
+    });
     let was = player.get_playing();
     phone.tap(46.0, 788.0);
     assert!(player.get_playing() != was && !nav.get_expanded(), "la copertina non mette in pausa");

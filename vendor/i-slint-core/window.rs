@@ -1341,6 +1341,11 @@ impl WindowInner {
     ) -> Option<MouseDispatchResult> {
         let events =
             self.touch_state.borrow_mut().process(id, position, phase, event_time, history);
+        if phase == TouchPhase::Cancelled {
+            let mut state = self.mouse_input_state.take();
+            state.forget_delayed();
+            self.mouse_input_state.set(state);
+        }
         let mut aggregate: Option<MouseDispatchResult> = None;
         for event in events.into_iter() {
             if let Some(r) = self.process_mouse_input(event) {

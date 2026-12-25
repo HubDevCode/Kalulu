@@ -63,7 +63,8 @@ export component Puller inherits SwipeGestureHandler {
         }
     }
     swiped => { root.drop(); }
-    cancelled => { root.speed = 0; root.drop(); }
+    // Il dito lo ha preso il sistema, per il gesto Indietro: tutto torna dov'era.
+    cancelled => { root.speed = 0; root.by-x = 0px; root.by-y = 0px; root.drop(); }
 }
 
 // Una riga che scorre di lato e si ferma sempre su un elemento. Segue il dito uno a uno; quando lo si lascia

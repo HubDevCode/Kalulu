@@ -38,20 +38,23 @@ export component SectionTitle inherits HorizontalLayout {
 
 // Il carosello di Material 3: le prime schede sono grandi, poi una media e una piccola che spunta. Scorrendo
 // ognuna cresce o si stringe attorno alla sua immagine, che resta ferma, e alla fine comandano le ultime.
+// Se ci stanno tutte restano intere e ferme; se in riga ci sono già tutte ma strette, il dito passa lo spazio
+// dalle prime alle ultime.
 export component Carousel inherits Rectangle {
     in property <[Item]> items;
     // La scheda grande che si vorrebbe; quella vera riempie la riga.
     in property <length> want: Look.compact ? 128px : 164px;
     property <length> gap: 5px;
     property <int> count: root.items.length;
-    property <bool> fits: root.count * (root.want + root.gap) <= root.width;
     property <length> small: clamp(root.want / 3, 40px, 56px);
     // Quante grandi: larghezza = n grandi + (grande + piccola) / 2 + piccola + spazi.
     property <int> large: max(1, round((root.width - 1.5 * root.small - 2 * root.gap) / (root.want + root.gap) - 0.5));
-    property <length> side: root.fits ? root.want : (root.width - 1.5 * root.small - (root.large + 1) * root.gap) / (root.large + 0.5);
+    property <bool> fits: root.count <= max(3, root.large + 1) || root.count * (root.want + root.gap) - root.gap <= root.width;
+    property <bool> pinned: !root.fits && root.count == root.large + 2;
+    property <length> side: root.fits ? clamp((root.width + root.gap) / max(1, root.count) - root.gap, 0px, root.want) : (root.width - 1.5 * root.small - (root.large + 1) * root.gap) / (root.large + 0.5);
     property <length> medium: (root.side + root.small) / 2;
     property <length> step: root.side + root.gap;
-    property <float> end: root.fits ? 0 : max(0, root.count - root.large - 2);
+    property <float> end: root.fits ? 0 : max(1, root.count - root.large - 2);
     property <float> at: root.step > 0px ? clamp(glide.pos, 0, root.end) : 0;
     // Nell'ultimo passo si gira dalla parte delle ultime.
     property <float> turned: root.end <= 0 ? 0 : clamp(root.at - root.end + 1, 0, 1);
@@ -73,7 +76,7 @@ export component Carousel inherits Rectangle {
         step: max(1px, root.step);
         end: root.end;
         for item[i] in root.items: Rectangle {
-            property <float> k: i - root.at;
+            property <float> k: root.pinned ? i : i - root.at;
             property <length> place: root.spot(self.k);
             property <length> wide: max(0px, root.spot(self.k + 1) - self.place - root.gap);
             property <bool> current: item.kind == Kind.song && item.song.id == Player.song.id;

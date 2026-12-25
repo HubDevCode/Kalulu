@@ -127,6 +127,7 @@ pub fn fill(app: &App) {
     catalog.set_portrait(large.clone());
     catalog.set_portrait_veil(large);
     catalog.set_portrait_haze(picture(SONGS[1].2, SONGS[1].3, 48));
+    app.global::<Player>().set_haze_odd(picture(SONGS[0].2, SONGS[0].3, 48));
     let weak = app.as_weak();
     player.on_play(move |at| {
         let Some(app) = weak.upgrade() else { return };
