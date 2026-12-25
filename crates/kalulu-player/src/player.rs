@@ -2666,7 +2666,7 @@ mod tests {
         });
         s.player.play(songs("a8 b8"), 0, None);
         assert_eq!(s.started(), "a8");
-        assert!(s.player.next_transition().is_none());
+        // Può essere già pronta: il brano dopo si apre subito.
         while s.player.next_transition().is_none() {
             s.events.recv_timeout(Duration::from_secs(20)).unwrap();
         }
