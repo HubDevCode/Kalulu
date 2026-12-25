@@ -207,7 +207,7 @@ fn il_mouse() {
     mouse.rest(2600);
     assert!(player.get_canvas_bare(), "i comandi restano davanti al Canvas");
     mouse.shot("canvas-solo");
-    mouse.to(760.0, 830.0);
+    mouse.to(760.0, 890.0);
     assert!(!player.get_canvas_bare(), "il mouse non riporta i comandi");
     nav.set_alone(false);
     mouse.rest(5400);
