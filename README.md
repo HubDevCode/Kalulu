@@ -30,7 +30,7 @@ Every file is in the [latest release](https://github.com/HubDevCode/Kalulu/relea
 
 | System | File | Notes |
 |---|---|---|
-| **Linux** | `Kalulu-<version>-linux-x86_64.AppImage` | Ubuntu 24.04, Debian 13, Fedora 39 or newer, with PipeWire |
+| **Linux** | `Kalulu-<version>-linux-x86_64.AppImage` | Ubuntu 24.04, Debian 13, Fedora 39 or newer, with PipeWire. [Gentoo](#gentoo) needs a few packages |
 | **Windows** | `Kalulu-<version>-windows-x64-setup.exe` | 64-bit Windows 10 and 11, no administrator needed |
 | **Android** | `Kalulu-<version>-android-universal.apk` | Android 8 or newer, works on all of them |
 | Android, smaller | `…-android-arm64-v8a.apk` | Almost every phone |
@@ -49,6 +49,27 @@ chmod +x Kalulu-*-linux-x86_64.AppImage
 The first time you open it, choose **Install Kalulu**: it moves itself to `~/Applications/Kalulu.AppImage` and shows up in your list of applications, so you can empty your downloads. If you'd rather leave it where it is, it works all the same. To remove it: Settings → App update → Uninstall Kalulu; your settings and music stay.
 
 Signing in to your accounts inside the app needs WebKitGTK (`webkit2gtk-4.1`), which many distributions already have.
+
+<a id="gentoo"></a>**Gentoo.** The AppImage opens on an up-to-date glibc system (2.38 or newer, not musl). A desktop usually has most of what it needs; these are the packages most often missing:
+
+```sh
+emerge --ask media-video/pipewire sys-fs/fuse:3 net-libs/webkit-gtk:4.1
+```
+
+| Package | What for | Without it |
+|---|---|---|
+| `media-video/pipewire` | Sound | Doesn't start |
+| `media-libs/fontconfig` | Fonts | Doesn't start |
+| `media-libs/mesa` or the NVIDIA driver, `x11-libs/libxkbcommon` | The window | Doesn't start |
+| `x11-libs/libXcursor`, `x11-libs/libXi` | The window on X11 | Doesn't start on X11 |
+| `sys-fs/fuse:3` | Opening the AppImage | Starts only with the command below |
+| `net-libs/webkit-gtk:4.1` | Signing in inside the app | Everything else works |
+
+PipeWire also has to be running, or you won't hear anything: on OpenRC, `gentoo-pipewire-launcher` starts it. Without FUSE, open Kalulu like this:
+
+```sh
+APPIMAGE_EXTRACT_AND_RUN=1 ./Kalulu-*-linux-x86_64.AppImage
+```
 
 **Windows.** Open the installer. The program isn't signed, so SmartScreen may warn you: choose “More info”, then “Run anyway”. It needs WebView2, already there on Windows 11 and on almost every Windows 10.
 
