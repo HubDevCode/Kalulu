@@ -362,7 +362,8 @@ component Lines inherits HorizontalLayout {
     spacing: 4px;
     IconButton { label: "Riga prima"; enabled: Lyrics.from > 0; icon: @image-url("../assets/icons/up.svg"); clicked => { Lyrics.from -= 1; Poster.changed(); } }
     IconButton { label: "Riga dopo"; enabled: Lyrics.from + Lyrics.count < Lyrics.verses.length; icon: @image-url("../assets/icons/down.svg"); clicked => { Lyrics.from += 1; Poster.changed(); } }
-    Title { text: Lyrics.count == 1 ? "1 riga" : Lyrics.count + " righe"; horizontal-alignment: center; horizontal-stretch: 1; }
+    if Look.square: Rectangle { horizontal-stretch: 1; }
+    if !Look.square: Title { text: Lyrics.count == 1 ? "1 riga" : Lyrics.count + " righe"; horizontal-alignment: center; horizontal-stretch: 1; }
     IconButton { label: "Meno righe"; enabled: Lyrics.count > 1; icon: @image-url("../assets/icons/remove.svg"); clicked => { Lyrics.count -= 1; Poster.changed(); } }
     IconButton { label: "Più righe"; enabled: Lyrics.count < 10; icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.count += 1; Poster.changed(); } }
 }
@@ -373,7 +374,7 @@ component Stage inherits VerticalLayout {
     spacing: 12px;
     if Poster.has-video && !Poster.fixed: HorizontalLayout {
         alignment: center;
-        ButtonGroup { options: ["Immagine", "Video"]; selected: Poster.moving ? 1 : 0; picked(i) => { Poster.moving = i == 1; Poster.sending = false; Poster.group = 0; Poster.changed(); } }
+        ButtonGroup { options: [Look.square ? "Foto" : "Immagine", "Video"]; selected: Poster.moving ? 1 : 0; picked(i) => { Poster.moving = i == 1; Poster.sending = false; Poster.group = 0; Poster.changed(); } }
     }
     HorizontalLayout {
         alignment: center;
@@ -452,10 +453,20 @@ export component ShareCard inherits VerticalLayout {
     property <length> tabs: Poster.has-video && !Poster.fixed ? 52px : 0px;
     // Le scelte sono sempre alte uguali, così il riquadro non balla cambiando gruppo.
     // Sul telefono l'anteprima resta ferma in alto e sotto scorrono le scelte; sul computer stanno di fianco.
-    if Look.compact || Poster.fixed: Stage { high: clamp(root.room * 40%, 160px, 420px); }
-    if Look.compact || Poster.fixed: Actions { }
+    // Schermo quadrato: l'anteprima di fianco alle scelte, sotto i tasti.
+    if Look.square && !Poster.fixed: HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout { width: 38%; alignment: center; Stage { high: root.room - 56px - root.tabs; } }
+        Rectangle {
+            height: root.room - 56px;
+            Options { y: 0; width: 100%; height: self.preferred-height; words: root.words; high: parent.height; }
+        }
+    }
+    if Look.square && !Poster.fixed: Actions { }
+    if (Look.compact && !Look.square) || Poster.fixed: Stage { high: clamp(root.room * 40%, 160px, 420px); }
+    if (Look.compact && !Look.square) || Poster.fixed: Actions { }
     if Poster.fixed: Options { high: root.room - clamp(root.room * 40%, 160px, 420px) - 68px; }
-    if Look.compact && !Poster.fixed: Rectangle {
+    if Look.compact && !Look.square && !Poster.fixed: Rectangle {
         height: root.room - clamp(root.room * 40%, 160px, 420px) - root.tabs - 68px;
         Options { y: 0; width: 100%; height: self.preferred-height; words: root.words; high: parent.height; }
     }

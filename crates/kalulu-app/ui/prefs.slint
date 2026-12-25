@@ -503,15 +503,15 @@ export component PrefsOverlay inherits Rectangle {
             x: root.both ? 340px : 0px; y: 0;
             width: parent.width - self.x; height: 100%;
             HorizontalLayout {
-                x: 0; y: 0; height: 80px;
+                x: 0; y: 0; height: Look.square ? 52px : 80px;
                 padding-left: 16px; padding-right: 16px;
                 spacing: 8px;
                 if root.inner || Look.compact: VerticalLayout { alignment: center; IconButton { label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { if root.inner { Prefs.back(); } else { Prefs.close(); } } } }
                 Rectangle {
                     horizontal-stretch: 1;
                     clip: root.moving;
-                    if root.moving: Label { x: -Prefs.way * (1 - root.rest) * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.old-listing ? "Impostazioni" : Prefs.old-title; font-size: 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(root.rest * 2 - 1, 0, 1)); }
-                    Label { x: Prefs.way * root.rest * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.listing ? (root.searching ? "Risultati" : "Impostazioni") : Prefs.title; font-size: 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(1 - root.rest * 2, 0, 1)); }
+                    if root.moving: Label { x: -Prefs.way * (1 - root.rest) * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.old-listing ? "Impostazioni" : Prefs.old-title; font-size: Look.square ? 22px : 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(root.rest * 2 - 1, 0, 1)); }
+                    Label { x: Prefs.way * root.rest * 60px; width: parent.width; height: 100%; vertical-alignment: center; text: root.listing ? (root.searching ? "Risultati" : "Impostazioni") : Prefs.title; font-size: Look.square ? 22px : 28px; font-weight: 600; color: Theme.on-surface.with-alpha(clamp(1 - root.rest * 2, 0, 1)); }
                 }
                 if !Look.compact: VerticalLayout { alignment: center; IconButton { label: "Chiudi"; filled: true; icon: @image-url("../assets/icons/close.svg"); clicked => { Prefs.close(); } } }
             }

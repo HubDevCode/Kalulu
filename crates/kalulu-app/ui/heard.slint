@@ -136,7 +136,7 @@ export component MatchHistory inherits Rectangle {
     TouchArea { }
     init => { Match.load(); }
     ScrollView {
-        y: 64px + Look.over; height: root.height - self.y;
+        y: Look.head + Look.over; height: root.height - self.y;
         content-width: self.visible-width;
         VerticalLayout {
             x: (parent.width - self.width) / 2;
@@ -168,6 +168,6 @@ export component MatchHistory inherits Rectangle {
             }
         }
     }
-    IconButton { x: 10px; y: 12px + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Match.past = false; } }
-    Heading { x: 60px; y: Look.over; height: 64px; text: "Brani riconosciuti"; }
+    IconButton { x: 10px; y: Look.nudge + Look.over; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { Match.past = false; } }
+    Heading { x: 60px; y: Look.over; height: Look.head; text: "Brani riconosciuti"; }
 }

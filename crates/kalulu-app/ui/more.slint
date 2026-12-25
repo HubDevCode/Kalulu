@@ -66,7 +66,7 @@ export component QueueList inherits ListView {
 export component QueuePage inherits Rectangle {
     VerticalLayout {
         padding: Look.compact ? 12px : 28px;
-        padding-top: (Look.compact ? 12px : 28px) + Look.over;
+        padding-top: (Look.square ? 4px : Look.compact ? 12px : 28px) + Look.over;
         padding-bottom: 0px;
         spacing: 16px;
         HorizontalLayout {
@@ -83,13 +83,14 @@ export component DownloadsPage inherits ScrollView {
     content-width: self.visible-width;
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
-        padding-top: Look.compact ? 12px + Look.over : 28px;
+        padding-top: Look.compact ? (Look.square ? 4px : 12px) + Look.over : 28px;
         padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 16px;
         alignment: start;
         HorizontalLayout {
             PageTitle { title: "Scaricati"; note: Lists.ready.length + (Lists.ready.length == 1 ? " brano" : " brani") + " · " + Lists.space; }
-            if Lists.loading.length > 0: VerticalLayout { alignment: center; Button { text: Lists.paused ? "Riprendi" : "Metti in pausa"; tonal: true; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
+            if Lists.loading.length > 0 && Look.square: VerticalLayout { alignment: center; IconButton { filled: true; label: Lists.paused ? "Riprendi" : "Metti in pausa"; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
+            if Lists.loading.length > 0 && !Look.square: VerticalLayout { alignment: center; Button { text: Lists.paused ? "Riprendi" : "Metti in pausa"; tonal: true; icon: Lists.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg"); clicked => { Lists.pause(); } } }
         }
         if Lists.loading.length > 0: Panel {
             VerticalLayout {
@@ -244,13 +245,13 @@ export component StatsPage inherits ScrollView {
     init => { Stats.load(); }
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
-        padding-top: Look.compact ? 12px + Look.over : 28px;
+        padding-top: Look.compact ? (Look.square ? 4px : 12px) + Look.over : 28px;
         padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 20px;
         alignment: start;
         PageTitle { title: "I tuoi ascolti"; }
         RecapCard { }
-        ButtonGroup { options: Look.compact ? ["7 giorni", "Mese", "Anno", "Tutto"] : ["Ultimi 7 giorni", "Ultimo mese", "Ultimo anno", "Da sempre"]; selected <=> Stats.period; chosen => { Stats.load(); } }
+        ButtonGroup { options: Look.square ? ["7 g", "Mese", "Anno", "Tutto"] : Look.compact ? ["7 giorni", "Mese", "Anno", "Tutto"] : ["Ultimi 7 giorni", "Ultimo mese", "Ultimo anno", "Da sempre"]; selected <=> Stats.period; chosen => { Stats.load(); } }
         if Stats.can-lastfm: HorizontalLayout {
             spacing: 12px;
             Muted { horizontal-stretch: 1; vertical-alignment: center; text: Stats.loading ? "Leggo da Last.fm…" : "Conta anche gli ascolti di Last.fm"; }

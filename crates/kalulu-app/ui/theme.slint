@@ -165,6 +165,13 @@ export enum CoverStyle { rounded, vinyl }
 export global Look {
     // Finestra stretta, da telefono.
     in-out property <bool> compact;
+    // Schermo piccolo e quasi quadrato, di solito con la tastiera vera sotto: poca altezza, quindi le voci
+    // stanno in colonna a sinistra e testate, schede e player si accorciano.
+    in-out property <bool> square;
+    // La colonna delle voci, la testata delle pagine e dove ci sta il tasto dentro.
+    out property <length> rail: root.square ? 56px : 0px;
+    out property <length> head: root.square ? 48px : 64px;
+    out property <length> nudge: (root.head - 40px) / 2;
     // L'app per Android, e come chiamare l'apparecchio su cui gira.
     in property <bool> phone;
     // L'icona scelta, per la finestra.

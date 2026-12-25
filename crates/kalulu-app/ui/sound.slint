@@ -450,7 +450,7 @@ export component EqualizerPage inherits ScrollView {
     content-width: self.visible-width;
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
-        padding-top: Look.compact ? 12px + Look.over : 28px;
+        padding-top: Look.compact ? (Look.square ? 4px : 12px) + Look.over : 28px;
         padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 20px;
         alignment: start;

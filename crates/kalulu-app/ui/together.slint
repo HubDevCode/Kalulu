@@ -458,7 +458,7 @@ export component TogetherPage inherits ScrollView {
     content-width: self.visible-width;
     VerticalLayout {
         padding: root.edge;
-        padding-top: Look.compact ? 12px + Look.over : 20px;
+        padding-top: Look.compact ? (Look.square ? 4px : 12px) + Look.over : 20px;
         padding-bottom: root.edge + Look.under;
         spacing: 16px;
         alignment: start;

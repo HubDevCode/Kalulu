@@ -194,24 +194,39 @@ fn il_mouse() {
     assert!(flat != mouse.draw(), "la copertina non si inclina");
     look.set_cover_live(false);
 
-    // Il Canvas: fermi cinque secondi resta solo lui, e il mouse riporta i comandi. Col testo aperto no.
+    // Fermi tre secondi, tasti e icone svaniscono e il resto scende al loro posto; il mouse li riporta.
+    player.set_playing(true);
+    mouse.to(700.0, 850.0);
+    mouse.rest(2000);
+    mouse.to(720.0, 860.0);
+    mouse.rest(2000);
+    assert!(!nav.get_resting(), "il conto non riparte");
+    mouse.rest(1800);
+    assert!(nav.get_resting(), "i tasti restano");
+    mouse.rest(300);
+    mouse.shot("player-scende");
+    mouse.rest(900);
+    mouse.shot("player-fermo");
+    mouse.to(760.0, 830.0);
+    mouse.rest(50);
+    assert!(!nav.get_resting(), "il mouse non riporta i tasti");
+    // Un clic senza muoversi li riporta soltanto, anche se sotto c'è un tasto; in pausa restano.
     let mut pixels = slint::SharedPixelBuffer::<Rgb8Pixel>::new(360, 640);
     pixels.make_mut_slice().fill(Rgb8Pixel { r: 40, g: 80, b: 160 });
     player.set_canvas(slint::Image::from_rgb8(pixels.clone()));
-    player.set_playing(true);
-    mouse.to(700.0, 850.0);
-    mouse.rest(3000);
-    mouse.to(720.0, 860.0);
-    mouse.rest(3000);
-    assert!(!player.get_canvas_bare(), "il conto non riparte");
-    mouse.rest(2600);
-    assert!(player.get_canvas_bare(), "i comandi restano davanti al Canvas");
-    mouse.shot("canvas-solo");
-    mouse.to(760.0, 890.0);
-    assert!(!player.get_canvas_bare(), "il mouse non riporta i comandi");
     nav.set_alone(false);
-    mouse.rest(5400);
-    assert!(!player.get_canvas_bare(), "si nascondono anche col testo aperto");
+    mouse.to(30.0, 30.0);
+    mouse.rest(3900);
+    assert!(nav.get_resting(), "col testo aperto i tasti restano");
+    mouse.shot("player-fermo-canvas");
+    mouse.click(30.0, 30.0);
+    assert!(nav.get_expanded() && !nav.get_resting(), "il clic ha premuto un tasto che non si vedeva");
+    mouse.rest(3900);
+    player.set_playing(false);
+    mouse.rest(50);
+    assert!(!nav.get_resting(), "in pausa i tasti non tornano");
+    player.set_playing(true);
+    nav.set_alone(true);
     player.set_canvas(Default::default());
 
     // Il videoclip a tutto schermo: fermi spariscono, muovendo il mouse tornano, due clic e si esce.

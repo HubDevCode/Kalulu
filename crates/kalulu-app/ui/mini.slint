@@ -1,5 +1,5 @@
 // Il mini player di Meld: Espressivo, Moderno e Vintage, con i loro sfondi, i tasti a scelta e le misure.
-import { Clock, Theme, Song, Wave, Kind } from "theme.slint";
+import { Clock, Look, Theme, Song, Wave, Kind } from "theme.slint";
 import { Player, Mixing, Nav, Dialog } from "state.slint";
 import { Icon, Label } from "widgets.slint";
 import { Marquee } from "touches.slint";
@@ -51,9 +51,9 @@ export global Mini {
 
     out property <bool> expressive: root.kind == MiniKind.expressive;
     out property <bool> flat: root.expressive || root.back == MiniBack.themed || (Player.song.cover.width == 0 && root.back != MiniBack.black);
-    out property <length> height: root.kind == MiniKind.modern ? 66px : 64px;
-    out property <length> side: root.kind == MiniKind.vintage ? 0px : 12px;
-    out property <length> gap: root.kind == MiniKind.vintage ? 0px : 6px;
+    out property <length> height: Look.square ? 54px : root.kind == MiniKind.modern ? 66px : 64px;
+    out property <length> side: root.kind == MiniKind.vintage ? 0px : Look.square ? 6px : 12px;
+    out property <length> gap: root.kind == MiniKind.vintage ? 0px : Look.square ? 4px : 6px;
     out property <length> round: root.kind == MiniKind.vintage ? 16px : root.height / 2;
     out property <color> fill: root.expressive ? Theme.primary-container : root.flat ? Theme.container : black;
     out property <color> ink: root.expressive ? Theme.on-primary-container : root.flat ? Theme.on-surface : white;
@@ -206,7 +206,8 @@ component Expressive inherits HorizontalLayout {
         keys := HorizontalLayout {
             width: self.preferred-width;
             spacing: 8px;
-            if Mini.key-previous && !root.beside: SmallKey { label: "Indietro"; enabled: Mini.can-previous; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } }
+            // Dove lo spazio è poco resta il titolo: indietro si va trascinando.
+            if Mini.key-previous && !root.beside && !Look.square: SmallKey { label: "Indietro"; enabled: Mini.can-previous; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } }
             if Mini.key-play && !root.beside: SmallKey { label: Mini.play-label(); strong: true; icon: Mini.play-icon(); clicked => { Mini.press-play(); } }
             if Mini.key-next && !root.beside: SmallKey { label: "Avanti"; enabled: Mini.can-next; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } }
             if Mini.key-add: SmallKey { label: "Aggiungi alla playlist"; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Mini.add-song(); } }

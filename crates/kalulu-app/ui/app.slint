@@ -7,7 +7,7 @@ import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
 import { Library, LibraryPage } from "library.slint";
 import { SearchPage, CollectionPage } from "pages.slint";
-import { Bars, MobileBars, MobilePlayer, MobileMenu, Drawer, SungLine } from "mobile.slint";
+import { Rail, Bars, MobileBars, MobilePlayer, MobileMenu, Drawer, SungLine } from "mobile.slint";
 import { Rise, Puller } from "pull.slint";
 import { Mini, MiniKind, MiniBody } from "mini.slint";
 import { MixEditor } from "mixer.slint";
@@ -63,7 +63,7 @@ component DjPage inherits ScrollView {
     content-width: self.visible-width;
     VerticalLayout {
         padding: Look.compact ? 16px : 28px;
-        padding-top: Look.compact ? 12px + Look.over : 28px;
+        padding-top: Look.compact ? (Look.square ? 4px : 12px) + Look.over : 28px;
         padding-bottom: (Look.compact ? 16px : 28px) + Look.under;
         spacing: 20px;
         alignment: start;
@@ -304,36 +304,51 @@ component FullPlayer inherits Rectangle {
     callback close;
     callback open-dj;
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
-    property <bool> split: !Nav.alone && !root.bare;
+    // Tra un brano e l'altro il Canvas nuovo non c'è ancora: vale la forma di quello prima, e niente balla.
+    property <int> shape: Player.canvas.width == 0 ? 0 : Player.canvas-tall ? 1 : 2;
+    property <bool> slim;
+    init => { root.slim = root.shape == 1; Nav.resting = false; }
+    changed shape => { if root.shape != 0 { root.slim = root.shape == 1; } }
+    // Il solo Canvas a tutto sfondo lascia libero il centro: il testo ci va davanti e il player resta in mezzo,
+    // come quando il testo è chiuso. Quello stretto invece fa da copertina, col testo di fianco.
+    property <bool> stacked: Player.canvas-alone && !root.slim && !Nav.alone && !Nav.queue && !root.bare;
+    property <bool> split: !Nav.alone && !root.bare && !root.stacked;
     // Senza Canvas la copertina è piccola come nel concept; col Canvas prende il posto che c'è.
     property <bool> sung: Nav.alone && !root.bare && Look.line-shown && Lyrics.synced;
     property <length> room: max(120px, root.height - (root.sung ? 80px : 0px) - (root.bare ? 450px : left.width < 410px ? 560px : left.width < 600px ? 510px : 470px));
     property <length> stage: Player.canvas-alone ? root.room : Player.canvas-on ? min(root.room, left.width * 84%) : min(root.room, root.height * (Look.cover == CoverStyle.vinyl ? 32% : 36%), left.width * 60%);
     Backdrop { width: 100%; height: 100%; visible: !film.covers; }
-    // Fermi davanti al solo Canvas, i comandi se ne vanno come sul telefono; muovendo il mouse tornano.
-    property <bool> by-itself;
-    property <bool> quiet: Player.canvas-on && Player.playing && !root.split && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open;
+    // Fermi per tre secondi mentre suona, tasti e icone svaniscono: restano Canvas, copertina, titolo, testo e
+    // barra, che scendono nel posto lasciato libero. Muovendo il mouse torna tutto; il testo di fianco sta fermo.
+    property <bool> quiet: Player.playing && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open && !Cinema.open;
+    changed quiet => { if !root.quiet { Nav.resting = false; } }
+    property <float> keys: Nav.resting ? 0 : 1;
+    animate keys { duration: Nav.resting ? 600ms : 180ms; easing: ease-out; }
+    property <float> sunk: Nav.resting ? 1 : 0;
+    animate sunk { duration: Nav.resting ? 700ms : 400ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     property <length> last-x;
     property <length> last-y;
     function stir(x: length, y: length) {
-        // Il mouse fermo sopra a qualcosa che cambia non conta.
+        // Un tremolio non conta.
         if abs((x - root.last-x) / 1px) + abs((y - root.last-y) / 1px) > 3 {
             root.last-x = x;
             root.last-y = y;
-            if root.by-itself { root.by-itself = false; root.woke = true; Player.canvas-bare = false; }
+            Nav.resting = false;
             idle.restart();
         }
     }
-    // Il tocco che ha appena riportato i comandi non li richiude.
-    property <bool> woke;
-    Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
-    idle := Timer { interval: 5s; running: root.quiet && !Player.canvas-bare; triggered => { root.by-itself = true; Player.canvas-bare = true; } }
-    film := CanvasBack { width: 100%; height: 100%; busy: root.split; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
-    TouchArea { mouse-cursor: root.by-itself ? none : default; pointer-event(e) => { if e.kind == PointerEventKind.move { root.stir(self.mouse-x, self.mouse-y); } } }
+    idle := Timer { interval: 3s; running: root.quiet && !Nav.resting; triggered => { Nav.resting = true; } }
+    film := CanvasBack { width: 100%; height: 100%; busy: root.split; veiled: root.stacked; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
+    // Sta attorno a tutto il resto: sa dov'è il mouse anche quando è sopra a un tasto o al testo.
+    TouchArea {
+    width: 100%; height: 100%;
+    changed mouse-x => { root.stir(self.mouse-x, self.mouse-y); }
+    changed mouse-y => { root.stir(self.mouse-x, self.mouse-y); }
     VerticalLayout {
         padding: 20px;
         spacing: 12px;
         HorizontalLayout {
+            opacity: root.keys;
             spacing: 8px;
             IconButton { filled: true; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } }
             Rectangle { horizontal-stretch: 1; }
@@ -352,7 +367,9 @@ component FullPlayer inherits Rectangle {
                 spacing: 16px;
                 Rectangle { vertical-stretch: 2; }
                 if root.sung && Look.line-above: SungLine { }
-                slide := CoverSlide { height: root.stage; stirred(x, y) => { root.stir(x, y); } tapped => { root.by-itself = false; if root.woke { root.woke = false; } else if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } } }
+                slide := CoverSlide { height: root.stage; tapped => { if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } }
+                    if root.stacked: LyricsView { width: 100%; height: 100%; }
+                }
                 Rectangle { vertical-stretch: 1; }
                 if root.sung && !Look.line-above: SungLine { }
                 if root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: Label { text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
@@ -368,16 +385,26 @@ component FullPlayer inherits Rectangle {
                     }
                 }
                 Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
-                Transport { size: 72px; playing: root.playing; skip(n) => { root.skip(n); } }
-                if !root.bare: PlayerKeys {
-                    narrow: left.width < 600px;
-                    tight: left.width < 410px;
-                    liked: root.liked;
-                    song: root.song;
-                    open-dj => { root.open-dj(); }
-                    tools(x, y) => { root.tools-x = x; root.tools-y = y; Nav.text-tools = true; }
+                Rectangle {
+                    height: below.preferred-height * (1 - root.sunk);
+                    opacity: root.keys;
+                    clip: root.sunk > 0;
+                    below := VerticalLayout {
+                        y: 0;
+                        height: self.preferred-height;
+                        spacing: 16px;
+                        Transport { size: 72px; playing: root.playing; skip(n) => { root.skip(n); } }
+                        if !root.bare: PlayerKeys {
+                            narrow: left.width < 600px;
+                            tight: left.width < 410px;
+                            liked: root.liked;
+                            song: root.song;
+                            open-dj => { root.open-dj(); }
+                            tools(x, y) => { root.tools-x = x; root.tools-y = y; Nav.text-tools = true; }
+                        }
+                    }
                 }
-                Rectangle { vertical-stretch: 2; }
+                Rectangle { vertical-stretch: 2 - 1.5 * root.sunk; }
             }
             if !root.split: Rectangle { horizontal-stretch: 1; }
             if root.split: Rectangle {
@@ -389,6 +416,9 @@ component FullPlayer inherits Rectangle {
                 }
             }
         }
+    }
+    // Un clic con i tasti spariti li riporta e basta: non ne preme uno che non si vede.
+    if Nav.resting: TouchArea { mouse-cursor: none; clicked => { Nav.resting = false; } }
     }
     // I comandi del testo, sopra alla loro icona.
     property <length> tools-x;
@@ -455,6 +485,9 @@ export component App inherits Window {
     // Sotto questa larghezza l'app diventa quella del telefono.
     property <bool> compact: root.width < 700px || Look.bottom-bar || (Look.phone && root.height < 500px);
     changed compact => { Look.compact = root.compact; }
+    // Largo e alto quasi uguali, e poco: Titan, Q25, Passport, o mezzo schermo di un telefono normale.
+    property <bool> square: root.compact && root.width < 620px && root.height < root.width * 1.4 && root.height > root.width * 0.72;
+    changed square => { Look.square = root.square; }
     // Le barre del telefono e la tastiera, quando c'è.
     property <length> edge-top: root.safe-area-insets.top;
     // Nascosta la barra di sistema, la pagina non deve saltare in su.
@@ -475,7 +508,7 @@ export component App inherits Window {
     property <length> way: max(1px, root.height - Bars.all);
     property <float> rise: Rise.pulling ? Rise.at : Nav.expanded ? 1 : 0;
     animate rise { duration: Rise.pulling ? 0ms : 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
-    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.over = root.compact ? root.edge-top : 0px; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
+    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.square = root.square; Look.over = root.compact ? root.edge-top : 0px; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
@@ -553,16 +586,16 @@ export component App inherits Window {
     if !root.compact: Sidebar { visible: !root.covered; x: 0; y: 8px; height: root.height - 104px; }
     pane := Rectangle {
         visible: !root.covered;
-        x: root.compact ? Look.left : 264px;
+        x: root.compact ? Look.left + Look.rail : 264px;
         y: 0;
         width: root.width - self.x - (root.compact ? Look.right : root.side-panel ? 352px : 8px);
         height: root.height - self.y - (root.compact ? 0px : 96px);
         border-radius: root.compact ? 0px : Theme.large;
         clip: true;
         background: Theme.surface;
-        if Nav.page == Page.home: Refresher { at-top: home.at-top; top: 64px + Look.over; home := HomePage { width: 100%; height: 100%; } }
+        if Nav.page == Page.home: Refresher { at-top: home.at-top; top: (Look.square ? 0px : 64px) + Look.over; home := HomePage { width: 100%; height: 100%; } }
         if Nav.page == Page.search: SearchPage { width: 100%; height: 100%; }
-        if Nav.page == Page.library: Refresher { at-top: library.at-top; top: 64px + Look.over; library := LibraryPage { width: 100%; height: 100%; } }
+        if Nav.page == Page.library: Refresher { at-top: library.at-top; top: Look.head + Look.over; library := LibraryPage { width: 100%; height: 100%; } }
         if Nav.page == Page.collection && !Podcasts.inside: Refresher { at-top: collection.at-top; collection := CollectionPage { width: 100%; height: 100%; } }
         if Nav.page == Page.collection && Podcasts.inside: Refresher { at-top: podcast.at-top; podcast := PodcastPage { width: 100%; height: 100%; } }
         if Nav.page == Page.dj: DjPage { width: 100%; height: 100%; }
@@ -602,6 +635,7 @@ export component App inherits Window {
         skip(n) => { Player.skip(n); }
         close => { Nav.expanded = false; Nav.text-tools = false; if Nav.full { Nav.set-full(false); } }
     }
+    if root.square: Rail { visible: !root.covered; x: Look.left; y: 0; height: root.height; }
     if root.compact: MobileBars { visible: !root.covered; y: root.height - self.height; rise: root.rise; way: root.way; }
     if root.compact: Drawer { visible: !root.covered; width: 100%; height: 100%; }
     if root.compact: MobilePlayer { visible: root.prefs < 1 && !Rise.sinking; width: 100%; height: 100%; shown: root.rise; way: root.way; }

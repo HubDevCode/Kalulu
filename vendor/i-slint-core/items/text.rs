@@ -1370,6 +1370,11 @@ impl Item for TextInput {
         }
         match event.event_type {
             KeyEventType::KeyPressed => {
+                // Kalulu: with a hardware keyboard the IME may still be composing the letters before this one.
+                #[cfg(target_os = "android")]
+                if !self.read_only() {
+                    self.commit_preedit(window_adapter, self_rc);
+                }
                 // invoke first key_pressed callback to give the developer/designer the possibility to implement a custom behavior
                 if Self::FIELD_OFFSETS
                     .key_pressed()
@@ -1621,25 +1626,7 @@ impl Item for TextInput {
                 if !self.read_only() {
                     // commit the preedit text on android
                     #[cfg(target_os = "android")]
-                    {
-                        let preedit_text = self.preedit_text();
-                        if !preedit_text.is_empty() {
-                            let mut text = String::from(self.text());
-                            let cursor_position = self.cursor_position(&text);
-                            text.insert_str(cursor_position, &preedit_text);
-                            self.set_text_internal(text.into());
-                            let new_pos = (cursor_position + preedit_text.len()) as i32;
-                            self.anchor_position_byte_offset.set(new_pos);
-                            self.set_cursor_position(
-                                new_pos,
-                                false,
-                                TextChangeNotify::TriggerCallbacks,
-                                window_adapter,
-                                self_rc,
-                            );
-                            Self::FIELD_OFFSETS.edited().apply_pin(self).call(&());
-                        }
-                    }
+                    self.commit_preedit(window_adapter, self_rc);
                     self.preedit_text.set(Default::default());
                 }
             }
@@ -2304,6 +2291,30 @@ impl TextInput {
     pub fn has_selection(self: Pin<&Self>) -> bool {
         let (anchor_pos, cursor_pos) = self.selection_anchor_and_cursor();
         anchor_pos != cursor_pos
+    }
+
+    /// Kalulu: turns the text being composed into plain text, with the cursor after it.
+    #[cfg(target_os = "android")]
+    fn commit_preedit(self: Pin<&Self>, window_adapter: &Rc<dyn WindowAdapter>, self_rc: &ItemRc) {
+        let preedit_text = self.preedit_text();
+        if preedit_text.is_empty() {
+            return;
+        }
+        self.preedit_text.set(Default::default());
+        let mut text = String::from(self.text());
+        let cursor_position = self.cursor_position(&text);
+        text.insert_str(cursor_position, &preedit_text);
+        self.set_text_internal(text.into());
+        let new_pos = (cursor_position + preedit_text.len()) as i32;
+        self.anchor_position_byte_offset.set(new_pos);
+        self.set_cursor_position(
+            new_pos,
+            false,
+            TextChangeNotify::TriggerCallbacks,
+            window_adapter,
+            self_rc,
+        );
+        Self::FIELD_OFFSETS.edited().apply_pin(self).call(&());
     }
 
     fn insert(
