@@ -13,6 +13,9 @@ const caso = (i) => { const v = sin(i * 91.7 + 3.1) * 43758.5453; return v - flo
 /** Un pulsante che fa sentire un brano; ogni pulsante con data-suona si aggiorna da solo in segna(). */
 function tasto(k, classe, ...figli) { const b = crea("button", classe, ...figli); b.dataset.suona = k; b.setAttribute("aria-label", suonaNome(k)); return b; }
 
+/** Copia un fotogramma solo quando il filmato ne ha uno nuovo. */
+function copia(x, c, v, w, h) { if (x.di === v && x.ora === v.currentTime) return; x.di = v; x.ora = v.currentTime; K.copri(c, v, 0, 0, w, h, 1.004); }
+
 /* ---------- Copertine, titoli e pulsanti sparsi nella pagina ---------- */
 function posti() {
   for (const e of $$("[data-posto]")) { const k = K.posto(e.dataset.posto); if (e.dataset.messo !== k) { e.dataset.messo = k; e.replaceChildren(K.arte(k, +e.dataset.lato || 300)); } }
@@ -54,7 +57,7 @@ function cassa() {
       const e = crea("button", "copertina", K.arte(k, 600, i < 4)), film = crea("canvas", "copertina-film"); film.width = film.height = 360; e.append(film);
       e.setAttribute("aria-label", suonaNome(k)); e.dataset.suona = k;
       e.onclick = () => { toccata = true; if (i === ora) K.ascolto.suona(k); else scegli(i); };
-      return { k, e, film, p: i, v: 0 };
+      return { k, e, film, foto: e.firstChild, c: film.getContext("2d"), p: i, v: 0 };
     });
     el.replaceChildren(...dischi.map((d) => d.e).reverse(), legno, barra); scegli(0);
   }
@@ -75,12 +78,12 @@ function cassa() {
   for (const f of ["pointerup", "pointercancel"]) addEventListener(f, () => { presa = null; setTimeout(() => el.classList.remove("sfoglia"), 0); });
   el.addEventListener("click", (e) => { if (el.classList.contains("sfoglia")) { e.stopPropagation(); e.preventDefault(); } }, true);
   function misura() {
-    const r = fermo.getBoundingClientRect(); w = r.width; h = innerHeight; stretto = w < 900;
+    const r = fermo.getBoundingClientRect(); w = r.width; h = pagina.altezza(); stretto = w < 900;
     const c = pagina.casa?.() || { sx: w * 0.72, sy: h * 0.36, sr: h * 0.27 };
     // Sugli schermi stretti la cassa sta sotto ai pulsanti: i dischi a sinistra, i comandi accanto.
     const testo = $(".apertura"); el.classList.toggle("sotto", stretto);
-    lato = stretto ? stretta(innerHeight * 0.135, 66, 136) : min(h * 0.335, w * 0.21);
-    cx = stretto ? parseFloat(getComputedStyle(fermo).paddingLeft) + lato / 2 : w * 0.822; cy = stretto ? testo.offsetTop + testo.offsetHeight - 22 - lato / 2 : h * 0.585;
+    lato = stretto ? stretta(h * 0.135, 66, 136) : min(h * 0.335, w * 0.21);
+    cx = stretto ? parseFloat(getComputedStyle(fermo).paddingLeft) + lato / 2 : w * 0.822; cy = stretto ? testo.offsetTop + testo.offsetHeight - max(parseFloat(getComputedStyle(testo).paddingBottom) - lato * 1.2 - 40, 0) - 22 - lato / 2 : h * 0.585;
     el.style.setProperty("--disco", `${lato.toFixed(0)}px`); el.style.left = `${cx}px`; el.style.top = `${cy}px`;
     barra.style.left = stretto ? "" : `${min(0, w - 14 - cx - barra.offsetWidth / 2)}px`; barra.style.width = stretto ? `${min(w - cx - lato * 1.44 - 16, 300)}px` : "";
   }
@@ -96,7 +99,9 @@ function cassa() {
       const lx = (caso(i) - 0.5) * w * 1.5, ly = (caso(i + 40) - 0.6) * h * 1.2;
       const e = d.e.style, o = (p > 6.4 ? stretta(7.4 - p) : 1) * (1 - giu * 0.999);
       e.transform = `translate3d(${(x + lx * via).toFixed(1)}px,${(y + ly * via + sin(t * 0.9 + i) * 2.4 * (MOTO ? 1 : 0)).toFixed(1)}px,${(z + via * 260 * caso(i + 9)).toFixed(1)}px) rotateX(${(-giu * 82 + via * 70 * (caso(i + 3) - 0.5)).toFixed(1)}deg) rotateY(${(-13 + via * 90 * (caso(i + 5) - 0.5)).toFixed(1)}deg) rotateZ(${((caso(i + 7) - 0.5) * 2.4 * (p > 0.5 ? 1 : 0) + via * 60 * (caso(i) - 0.5)).toFixed(1)}deg)`;
-      e.opacity = (o * (1 - dolce(tra(u, 0.38, 0.62)))).toFixed(2); e.zIndex = 40 - round(p * 2); e.visibility = o < 0.02 ? "hidden" : ""; e.filter = p > 0.3 ? `brightness(${max(1 - p * 0.075, 0.55).toFixed(2)})` : "";
+      e.opacity = (o * (1 - dolce(tra(u, 0.38, 0.62)))).toFixed(2); e.zIndex = 40 - round(p * 2); e.visibility = o < 0.02 ? "hidden" : ""; const buio = p > 0.3 ? max(1 - p * 0.075, 0.55).toFixed(2) : "";
+      // Sul telefono i dischi dietro si scuriscono con la trasparenza sul loro fondo scuro: un filtro per disco costa troppo.
+      if (d.buio !== buio) { d.buio = buio; if (stretto) { e.filter = ""; d.foto.style.opacity = buio; } else { d.foto.style.opacity = ""; e.filter = buio && `brightness(${buio})`; } }
     });
     barra.style.opacity = 1 - dolce(tra(u, 0.02, 0.2)); legno.style.opacity = 1 - dolce(tra(u, 0.1, 0.34)); legno.style.transform = `translateY(${(via * h * 0.5).toFixed(1)}px)`; el.inert = u > 0.35;
     if (MOTO) copre(u < 0.2);
@@ -115,7 +120,7 @@ function cassa() {
       // La copertina davanti si anima, se ne esiste una versione che si muove.
       const d = dischi[ora]; d.dal ??= ms;
       for (const x of dischi) if (x !== d && x.dal != null) { x.dal = null; x.film.style.opacity = 0; }
-      if (u < 0.4 && (toccata || giri < 2) && ms - d.dal > 900) { const v = K.fotogramma(d.k, "mossa"); if (v) { K.copri(d.film.getContext("2d"), v, 0, 0, 360, 360, 1.004); d.film.style.opacity = 1; } }
+      if (u < 0.4 && (toccata || giri < 2) && ms - d.dal > 900) { const v = K.fotogramma(d.k, "mossa"); if (v) { copia(d, d.c, v, 360, 360); d.film.style.opacity = 1; } }
       return u < 0.7;
     },
   }, pagina.tappe[0].el);
@@ -135,10 +140,19 @@ function filmatiVeri() {
   riempi(); document.addEventListener("stagione", riempi); document.addEventListener("lingua", () => carte.forEach((x) => x.b.setAttribute("aria-label", suonaNome(x.k))));
   if (!MOTO) return;
   // Con la tastiera la pagina scorre fino al filmato scelto.
-  fila.addEventListener("focusin", (e) => { const i = carte.findIndex((x) => x.b === e.target); if (i < 0 || !e.target.matches(":focus-visible")) return; fila.scrollLeft = 0; const viaggio = tappa.h - innerHeight; scrollTo({ top: tappa.su + viaggio * (0.12 + 0.8 * i / (carte.length - 1)), behavior: "smooth" }); });
+  fila.addEventListener("focusin", (e) => { const i = carte.findIndex((x) => x.b === e.target); if (i < 0 || !e.target.matches(":focus-visible")) return; fila.scrollLeft = 0; vai(i); });
+  /** Il punto della pagina in cui un filmato sta davanti, e viceversa. */
+  const dove = (i) => tappa.su + (tappa.h - pagina.altezza()) * (0.12 + 0.8 * i / (carte.length - 1)), quale = (y) => tra(y, dove(0), dove(carte.length - 1)) * (carte.length - 1);
+  const vai = (i, come = "smooth") => scrollTo({ top: dove(stretta(i, 0, carte.length - 1)), behavior: come });
+  // Si trascinano anche di lato, col dito o col mouse: la fila segue la mano e la pagina scorre con lei. In verticale si scorre come sempre.
+  // Lasciandola, la fila si ferma sul filmato più vicino; con un colpo secco va a quello dopo.
+  let da = 0;
+  K.trascina(fila, { prendi() { da = quale(scrollY); }, muovi(dx) { vai(da - dx / (passo + largo * 0.12), "instant"); }, lascia(v) { vai(round(quale(scrollY) - stretta(v * 0.9, -1.4, 1.4))); } });
   pagina.aggiungi({
     el: $(".fermo", atto),
-    misura() { W = innerWidth; stretto = W < 900; const r = carte[0].b.parentElement; largo = r.offsetWidth; passo = largo + (stretto ? 14 : 26); },
+    misura() { W = innerWidth; stretto = W < 900; const r = carte[0].b.parentElement; largo = r.offsetWidth; passo = largo + (stretto ? 14 : 26);
+      // Sul telefono i filmati stanno a metà tra il testo e il player.
+      fila.style.setProperty("--meta", stretto ? `${(testa.offsetTop + testa.offsetHeight + pagina.altezza() - 84) / 2}px` : ""); },
     muovi(u, ms, t, a) {
       const p = tra(u, 0.12 * a.fine, 0.92 * a.fine) * (carte.length - 1), entra = 1 - dolce(tra(u, -0.6, 0.15)), vicino = round(p), scelto = K.ascolto.va ? K.ascolto.brano : "";
       const centro = stretto ? W / 2 : W * 0.56; let vivi = 0;
@@ -149,7 +163,7 @@ function filmatiVeri() {
         x.b.parentElement.style.visibility = visibile ? "" : "hidden"; if (!visibile) return;
         x.b.parentElement.style.transform = `translate3d(${px.toFixed(1)}px,${(sin(i * 1.7) * 14 * (1 - m) + abs(d) * 5).toFixed(1)}px,0) scale(${(0.82 + 0.2 * m).toFixed(3)}) rotate(${(stretta(d, -3, 3) * 1.5).toFixed(2)}deg)`;
         x.b.parentElement.style.zIndex = 10 - round(abs(d)); x.b.classList.toggle("davanti", i === vicino);
-        if (lontano < passo * (stretto ? 1.1 : 2.2) && vivi < (stretto ? 2 : 4)) { vivi++; const v = K.fotogramma(x.k, "canvas"); if (v) { K.copri(x.c, v, 0, 0, 324, 576, 1.004); x.b.classList.add("vivo"); } }
+        if (lontano < passo * (stretto ? 1.1 : 2.2) && vivi < (stretto ? (pagina.fatica() > 1 ? 1 : 2) : 4)) { vivi++; const v = K.fotogramma(x.k, "canvas"); if (v) { copia(x, x.c, v, 324, 576); x.b.classList.add("vivo"); } }
       });
       testa.style.opacity = stretto ? 1 : 1 - dolce(tra(p, 0.5, 1.4)); testa.style.transform = stretto ? "" : `translate3d(${(-tra(p, 0.2, 1.6) * 90).toFixed(1)}px,0,0)`;
       tappa.ora = scelto && carte.some((x) => x.k === scelto && abs(carte.indexOf(x) - p) < 1.2) ? scelto : carte[vicino].k;
@@ -172,6 +186,8 @@ function gira() {
   const [uno, due] = lista.children;
   pagina.aggiungi({
     el: $(".fermo", atto),
+    // Sul telefono il disco sta a metà tra il testo e la scaletta.
+    misura() { disco.style.top = innerWidth < 900 ? `${(testo.offsetTop + testo.offsetHeight + lista.offsetTop) / 2}px` : ""; },
     muovi(u, ms, t, x) {
       const p = tra(u, -0.6, x.fine + 0.1), volta = dolce(tra(u, 0.25, x.fine - 0.3));
       const y = lerp(innerHeight * 0.55, 0, dolce(tra(u, -0.8, 0.1)));
@@ -219,7 +235,7 @@ function corona() {
   const tela = $(".corona"), c = tela.getContext("2d"), stelle = Array.from({ length: 90 }, (_, i) => [caso(i), caso(i + 200), 0.5 + caso(i + 400) * 1.6]);
   let w = 1, h = 1, d = 1; const alte = new Float32Array(120);
   function disegna(t) {
-    const k = K.ascolto.brano, chi = K.ascolto.va ? k : K.posto("resto"), livelli = K.ascolto.livelli(), R = min(w * 0.17, h * 0.23), x = w > 900 ? w * 0.62 : w / 2, y = w > 900 ? h * 0.5 : h * 0.44;
+    const k = K.ascolto.brano, chi = K.ascolto.va ? k : K.posto("resto"), livelli = K.ascolto.livelli(), R = w > 900 ? min(w * 0.17, h * 0.23) : min(w * 0.195, h * 0.2), x = w > 900 ? w * 0.62 : w / 2, y = h * 0.5;
     c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = "#04050a"; c.fillRect(0, 0, w, h);
     const tinta = brani[chi]?.tinta || [80, 120, 220], alone = c.createRadialGradient(x, y, R * 0.6, x, y, R * 3.6);
     alone.addColorStop(0, K.scritta(K.mescola(tinta, [40, 90, 255], 0.45), 0.42)); alone.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = alone; c.fillRect(0, 0, w, h);
@@ -236,7 +252,7 @@ function corona() {
     c.save(); c.beginPath(); c.arc(x, y, R * (1 + (livelli?.[1] || 0) * 0.03), 0, 7); c.clip(); c.fillStyle = "#1b2030"; c.fillRect(x - R * 1.1, y - R * 1.1, R * 2.2, R * 2.2);
     const f = brani[chi]?.suono && chi !== "tua" && K.figura(chi); if (f) K.copri(c, f, x - R * 1.04, y - R * 1.04, R * 2.08, R * 2.08); c.restore();
   }
-  const misura = () => { const r = tela.getBoundingClientRect(); w = r.width; h = r.height; d = min(devicePixelRatio || 1, w > 1200 ? 1 : 1.5); tela.width = round(w * d); tela.height = round(h * d); };
+  const misura = () => { const r = tela.getBoundingClientRect(); w = r.width; h = r.height; d = min(devicePixelRatio || 1, w > 1200 || pagina.fatica() > 1 ? 1 : 1.5); tela.width = round(w * d); tela.height = round(h * d); };
   if (!MOTO) { misura(); disegna(1); setTimeout(() => disegna(1), 2500); return; }
   pagina.aggiungi({ el: tela, misura, muovi(u, ms, t) { disegna(t); return true; } });
 }

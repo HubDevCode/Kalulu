@@ -81,6 +81,7 @@ button.cartellino:hover { background: var(--secondary-container); border-radius:
 .moto .filmati-testa h2 { font-size: clamp(2.4rem, 4.4vw, 4.2rem); }
 .moto .fila-filmati { position: absolute; inset: 0; display: block; margin: 0; padding: 0; overflow: clip; }
 .moto .fila-filmati li { position: absolute; left: 0; top: 50%; margin-top: calc(var(--fw) * -.92); will-change: transform; }
+.trascina, .trascina * { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; } .trascina.presa, .trascina.presa * { cursor: grabbing; }
 .moto .filmato:not(.davanti):not(:hover) .filmato-play { opacity: 0; scale: .6; }
 
 /* ---------- Il disco si gira ---------- */
@@ -171,24 +172,24 @@ html:not(.moto) .etichetta-lib { display: none; }
 @media (max-width: 1100px) { .scaffale ul { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 899px) {
   .legno { display: none; }
-  .apertura, .moto .apertura { --cassa: clamp(66px, 13.5vh, 136px); padding-bottom: calc(var(--cassa) * 1.2 + 40px); width: auto; right: var(--lato); max-width: 40rem; }
+  .apertura, .moto .apertura { --cassa: clamp(66px, 13.5vh, 136px); --sotto: calc(100lvh - 100svh); padding-bottom: calc(var(--cassa) * 1.2 + 40px + var(--sotto)); width: auto; right: var(--lato); max-width: 40rem; }
   .cassa.sotto .cassa-barra { left: calc(var(--disco) * 1.44); top: 0; translate: 0 -50%; display: grid; grid-template: "conta conta conta" "indietro avanti suona" / 44px 44px 1fr; gap: 4px; padding: 0; background: none; }
   .sotto .cassa-conta { grid-area: conta; width: auto; text-align: left; padding-left: 10px; } .sotto .tasto { justify-self: start; }
   .sotto .copertina { border-radius: 5px; }
-  .moto button.cartellino { top: 51.5svh; width: max-content; max-width: 88vw; padding: 7px 18px 8px; } .cartellino > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cartellino b { font-size: 1.05rem; } .cartellino span { display: none; }
+  .moto button.cartellino { top: 0; width: max-content; max-width: 88vw; padding: 7px 18px 8px; } .cartellino > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cartellino b { font-size: 1.05rem; } .cartellino span { display: none; }
   .moto .atto-testi .fermo { padding-top: 106px; }
   .piatto .dati { white-space: nowrap; } .piatto > :nth-child(2) { min-width: 0; } .piatto > :nth-child(2) span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .moto .fasi li { font-size: clamp(.84rem, 3.9vw, 1.05rem); white-space: nowrap; }
   .apertura h1 { font-size: clamp(2.2rem, 10vw, 3.6rem); }
-  .atto-filmati { --fw: min(62vw, 45svh * .5625); }
+  .atto-filmati { --fw: min(66vw, 50svh * .5625); }
   .moto .filmati-testa { top: 106px; translate: none; width: auto; right: var(--lato); } .moto .filmati-testa h2 { font-size: 2.3rem; } .moto .filmati-testa p { font-size: 1.05rem; margin-top: 10px; }
-  .moto .fila-filmati li { top: auto; bottom: 118px; margin-top: 0; }
+  .moto .fila-filmati li { top: var(--meta, 60%); margin-top: calc(var(--fw) * -.889); }
   .moto .gira-testo { top: 106px; translate: none; width: auto; right: var(--lato); } .moto .gira-testo h2 { font-size: 2.3rem; } .gira-testo p { font-size: 1.05rem; margin-top: 10px; }
-  .girevole { width: min(38svh, 80vw); } .moto .girevole { top: 45%; margin: calc(min(38svh, 80vw) / -2) 0 0 calc(min(38svh, 80vw) / -2); }
+  .girevole { width: min(38svh, 80vw); } .moto .girevole { margin: calc(min(38svh, 80vw) / -2) 0 0 calc(min(38svh, 80vw) / -2); }
   .moto .scaletta-lati { top: auto; bottom: 96px; translate: none; left: var(--lato); right: var(--lato); width: auto; } .scaletta-lati a { padding: 4px 12px; } .scaletta-lati > li > b { margin-bottom: 2px; font-size: 1.15rem; } .moto .scaletta-lati small { display: none; } .moto .scaletta-lati > li > ol { columns: 2; column-gap: 20px; }
   .domande .risposte { grid-column: 1; grid-row: auto; }
   .librerie-testo, .retro { grid-template-columns: minmax(0, 1fr); } .retro > p, .tracce { grid-column: 1; grid-row: auto; }
   .scaffale ul { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 12px; }
-  .corona { height: 58svh; } .visualizer figcaption { background: #04050a; }
+  .corona { height: 58vh; height: 58lvh; } .visualizer figcaption { background: #04050a; }
 }
 @media (max-width: 899px) and (max-height: 760px) { .apertura > .nota { display: none; } .apertura, .moto .apertura { gap: 12px; } .apertura h1 { font-size: clamp(1.95rem, 9vw, 3rem); } .apertura > p { font-size: 1.02rem; line-height: 1.38; } .apertura .tasto { min-height: 50px; } }
 /* Telefoni bassi: nelle scene ferme restano il titolo, la figura e una frase corta. */
@@ -196,7 +197,7 @@ html:not(.moto) .etichetta-lib { display: none; }
   .moto :is(.filmati-testa, .gira-testo, .dj-testa) p, .moto .testi-lato .spunte, .moto .due-forme .nota, .moto button.cartellino { display: none; }
   .moto .didascalia { bottom: 94px; } .moto .colori h2 { font-size: 1.6rem; margin-bottom: 6px; } .moto .aspetti h3 { font-size: 2.1rem; margin-bottom: 4px; } .moto .aspetti p { min-height: 0; }
   .moto :is(.colori, .aspetti, .due-forme, .testo-player) p { font-size: .98rem; line-height: 1.36; }
-  .moto .due-forme { bottom: 90px; gap: 6px; } .moto .due-forme h2 { font-size: 1.6rem; } .moto .finestra { top: 31%; } .moto .testo-player { bottom: 80px; }
+  .moto .due-forme { bottom: 90px; gap: 6px; } .moto .due-forme h2 { font-size: 1.6rem; } .moto .testo-player { bottom: 90px; }
   .moto .palco { --largo: 25svh; }
   .moto .atto-dj .fermo { justify-content: flex-start; gap: 6px; padding-top: 104px; } .moto .corsia { height: 34px; } .moto .corsie { margin: 4px 0; }
 }

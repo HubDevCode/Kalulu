@@ -26,7 +26,7 @@ K.Giro = function (pagina, tappe) {
   const giro = {
     va: false, visto: false, t: 0, durata: 1, pezzi: [], capitoli: [],
     misura() {
-      H = innerHeight; alto = max(radice.scrollHeight - H, 1);
+      H = pagina.altezza(); alto = max(radice.scrollHeight - H, 1);
       const stretto = innerWidth < 900;
       // Dove, secondi per arrivarci, secondi di sosta, che cosa succede durante la sosta, a velocità costante o no.
       const scaletta = [

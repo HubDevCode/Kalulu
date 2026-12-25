@@ -100,7 +100,16 @@ function colora(a, b = a, k = 0) {
 }
 
 /* ---------- Attese e misure ---------- */
-let W = innerWidth, H = innerHeight, y = scrollY, liscio = y, alto = 1, quieto = false;
+// L'altezza è quella senza la barra degli indirizzi (100lvh): sul telefono la barra va e viene mentre si scorre, e la pagina non deve accorgersene.
+const metro = document.createElement("i"); metro.className = "metro"; metro.setAttribute("aria-hidden", "true"); document.body.append(metro);
+const altezza = () => metro.offsetHeight || innerHeight, DITO = matchMedia("(pointer: coarse)").matches;
+let W = innerWidth, H = altezza(), y = scrollY, liscio = y, alto = 1, quieto = false;
+/** Quanto si risparmia: 0 niente, 1 telefoni, 2 telefoni che non ce la fanno. Lo alza il motore se i fotogrammi arrivano in ritardo. */
+let fatica = DITO && W < 900 ? 1 : 0;
+/** Dove finiscono la testata e le luci: sopra non ci va niente. */
+const cima = () => { let v = 0; for (const e of $$(".testata, .luminarie")) if (e.getClientRects().length) v = max(v, e.offsetTop ? e.offsetTop + e.offsetHeight : parseFloat(getComputedStyle(e).top) + parseFloat(getComputedStyle(e).height)); return v; };
+/** Dove comincia, dentro alla scena, un testo appeso in basso: le trasformazioni non contano. */
+const testaDi = (el, h) => h - parseFloat(getComputedStyle(el).bottom) - el.offsetHeight;
 const tappe = $$("[data-brano]").map((el) => ({ el, brano: el.dataset.brano, nome: el.dataset.nome, su: 0, h: 1 }));
 /** Dà a ogni sezione il suo brano: cambia con la stagione. */
 function assegna() { for (const t of tappe) if (t.el.dataset.postoBrano) t.brano = K.posto(t.el.dataset.postoBrano); }
@@ -111,7 +120,7 @@ const occhio = new IntersectionObserver((visti) => visti.forEach((v) => { vista[
 const guarda = (el) => { occhio.observe(el); return el; };
 
 function misura() {
-  W = radice.clientWidth; H = innerHeight;
+  W = radice.clientWidth; H = altezza();
   const s = scrollY, blocchi = $$("main > .blocco, .piede");
   radice.classList.remove("pigra");
   for (const t of tappe) { const r = t.el.getBoundingClientRect(); t.su = r.top + s; t.h = r.height; }
@@ -148,7 +157,7 @@ function copertina() {
   const atto = $(".atto-copertina"), tela = $(".scena"), c = tela.getContext("2d");
   const apertura = $(".apertura"), aspetti = $$(".aspetti li"), colori = $(".colori"), cartellino = $(".cartellino");
   const t0 = tappe.find((t) => t.el === atto);
-  let w = 1, h = 1, dpr = 1, chiavi = [], sfondo = document.createElement("canvas"), cx = 0, cy = 0, R = 1, largo = true, solchi = null, riva = 0, sole = 60;
+  let w = 1, h = 1, dpr = 1, chiavi = [], sfondo = document.createElement("canvas"), cx = 0, cy = 0, R = 1, largo = true, solchi = null, riva = 0, sole = 60, sottoFigura = 0, bassa = 0;
 
   const attesa = { via: 0, fine: 0, pronta: false, finita: false };
   const SALTI = ["", "lingua", "strabico", "stupito", ""];
@@ -156,11 +165,17 @@ function copertina() {
 
   function misuraScena() {
     const r = tela.parentElement.getBoundingClientRect();
-    w = r.width; h = r.height; dpr = min(devicePixelRatio || 1, w > 1600 ? 1.25 : 1.75);
+    w = r.width; h = r.height; dpr = min(devicePixelRatio || 1, fatica > 1 ? 1 : fatica || w > 1600 ? 1.25 : 1.75);
     tela.width = round(w * dpr); tela.height = round(h * dpr);
     largo = w >= 900;
-    cx = largo ? w * 0.68 : w / 2; cy = largo ? h * 0.46 : h * 0.305;
-    R = largo ? min(w * 0.23, h * 0.31) : min(w * 0.37, h * 0.2);
+    cx = largo ? w * 0.68 : w / 2; cy = h * 0.46; R = min(w * 0.23, h * 0.31);
+    let cyForme = cy;
+    if (!largo) {
+      // La figura e il suo cartellino stanno a metà tra le luci e il testo.
+      const su = cima() + 6, forme = testaDi(colori, h), sotto = min(...aspetti.map((e) => testaDi(e, h))); sottoFigura = cartellino.offsetHeight ? cartellino.offsetHeight + 12 : 0;
+      cyForme = (su + forme - sottoFigura) / 2; cy = (su + sotto - sottoFigura) / 2;
+      R = max(min(w * 0.37, (forme - su - sottoFigura - 14) / 2.08, (sotto - su - sottoFigura - 14) / 2.3), 50);
+    }
     // Sul telefono il mare arriva dove comincia il titolo, e il coniglio sta tutto sopra.
     const titolo = $("h1", apertura); riva = apertura.offsetTop + titolo.offsetTop - 22; sole = max(min(w * 0.36, (riva - 84) * 0.49), 40);
     const F = K.FORME, r1 = (f, k = 1) => K.raggi(f, R * k);
@@ -170,9 +185,9 @@ function copertina() {
       // u: quando la forma è fatta; prima: quanto ci mette; a, b: mezzi lati di quello che c'è dentro.
       { u: 0.1, prima: 0.1, r: K.raggi(K.riquadro(w / 2 + 40, h / 2 + 40, 1)), a: w / 2, b: h / 2, x: w / 2, y: h / 2, brano: "luci", giro: 0 },
       { u: 0.6, prima: 0.5, r: K.raggi(K.riquadro(w * 0.36, h * 0.38, min(w * 0.36, h * 0.38) * 0.96)), a: w * 0.36, b: h * 0.38, x: lerp(w / 2, cx, 0.55), y: lerp(h / 2, cy, 0.55), brano: "luci", giro: 0 },
-      { u: 1.05, prima: 0.45, r: r1(F.nove), a: R, b: R, brano: n("forme0"), giro: 1 },
-      { u: 1.55, prima: 0.3, r: r1(F.trifoglio), a: R, b: R, brano: n("forme1"), giro: 1 },
-      { u: 2.05, prima: 0.3, r: r1(F.sole, 1.04), a: R, b: R, brano: n("forme2"), giro: 1 },
+      { u: 1.05, prima: 0.45, r: r1(F.nove), a: R, b: R, y: cyForme, brano: n("forme0"), giro: 1 },
+      { u: 1.55, prima: 0.3, r: r1(F.trifoglio), a: R, b: R, y: cyForme, brano: n("forme1"), giro: 1 },
+      { u: 2.05, prima: 0.3, r: r1(F.sole, 1.04), a: R, b: R, y: cyForme, brano: n("forme2"), giro: 1 },
       { u: 2.6, prima: 0.35, r: K.raggi(K.riquadro(R * 0.96, R * 0.96, R * 0.14)), a: R * 0.96, b: R * 0.96, brano: disco, giro: 0, tipo: "mossa" },
       { u: 3.35, prima: 0.4, r: r1(F.cerchio, 0.52), a: R * 0.52, b: R * 0.52, brano: disco, giro: 0, disco: 1 },
       { u: 4.1, prima: 0.4, r: K.raggi(K.riquadro(R * 0.645, R * 1.147, R * 0.12)), a: R * 0.645, b: R * 1.147, brano: film, giro: 0, film: 1, tipo: "canvas" },
@@ -263,6 +278,7 @@ function copertina() {
     const g = (n, d = 0) => lerp(da[n] ?? d, a[n] ?? d, k);
     const x = lerp(da.x ?? cx, a.x ?? cx, k), yy = lerp(da.y ?? cy, a.y ?? cy, k), ma = g("a"), mb = g("b");
     const disco = g("disco"), film = g("film"), giro = g("giro");
+    bassa = yy + max(mb, disco * R * 1.14);
     if (disco > 0.01) {
       const D = R * 1.14 * lerp(0.6, 1, disco);
       c.save(); c.globalAlpha = disco; c.translate(x, yy); c.drawImage(solchi, -D, -D, D * 2, D * 2); c.restore();
@@ -318,6 +334,7 @@ function copertina() {
       mostra(colori, pieno(u, 0.75, 1.05, 2.15, 2.35), u < 1.5);
       aspetti.forEach((el, i) => mostra(el, pieno(u, ...FASCE[i]), u < FASCE[i][1]));
       cartellino.style.opacity = pieno(u, 0.95, 1.15, 5, 5.25);
+      if (!largo) cartellino.style.transform = `translate3d(0,${(bassa + 12).toFixed(1)}px,0)`; else if (cartellino.style.transform) cartellino.style.transform = "";
       const { a, k } = posa(u), nome = k > 0.3 || a.brano === "luci" ? a.brano : posa(a.u - a.prima - 0.01).a.brano;
       // Le copertine che stanno per servire si caricano prima.
       for (const p of chiavi) if (p.brano !== "luci" && abs(p.u - u) < 1.3) K.figura(p.brano);
@@ -340,19 +357,26 @@ function player() {
   const el = $(".atto-player"), tel = $(".telefono", el), strati = $$(".strato", el), voci = $$(".strati li", el), finestra = $(".finestra", el);
   const testo = $(".testo-player", el), titolo = $("h2", testo), due = $(".due-forme", el), disco = $(".disco", el), braccio = $(".braccio", el), altre = $$(".altra", el);
   const t0 = tappe.find((t) => t.el === el);
-  let largo = true, lato = 300;
+  const passi = $(".strati", el); let largo = true, lato = 300, medi = [0, 0, 0];
   const Z = [0, 0, 1, 2, 3, 4], VIA = 1.45, PASSO = 0.42;
   return {
-    el: guarda($(".fermo", el)), misura() { largo = W >= 900; lato = tel.offsetWidth; },
+    el: guarda($(".fermo", el)), misura() {
+      largo = W >= 900; lato = tel.offsetWidth; medi = [0, 0, 0]; finestra.style.top = "";
+      if (largo) return;
+      // Sul telefono la figura sta a metà tra le luci e il testo di quel momento: il titolo, i cinque pezzi, le due forme.
+      const h = el.querySelector(".fermo").offsetHeight, su = cima(), base = parseFloat(getComputedStyle(testo).bottom);
+      const teste = [h - base - titolo.offsetHeight, h - base - max(...voci.map((v) => v.offsetHeight)), testaDi(due, h)];
+      medi = teste.map((v) => (su + v) / 2 - h / 2); finestra.style.top = `${h / 2 + medi[2]}px`;
+    },
     muovi(u, ms, t) {
       const entra = dolce(tra(u, -0.95, 0.35)), apre = dolce(tra(u, 0.65, 1.15)), scoppia = dolce(tra(u, 1.25, 1.75)) * (1 - dolce(tra(u, 3.55, 3.95))), coppia = dolce(tra(u, 3.95, 4.6));
-      const e = scoppia * lato * 0.36;
+      const e = scoppia * lato * (largo ? 0.36 : 0.31);
       // Il telefono arriva sdraiato, si raddrizza, si apre a strati e poi lascia posto al computer.
       const rx = lerp(62, 6, entra) + scoppia * 8 - coppia * 4, ry = lerp(-28, -16, entra) + apre * 10 - scoppia * 44 + coppia * 14 + sin(t * 0.7) * 1.6;
       const rz = lerp(24, 0, entra) + scoppia * 2;
       const dx = largo ? lerp(W * 0.18, W * 0.26, scoppia) + coppia * W * 0.17 : lerp(0, W * 0.3, scoppia) + coppia * W * 0.27;
-      const dy = lerp(H * 0.12, 0, entra) - coppia * (largo ? H * 0.09 : H * 0.015) + scoppia * H * 0.03;
-      tel.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,${(coppia * 60).toFixed(1)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${(lerp(1, largo ? 0.7 : 0.62, coppia) - scoppia * (largo ? 0.17 : 0.3)).toFixed(3)})`;
+      const dy = lerp(H * 0.12, 0, entra) + (largo ? scoppia * H * 0.03 - coppia * H * 0.09 : lerp(lerp(medi[0], medi[1], scoppia), medi[2] + H * 0.02, coppia));
+      tel.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,${(coppia * 60).toFixed(1)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${(lerp(1, largo ? 0.7 : 0.62, coppia) - scoppia * (largo ? 0.17 : 0.34)).toFixed(3)})`;
       const attivo = stretta(floor((u - VIA) / PASSO), 0, 4);
       tel.style.setProperty("--lastra", scoppia.toFixed(2));
       for (let i = 1; i < 6; i++) {
@@ -426,6 +450,24 @@ function testi() {
   };
 }
 
+/** Una striscia che si trascina di lato, col dito o col mouse; in verticale la pagina scorre come sempre.
+    `prendi` all'inizio, `muovi` coi pixel percorsi, `lascia` con la velocità in pixel al millisecondo. */
+K.trascina = (el, { prendi, muovi, lascia }) => {
+  let presa = null, mossa = false; el.classList.add("trascina");
+  el.addEventListener("pointerdown", (e) => { if (e.button || !e.isPrimary) return; mossa = false; presa = { id: e.pointerId, x: e.clientX, ultima: e.clientX, ms: e.timeStamp, v: 0 }; });
+  addEventListener("pointermove", (e) => {
+    if (e.pointerId !== presa?.id) return; if (e.pointerType === "mouse" && !e.buttons) return molla(e);
+    if (!mossa) { if (abs(e.clientX - presa.x) < 8) return; mossa = true; presa.x = presa.ultima = e.clientX; el.classList.add("presa"); prendi(); return; }
+    presa.v = lerp(presa.v, (e.clientX - presa.ultima) / max(e.timeStamp - presa.ms, 1), 0.4); presa.ultima = e.clientX; presa.ms = e.timeStamp; muovi(e.clientX - presa.x);
+  }, { passive: true });
+  function molla(e) {
+    if (e.pointerId !== presa?.id) return; const { v, ms } = presa; presa = null; el.classList.remove("presa"); if (!mossa) return;
+    lascia(e.timeStamp - ms < 80 ? v : 0); setTimeout(() => { mossa = false; }, 0);
+  }
+  for (const f of ["pointerup", "pointercancel"]) addEventListener(f, molla);
+  el.addEventListener("click", (e) => { if (mossa) { e.stopPropagation(); e.preventDefault(); } }, true); el.addEventListener("dragstart", (e) => e.preventDefault());
+};
+
 /* ---------- 4. Il DJ ---------- */
 function dj() {
   const el = $(".atto-dj"), corsie = $$(".corsia canvas", el), fasi = $$(".fasi li", el), a = $(".piatto-a", el), b = $(".piatto-b", el);
@@ -433,7 +475,12 @@ function dj() {
   // Le onde sono quelle vere delle due anteprime, banda per banda: dodici battute misurate una volta, in famosi.js.
   const CIFRE = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", leggi = (k) => { const [bassi, medi, alti] = K.FAMOSI[k].onda.split(" ").map((r) => [...r].map((c) => CIFRE.indexOf(c) / 61)); return [alti, bassi, medi]; };
   const onde = [leggi("billie"), leggi("lucky")], TINTE = [["#8fb8ff", "#ffd166"], ["#3f6df0", "#e8930c"], ["#6f93f5", "#f4b13d"]];
-  let lungo = 1;
+  let lungo = 1, da = 0;
+  // Le onde si trascinano: il punto toccato resta sotto al dito, e la pagina scorre di quanto serve.
+  if (MOTO) {
+    const viaggio = () => t0.h - H + H * 0.15, vai = (y, come) => scrollTo({ top: stretta(y, t0.su, t0.su + t0.h - H), behavior: come }), quanto = (dx) => dx / lungo / 0.66 * viaggio();
+    K.trascina($(".corsie", el), { prendi() { da = scrollY; }, muovi(dx) { vai(da - quanto(dx), "instant"); }, lascia(v) { if (abs(v) > 0.25) vai(scrollY - quanto(stretta(v, -2.5, 2.5) * 220), "smooth"); } });
+  }
   return {
     el: guarda($(".fermo", el)),
     misura() {
@@ -577,7 +624,11 @@ SISTEMA.addEventListener("change", segnaTema); document.addEventListener("lingua
 /* ---------- 6. Ventaglio ---------- */
 $$(".ventaglio article").forEach((a, _, tutti) => $("button", a).onclick = () => {
   tutti.forEach((x) => { x.classList.toggle("aperta", x === a); $("button", x).setAttribute("aria-expanded", x === a); });
-  requestAnimationFrame(misura);
+  setTimeout(rimisura, 520);
+  // Se quello che si chiude stava sopra, il titolo toccato non deve sparire dietro alla testata.
+  if (giro?.va || W >= 900) return;
+  const fine = performance.now() + 560, su = cima() + 8; let basta = false; addEventListener("touchstart", () => { basta = true; }, { once: true, passive: true });
+  (function tieni() { const v = a.getBoundingClientRect().top; if (v < su) scrollBy({ top: v - su, behavior: "instant" }); if (!basta && performance.now() < fine) requestAnimationFrame(tieni); })();
 });
 
 /* ---------- 10. Il coniglio in fondo ---------- */
@@ -653,14 +704,32 @@ function scaricamento() {
 
 /* ---------- Il motore ---------- */
 let sporco = true, inCoda = 0, prima = 0, tempo = 0.8, barra;
+/** Se scorrendo i fotogrammi arrivano in ritardo, la pagina si alleggerisce da sola. */
+let eraMs = 0, tardi = 0;
+function controlla(ms, manca) {
+  const vero = ms - eraMs; eraMs = ms; if (fatica > 1 || abs(manca) < 1 || vero > 250) return;
+  tardi = vero > 22 ? tardi + 1 : max(tardi - 0.4, 0);
+  if (tardi > 24) { tardi = 0; fatica++; radice.dataset.fatica = fatica; rimisura(); }
+}
+/** Rimisurare costa: si aspetta che la pagina sia ferma. */
+let ferma = 0; const rimisura = () => { clearTimeout(ferma); ferma = setTimeout(() => (abs(scrollY - liscio) > 1 || performance.now() - scorso < 160 ? rimisura() : misura()), 120); };
+let scorso = -999;
+/** Quando la barra degli indirizzi è in vista copre il fondo della scena: le scritte in basso si alzano di altrettanto. */
+let alzate = "";
+function scansa() {
+  const su = MOTO && W < 900 ? stretta(H - innerHeight, 0, 140) : 0, quanto = su ? `0 ${-su}px` : ""; if (quanto === alzate) return; alzate = quanto;
+  for (const e of $$(".didascalia, .testo-player, .due-forme, .scaletta-lati")) e.style.translate = quanto;
+}
 function sveglia() { if (!inCoda) inCoda = requestAnimationFrame(passo); }
+if (fatica) radice.dataset.fatica = fatica;
 function passo(ms) {
   inCoda = 0;
   const dt = min(ms - prima, 60) || 16; prima = ms;
   if (!quieto) tempo += dt / 1000;
   y = giro?.va ? giro.passo(dt / 1000) : scrollY;
   const manca = y - liscio;
-  liscio = MOTO && abs(manca) > 0.4 && abs(manca) < H * 2.5 ? liscio + manca * (1 - Math.exp(-dt / 85)) : y;
+  liscio = MOTO && abs(manca) > 0.4 && abs(manca) < H * 2.5 ? liscio + manca * (1 - Math.exp(-dt / (DITO ? 38 : 85))) : y; // Col dito la pagina deve stare attaccata al dito.
+  if (MOTO) controlla(ms, manca);
   const mosso = liscio !== passo.era || sporco; passo.era = liscio;
   let vivo = false;
   for (const a of atti) {
@@ -683,7 +752,7 @@ function passo(ms) {
 
 let giro = null;
 // Ciò che serve a prova.js e a giro.js.
-const pagina = K.pagina = { brani, tavole, tappe, mix: null, casa: null, vista, guarda, misura, T, minuti: (s) => `${floor(s / 60)}:${String(floor(s % 60)).padStart(2, "0")}`, sveglia(tutto) { if (tutto) sporco = true; sveglia(); }, aggiungi(a, tappa) { guarda(a.el); if (tappa) a.tappa = tappe.find((t) => t.el === tappa); atti.push(a); a.misura?.(); }, rifai() { sporco = true; sveglia(); } };
+const pagina = K.pagina = { brani, tavole, tappe, mix: null, casa: null, vista, guarda, misura, cima, altezza: () => H, fatica: () => fatica, T, minuti: (s) => `${floor(s / 60)}:${String(floor(s % 60)).padStart(2, "0")}`, sveglia(tutto) { if (tutto) sporco = true; sveglia(); }, aggiungi(a, tappa) { guarda(a.el); if (tappa) a.tappa = tappe.find((t) => t.el === tappa); atti.push(a); a.misura?.(); }, rifai() { sporco = true; sveglia(); } };
 document.addEventListener("lingua", () => { sporco = true; requestAnimationFrame(misura); });
 function avvia() {
   barra = mini();
@@ -703,9 +772,9 @@ function avvia() {
     for (const e of ["wheel", "touchmove", "keydown", "pointerdown"]) addEventListener(e, salta, { once: true, passive: true });
     setTimeout(salta, 8000);
   }
-  addEventListener("scroll", sveglia, { passive: true });
-  addEventListener("resize", misura);
-  new ResizeObserver(() => { if (abs(document.body.offsetHeight - avvia.alto) > 2) { avvia.alto = document.body.offsetHeight; misura(); } }).observe(document.body);
+  addEventListener("scroll", () => { scorso = performance.now(); sveglia(); }, { passive: true });
+  addEventListener("resize", () => { if (radice.clientWidth !== W || altezza() !== H) misura(); scansa(); }); scansa();
+  new ResizeObserver(() => { if (abs(document.body.offsetHeight - avvia.alto) > 2) { avvia.alto = document.body.offsetHeight; rimisura(); } }).observe(document.body);
   document.fonts?.ready.then(misura);
   document.addEventListener("visibilitychange", sveglia);
   // «Player» porta al primo aspetto, non all'inizio della scena.

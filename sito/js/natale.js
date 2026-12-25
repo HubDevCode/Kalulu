@@ -210,7 +210,7 @@ function scava(x, y, vx, vy) {
   }
 }
 function muoviMano() {
-  const passi = mano.passi.splice(0); mano.forza *= 0.9; if (passi.length && conta - letto > 8) guarda();
+  const passi = mano.passi.splice(0); mano.forza *= 0.9; if (passi.length && !scorre && conta - letto > 8) guarda();
   for (const [x, y] of passi) {
     if (mano.da) {
       const [ax, ay] = mano.da, d = hypot(x - ax, y - ay), n = min(ceil(d / 9), 24), vx = (x - ax) * 60 / passi.length, vy = (y - ay) * 60 / passi.length;
@@ -298,24 +298,24 @@ function disegna() {
 let inCoda = 0, ultimo = 0, lenti = 0; const misure = K.neve = { fps: 60, fiocchi: 0, posata: 0 };
 const vive = () => MOTO && acceso() && !document.hidden && !radice.classList.contains("quiete");
 function gira(ms) {
-  inCoda = 0; if (!vive()) { ultimo = 0; return; } sveglia(); if (ms - ultimo < 12.5) return;
+  inCoda = 0; if (!vive()) { ultimo = 0; return; } sveglia(); if (ms - ultimo < (K.pagina?.fatica() ? 29 : 12.5)) return; // Sul telefono la neve va a trenta: il resto del tempo è di chi scorre.
   const vero = ultimo ? ms - ultimo : 16.7; ultimo = ms;
-  if (vero < 200) { misure.fps = lerp(misure.fps, 1000 / vero, 0.05); lenti = vero > 24 ? lenti + 1 : max(lenti - 0.6, 0); if (lenti > 45 && fiocchi.length > 24) { fiocchi.length = floor(fiocchi.length * 0.6); lenti = 0; } }
+  if (vero < 200) { misure.fps = lerp(misure.fps, 1000 / vero, 0.05); lenti = vero > (K.pagina?.fatica() ? 48 : 24) ? lenti + 1 : max(lenti - 0.6, 0); if (lenti > 45 && fiocchi.length > 24) { fiocchi.length = floor(fiocchi.length * 0.6); lenti = 0; } }
   passo(min(vero, 40) / 1000); disegna(); if (conta % 5 === 0) lampeggia();
   misure.fiocchi = fiocchi.length; misure.posata = piani.filter((p) => p.tela).length;
 }
 function sveglia() { if (!inCoda && vive()) inCoda = requestAnimationFrame(gira); }
 const soglia = document.createElement("i"); soglia.className = "soglia"; soglia.setAttribute("aria-hidden", "true");
 function misura() {
-  const larga = daRifare || innerWidth !== W; daRifare = false; W = innerWidth; H = innerHeight; tela.width = W; tela.height = H;
+  const larga = daRifare || innerWidth !== W; daRifare = false; W = innerWidth; H = K.pagina?.altezza() || innerHeight; tela.width = W; tela.height = H;
   if (!acceso()) return raccogli();
-  document.body.append(tela, soglia); const quanti = MOTO ? round(stretta(W * H / 13000, 24, 110) * (debole ? 0.5 : 1)) : 0;
+  document.body.append(tela, soglia); const quanti = MOTO ? round(stretta(W * H / 13000, 24, 110) * (debole || K.pagina?.fatica() ? 0.6 : 1)) : 0;
   while (fiocchi.length < quanti) fiocchi.push(nuovo({}, (random() * 1.3 - 0.5) * H)); fiocchi.length = quanti;
   tinta(); if (larga || !piani.length) { appendi(); raccogli(); } sveglia();
 }
 function tinta() { const era = chiaro; chiaro = radice.dataset.tema ? radice.dataset.tema === "chiaro" : matchMedia("(prefers-color-scheme: light)").matches; if (era !== chiaro || !tinta.fatta) { tinta.fatta = true; prepara(); for (const p of piani) if (p.tela) p.sporco = true; } }
 let attesa = 0, daRifare = false; const dopo = (ms, rifai) => { clearTimeout(attesa); daRifare ||= !!rifai; attesa = setTimeout(misura, ms); };
-addEventListener("resize", () => dopo(180)); document.addEventListener("visibilitychange", sveglia);
+addEventListener("resize", () => { if (innerWidth !== W || (K.pagina && K.pagina.altezza() !== H)) dopo(180); }); document.addEventListener("visibilitychange", sveglia);
 addEventListener("scroll", () => { scorre = 0.4; }, { passive: true });
 document.addEventListener("lingua", () => dopo(80, true));
 document.addEventListener("stagione", () => { c.clearRect(0, 0, W, H); fiocchi = []; dopo(60, true); });
