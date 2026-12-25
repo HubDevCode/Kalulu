@@ -94,6 +94,17 @@ impl China {
         })
     }
 
+    /// L'audio dello stesso brano sull'altro servizio.
+    pub(crate) fn sibling(&self, song: &Song, service: Service, quality: AudioQuality) -> Option<Audio> {
+        let query = twin::query(song);
+        let text = format!("{} {}", query.title, query.artists.first().map_or("", String::as_str));
+        let found = self.search(service, text.trim(), Kind::Songs, 10).ok()?;
+        let songs: Vec<Song> = found.into_iter().filter_map(|i| if let Item::Song(s) = i { Some(s) } else { None }).collect();
+        let (best, _) = kalulu_spotify::matching::best(&query, songs.iter().map(|s| twin::alike(&query, s)).collect())?;
+        let audio = self.stream(songs.iter().find(|s| s.id == best.id)?, quality)?;
+        Some(Audio { video_id: song.id.clone(), ..audio })
+    }
+
     fn similar(&self, song: &Song) -> Vec<Song> {
         let found = match Service::of(&song.id) {
             Some((Service::NetEase, id)) => self.netease_similar(id),
@@ -111,7 +122,16 @@ impl Elsewhere for China {
 
     fn audio(&self, song: &Song, excluded: &HashSet<String>, quality: AudioQuality) -> Option<Audio> {
         let (service, _) = Service::of(&song.id)?;
-        if excluded.contains(service.key()) { None } else { self.stream(song, quality) }
+        if !excluded.contains(service.key())
+            && let Some(audio) = self.stream(song, quality)
+        {
+            return Some(audio);
+        }
+        // Se neanche YouTube Music ce l'ha, o non risponde, resta l'altro servizio.
+        if matches!(self.find_twin(song), Ok(Some(_))) {
+            return None;
+        }
+        Service::ALL.into_iter().filter(|s| *s != service && !excluded.contains(s.key())).find_map(|s| self.sibling(song, s, quality))
     }
 
     fn twin(&self, song: &Song) -> std::result::Result<Song, OpenError> {

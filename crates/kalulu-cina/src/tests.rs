@@ -186,14 +186,16 @@ fn quanti_se_ne_trovano() {
                     for song in some {
                         let own = china.stream(song, AudioQuality::Auto).is_some();
                         let twin = china.find_twin(song);
+                        let missing = !own && !matches!(twin, Ok(Some(_)));
+                        let other = missing && kalulu_player::Elsewhere::audio(china, song, &Default::default(), AudioQuality::Auto).is_some();
                         let mut n = lines.lock().unwrap();
                         n.0 += usize::from(own);
-                        n.1 += usize::from(own || matches!(twin, Ok(Some(_))));
+                        n.1 += usize::from(other || !missing);
                         let shown = match &twin {
                             Ok(Some(t)) => format!("{} — {} ({:?}s)", t.title, t.artist_names(), t.duration),
                             other => format!("{other:?}"),
                         };
-                        println!("{} {} — {} ({:?}s) → {shown}", if own { "*" } else { " " }, song.title, song.artist_names(), song.duration);
+                        println!("{} {} — {} ({:?}s) → {shown}", if own { "*" } else if other { "+" } else { " " }, song.title, song.artist_names(), song.duration);
                     }
                 });
             }

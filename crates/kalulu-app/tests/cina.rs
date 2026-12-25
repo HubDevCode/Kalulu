@@ -39,7 +39,7 @@ fn a_chinese_service_fills_the_app() {
         nav.invoke_go(Page::Home);
         stage.rest(1500);
         stage.wait("solo il servizio", 25, || !titles().is_empty() && titles().iter().all(|t| t.contains(name)));
-        stage.rest(3500);
+        stage.rest(6000);
         stage.shot(&format!("cina-{key}-home"));
 
         // Tutto, poi solo album e artisti.

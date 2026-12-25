@@ -29,8 +29,9 @@ pub(crate) const SPOTIFY: Site = Site {
     proof: &["sp_dc"],
 };
 pub(crate) const NETEASE: Site = Site {
+    // Quella per telefoni, da un computer, rimanda all'altra.
     #[cfg(not(target_os = "android"))]
-    start: c"https://music.163.com/",
+    start: c"https://music.163.com/#/login",
     #[cfg(not(target_os = "android"))]
     home: c"https://music.163.com/",
     #[cfg(target_os = "android")]

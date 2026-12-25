@@ -12,6 +12,8 @@ export global Site {
     in property <bool> ready;
     // Una pagina da guardare si può aprire anche nel browser del computer.
     in property <bool> outside;
+    // I siti fatti per uno schermo largo, col pulsante per entrare a destra.
+    in property <bool> wide;
     callback room(length, length);
     // 0 passa sopra, 1 preme, 2 lascia, 3 passa tenendo premuto.
     callback pointer(int, length, length);
@@ -33,7 +35,7 @@ export component SitePage inherits Rectangle {
     Rectangle { background: black.with-alpha(56% * root.shown); }
     TouchArea { scroll-event(e) => { return accept; } }
     if Site.open || root.shown > 0: Rectangle {
-        width: Look.compact ? parent.width : min(parent.width - 48px, 560px);
+        width: Look.compact ? parent.width : min(parent.width - 48px, Site.wide ? 1120px : 560px);
         height: Look.compact ? parent.height : min(parent.height - 48px, 860px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2 + (1 - root.shown) * (Look.compact ? parent.height : 32px);

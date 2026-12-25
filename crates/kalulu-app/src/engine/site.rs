@@ -176,6 +176,7 @@ impl Engine {
             site.set_title(title.into());
             site.set_place(if who.is_some() { "" } else { host(address) }.into());
             site.set_outside(who.is_none());
+            site.set_wide(who.and_then(china::service).is_some());
             site.set_open(true);
         });
         let (w, h, _) = self.sites.room.get();
