@@ -169,6 +169,15 @@ fn png(image: &image::RgbaImage) -> Vec<u8> {
     data.into_inner()
 }
 
+/// Il titolo senza «(feat. …)», se gli ospiti sono già tra gli artisti.
+fn short_title<'a>(title: &'a str, artist: &str) -> &'a str {
+    let cut = [" (feat.", " [feat.", " (ft."].iter().find_map(|mark| title.find(mark));
+    match cut {
+        Some(at) if at > 0 && artist.contains([',', '&']) => &title[..at],
+        _ => title,
+    }
+}
+
 /// L'indirizzo di questo computer nella rete di casa. Non manda niente: chiede solo da dove uscirebbe.
 fn own_address() -> Option<IpAddr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
@@ -513,7 +522,7 @@ impl Engine {
         let lines = if s.words { self.shared_lines() } else { Vec::new() };
         let poster = studio::Poster {
             lines,
-            title: s.title.clone(),
+            title: short_title(&s.title, &s.artist).to_owned(),
             artist: s.artist.clone(),
             cover: s.cover.clone(),
             tint: s.tint,
@@ -801,6 +810,13 @@ mod tests {
     fn the_choices_come_back_the_same() {
         let style = Style { format: 2, layout: 7, seed: "1787e0".into(), icon_name: "kappa".into(), film: 6, seconds: 22.0, code: true, ..Default::default() };
         assert_eq!(style_of(&shown_style(&style, "natale")), style);
+    }
+
+    #[test]
+    fn guests_are_named_once() {
+        assert_eq!(short_title("Get Lucky (feat. Pharrell Williams)", "Daft Punk, Pharrell Williams"), "Get Lucky");
+        assert_eq!(short_title("Get Lucky (feat. Pharrell Williams)", "Daft Punk"), "Get Lucky (feat. Pharrell Williams)");
+        assert_eq!(short_title("Luci", "A, B"), "Luci");
     }
 
     #[test]
