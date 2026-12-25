@@ -153,6 +153,7 @@ fn at(service: Service) -> usize {
 
 impl China {
     pub fn new(youtube: YouTube, data: Data) -> Self {
+        data.drop_older(COPIES, COPY_MS).ok();
         let agent = |limit| {
             ureq::Agent::config_builder()
                 .timeout_connect(Some(Duration::from_secs(8)))

@@ -204,3 +204,15 @@ fn quanti_se_ne_trovano() {
         println!("== {chart}: {} dal servizio, {} in tutto su {}", n.0, n.1, songs.len());
     }
 }
+
+#[test]
+fn old_copies_go_and_the_others_stay() {
+    let data = Data::in_memory().unwrap();
+    data.put(COPIES, "a", &1).unwrap();
+    data.put("altro", "a", &1).unwrap();
+    data.drop_older(COPIES, COPY_MS).unwrap();
+    assert_eq!(data.get::<i32>(COPIES, "a").unwrap(), Some(1));
+    data.drop_older(COPIES, -1000).unwrap();
+    assert_eq!(data.get::<i32>(COPIES, "a").unwrap(), None);
+    assert_eq!(data.get::<i32>("altro", "a").unwrap(), Some(1));
+}
