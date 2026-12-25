@@ -1,0 +1,7 @@
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+# La FFmpeg qui dentro usa i certificati del computer, che ogni distribuzione tiene dove vuole.
+for one in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem /etc/ssl/cert.pem; do
+  if [ -z "$SSL_CERT_FILE" ] && [ -r "$one" ]; then export SSL_CERT_FILE="$one"; fi
+done
+exec "$here/usr/bin/kalulu" "$@"
