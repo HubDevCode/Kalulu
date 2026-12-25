@@ -304,9 +304,14 @@ component FullPlayer inherits Rectangle {
     callback close;
     callback open-dj;
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
-    // Il solo Canvas, senza copertina, lascia libero il centro: il testo ci va davanti e il player resta in
-    // mezzo, come quando il testo è chiuso.
-    property <bool> stacked: Player.canvas-alone && !Nav.alone && !Nav.queue && !root.bare;
+    // Tra un brano e l'altro il Canvas nuovo non c'è ancora: vale la forma di quello prima, e niente balla.
+    property <int> shape: Player.canvas.width == 0 ? 0 : Player.canvas-tall ? 1 : 2;
+    property <bool> slim;
+    init => { root.slim = root.shape == 1; }
+    changed shape => { if root.shape != 0 { root.slim = root.shape == 1; } }
+    // Il solo Canvas a tutto sfondo lascia libero il centro: il testo ci va davanti e il player resta in mezzo,
+    // come quando il testo è chiuso. Quello stretto invece fa da copertina, col testo di fianco.
+    property <bool> stacked: Player.canvas-alone && !root.slim && !Nav.alone && !Nav.queue && !root.bare;
     property <bool> split: !Nav.alone && !root.bare && !root.stacked;
     // Senza Canvas la copertina è piccola come nel concept; col Canvas prende il posto che c'è.
     property <bool> sung: Nav.alone && !root.bare && Look.line-shown && Lyrics.synced;
@@ -355,7 +360,7 @@ component FullPlayer inherits Rectangle {
                 spacing: 16px;
                 Rectangle { vertical-stretch: 2; }
                 if root.sung && Look.line-above: SungLine { }
-                slide := CoverSlide { height: root.stage; veiled: root.stacked; stirred(x, y) => { root.stir(x, y); } tapped => { root.by-itself = false; if root.woke { root.woke = false; } else if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } }
+                slide := CoverSlide { height: root.stage; stirred(x, y) => { root.stir(x, y); } tapped => { root.by-itself = false; if root.woke { root.woke = false; } else if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } }
                     if root.stacked: LyricsView { width: 100%; height: 100%; }
                 }
                 Rectangle { vertical-stretch: 1; }

@@ -215,8 +215,6 @@ export component CoverSlide inherits Slide {
     property <bool> framed: root.hollow && Player.canvas.width > 0 && Player.canvas-tall && !Look.compact;
     property <bool> filming: Player.video-on && Player.video.width > 0;
     in property <bool> arm: true;
-    // Davanti ci scorre il testo.
-    in property <bool> veiled;
     in property <length> size: min(root.width, root.height);
     property <length> gap: (root.width - root.size) / 2;
     // Dal vinile parte il tondo al centro, dalla copertina la copertina.
@@ -280,7 +278,6 @@ export component CoverSlide inherits Slide {
         drop-shadow-color: #00000090;
         clip: true;
         Image { width: 100%; height: 100%; source: Player.canvas; image-fit: cover; }
-        if root.veiled: Rectangle { background: #00000080; }
     }
     if root.filming: Rectangle {
         property <float> shape: Player.video.width / max(1, Player.video.height);
