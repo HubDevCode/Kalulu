@@ -145,23 +145,29 @@ export component SearchPage inherits Rectangle {
         }
     }
 
-    // Dove c'è poca altezza la scritta gli sta accanto.
-    if Look.square: HorizontalLayout {
+    // Dove c'è poca altezza: il coniglio e accanto la scelta, senza parole. Toccandolo i tasti scivolano via
+    // verso destra, lui va in mezzo e sopra compare che cosa sta facendo.
+    if Look.square: Rectangle {
+        property <float> away: Catalog.hearing > 0 ? 1 : 0;
+        animate away { duration: 450ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        property <length> side: clamp(self.height * 74%, 72px, min(170px, root.width * 34%));
+        property <length> beside: 32px + self.side * 1.5;
         y: root.top + root.past;
         height: root.trip - root.past;
-        padding-left: 16px; padding-right: 16px;
-        spacing: 16px;
-        VerticalLayout { alignment: center; BunnyButton { size: clamp((root.trip - root.past) * 74%, 72px, min(170px, root.width * 34%)); } }
-        VerticalLayout {
-            alignment: center; horizontal-stretch: 1;
-            spacing: 8px;
-            Label { text: root.asks; font-size: 16px; font-weight: 600; wrap: word-wrap; }
-            // Affiancate non ci starebbero.
-            VerticalLayout {
-                spacing: 4px;
-                HearChoice { text: @tr("Music around"); on: !Catalog.humming; first: true; clicked => { Catalog.humming = false; } }
-                HearChoice { text: @tr("Humming"); on: Catalog.humming; clicked => { Catalog.humming = true; } }
-            }
+        clip: true;
+        BunnyButton {
+            size: parent.side * (1 - 0.18 * parent.away);
+            x: 16px + ((parent.width - self.width) / 2 - 16px) * parent.away;
+            y: (parent.height - self.height) / 2 + 13px * parent.away;
+        }
+        Label { y: 0px; width: 100%; height: 24px; opacity: Catalog.hearing > 0 ? parent.away : 0; text: root.asks; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
+        Rectangle {
+            x: parent.beside + (parent.width - parent.beside) * parent.away;
+            width: parent.width - parent.beside - 16px;
+            height: 76px;
+            opacity: 1 - parent.away;
+            HearChoice { y: 0px; text: @tr("Music around"); on: !Catalog.humming; first: true; clicked => { Catalog.humming = false; } }
+            HearChoice { y: 40px; text: @tr("Humming"); on: Catalog.humming; clicked => { Catalog.humming = true; } }
         }
     }
 

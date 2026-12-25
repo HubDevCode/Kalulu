@@ -131,6 +131,10 @@ fn schermo_quadrato() {
     phone.shot("cerca");
     app.global::<Catalog>().set_humming(true);
     phone.shot("canticchia");
+    app.global::<Catalog>().set_hearing(1);
+    phone.rest(500);
+    phone.shot("canticchia-ascolta");
+    app.global::<Catalog>().set_hearing(0);
     app.global::<Catalog>().set_humming(false);
     phone.tap(28.0, middle + 27.0);
     assert_eq!(nav.get_page(), Page::Library);
