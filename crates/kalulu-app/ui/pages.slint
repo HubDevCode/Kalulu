@@ -245,8 +245,8 @@ export component SearchPage inherits Rectangle {
             accessible-role: text-input;
             accessible-label: "Cerca";
             edited => { Catalog.search(self.text); }
-            // Con la tastiera vera si comincia a scrivere da qualunque pagina: la prima lettera è già qui.
-            init => { if Catalog.typing { Catalog.typing = false; self.focus(); self.set-selection-offsets(9999, 9999); } }
+            // Con la tastiera vera si comincia a scrivere da qualunque pagina: la prima lettera è già qui. Prima il cursore, poi la tastiera: Android tiene quello che trova.
+            init => { if Catalog.typing { Catalog.typing = false; self.set-selection-offsets(9999, 9999); self.focus(); } }
             // Invio sul telefono: la tastiera lascia posto ai risultati.
             accepted => { if Look.phone { self.clear-focus(); } }
         }

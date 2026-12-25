@@ -307,7 +307,7 @@ component FullPlayer inherits Rectangle {
     // Tra un brano e l'altro il Canvas nuovo non c'è ancora: vale la forma di quello prima, e niente balla.
     property <int> shape: Player.canvas.width == 0 ? 0 : Player.canvas-tall ? 1 : 2;
     property <bool> slim;
-    init => { root.slim = root.shape == 1; }
+    init => { root.slim = root.shape == 1; Nav.resting = false; }
     changed shape => { if root.shape != 0 { root.slim = root.shape == 1; } }
     // Il solo Canvas a tutto sfondo lascia libero il centro: il testo ci va davanti e il player resta in mezzo,
     // come quando il testo è chiuso. Quello stretto invece fa da copertina, col testo di fianco.
@@ -322,7 +322,6 @@ component FullPlayer inherits Rectangle {
     // barra, ognuno al suo posto. Muovendo il mouse torna tutto.
     property <bool> quiet: Player.playing && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open && !Cinema.open;
     changed quiet => { if !root.quiet { Nav.resting = false; } }
-    init => { Nav.resting = false; }
     property <float> keys: Nav.resting ? 0 : 1;
     animate keys { duration: Nav.resting ? 600ms : 180ms; easing: ease-out; }
     property <length> last-x;

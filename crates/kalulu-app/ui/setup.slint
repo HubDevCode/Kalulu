@@ -231,8 +231,8 @@ component StepPage inherits Rectangle {
             vertical-stretch: 1;
             spacing: 10px;
             if Look.square && (root.kind == "player" || root.kind == "canvas"): Rectangle {
-                width: 178px * 0.6;
-                PlayerSample { x: (parent.width - self.width) / 2; y: (262px * 0.6 - self.height) / 2; transform-scale: 0.6; song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; }
+                width: 178px * 0.48;
+                PlayerSample { x: (parent.width - self.width) / 2; y: (262px * 0.48 - self.height) / 2; transform-scale: 0.48; song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; }
             }
         scroll := ScrollView {
             horizontal-stretch: 1;
