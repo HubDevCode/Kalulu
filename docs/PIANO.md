@@ -126,6 +126,23 @@ Manca:
 - [ ] Discord senza account (vuole il programma del computer), widget, Android Auto
 - [x] Chiave definitiva di firma, fuori dal repository: in `android/firma.txt` c'è solo la sua impronta, e `android/apk.sh` rifiuta le altre. Su GitHub sta nei segreti `FIRMA_KEYSTORE` e `FIRMA_PASSWORD`
 
+## Condivisione
+
+La protagonista è la frase: se c'è un testo si apre lì, con uno stile di sole parole; senza testo si parte dalla copertina.
+
+- [x] 36 stili per le immagini: solo frase, copertina con la frase, solo copertina. I cinque della prima cartolina sono tornati com'erano (i «classici»)
+- [x] 16 stili per i video; le parole ci sono in tutti, con dieci effetti a scelta. Senza tempi si dividono lungo il video
+- [x] Copertina, foglio, frase, titolo e artista, firma, codice e barra si trascinano nell'anteprima, o vanno in nove posti pronti; di ognuno si sceglie la grandezza. Anteprima, miniature e file finito usano lo stesso disegno
+- [x] Pagina per il telefono con Salva e Condividi. Su Android il tasto apre Kalulu, che chiede e poi porta il file alle storie di Instagram; senza l'app passa da `sito/condividi/`, che legge dal computer con il permesso «rete locale» di Chrome 142 e successivi
+- [x] La pagina del sito provata con un Chromium vero senza finestra: permesso dato, permesso negato, browser che non sa condividere, indirizzo di internet rifiutato
+
+Mai provato su un telefono vero:
+
+- [ ] Il link `intent://` che apre l'app, e le storie di Instagram: la pagina giusta si cerca tra quelle che Instagram offre (il nome contiene «Story»); se cambia nome si apre la scelta delle app
+- [ ] La condivisione dal browser di Android; `sito/condividi/` va pubblicata, prima il tasto senza app porta a una pagina che non c'è
+- Su iPhone una pagina non può leggere dalla rete di casa e condividere: resta Salva, e la pagina lo dice
+- Tra telefono e computer il file viaggia in `http` nella rete di casa, con una parola segreta che vale dieci minuti. L'app accetta solo indirizzi di rete locale, al massimo 200 MB, solo PNG e MP4, e solo dopo un tocco
+
 ## Windows
 
 Stessa app e stessa interfaccia del computer, per Windows 10 e 11 a 64 bit. Si costruisce tutto da Linux: `windows/pacchetto.sh` fa cartella, zip e installatore per il solo utente in `target/windows/`; prima lancia da sé `windows/ffmpeg.sh`. Il ponte col sistema è `kalulu-windows` (cartelle, registro, DPAPI, pipe, finestra, appunti). Al posto di ciò che c'è su Linux:

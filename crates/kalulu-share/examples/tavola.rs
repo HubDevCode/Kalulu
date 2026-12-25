@@ -61,7 +61,7 @@ fn main() {
         length: 213.0,
         ..Default::default()
     };
-    let base = Style {
+    let mut base = Style {
         format: number("FORMATO").unwrap_or(1),
         mood: number("UMORE").unwrap_or(0),
         seed: var("TINTA").unwrap_or_default(),
@@ -74,8 +74,16 @@ fn main() {
         strength: number("FORZA").map_or(1.0, |f| f as f32 / 100.0),
         seconds: number("DURATA").unwrap_or(6) as f32,
         sharp: number("NITIDO").is_some(),
+        effect: number("EFFETTO").unwrap_or(0),
+        cover: var("NUDO").is_none(),
+        words: var("MUTO").is_none(),
         ..Default::default()
     };
+    // Un pezzo spostato: quale, dove e quanto grande, per esempio «2,0.5,0.1,1.4».
+    for one in var("SPOSTA").unwrap_or_default().split(' ').filter(|o| !o.is_empty()) {
+        let v: Vec<f32> = one.split(',').map(|n| n.parse().unwrap()).collect();
+        base.spots[v[0] as usize] = kalulu_share::Spot { moved: true, x: v[1], y: v[2], size: v[3] };
+    }
     let width = number("LARGO").unwrap_or(360) as u32;
     let sung: Vec<Sung> = lines
         .iter()

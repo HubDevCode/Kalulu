@@ -21,7 +21,7 @@ pub mod updates;
 
 pub use crashes::{Crashes, Report};
 pub use instance::Instance;
-pub use links::{Link, register, song_link};
+pub use links::{Gift, Link, register, song_link};
 pub use matugen::Palette;
 pub use shortcuts::{Key, Shortcut, Shortcuts};
 pub use updates::{Channel, Release, Updates};

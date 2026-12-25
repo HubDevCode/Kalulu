@@ -2,41 +2,66 @@
 //! centro della scena, senza mostra il brano.
 
 use kalulu_lang::{mark, tr};
-use crate::sheet::{Area, PageStyle, Rows, Sheet, bar_svg, clock, fit, png};
-use crate::{Poster, Style, mix, readable, still};
+use crate::place::{Piece, Placed};
+use crate::sheet::{Area, Family::{self, *}, PageStyle, Rows, Sheet, bar_svg, clock, fit, png};
+use crate::{Poster, Style, fresh, mix, originals, readable, still};
 use image::RgbImage;
 use kalulu_wrapped::lettering::hex;
 use kalulu_wrapped::motion::chance;
 use kalulu_wrapped::shapes::{Outline, Shape};
 use kalulu_wrapped::space::Color;
+use resvg::tiny_skia::Transform;
 use std::fmt::Write;
 
-const fn page(name: &'static str, draw: fn(&mut Sheet), back: bool, align: bool, cover: bool) -> PageStyle {
-    PageStyle { name, draw, back, align, cover, sized: back }
+const fn page(name: &'static str, family: Family, draw: fn(&mut Sheet), back: bool, align: bool, cover: bool) -> PageStyle {
+    PageStyle { name, draw, family, back, align, cover, sized: back }
 }
 
-/// Nell'ordine in cui si scelgono. I primi cinque ci sono da sempre: il loro posto è salvato.
-pub const PAGES: [PageStyle; 18] = [
-    page(mark("Card"), card, true, true, true),
-    page(mark("Page"), bare, true, true, true),
-    page(mark("Cover"), big, true, true, false),
-    page(mark("Vinyl"), vinyl, true, true, false),
-    page(mark("Note"), note, true, true, true),
-    page(mark("Expressive"), expressive, false, false, false),
-    page(mark("Poster"), manifesto, false, false, true),
-    page("Polaroid", polaroid, true, false, false),
-    page(mark("Ticket"), ticket, true, false, true),
-    page(mark("Cassette"), cassette, true, true, false),
-    PageStyle { sized: true, ..page(mark("3D cover"), nothing, false, true, false) },
-    PageStyle { sized: true, ..page(mark("3D vinyl"), nothing, false, true, false) },
-    page(mark("Grid"), grid, false, false, false),
-    page(mark("Minimal"), minimal, false, true, true),
-    PageStyle { sized: true, ..page(mark("3D story"), nothing, false, false, false) },
-    page(mark("Magazine"), magazine, false, true, false),
-    page(mark("Player"), player, true, false, false),
-    page("Neon", neon, false, false, false),
+/// I nuovi si aggiungono in fondo: il posto di quello scelto è salvato.
+pub const PAGES: [PageStyle; 36] = [
+    page(mark("Card"), Both, card, true, true, true),
+    page(mark("Page"), Both, bare, true, true, true),
+    page(mark("Cover"), Both, big, true, true, true),
+    page(mark("Vinyl"), Both, vinyl, true, true, true),
+    page(mark("Note"), Both, note, true, true, true),
+    page(mark("Expressive"), Both, expressive, false, false, true),
+    page(mark("Poster"), Both, manifesto, false, false, true),
+    page("Polaroid", Both, polaroid, true, false, false),
+    page(mark("Ticket"), Both, ticket, true, false, true),
+    page(mark("Cassette"), Both, cassette, true, true, false),
+    PageStyle { sized: true, ..page(mark("3D cover"), Both, nothing, false, true, false) },
+    PageStyle { sized: true, ..page(mark("3D vinyl"), Both, nothing, false, true, false) },
+    page(mark("Grid"), Both, grid, false, false, false),
+    page(mark("Minimal"), Both, minimal, false, true, true),
+    PageStyle { sized: true, ..page(mark("3D story"), Both, nothing, false, false, false) },
+    page(mark("Magazine"), Both, magazine, false, true, true),
+    page(mark("Player"), Both, player, true, false, false),
+    page("Neon", Both, neon, false, false, true),
+    // Quelli della prima cartolina.
+    page(mark("Classic card"), Both, originals::card, true, true, true),
+    page(mark("Classic page"), Both, originals::page, true, true, true),
+    page(mark("Classic cover"), Both, originals::cover, true, true, false),
+    page(mark("Classic vinyl"), Both, originals::vinyl, true, true, false),
+    page(mark("Classic note"), Both, originals::note, true, true, true),
+    page(mark("Quote"), Words, fresh::quote, true, true, false),
+    page(mark("Highlighter"), Words, fresh::marker, false, true, false),
+    page(mark("Captions"), Words, fresh::captions, true, true, false),
+    page(mark("Typewriter"), Words, fresh::typed, true, false, false),
+    page(mark("Echo"), Words, fresh::echo, false, false, false),
+    page(mark("Chat"), Both, fresh::chat, true, false, true),
+    page(mark("Split"), Both, fresh::split, false, true, true),
+    page(mark("Full cover"), Both, fresh::full, false, true, false),
+    page(mark("Capsule"), Both, fresh::capsule, true, true, true),
+    page(mark("Arch"), Both, fresh::arch, false, false, true),
+    page(mark("Stack"), Cover, fresh::stack, true, false, false),
+    page("CD", Cover, fresh::cd, true, false, false),
+    page(mark("Film strip"), Cover, fresh::strip, false, false, false),
 ];
 
+pub(crate) const COVER: usize = 20;
+pub(crate) const QUOTE: usize = 23;
+const MARKER: usize = 24;
+const TYPED: usize = 26;
 const NEON: usize = 17;
 
 /// Questi li disegna il motore in tre dimensioni.
@@ -51,31 +76,55 @@ fn solid(layout: usize) -> Option<still::Object> {
 
 fn nothing(_: &mut Sheet) {}
 
-pub(crate) fn draw(p: &Poster, style: &Style, width: u32) -> Option<image::RgbaImage> {
-    let letters = p.letters(style);
+/// Uno di quelli della prima cartolina, col fondo com'era.
+pub(crate) fn is_original(style: &Style) -> bool {
+    (18..23).contains(&style.layout)
+}
+
+/// La firma la mette lo stile, in fondo al suo foglio.
+pub(crate) fn signs_itself(style: &Style) -> bool {
+    is_original(style) && style.place == 0
+}
+
+pub(crate) fn draw(p: &Poster, style: &Style, width: u32) -> Option<(image::RgbaImage, Vec<Placed>)> {
     let at = style.layout.min(PAGES.len() - 1);
-    if let Some(object) = solid(at) {
-        return still::draw(p, style, &letters, object, width);
-    }
     let page = PAGES[at];
+    let mut p = p.clone();
+    match page.family {
+        // Senza parole la frase è il titolo.
+        Words if p.lines.is_empty() => p.lines.extend(Some(std::mem::take(&mut p.title)).filter(|t| !t.is_empty())),
+        Cover => p.lines.clear(),
+        _ => {}
+    }
+    let mut style = Style { layout: at, ..style.clone() };
+    if !page.cover {
+        style.cover = true;
+    }
     // Il neon si accende solo al buio.
-    let dark = Style { mood: 0, ink: String::new(), ..style.clone() };
-    let style = if at == NEON { &dark } else { style };
-    let mut sh = Sheet::new(p, style, &letters);
+    if at == NEON {
+        (style.mood, style.ink) = (0, String::new());
+    }
+    // Il quaderno è chiaro: da lì vengono anche i colori della firma.
+    if at == MARKER && style.mood != 0 && style.back_color.is_empty() {
+        style.back_color = "fdfaf1".into();
+    }
+    if at == TYPED && style.font.is_empty() {
+        style.font = crate::families().iter().find(|f| f.0 == "Typewriter").map(|f| f.1.to_owned()).unwrap_or_default();
+    }
+    let letters = p.letters(&style);
+    if let Some(object) = solid(at) {
+        return still::draw(&p, &style, &letters, object, width);
+    }
+    let mut sh = Sheet::new(&p, &style, &letters);
     if page.back {
         sh.back();
     }
     let over = sh.reserve();
-    if page.back {
-        let ((x, y), zoom) = (sh.a.middle(), style.size.clamp(0.6, 1.1));
-        let _ = write!(sh.svg, r#"<g transform="translate({x} {y}) scale({zoom}) translate(-{x} -{y})">"#);
-    }
-    (page.draw)(&mut sh);
-    if page.back {
-        sh.put("</g>");
-    }
+    let ((x, y), zoom) = (sh.a.middle(), if page.back { style.size.clamp(0.6, 1.2) } else { 1.0 });
+    sh.within(Transform::from_row(zoom, 0.0, 0.0, zoom, x - x * zoom, y - y * zoom), page.draw);
     sh.put(&over);
-    sh.print(width)
+    let boxes = std::mem::take(&mut sh.boxes);
+    Some((sh.print(width)?, boxes))
 }
 
 /// Il foglio della scheda e della nota, alto quanto serve: la copertina piccola coi nomi, e sotto le parole.
@@ -99,13 +148,14 @@ fn leaf(sh: &mut Sheet, paper: Option<Color>, round: f32) {
         let side = if sh.s.cover { inner.min(a.h - pad * 2.0 - names - 40.0) } else { 0.0 };
         let tall = pad * 2.0 + side + if side > 0.0 && named { 40.0 } else { 0.0 } + names;
         let box_ = Area { x: a.x, y: a.y + (a.h - tall) / 2.0, w: a.w, h: tall };
-        sheet_of(sh, box_, paper, round);
         let x = [a.x + pad, a.x + (a.w - side) / 2.0, a.x + a.w - pad - side][usize::from(sh.s.align.min(2))];
-        if side > 0.0 {
-            sh.image("copertina", Area { x, y: box_.y + pad, w: side, h: side }, if round < 20.0 { 6.0 } else { 36.0 });
-        }
         let under = Area { x: a.x + pad, y: box_.y + pad + side + if side > 0.0 { 40.0 } else { 0.0 }, w: inner, h: names };
-        sh.names(under, 72.0 * sh.s.text, 3, (ink, quiet), sh.s.align);
+        sheet_of(sh, box_, paper, round, |sh| {
+            if side > 0.0 {
+                sh.face(Area { x, y: box_.y + pad, w: side, h: side }, if round < 20.0 { 6.0 } else { 36.0 });
+            }
+            sh.names(under, 72.0 * sh.s.text, 3, (ink, quiet), sh.s.align);
+        });
         return;
     }
     let face = if sh.s.cover { 132.0 } else { 0.0 };
@@ -113,26 +163,30 @@ fn leaf(sh: &mut Sheet, paper: Option<Color>, round: f32) {
     let rows = fit(sh.l, &sh.p.lines, (inner, a.h - pad * 2.0 - head), 84.0 * sh.s.text, 26.0);
     let tall = pad * 2.0 + head + rows.tall();
     let box_ = Area { x: a.x, y: a.y + (a.h - tall) / 2.0, w: a.w, h: tall };
-    sheet_of(sh, box_, paper, round);
     let mut inside = box_.shrink(pad);
-    if head > 0.0 {
-        let top = inside.take(head);
-        if sh.s.cover {
-            sh.image("copertina", Area { w: face, h: face, ..top }, if round < 20.0 { 4.0 } else { 26.0 });
+    sheet_of(sh, box_, paper, round, |sh| {
+        if head > 0.0 {
+            let top = inside.take(head);
+            if sh.s.cover {
+                sh.face(Area { w: face, h: face, ..top }, if round < 20.0 { 4.0 } else { 26.0 });
+            }
+            let left = if sh.s.cover { face + 32.0 } else { 0.0 };
+            let names = Area { x: top.x + left, y: top.y, w: top.w - left, h: 132.0 };
+            let high = sh.names_tall(names.w, 46.0, 1);
+            sh.names(Area { y: names.y + (132.0 - high) / 2.0, ..names }, 46.0, 1, (ink, quiet), 0);
         }
-        let left = if sh.s.cover { face + 32.0 } else { 0.0 };
-        let names = Area { x: top.x + left, y: top.y, w: top.w - left, h: 132.0 };
-        let high = sh.names_tall(names.w, 46.0, 1);
-        sh.names(Area { y: names.y + (132.0 - high) / 2.0, ..names }, 46.0, 1, (ink, quiet), 0);
-    }
-    sh.rows(&rows, inside, 800, ink, sh.s.align);
+        sh.rows(&rows, inside, 800, ink, sh.s.align);
+    });
 }
 
-fn sheet_of(sh: &mut Sheet, a: Area, paper: Option<Color>, round: f32) {
-    if let Some(paper) = paper {
+/// Un foglio con sopra le sue cose: spostandolo vengono con lui. Senza foglio si sposta ognuna da sé.
+pub(crate) fn sheet_of(sh: &mut Sheet, a: Area, paper: Option<Color>, round: f32, draw: impl FnOnce(&mut Sheet)) {
+    let Some(paper) = paper else { return draw(sh) };
+    sh.piece(Piece::Card, a, |sh| {
         sh.shadow(a, round);
         sh.rect(a, round, paper, 1.0);
-    }
+        draw(sh);
+    });
 }
 
 fn card(sh: &mut Sheet) {
@@ -150,9 +204,7 @@ fn bare(sh: &mut Sheet) {
 
 fn note(sh: &mut Sheet) {
     let (x, y) = sh.a.middle();
-    let _ = write!(sh.svg, r#"<g transform="rotate(-2 {x} {y})">"#);
-    leaf(sh, Some([255, 250, 240]), 8.0);
-    sh.put("</g>");
+    sh.within(Transform::from_rotate_at(-2.0, x, y), |sh| leaf(sh, Some([255, 250, 240]), 8.0));
 }
 
 /// Un oggetto quadrato in alto e sotto i nomi e le parole: dà il posto dell'oggetto.
@@ -162,8 +214,8 @@ fn object_and_words(sh: &mut Sheet, wide: f32) -> Area {
     let names = sh.names_tall(a.w, size, 2);
     let words = !sh.p.lines.is_empty();
     let room = a.h - names - 48.0;
-    let side = if words { (room * 0.46).min(a.w * 0.62) } else { room.min(a.w * wide) };
-    let rows = if words { fit(sh.l, &sh.p.lines, (a.w, room - side - 46.0), 76.0 * sh.s.text, 26.0) } else { Rows { size: 0.0, verses: Vec::new() } };
+    let side = if !sh.s.cover { 0.0 } else if words { (room * 0.46).min(a.w * 0.62) } else { room.min(a.w * wide) };
+    let rows = if words { fit(sh.l, &sh.p.lines, (a.w, room - side - 46.0), if side > 0.0 { 76.0 } else { 96.0 } * sh.s.text, 26.0) } else { Rows::none() };
     let tall = side + 48.0 + names + if words { 46.0 + rows.tall() } else { 0.0 };
     let top = a.y + (a.h - tall) / 2.0;
     let x = if words { [a.x, a.x + (a.w - side) / 2.0, a.x + a.w - side][usize::from(sh.s.align.min(2))] } else { a.x + (a.w - side) / 2.0 };
@@ -178,12 +230,16 @@ fn object_and_words(sh: &mut Sheet, wide: f32) -> Area {
 
 fn big(sh: &mut Sheet) {
     let at = object_and_words(sh, 0.94);
-    sh.shadow(at, 52.0);
-    sh.image("copertina", at, 52.0);
+    if sh.s.cover {
+        sh.piece(Piece::Cover, at, |sh| {
+            sh.shadow(at, 52.0);
+            sh.image("copertina", at, 52.0);
+        });
+    }
 }
 
 /// Il disco nero coi solchi e il riflesso della luce.
-fn disc(sh: &mut Sheet, (x, y): (f32, f32), r: f32, label: f32) {
+pub(crate) fn disc(sh: &mut Sheet, (x, y): (f32, f32), r: f32, label: f32) {
     sh.circle((x, y + r * 0.04), r * 1.015, [0; 3], 0.3);
     grooves(sh, (x, y), r, label);
     gleam(sh, (x, y), r);
@@ -212,7 +268,9 @@ pub(crate) fn gleam(sh: &mut Sheet, (x, y): (f32, f32), r: f32) {
 
 fn vinyl(sh: &mut Sheet) {
     let at = object_and_words(sh, 0.94);
-    disc(sh, at.middle(), at.w / 2.0, 0.46);
+    if sh.s.cover {
+        sh.piece(Piece::Cover, at, |sh| disc(sh, at.middle(), at.w / 2.0, 0.46));
+    }
 }
 
 /// Material 3 Expressive: forme grandi, colori pieni, etichette tonde.
@@ -225,6 +283,7 @@ fn expressive(sh: &mut Sheet) {
     let names = if named { sh.names_tall(a.w - 112.0, 74.0, if story { 3 } else { 1 }) + 76.0 } else { 0.0 };
     let room = a.h - names - 30.0;
     let r = if words { (room * 0.2).min(a.w * 0.26) } else { (room / 2.0).min(a.w * 0.5) };
+    let r = if words && !sh.s.cover { r * 0.72 } else { r };
     let (x, y) = if words { (a.x + r, a.y + r) } else { (a.x + a.w / 2.0, a.y + room / 2.0) };
     // Le forme attorno: una grande dietro, le altre ai bordi.
     if words {
@@ -235,11 +294,16 @@ fn expressive(sh: &mut Sheet) {
         sh.shape(Shape::SoftBurst, (sh.w * 0.97, a.y + room * 0.95), r * 0.6, 0.0, c.glow2, 1.0);
         sh.shape(Shape::Cookie12, (x, y), r * 1.02, 0.1, c.glow, 1.0);
     }
-    sh.shape(Shape::Cookie9, (x, y), r * 0.95, 0.35, c.primary, 1.0);
-    sh.cut("copertina", Shape::Cookie9, (x, y), r * 0.86, 0.35);
+    let covered = sh.s.cover;
+    sh.piece(Piece::Cover, Area { x: x - r * 0.95, y: y - r * 0.95, w: r * 1.9, h: r * 1.9 }, |sh| {
+        sh.shape(Shape::Cookie9, (x, y), r * 0.95, 0.35, c.primary, 1.0);
+        if covered {
+            sh.cut("copertina", Shape::Cookie9, (x, y), r * 0.86, 0.35);
+        }
     // Le etichette appoggiate alla copertina.
-    let badge = (r * 0.24).max(46.0);
-    let at = (x + r * 0.72, y + r * 0.66);
+    // Senza copertina la nota prende il suo posto.
+    let badge = if covered { (r * 0.24).max(46.0) } else { r * 0.62 };
+    let at = if covered { (x + r * 0.72, y + r * 0.66) } else { (x, y) };
     sh.shape(Shape::Cookie4, at, badge, 0.2, c.tertiary, 1.0);
     let _ = write!(
         sh.svg,
@@ -249,9 +313,10 @@ fn expressive(sh: &mut Sheet) {
         badge / 17.0,
         ink = hex(c.on_tertiary)
     );
+    });
     if named {
         let low = Area { y: a.y + a.h - names, h: names, ..a };
-        sh.rect(low, 56.0_f32.min(names / 2.0), c.primary, 1.0);
+        sh.plate(low, 56.0_f32.min(names / 2.0), c.primary, 1.0);
         sh.names(Area { x: low.x + 56.0, y: low.y + 34.0, w: low.w - 112.0, h: names }, 74.0, if story { 3 } else { 1 }, (c.on_primary, mix(c.on_primary, c.primary, 0.2)), 0);
     }
     if words {
@@ -271,7 +336,7 @@ fn manifesto(sh: &mut Sheet) {
     if sh.s.cover {
         let high = (a.h * if words { 0.2 } else { 0.34 }).min(a.w * 0.6);
         let strip = Area { y: a.y + a.h - high, h: high, ..a };
-        sh.image("copertina", strip, 0.0);
+        sh.face(strip, 0.0);
         a.h -= high + 34.0;
     }
     let below = if words { format!("{}  {}", sh.p.title, sh.p.artist) } else { sh.p.artist.clone() };
@@ -279,7 +344,8 @@ fn manifesto(sh: &mut Sheet) {
         let size = 40.0;
         let row = Area { y: a.y + a.h - size * 1.3, h: size, ..a };
         let below = sh.l.cut(below.trim(), size, a.w);
-        sh.text(&below, (row.x, row.y + size * 0.95), size, 700, c.quiet, 1.0, 0);
+        let b = Area { w: sh.l.width(&below) * size, ..row };
+        sh.piece(Piece::Names, b, |sh| sh.text(&below, (row.x, row.y + size * 0.95), size, 700, c.quiet, 1.0, 0));
         a.h -= size * 1.3 + 20.0;
     }
     let all: Vec<&str> = text.split_whitespace().collect();
@@ -306,12 +372,16 @@ fn manifesto(sh: &mut Sheet) {
     let Some((rows, tall)) = best else { return };
     let zoom = (a.h / tall.max(1.0)).min(1.0) * sh.s.text.min(1.0);
     let mut y = a.y + (a.h - tall * zoom) / 2.0;
-    for (i, (row, size)) in rows.iter().enumerate() {
-        let size = size * zoom;
-        y += size * TIGHT;
-        let ink = if i % 3 == 1 { c.primary } else { c.ink };
-        sh.text(row, (a.x - size * 0.02, y - size * 0.04), size, 900, ink, 1.0, 0);
-    }
+    let b = Area { y, h: tall * zoom, w: a.w * zoom, ..a };
+    let grow = if sh.s.spots[Piece::Words as usize].moved { sh.s.text.max(1.0) } else { 1.0 };
+    sh.growing(Piece::Words, b, grow, |sh| {
+        for (i, (row, size)) in rows.iter().enumerate() {
+            let size = size * zoom;
+            y += size * TIGHT;
+            let ink = if i % 3 == 1 { c.primary } else { c.ink };
+            sh.text(row, (a.x - size * 0.02, y - size * 0.04), size, 900, ink, 1.0, 0);
+        }
+    });
 }
 
 /// Una foto istantanea, un po' storta, attaccata col nastro.
@@ -331,11 +401,9 @@ fn polaroid(sh: &mut Sheet) {
     let tall = pad + photo_h + 34.0 + if words { rows.tall() + 24.0 } else { 0.0 } + names + 40.0;
     let paper = Area { x: a.x + (a.w - wide) / 2.0, y: a.y + (a.h - tall) / 2.0, w: wide, h: tall };
     let (x, y) = paper.middle();
-    let _ = write!(sh.svg, r#"<g transform="rotate(-4 {x} {y})">"#);
-    sh.shadow(paper, 6.0);
-    sh.rect(paper, 6.0, [252, 250, 245], 1.0);
+    sh.within(Transform::from_rotate_at(-4.0, x, y), |sh| sheet_of(sh, paper, Some([252, 250, 245]), 6.0, |sh| {
     let at = Area { x: paper.x + pad, y: paper.y + pad, w: photo, h: photo_h };
-    sh.image("copertina", at, 3.0);
+    sh.face(at, 3.0);
     let _ = write!(sh.svg, r##"<linearGradient id="lucido" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.28"/><stop offset="0.45" stop-color="#fff" stop-opacity="0"/></linearGradient><rect x="{}" y="{}" width="{}" height="{}" fill="url(#lucido)"/>"##, at.x, at.y, at.w, at.h);
     let mut y2 = at.y + photo_h + 34.0;
     if words {
@@ -344,9 +412,8 @@ fn polaroid(sh: &mut Sheet) {
     sh.names(Area { x: at.x, y: y2, w: photo, h: names }, size, if words { 1 } else { 2 }, (ink, quiet), 1);
     // Il nastro.
     let tape = Area { x: x - 120.0, y: paper.y - 34.0, w: 240.0, h: 72.0 };
-    let _ = write!(sh.svg, r#"<g transform="rotate(3 {x} {})">"#, paper.y);
-    sh.rect(tape, 3.0, mix(sh.c.primary, [255; 3], 0.45), 0.82);
-    sh.put("</g></g>");
+    sh.within(Transform::from_rotate_at(3.0, x, paper.y), |sh| sh.rect(tape, 3.0, mix(sh.c.primary, [255; 3], 0.45), 0.82));
+    }));
 }
 
 /// Un biglietto di concerto: la matrice in alto, il tagliando in basso, i buchi ai lati.
@@ -361,7 +428,7 @@ fn ticket(sh: &mut Sheet) {
     let names = sh.names_tall(inner, 64.0, 2);
     let stub = 210.0;
     let room = a.h - pad * 2.0 - names - stub - 60.0;
-    let rows = if words { fit(sh.l, &sh.p.lines, (inner, room), 70.0 * sh.s.text, 26.0) } else { Rows { size: 0.0, verses: Vec::new() } };
+    let rows = if words { fit(sh.l, &sh.p.lines, (inner, room), 70.0 * sh.s.text, 26.0) } else { Rows::none() };
     let main = if words { rows.tall() } else if sh.s.cover { room.min(inner) } else { 0.0 };
     let top_h = pad + main + 36.0 + names + 30.0;
     let tall = top_h + stub;
@@ -374,12 +441,13 @@ fn ticket(sh: &mut Sheet) {
             x0 + r, x1 - r, y0 + r, cut - bite, cut + bite, y1 - r, x1 - r, x0 + r, y1 - r, cut + bite, cut - bite, y0 + r, x0 + r
         )
     };
+    sh.piece(Piece::Card, t, |sh| {
     let _ = write!(sh.svg, r##"<path d="{path}" fill="#000" fill-opacity="0.24" transform="translate(0 18)"/><path d="{path}" fill="{}"/>"##, hex(paper));
     let left = t.x + pad;
     if words {
         sh.rows(&rows, Area { x: left, y: t.y + pad, w: inner, h: main }, 800, ink, 0);
     } else if main > 0.0 {
-        sh.image("copertina", Area { x: left, y: t.y + pad, w: inner, h: main }, 24.0);
+        sh.face(Area { x: left, y: t.y + pad, w: inner, h: main }, 24.0);
     }
     sh.names(Area { x: left, y: t.y + pad + main + 36.0, w: inner, h: names }, 64.0, 2, (ink, quiet), 0);
     let _ = write!(sh.svg, r#"<path d="M{} {cut}H{}" stroke="{}" stroke-width="5" stroke-dasharray="4 16" stroke-linecap="round"/>"#, t.x + bite + 18.0, t.x + t.w - bite - 18.0, hex(quiet));
@@ -397,6 +465,7 @@ fn ticket(sh: &mut Sheet) {
     sh.text("INGRESSO", (right, cut + 74.0), 28.0, 600, quiet, 1.0, 2);
     let what = if sh.p.length > 0.0 { clock(sh.p.length) } else { format!("N. {:04}", seed % 10_000) };
     sh.text(&what, (right, cut + 134.0), 58.0, 900, ink, 1.0, 2);
+    });
 }
 
 /// Una cassetta con l'etichetta scritta e i due rocchetti.
@@ -407,12 +476,14 @@ fn cassette(sh: &mut Sheet) {
     let t = Area { x: at.x, y: at.y + (at.h - tall) / 2.0, w: wide, h: tall };
     let c = sh.c;
     let svg = cassette_svg(sh, t.w, (c.primary, c.on_primary, c.tertiary));
+    sh.piece(Piece::Cover, t, |sh| {
     sh.shadow(t, wide * 0.04);
     let _ = write!(sh.svg, r#"<g transform="translate({} {})">{svg}</g>"#, t.x, t.y);
     for side in [-1.0, 1.0] {
         let hub = (t.x + t.w * (0.5 + side * 0.186), t.y + t.h * 0.53);
         let _ = write!(sh.svg, r#"<g transform="translate({} {}) rotate({})">{}</g>"#, hub.0, hub.1, 20.0 * side, reel_svg(t.w * 0.056));
     }
+    });
 }
 
 /// Il guscio della cassetta, largo `w` e alto 0,64 volte tanto. I rocchetti si mettono sopra.
@@ -457,7 +528,7 @@ pub(crate) fn reel_svg(r: f32) -> String {
 }
 
 /// La copertina stampata in due colori, come nei manifesti pop.
-fn duotone(face: &RgbImage, dark: Color, light: Color) -> image::RgbImage {
+pub(crate) fn duotone(face: &RgbImage, dark: Color, light: Color) -> image::RgbImage {
     let small = image::imageops::thumbnail(face, 300, 300);
     image::RgbImage::from_fn(small.width(), small.height(), |x, y| {
         let p = small.get_pixel(x, y).0;
@@ -506,18 +577,20 @@ fn grid(sh: &mut Sheet) {
     if low.h < 60.0 {
         return;
     }
-    sh.rect(low, 40.0, c.container, 1.0);
-    let inside = low.shrink(44.0);
-    let quiet = mix(c.on_container, c.container, 0.25);
-    if words {
-        let names = sh.names_tall(inside.w, 40.0, 1);
-        sh.verses(Area { h: inside.h - names - 24.0, ..inside }, 74.0, c.on_container, 0);
-        sh.names(Area { y: inside.y + inside.h - names, ..inside }, 40.0, 1, (c.on_container, quiet), 0);
-    } else {
-        let size = 76.0_f32.min(inside.h / 3.4);
-        let tall = sh.names_tall(inside.w, size, 2);
-        sh.names(Area { y: inside.y + (inside.h - tall) / 2.0, ..inside }, size, 2, (c.on_container, quiet), 0);
-    }
+    sh.piece(Piece::Card, low, |sh| {
+        sh.rect(low, 40.0, c.container, 1.0);
+        let inside = low.shrink(44.0);
+        let quiet = mix(c.on_container, c.container, 0.25);
+        if words {
+            let names = sh.names_tall(inside.w, 40.0, 1);
+            sh.verses(Area { h: inside.h - names - 24.0, ..inside }, 74.0, c.on_container, 0);
+            sh.names(Area { y: inside.y + inside.h - names, ..inside }, 40.0, 1, (c.on_container, quiet), 0);
+        } else {
+            let size = 76.0_f32.min(inside.h / 3.4);
+            let tall = sh.names_tall(inside.w, size, 2);
+            sh.names(Area { y: inside.y + (inside.h - tall) / 2.0, ..inside }, size, 2, (c.on_container, quiet), 0);
+        }
+    });
 }
 
 /// Quasi niente: tanto vuoto, una copertina piccola e lettere sottili.
@@ -535,16 +608,18 @@ fn minimal(sh: &mut Sheet) {
         let rows = fit(sh.l, &sh.p.lines, (a.w, a.h - side - gap - names - 70.0), 66.0 * sh.s.text, 26.0);
         let mut y = a.y + (a.h - side - gap - rows.tall() - 70.0 - names) / 2.0;
         if side > 0.0 {
-            sh.image("copertina", Area { x: place(side), y, w: side, h: side }, 4.0);
+            sh.face(Area { x: place(side), y, w: side, h: side }, 4.0);
             y += side + gap;
         }
         y += sh.rows(&rows, Area { y, ..a }, 400, c.ink, align) + 34.0;
-        sh.rect(Area { x: place(70.0), y, w: 70.0, h: 4.0 }, 2.0, c.primary, 1.0);
+        if !sh.s.spots[Piece::Names as usize].moved {
+            sh.rect(Area { x: place(70.0), y, w: 70.0, h: 4.0 }, 2.0, c.primary, 1.0);
+        }
         sh.names(Area { y: y + 36.0, ..a }, 38.0, 1, (c.ink, c.quiet), align);
     } else {
         let y = a.y + (a.h - side - gap - names) / 2.0;
         if side > 0.0 {
-            sh.image("copertina", Area { x: place(side), y, w: side, h: side }, 4.0);
+            sh.face(Area { x: place(side), y, w: side, h: side }, 4.0);
         }
         sh.names(Area { y: y + side + gap, ..a }, 58.0, 2, (c.ink, c.quiet), align);
     }
@@ -555,7 +630,13 @@ fn magazine(sh: &mut Sheet) {
     let (a, c) = (sh.a, sh.c);
     let whole = Area { x: 0.0, y: 0.0, w: sh.w, h: sh.h };
     let words = !sh.p.lines.is_empty();
-    sh.image("copertina", whole, 0.0);
+    if sh.s.cover {
+        sh.image("copertina", whole, 0.0);
+    } else {
+        sh.fill(c.top);
+        sh.shape(Shape::Flower, (sh.w * 0.85, sh.h * 0.3), sh.w * 0.42, 0.3, c.glow, 1.0);
+        sh.shape(Shape::SoftBurst, (sh.w * 0.12, sh.h * 0.42), sh.w * 0.26, 0.0, c.glow2, 1.0);
+    }
     let _ = write!(
         sh.svg,
         r##"<linearGradient id="velo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{0}" stop-opacity="0.85"/><stop offset="0.3" stop-color="{0}" stop-opacity="{3}"/><stop offset="0.46" stop-color="{0}" stop-opacity="{4}"/><stop offset="0.78" stop-color="{0}" stop-opacity="0.92"/><stop offset="1" stop-color="{0}"/></linearGradient><rect width="{1}" height="{2}" fill="url(#velo)"/>"##,
@@ -576,15 +657,23 @@ fn magazine(sh: &mut Sheet) {
     let names = if sh.p.title.is_empty() { 0.0 } else { rows.len() as f32 * size * 1.02 } + if sh.p.artist.is_empty() { 0.0 } else { 66.0 };
     let top = a.y + a.h - names;
     let x = sh.anchor(a, sh.s.align);
-    let mut y = top;
-    if !sh.p.title.is_empty() {
-        for row in &rows {
-            y += size * 1.02;
-            sh.text(row, (x, y - size * 0.16), size, 900, c.ink, 1.0, sh.s.align);
-        }
-    }
     let artist = sh.l.cut(&sh.p.artist, 44.0, a.w);
-    sh.text(&artist, (x, y + 48.0), 44.0, 600, c.primary, 1.0, sh.s.align);
+    if names > 0.0 {
+        let align = sh.s.align;
+        let mut b = sh.around(rows.iter(), size, Area { y: top, ..a }, names, align);
+        b.w = b.w.max(sh.l.width(&artist) * 44.0);
+        b.x = x - b.w * f32::from(align.min(2)) / 2.0;
+        sh.piece(Piece::Names, b, |sh| {
+            let mut y = top;
+            if !sh.p.title.is_empty() {
+                for row in &rows {
+                    y += size * 1.02;
+                    sh.text(row, (x, y - size * 0.16), size, 900, c.ink, 1.0, align);
+                }
+            }
+            sh.text(&artist, (x, y + 48.0), 44.0, 600, c.primary, 1.0, align);
+        });
+    }
     if words {
         let from = a.y + a.h * 0.42;
         let rows = fit(sh.l, &sh.p.lines, (a.w, top - from - 36.0), 78.0 * sh.s.text, 26.0);
@@ -605,13 +694,15 @@ fn player(sh: &mut Sheet) {
     let art = Area { x: a.x + (a.w - side) / 2.0, y: top, w: side, h: side };
     if words {
         let box_ = Area { x: a.x, w: a.w, ..art };
-        sh.rect(box_, 60.0, c.container, 0.9);
+        sh.plate(box_, 60.0, c.container, 0.9);
         let inside = box_.shrink(48.0);
         let rows = fit(sh.l, &sh.p.lines, (inside.w, inside.h), 80.0 * sh.s.text, 26.0);
         sh.rows(&rows, Area { y: inside.y + (inside.h - rows.tall()) / 2.0, ..inside }, 800, c.on_container, 0);
     } else {
-        sh.shadow(art, 60.0);
-        sh.image("copertina", art, 60.0);
+        sh.piece(Piece::Cover, art, |sh| {
+            sh.shadow(art, 60.0);
+            sh.image("copertina", art, 60.0);
+        });
     }
     let mut y = top + side + 40.0;
     sh.names(Area { y, w: a.w - 120.0, ..a }, 68.0, 1, (c.ink, c.quiet), 0);
@@ -646,11 +737,11 @@ fn neon(sh: &mut Sheet) {
     let words = !sh.p.lines.is_empty();
     let names = sh.names_tall(a.w, 76.0, 2);
     let room = a.h - names - 60.0;
-    let r = if words { room * 0.2 } else { (room * 0.46).min(a.w * 0.42) };
+    let r = if words { room * if sh.s.cover { 0.2 } else { 0.0 } } else { (room * 0.46).min(a.w * 0.42) };
     let (x, y) = (a.x + a.w / 2.0, a.y + if words { r + 10.0 } else { room / 2.0 });
     // La luce sul muro.
     for (i, (cx, cy, color)) in [(x - r, y - r, one), (x + r, y + r, two)].into_iter().enumerate() {
-        let _ = write!(sh.svg, r##"<radialGradient id="luce{i}"><stop offset="0" stop-color="{0}" stop-opacity="0.42"/><stop offset="1" stop-color="{0}" stop-opacity="0"/></radialGradient><circle cx="{cx}" cy="{cy}" r="{1}" fill="url(#luce{i})"/>"##, hex(color), r * 2.4);
+        let _ = write!(sh.svg, r##"<radialGradient id="luce{i}"><stop offset="0" stop-color="{0}" stop-opacity="0.42"/><stop offset="1" stop-color="{0}" stop-opacity="0"/></radialGradient><circle cx="{cx}" cy="{cy}" r="{1}" fill="url(#luce{i})"/>"##, hex(color), r.max(260.0) * 2.4);
     }
     let tube = |sh: &mut Sheet, path: &str, color: Color| {
         for (wide, alpha) in [(46.0, 0.07), (30.0, 0.11), (18.0, 0.22), (9.0, 1.0)] {
@@ -658,9 +749,18 @@ fn neon(sh: &mut Sheet) {
         }
         let _ = write!(sh.svg, r##"<path d="{path}" fill="none" stroke="#fff" stroke-width="3.4" stroke-opacity="0.92" stroke-linejoin="round"/>"##);
     };
-    tube(sh, &Outline::of(Shape::Cookie12, 0.1).svg(x, y, r * 1.16), two);
-    tube(sh, &Outline::of(Shape::Circle, 0.0).svg(x, y, r * 0.98), one);
-    sh.cut("copertina", Shape::Circle, (x, y), r * 0.9, 0.0);
+    if r > 0.0 {
+        let covered = sh.s.cover;
+        sh.piece(Piece::Cover, Area { x: x - r * 1.16, y: y - r * 1.16, w: r * 2.32, h: r * 2.32 }, |sh| {
+            tube(sh, &Outline::of(Shape::Cookie12, 0.1).svg(x, y, r * 1.16), two);
+            tube(sh, &Outline::of(Shape::Circle, 0.0).svg(x, y, r * 0.98), one);
+            if covered {
+                sh.cut("copertina", Shape::Circle, (x, y), r * 0.9, 0.0);
+            } else {
+                tube(sh, &Outline::of(Shape::Heart, 0.0).svg(x, y, r * 0.5), two);
+            }
+        });
+    }
     let ink = mix(one, [255; 3], 0.72);
     let glow = |sh: &mut Sheet, text: &str, at: (f32, f32), size: f32, color: Color| {
         // Prima l'alone, a strati, poi le lettere quasi bianche.
@@ -675,21 +775,29 @@ fn neon(sh: &mut Sheet) {
         let space = (a.w, room - r * 2.0 - 80.0);
         let rows = fit(sh.l, &sh.p.lines, space, 78.0 * sh.s.text, 26.0);
         let mut at = y + r + 80.0 + ((space.1 - rows.tall()) / 2.0).max(0.0);
-        for (i, verse) in rows.verses.iter().enumerate() {
+        let b = sh.around(rows.verses.iter().flatten(), rows.size, Area { y: at, ..a }, rows.tall(), 1);
+        let grow = sh.grow(&rows, b.w);
+        sh.growing(Piece::Words, b, grow, |sh| for (i, verse) in rows.verses.iter().enumerate() {
             for row in verse {
                 glow(sh, row, (x, at + rows.size * 0.95), rows.size, if i % 2 == 0 { one } else { two });
                 at += rows.size * crate::sheet::LINE;
             }
             at += rows.size * crate::sheet::VERSE;
-        }
+        });
     }
-    let mut at = a.y + a.h - names;
-    if !sh.p.title.is_empty() {
-        for row in sh.l.wrap(&sh.p.title, 76.0, a.w, 2) {
-            glow(sh, &row, (x, at + 70.0), 76.0, one);
-            at += 76.0 * 1.14;
-        }
+    if names > 0.0 {
+        let mut at = a.y + a.h - names;
+        let title = sh.l.wrap(&sh.p.title, 76.0, a.w, 2);
+        let artist = sh.l.cut(&sh.p.artist, 48.0, a.w);
+        let mut b = sh.around(title.iter(), 76.0, Area { y: at, ..a }, names, 1);
+        b.w = b.w.max(sh.l.width(&artist) * 48.0);
+        b.x = x - b.w / 2.0;
+        sh.piece(Piece::Names, b, |sh| {
+            for row in &title {
+                glow(sh, row, (x, at + 70.0), 76.0, one);
+                at += 76.0 * 1.14;
+            }
+            sh.text(&artist, (x, at + 52.0), 48.0, 600, two, 1.0, 1);
+        });
     }
-    let artist = sh.l.cut(&sh.p.artist, 48.0, a.w);
-    sh.text(&artist, (x, at + 52.0), 48.0, 600, two, 1.0, 1);
 }

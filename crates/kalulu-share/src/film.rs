@@ -3,12 +3,13 @@
 
 use kalulu_lang::mark;
 use crate::pages::{cassette_svg, gleam, grooves, reel_svg};
+use crate::place::{Piece, Placed, safe, settle};
 use crate::pulse::{BANDS, FPS, Pulse};
 use crate::sheet::{Area, Sheet, clock, soften};
 use crate::{Poster, Style, Sung, mix};
 use kalulu_player::film::Film as Reader;
 use kalulu_wrapped::Lettering;
-use kalulu_wrapped::motion::{FAST, GRAND, SLOW, chance, soft};
+use kalulu_wrapped::motion::{GRAND, chance, soft};
 use kalulu_wrapped::scenes::{COARSE, backdrop, spread};
 use kalulu_wrapped::shapes::{Outline, PARADE, Shape, parade};
 use kalulu_wrapped::space::{Color, Face, Picture, Pose, Scene, Skin};
@@ -21,8 +22,10 @@ use std::sync::Arc;
 
 /// Metà dei punti delle immagini: le scritte dello spazio sono pensate per queste misure.
 const HALF: f32 = 0.5;
+/// Quanto è alta una riga delle parole, in volte la loro grandezza.
+pub(crate) const ROW: f32 = 1.08;
 /// Le scritte stanno davanti a tutto.
-const FRONT: f32 = 50_000.0;
+pub(crate) const FRONT: f32 = 50_000.0;
 
 /// Di che cosa ha bisogno uno stile oltre alla musica.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,29 +37,50 @@ pub enum Need {
     Words,
 }
 
+/// Dove sta la copertina in uno stile, e quindi dove vanno le parole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Set {
+    /// Un oggetto sopra alle parole.
+    Object,
+    /// Occupa la parte alta, da bordo a bordo.
+    Top,
+    /// Riempie tutto lo sfondo.
+    Behind,
+    /// Piccola accanto ai nomi: la scena sono le parole.
+    Beside,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct FilmStyle {
     pub name: &'static str,
     pub need: Need,
     /// Lo sfondo si sceglie.
     pub back: bool,
-    /// L'oggetto si può ingrandire.
-    pub sized: bool,
+    set: Set,
     /// Il titolo fa già parte della scena.
-    pub(crate) titled: bool,
+    titled: bool,
     play: fn(&mut Film, &mut Scene, f32),
 }
 
-const fn film(name: &'static str, need: Need, back: bool, play: fn(&mut Film, &mut Scene, f32)) -> FilmStyle {
-    FilmStyle { name, need, back, sized: true, titled: false, play }
+impl FilmStyle {
+    /// La scena sono le parole; la copertina è piccola e si può togliere.
+    pub fn is_words(&self) -> bool {
+        self.set == Set::Beside
+    }
 }
 
-pub const FILMS: [FilmStyle; 13] = [
-    FilmStyle { sized: false, ..film("Canvas", Need::Clip, false, canvas) },
+const fn film(name: &'static str, need: Need, back: bool, play: fn(&mut Film, &mut Scene, f32)) -> FilmStyle {
+    FilmStyle { name, need, back, set: if matches!(need, Need::Words) { Set::Beside } else { Set::Object }, titled: false, play }
+}
+
+pub(crate) const PHRASE: usize = 13;
+
+pub const FILMS: [FilmStyle; 16] = [
+    FilmStyle { set: Set::Behind, ..film("Canvas", Need::Clip, false, canvas) },
     film(mark("Vinyl"), Need::Nothing, true, vinyl),
     film(mark("3D cover"), Need::Nothing, true, card),
-    FilmStyle { sized: false, ..film(mark("Lyrics"), Need::Words, true, verses) },
-    FilmStyle { sized: false, ..film(mark("Words"), Need::Words, false, words) },
+    film(mark("Lyrics"), Need::Words, true, nothing),
+    film(mark("Words"), Need::Words, false, words),
     film(mark("Shapes"), Need::Nothing, false, shapes),
     FilmStyle { titled: true, ..film("Tunnel", Need::Nothing, false, tunnel) },
     film(mark("Carousel"), Need::Nothing, true, carousel),
@@ -65,7 +89,26 @@ pub const FILMS: [FilmStyle; 13] = [
     film(mark("Frame"), Need::Clip, true, frame),
     film(mark("Envelope"), Need::Nothing, true, sleeve),
     film(mark("Rain"), Need::Nothing, true, rain),
+    film(mark("Big phrase"), Need::Words, true, nothing),
+    FilmStyle { set: Set::Top, ..film(mark("Split"), Need::Nothing, false, split) },
+    FilmStyle { set: Set::Behind, ..film(mark("Full cover"), Need::Nothing, false, full) },
 ];
+
+/// Come entrano le parole. Il primo è quello pensato per ogni stile.
+pub const EFFECTS: [&str; 11] =
+    [mark("Automatic"), mark("Scrolling"), "Pop", "Karaoke", mark("Typewriter"), mark("Rising"), mark("Wave"), mark("One at a time"), "Neon", mark("Highlighter"), mark("3D letters")];
+
+fn effect_of(style: &Style) -> usize {
+    match (style.effect.min(EFFECTS.len() - 1), style.film) {
+        (0, 3) => 1,
+        (0, 4) => 2,
+        (0, 13) => 5,
+        (0, _) => 3,
+        (chosen, _) => chosen,
+    }
+}
+
+fn nothing(_: &mut Film, _: &mut Scene, _: f32) {}
 
 /// Un filmato che fa da scena, già sul disco.
 #[derive(Debug, Clone, PartialEq)]
@@ -129,13 +172,14 @@ impl Moving {
     }
 }
 
-type Label = (Arc<Picture>, (f32, f32));
+pub(crate) type Label = (Arc<Picture>, (f32, f32));
 
 /// Un verso già spezzato in righe, col posto di ognuna nella colonna.
-struct Verse {
-    sung: Sung,
-    rows: Vec<String>,
-    top: f32,
+pub(crate) struct Verse {
+    pub sung: Sung,
+    pub rows: Vec<String>,
+    pub top: f32,
+    pub size: f32,
 }
 
 /// Un video da disegnare.
@@ -143,11 +187,11 @@ pub struct Film {
     pub(crate) c: Tones,
     pub(crate) l: Lettering,
     pub(crate) p: Poster,
-    s: Style,
+    pub(crate) s: Style,
     style: FilmStyle,
-    pulse: Pulse,
+    pub(crate) pulse: Pulse,
     clip: Option<Moving>,
-    start: f32,
+    pub(crate) start: f32,
     /// Larghezza e altezza in punti e in pixel.
     pub(crate) points: (f32, f32),
     pixels: (u32, u32),
@@ -157,14 +201,23 @@ pub struct Film {
     whole: Area,
     cover: Arc<Picture>,
     soft: image::RgbImage,
-    signed: Option<(Arc<Picture>, Area)>,
-    pub(crate) named: Option<(Arc<Picture>, Area)>,
+    /// I nomi, la firma e il codice, già disegnati.
+    pictures: Vec<(Arc<Picture>, Area)>,
+    /// La copertina piccola accanto ai nomi.
+    thumb: Option<Area>,
+    boxes: Vec<Placed>,
+    /// Da dove comincia il velo sotto alle scritte.
+    veil_from: f32,
     veil: Arc<Picture>,
     bar: Option<Area>,
-    verses: Vec<Verse>,
-    text: f32,
+    pub(crate) verses: Vec<Verse>,
+    /// Il riquadro delle parole, e quanto sono ingrandite.
+    pub(crate) said: Area,
+    words_room: Area,
+    pub(crate) text: f32,
+    pub(crate) effect: usize,
     made: HashMap<&'static str, Arc<Picture>>,
-    labels: HashMap<(String, u32, u32, Color), Label>,
+    pub(crate) labels: HashMap<(String, u32, u32, Color), Label>,
     small: Vec<u8>,
     /// Le parole ferme delle immagini.
     words: Option<(Arc<Picture>, Area)>,
@@ -174,51 +227,123 @@ fn half(a: Area) -> Area {
     Area { x: a.x * HALF, y: a.y * HALF, w: a.w * HALF, h: a.h * HALF }
 }
 
+/// Divide le parole senza tempi lungo il video, a seconda di quanto sono lunghe.
+fn share_out(lines: &[String], start: f32, seconds: f32) -> Vec<Sung> {
+    let whole = lines.iter().map(|l| l.chars().count() + 6).sum::<usize>().max(1) as f32;
+    let room = (seconds - 1.4).max(1.0).min(lines.len() as f32 * 5.0);
+    let mut at = start + 0.4;
+    let one = |l: &String| {
+        let long = room * (l.chars().count() + 6) as f32 / whole;
+        at += long;
+        Sung { text: l.clone(), start: at - long, end: at - long * 0.12, words: Vec::new() }
+    };
+    lines.iter().map(one).collect()
+}
+
 impl Film {
     /// `start` è il punto del brano da cui parte; `width` i pixel di larghezza.
     pub fn new(poster: &Poster, style: &Style, lines: Vec<Sung>, clip: Option<&Clip>, pulse: Pulse, start: f32, width: u32) -> Self {
-        let p = poster.shown(style);
+        let which = FILMS[style.film.min(FILMS.len() - 1)];
+        let small = which.set == Set::Beside;
+        let p = poster.shown(&Style { words: style.words || small, ..style.clone() });
         let letters = p.letters(style);
         let (w, h) = style.points();
         let width = width & !1;
         let height = ((width as f32 * h / w).round() as u32) & !1;
         let scale = width as f32 / w;
-        let which = FILMS[style.film.min(FILMS.len() - 1)];
+        let lines = match lines {
+            _ if !style.words && !small => Vec::new(),
+            lines if lines.is_empty() => share_out(&p.lines, start, style.seconds),
+            lines => lines,
+        };
         // La barra si muove, la firma e il codice no: quelli si disegnano una volta sola.
         let quiet = Poster { length: 0.0, ..p.clone() };
         let under = if which.titled && !p.artist.is_empty() { Poster { title: String::new(), ..p.clone() } } else { p.clone() };
-        let mut sheet = Sheet::new(&quiet, style, &letters);
+        // I pezzi si disegnano dov'è il loro posto naturale, poi si mettono dove si è scelto.
+        let still = Style { spots: Default::default(), layout: 0, ..style.clone() };
+        let mut sheet = Sheet::new(&quiet, &still, &letters);
         let (c, face, full) = (sheet.c, sheet.face.clone(), sheet.a);
         let sign = sheet.reserve();
         let mut whole = sheet.a;
-        let band = full.h - whole.h;
-        let signed = (band > 1.0).then(|| {
-            let mut only = Sheet::new(&quiet, style, &letters);
+        let (mut pictures, mut boxes) = (Vec::new(), Vec::new());
+        let mut lay = |piece: Piece, b: Area, only: Sheet| {
+            let (at, size) = settle(style, piece, b, 1.0);
+            boxes.push(Placed { piece, x: at.0 / w, y: at.1 / h, w: b.w * size / w, h: b.h * size / h });
+            let part = Area { x: b.x - 14.0, y: b.y - 14.0, w: b.w + 28.0, h: b.h + 28.0 };
+            let place = Area { x: at.0 - part.w * size / 2.0, y: at.1 - part.h * size / 2.0, w: part.w * size, h: part.h * size };
+            pictures.push((only.picture(part, scale * size), half(place)));
+        };
+        let on_page = |placed: &Placed| Area { x: (placed.x - placed.w / 2.0) * w, y: (placed.y - placed.h / 2.0) * h, w: placed.w * w, h: placed.h * h };
+        for placed in &sheet.boxes {
+            let mut only = Sheet::new(&quiet, &still, &letters);
             only.put(&sign);
-            only.pictures = std::mem::take(&mut sheet.pictures);
-            let y = if style.place >= 3 { full.y } else { full.y + full.h - band };
-            let part = Area { x: 0.0, y: y - 6.0, w, h: band + 12.0 };
-            (only.picture(part, scale), half(part))
-        });
+            only.pictures = sheet.pictures.clone();
+            lay(placed.piece, on_page(placed), only);
+        }
         let bar = (p.length > 0.0).then(|| {
             whole.h -= 104.0;
-            half(Area { y: whole.y + whole.h + 34.0, h: 70.0, ..whole })
+            Area { y: whole.y + whole.h + 34.0, h: 70.0, ..whole }
         });
         let mut room = whole;
-        let small = which.need == Need::Words;
-        let size = if small { 44.0 } else { 70.0 * style.text.clamp(0.7, 1.3) };
-        let mut only = Sheet::new(&under, style, &letters);
-        let tall = only.names_tall(whole.w, size, if small { 1 } else { 2 });
-        let named = (tall > 0.0).then(|| {
+        let mut veil_from = whole.y + whole.h;
+        let rows = if small { 1 } else { 2 };
+        let size = if small { 44.0 } else if lines.is_empty() { 70.0 } else { 52.0 };
+        let mut only = Sheet::new(&under, &still, &letters);
+        // Nei video di parole la copertina è piccola accanto ai nomi.
+        let beside = if small && style.cover { 104.0 } else { 0.0 };
+        let column = Area { x: whole.x + if beside > 0.0 { beside + 28.0 } else { 0.0 }, w: whole.w - if beside > 0.0 { beside + 28.0 } else { 0.0 }, ..whole };
+        let tall = only.names_tall(column.w, size, rows);
+        let mut thumb = None;
+        if tall > 0.0 || beside > 0.0 {
+            let high = tall.max(beside);
             let y = if small { whole.y } else { whole.y + whole.h - tall };
-            let place = Area { x: whole.x, y, w: whole.w, h: tall };
-            only.names(place, size, if small { 1 } else { 2 }, (c.ink, c.quiet), style.align);
-            let part = Area { x: 0.0, y: y - 12.0, w, h: tall + 24.0 };
-            if small {
-                room.y += tall + 40.0;
+            if beside > 0.0 {
+                thumb = Some(Area { x: whole.x, y, w: beside, h: beside });
             }
-            room.h -= tall + 40.0;
-            (only.picture(part, scale), half(part))
+            if tall > 0.0 {
+                let align = if beside > 0.0 { 0 } else { style.align };
+                only.names(Area { y: y + (high - tall) / 2.0, h: tall, ..column }, size, rows, (c.ink, c.quiet), align);
+                let (svg, b) = (std::mem::take(&mut only.svg), on_page(&only.boxes[0]));
+                let mut only = Sheet::new(&under, &still, &letters);
+                only.put(&svg);
+                lay(Piece::Names, b, only);
+                if !small && !style.spots[Piece::Names as usize].moved {
+                    veil_from = y;
+                }
+            }
+            if small {
+                room.y += high + 40.0;
+            }
+            room.h -= high + 40.0;
+        }
+        // Le parole prendono il loro pezzo, l'oggetto ciò che resta.
+        let mut say = room;
+        let mut object = room;
+        if which.set == Set::Top {
+            let part = if lines.is_empty() { 0.62 } else if style.format == 1 { 0.44 } else { 0.38 };
+            object = Area { x: 0.0, y: 0.0, w, h: h * part };
+            let from = object.h + 30.0;
+            say = Area { y: from, h: room.y + room.h - from, ..room };
+        } else if !lines.is_empty() && !small {
+            let part = if which.set == Set::Behind { 0.42 } else if style.format == 1 { 0.5 } else { 0.44 };
+            object.h = room.h * part;
+            say = Area { y: room.y + object.h + 26.0, h: room.h - object.h - 26.0, ..room };
+        }
+        if which.set == Set::Object || which.set == Set::Top {
+            let side = if which.set == Set::Top { object } else { square_in(object) };
+            let (at, size) = settle(style, Piece::Cover, side, 1.0);
+            boxes.push(Placed { piece: Piece::Cover, x: at.0 / w, y: at.1 / h, w: side.w * size / w, h: side.h * size / h });
+            object = Area { x: at.0 - object.w * size / 2.0, y: at.1 - object.h * size / 2.0, w: object.w * size, h: object.h * size };
+        }
+        let thumb = thumb.map(|b| {
+            let (at, size) = settle(style, Piece::Cover, b, 1.0);
+            boxes.push(Placed { piece: Piece::Cover, x: at.0 / w, y: at.1 / h, w: b.w * size / w, h: b.h * size / h });
+            half(Area { x: at.0 - b.w * size / 2.0, y: at.1 - b.h * size / 2.0, w: b.w * size, h: b.h * size })
+        });
+        let bar = bar.map(|b| {
+            let (at, size) = settle(style, Piece::Bar, b, 1.0);
+            boxes.push(Placed { piece: Piece::Bar, x: at.0 / w, y: at.1 / h, w: b.w * size / w, h: b.h / h });
+            half(Area { x: at.0 - b.w * size / 2.0, y: at.1 - b.h / 2.0, w: b.w * size, h: b.h })
         });
         let ramp = (0..64).map(|i| {
             let part = i as f32 / 63.0;
@@ -228,9 +353,11 @@ impl Film {
         let veil = Arc::new(Picture::new(1, 64, ramp.collect()));
         let clip = clip.filter(|_| which.need == Need::Clip).and_then(|clip| Moving::open(clip, width.min(1080)));
         drop(sheet);
+        drop(only);
         let mut film = Self {
             c,
             l: letters,
+            effect: effect_of(style),
             s: style.clone(),
             style: which,
             pulse,
@@ -238,15 +365,19 @@ impl Film {
             start,
             points: (w * HALF, h * HALF),
             pixels: (width, height),
-            room: half(room),
-            whole: half(whole),
+            room: half(object),
+            whole: half(full),
             cover: Arc::new(Picture::from_rgb(&face)),
             soft: soften(&face),
-            signed,
-            named,
+            pictures,
+            thumb,
+            boxes,
+            veil_from: veil_from * HALF,
             veil,
             bar,
             verses: Vec::new(),
+            said: half(say),
+            words_room: half(say),
             text: 0.0,
             made: HashMap::new(),
             labels: HashMap::new(),
@@ -254,10 +385,31 @@ impl Film {
             words: None,
             p,
         };
-        if which.need == Need::Words {
+        if !lines.is_empty() {
             film.lay(lines);
         }
         film
+    }
+
+    /// Dov'è ogni pezzo.
+    pub fn boxes(&self) -> &[Placed] {
+        &self.boxes
+    }
+
+    /// Un pezzo che ha disegnato qualcun altro.
+    pub(crate) fn placed(&mut self, piece: Placed) {
+        self.boxes.push(piece);
+    }
+
+    /// Lo spazio che lo stile lascia alle parole, prima di stringerlo.
+    pub(crate) fn words_room(&self) -> Area {
+        self.words_room
+    }
+
+    /// Le parole le mette qualcun altro.
+    pub(crate) fn forget_words(&mut self) {
+        self.verses.clear();
+        self.boxes.retain(|b| b.piece != Piece::Words);
     }
 
     /// Fa da immagine: un'altra scena e le parole già disegnate, nei punti del foglio.
@@ -270,26 +422,72 @@ impl Film {
         self.pixels
     }
 
-    fn strength(&self) -> f32 {
+    pub(crate) fn strength(&self) -> f32 {
         self.s.strength.clamp(0.0, 1.6)
     }
 
-    /// Spezza i versi alla grandezza scelta e li mette in colonna.
+    /// Spezza i versi alla grandezza scelta, e trova il riquadro in cui stanno tutti.
     fn lay(&mut self, lines: Vec<Sung>) {
-        let size = (if self.points.1 > self.points.0 * 1.3 { 46.0 } else { 38.0 }) * self.s.text;
-        // Nessuna parola deve uscire dai bordi.
-        let longest = lines.iter().flat_map(|l| l.text.split_whitespace()).map(|w| self.l.width(w)).fold(0.0, f32::max);
-        self.text = size.min(self.room.w / longest.max(0.1)).max(14.0);
-        let mut top = 0.0;
-        for sung in lines {
-            let rows = self.l.wrap(&sung.text, self.text, self.room.w, 9);
-            let tall = rows.len() as f32 * self.text * 1.2;
-            self.verses.push(Verse { sung, rows, top });
-            top += tall + self.text * 0.6;
+        let story = self.points.1 > self.points.0 * 1.3;
+        let (big, room, text) = (self.style.set == Set::Beside, self.said, self.s.text);
+        let (mut wide, mut high, mut least) = (0.0f32, 0.0f32, f32::MAX);
+        let wish;
+        if self.effect == 1 {
+            wish = if story { 46.0 } else { 38.0 } * if big { 1.0 } else { 0.8 } * text;
+            // Nessuna parola deve uscire dai bordi.
+            let longest = lines.iter().flat_map(|l| l.text.split_whitespace()).map(|w| self.l.width(w)).fold(0.0, f32::max);
+            self.text = wish.min(room.w / longest.max(0.1)).max(14.0);
+            let mut top = 0.0;
+            for sung in lines {
+                let rows = self.l.wrap(&sung.text, self.text, room.w, 9);
+                let tall = rows.len() as f32 * self.text * 1.2;
+                self.verses.push(Verse { sung, rows, top, size: self.text });
+                top += tall + self.text * 0.6;
+            }
+            (wide, least) = (room.w, self.text);
+            high = if big { room.h } else { room.h.min(self.text * 7.0) };
+        } else {
+            wish = match (big, story) {
+                (true, true) => 104.0,
+                (true, false) => 78.0,
+                (_, true) => 54.0,
+                _ => 42.0,
+            } * text;
+            for sung in lines {
+                let longest = sung.text.split_whitespace().map(|w| self.l.width(w)).fold(0.0, f32::max);
+                let mut size = wish.min(room.w / longest.max(0.1));
+                let mut rows = self.l.wrap(&sung.text, size, room.w, 99);
+                while rows.len() as f32 * size * ROW > room.h && size > 12.0 {
+                    size *= 0.95;
+                    rows = self.l.wrap(&sung.text, size, room.w, 99);
+                }
+                wide = rows.iter().map(|r| self.l.width(r) * size).fold(wide, f32::max);
+                high = high.max(rows.len() as f32 * size * ROW);
+                least = least.min(size);
+                self.verses.push(Verse { sung, rows, top: 0.0, size });
+            }
+            self.text = 1.0;
+        }
+        // Il riquadro stretto, dalla parte in cui si scrive.
+        let x = room.x + (room.w - wide) * f32::from(self.s.align.min(2)) / 2.0;
+        let b = Area { x: x * 2.0, y: (room.y + (room.h - high) / 2.0) * 2.0, w: wide * 2.0, h: high * 2.0 };
+        let moved = self.s.spots[Piece::Words as usize].moved;
+        let grow = if moved { (wish / least).min(text).min(safe(&self.s).w / b.w.max(1.0)).max(1.0) } else { 1.0 };
+        let (at, _) = settle(&self.s, Piece::Words, b, grow);
+        let (w, h) = self.s.points();
+        self.boxes.push(Placed { piece: Piece::Words, x: at.0 / w, y: at.1 / h, w: b.w * grow / w, h: b.h * grow / h });
+        self.said = half(Area { x: at.0 - b.w * grow / 2.0, y: at.1 - b.h * grow / 2.0, w: b.w * grow, h: b.h * grow });
+        self.text *= grow;
+        for verse in &mut self.verses {
+            verse.size *= grow;
+            verse.top *= grow;
+        }
+        if !moved && !big {
+            self.veil_from = self.veil_from.min(self.said.y);
         }
     }
 
-    fn label(&mut self, text: &str, size: f32, weight: u32, ink: Color) -> Label {
+    pub(crate) fn label(&mut self, text: &str, size: f32, weight: u32, ink: Color) -> Label {
         let key = (text.to_owned(), size.round() as u32, weight, ink);
         if let Some(ready) = self.labels.get(&key) {
             return ready.clone();
@@ -304,7 +502,7 @@ impl Film {
 
     /// Una scritta dritta davanti a tutto; `part` è quanta se ne vede da sinistra.
     #[allow(clippy::too_many_arguments)]
-    fn write(&mut self, scene: &mut Scene, text: &str, at: (f32, f32), size: f32, weight: u32, ink: Color, align: u8, alpha: f32, part: f32) {
+    pub(crate) fn write(&mut self, scene: &mut Scene, text: &str, at: (f32, f32), size: f32, weight: u32, ink: Color, align: u8, alpha: f32, part: f32) {
         if text.is_empty() || alpha <= 0.01 || part <= 0.0 {
             return;
         }
@@ -339,7 +537,7 @@ impl Film {
     /// Il centro dell'oggetto e quanto può essere largo.
     pub(crate) fn place(&self) -> (f32, f32, f32) {
         let (x, y) = self.room.middle();
-        (x, y, self.room.w.min(self.room.h) * self.s.size.clamp(0.6, 1.1))
+        (x, y, self.room.w.min(self.room.h))
     }
 
     /// Il fotogramma dopo `t` secondi, in RGBA. `hands` sono i thread che ci lavorano.
@@ -352,6 +550,7 @@ impl Film {
         small.resize(few * tall * 4, 255);
         self.ground(&mut scene, &mut small, few, t);
         (self.style.play)(self, &mut scene, t);
+        self.say(&mut scene, t);
         self.finish(&mut scene, t);
         let scale = width as f32 / w;
         scene.draw_far(&mut small, few, scale / COARSE as f32);
@@ -436,7 +635,12 @@ impl Film {
     /// Il velo sotto ai nomi e alla firma: si leggono qualunque cosa ci passi dietro.
     fn dim(&self, scene: &mut Scene) {
         let (w, h) = self.points;
-        let from = self.named.as_ref().map_or(self.whole.y + self.whole.h, |n| n.1.y) - h * 0.2;
+        if self.style.set == Set::Behind && !self.verses.is_empty() {
+            let keep = std::mem::replace(&mut scene.bias, FRONT * 0.5);
+            scene.quad(&Pose::at(w / 2.0, h / 2.0, 0.0), w + 4.0, h + 4.0, Face::flat(self.c.low).alpha(0.3));
+            scene.bias = keep;
+        }
+        let from = self.veil_from - h * 0.2;
         let keep = std::mem::replace(&mut scene.bias, FRONT * 0.5);
         scene.quad(&Pose::at(w / 2.0, (from + h) / 2.0, 0.0), w + 4.0, h - from + 4.0, Face::image(&self.veil));
         scene.bias = keep;
@@ -445,8 +649,11 @@ impl Film {
     /// Nomi, firma e barra: sempre davanti.
     fn finish(&mut self, scene: &mut Scene, t: f32) {
         let keep = std::mem::replace(&mut scene.bias, FRONT);
-        for (picture, a) in [&self.named, &self.signed, &self.words].into_iter().flatten() {
+        for (picture, a) in self.pictures.iter().chain(&self.words) {
             scene.quad(&Pose::at(a.x + a.w / 2.0, a.y + a.h / 2.0, 0.0), a.w, a.h, Face::image(picture));
+        }
+        if let Some(a) = self.thumb {
+            scene.quad(&Pose::at(a.x + a.w / 2.0, a.y + a.h / 2.0, 0.0), a.w, a.h, Face::image(&self.cover).round(a.w * 0.2));
         }
         scene.bias = keep;
         let Some(a) = self.bar else { return };
@@ -480,6 +687,12 @@ impl Film {
         self.write(scene, &clock(now), (a.x, y + 12.0), 14.0, 600, quiet, 0, 1.0, 1.0);
         self.write(scene, &clock(self.p.length), (a.x + a.w, y + 12.0), 14.0, 600, quiet, 2, 1.0, 1.0);
     }
+}
+
+/// Il quadrato più grande al centro di un riquadro.
+fn square_in(a: Area) -> Area {
+    let ((x, y), side) = (a.middle(), a.w.min(a.h));
+    Area { x: x - side / 2.0, y: y - side / 2.0, w: side, h: side }
 }
 
 /// Un'immagine che riempie un riquadro senza deformarsi: quale pezzo se ne vede.
@@ -567,73 +780,10 @@ pub(crate) fn card(f: &mut Film, scene: &mut Scene, t: f32) {
     scene.slab(&pose, (side, side, side * 0.055), Face { foil, light: 1.1, ..Face::image(&f.cover).round(18.0) }, side_color);
 }
 
-/// Quante lettere del verso sono già state cantate.
-fn letters_sung(sung: &Sung, now: f32) -> f32 {
-    let count = sung.text.chars().count() as f32;
-    if sung.words.is_empty() {
-        return count * ((now - sung.start) / (sung.end - sung.start).max(0.2)).clamp(0.0, 1.0);
-    }
-    let whole: usize = sung.words.iter().map(|w| w.0.chars().count() + 1).sum();
-    let mut done = 0.0;
-    for (word, start, end) in &sung.words {
-        let long = word.chars().count() as f32 + 1.0;
-        done += long * ((now - start) / (end - start).max(0.06)).clamp(0.0, 1.0);
-    }
-    done / whole.max(1) as f32 * count
-}
-
-/// Il testo che scorre a tempo, col verso di adesso acceso.
-fn verses(f: &mut Film, scene: &mut Scene, t: f32) {
-    let now = f.start + t;
-    let a = f.room;
-    let size = f.text;
-    if f.verses.is_empty() {
-        return;
-    }
-    let at = f.verses.iter().rposition(|v| v.sung.start <= now + 0.12).unwrap_or(0);
-    let center = |v: &Verse| v.top + v.rows.len() as f32 * size * 0.6;
-    let to = center(&f.verses[at]);
-    let from = if at > 0 { center(&f.verses[at - 1]) } else { to };
-    let moved = if at > 0 { SLOW.at(now + 0.12 - f.verses[at].sung.start) } else { 1.0 };
-    let scroll = a.y + a.h * 0.42 - (from + (to - from) * moved);
-    let (c, align) = (f.c, f.s.align);
-    let beat = f.pulse.beat(t) * f.strength();
-    let mut todo = Vec::new();
-    for (i, verse) in f.verses.iter().enumerate() {
-        let done = letters_sung(&verse.sung, now);
-        let mut before = 0.0;
-        for (n, row) in verse.rows.iter().enumerate() {
-            let y = verse.top + n as f32 * size * 1.2 + scroll;
-            let count = row.chars().count() as f32;
-            let near = ((y - a.y + size) / (size * 1.6)).min((a.y + a.h - y) / (size * 1.6)).clamp(0.0, 1.0);
-            if near > 0.0 {
-                todo.push((i, row.clone(), y, ((done - before) / count.max(1.0)).clamp(0.0, 1.0), near));
-            }
-            before += count + 1.0;
-        }
-    }
-    let x = [a.x, a.x + a.w / 2.0, a.x + a.w][usize::from(align.min(2))];
-    let lit = f.text;
-    for (i, row, y, part, near) in todo {
-        let far = i.abs_diff(at) as f32;
-        let alpha = near * if i == at { 0.42 } else { (0.5 - 0.09 * far).max(0.12) };
-        f.write(scene, &row, (x, y), lit, 800, c.quiet, align, alpha, 1.0);
-        if i == at {
-            // Scrivendo in mezzo o a destra la parte accesa parte comunque da sinistra.
-            let (_, (w, _)) = f.label(&row, lit, 800, c.ink);
-            let left = [x, x - w / 2.0 + lit * 0.15, x - w + lit * 0.3][usize::from(align.min(2))];
-            f.write(scene, &row, (left, y - 1.5 * beat), lit, 800, c.ink, 0, near, part);
-        } else if i + 1 == at {
-            let leave = 1.0 - soft(now, f.verses[at].sung.start, f.verses[at].sung.start + 0.4);
-            f.write(scene, &row, (x, y), lit, 800, c.ink, align, near * leave * 0.6, 1.0);
-        }
-    }
-}
-
-/// Le parole una per una, enormi: ogni verso cambia il colore del fondo.
+/// Il fondo delle parole enormi: ogni verso cambia colore e forma.
 fn words(f: &mut Film, scene: &mut Scene, t: f32) {
     let now = f.start + t;
-    let (c, (w, h), a) = (f.c, f.points, f.room);
+    let (c, (w, h), a) = (f.c, f.points, f.whole);
     let beat = f.pulse.beat(t) * f.strength();
     if f.verses.is_empty() {
         return;
@@ -652,38 +802,44 @@ fn words(f: &mut Film, scene: &mut Scene, t: f32) {
     let behind = parade(t, 1.9, at);
     let tone = mix(grounds[at % 4], grounds[(at + 1) % 4], 0.6);
     scene.quad(&Pose::at(a.x + a.w * (0.3 + 0.4 * chance(at as u32)), a.y + a.h * 0.5, 0.0).roll(t * 0.15), r * 2.32, r * 2.32, Face::flat(tone).cut(behind));
-    let sung = f.verses[at].sung.clone();
-    let story = h > w * 1.3;
-    let (size, rows) = f.l.fit(&sung.text, if story { 104.0 } else { 78.0 } * f.s.text, 22.0, a.w, if story { 7 } else { 4 });
-    let tall = rows.len() as f32 * size * 1.04;
-    // Senza i tempi di ogni parola si dividono quelli del verso.
-    let count = sung.text.split_whitespace().count().max(1) as f32;
-    let when = |n: usize| match sung.words.get(n) {
-        Some(word) if sung.words.len() as f32 == count => word.1,
-        _ => sung.start + (sung.end - sung.start).min(count * 0.42) * n as f32 / count,
-    };
-    let mut n = 0;
-    let align = f.s.align;
-    for (i, row) in rows.iter().enumerate() {
-        let wide = f.l.width(row) * size;
-        let mut x = [a.x, a.x + (a.w - wide) / 2.0, a.x + a.w - wide][usize::from(align.min(2))];
-        let y = a.y + (a.h - tall) / 2.0 + (i as f32 + 0.5) * size * 1.04;
-        for word in row.split_whitespace() {
-            let long = f.l.width(word) * size;
-            let since = now + 0.05 - when(n);
-            let pop = FAST.at(since);
-            let ink = if n % 4 == 3 { c.primary } else { c.ink };
-            let (picture, (pw, ph)) = f.label(word, size, 900, if since > 0.0 { ink } else { c.quiet });
-            let alpha = if since > 0.0 { 1.0 } else { 0.14 };
-            let grow = if since > 0.0 { 0.7 + 0.3 * pop } else { 1.0 } * (1.0 + 0.02 * beat);
-            let lean = if since > 0.0 { (1.0 - pop) * 0.16 * if n % 2 == 0 { 1.0 } else { -1.0 } * f.strength() } else { 0.0 };
-            scene.bias = FRONT * 0.5;
-            scene.quad(&Pose::at(x + long / 2.0, y, 0.0).roll(lean).scale(grow), pw, ph, Face::image(&picture).alpha(alpha));
-            scene.bias = 0.0;
-            x += long + f.l.width(" ") * size;
-            n += 1;
-        }
+}
+
+/// La copertina da bordo a bordo che si avvicina piano, chiusa in basso da due onde che si muovono.
+fn split(f: &mut Film, scene: &mut Scene, t: f32) {
+    let a = f.room;
+    let k = f.strength();
+    let beat = f.pulse.beat(t) * k;
+    let zoom = 1.06 + 0.05 * k * (t * 0.35).sin() + 0.02 * beat;
+    let (x, y) = a.middle();
+    let part = crop(&f.cover, a.w, a.h, zoom);
+    scene.bias = -200.0;
+    scene.quad(&Pose::at(x, y, 0.0), a.w, a.h, Face { skin: Skin::Image(f.cover.clone(), part), ..Default::default() });
+    for (i, (up, color)) in [(16.0, f.c.primary), (0.0, f.c.top)].into_iter().enumerate() {
+        let edge = a.y + a.h - 16.0 - up;
+        // La seconda onda copre del tutto il fondo della prima.
+        let end = a.y + a.h + 2.5 * i as f32 - 1.0;
+        let mut points = vec![[a.x, end, 0.0]];
+        points.extend((0..=40).map(|n| {
+            let part = n as f32 / 40.0;
+            [a.x + a.w * part, edge + (11.0 + 5.0 * beat) * (part * TAU * 2.0 + t * (1.0 + 0.4 * i as f32) * k.max(0.2) + up).sin(), 0.0]
+        }));
+        points.push([a.x + a.w, end, 0.0]);
+        scene.bias = -100.0 + i as f32;
+        scene.area(&points, 0.0, color, 1.0);
     }
+    scene.bias = 0.0;
+}
+
+/// La copertina che riempie tutto e si sposta piano.
+fn full(f: &mut Film, scene: &mut Scene, t: f32) {
+    let (w, h) = f.points;
+    let k = f.strength();
+    let beat = f.pulse.beat(t) * k;
+    let mut part = crop(&f.cover, w, h, 1.12 + 0.06 * k * (t * 0.3).sin() + 0.02 * beat);
+    let slide = part[0].min(1.0 - part[2]) * 0.8 * k.min(1.0) * (t * 0.22).sin();
+    (part[0], part[2]) = (part[0] + slide, part[2] + slide);
+    scene.quad(&Pose::at(w / 2.0, h / 2.0, 0.0), w, h, Face { skin: Skin::Image(f.cover.clone(), part), ..Default::default() });
+    f.dim(scene);
 }
 
 /// Forme di Material 3 che si trasformano a ritmo attorno alla copertina.
@@ -802,7 +958,7 @@ fn cassette(f: &mut Film, scene: &mut Scene, t: f32) {
     let (x, y, _) = f.place();
     let k = f.strength();
     let beat = f.pulse.beat(t) * k;
-    let wide = f.room.w.min(f.room.h * 1.4) * 0.98 * f.s.size.clamp(0.6, 1.05);
+    let wide = f.room.w.min(f.room.h * 1.4) * 0.98;
     let shell = f.made("cassetta", |f| {
         f.drawn(640.0, |sh| {
             let svg = cassette_svg(sh, 1000.0, (f.c.primary, f.c.on_primary, f.c.tertiary));
@@ -869,8 +1025,7 @@ fn frame(f: &mut Film, scene: &mut Scene, t: f32) {
     let now = f.clip.as_mut().and_then(|c| c.at((t * 1000.0) as u64)).unwrap_or_else(|| f.cover.clone());
     let (pw, ph) = now.size();
     let (x, y) = f.room.middle();
-    let zoom = f.s.size.clamp(0.6, 1.05);
-    let high = (f.room.h * 0.9).min(f.room.w * 0.88 * ph / pw) * zoom;
+    let high = (f.room.h * 0.9).min(f.room.w * 0.88 * ph / pw);
     let wide = high * pw / ph;
     let pose = Pose::at(x, y, 0.0).yaw(0.24 * k * (t * 0.9 + 0.6).sin()).pitch(0.1 * k * (t * 0.7).cos()).scale(1.0 + 0.012 * beat);
     scene.shadow(&pose, wide, high, 26.0, 1.3);
@@ -883,7 +1038,7 @@ pub(crate) fn sleeve(f: &mut Film, scene: &mut Scene, t: f32) {
     let (x, y, _) = f.place();
     let k = f.strength();
     let beat = f.pulse.beat(t) * k;
-    let side = (f.room.w * 0.69).min(f.room.h * 0.9) * f.s.size.clamp(0.6, 1.05);
+    let side = (f.room.w * 0.69).min(f.room.h * 0.9);
     let out = side * (0.4 + 0.05 * (t * 0.7).sin() * k.min(1.0));
     let pose = Pose::at(x - side * 0.2, y + 4.0 * k * (t * 1.2).sin(), 0.0).yaw(-0.3 * k.min(1.2) + 0.1 * k * (t * 0.8).sin()).pitch(0.1 * k * (t * 0.6).cos());
     scene.glow([x, y, 300.0], side * 0.9, f.c.glow2, 0.5 + 0.3 * beat);

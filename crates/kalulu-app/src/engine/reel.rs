@@ -1,7 +1,7 @@
 //! Il video da condividere: cerca il filmato, il testo e il pezzo di musica, ne mostra l'anteprima viva e lo scrive.
 
 use kalulu_lang::{tr, trf};
-use super::share::Gift;
+use super::gift::Gift;
 use super::*;
 use kalulu_share::{self as studio, Clip, Film, Job, Need, Progress, Pulse, Style, Sung};
 use kalulu_lyrics::{Lyrics as Text, Request, Timing, Update};
@@ -21,18 +21,21 @@ pub(super) struct Reel {
     song: Option<yt::Song>,
     /// `None` finché non si è cercato.
     clip: Option<Option<Clip>>,
-    sung: Option<Vec<Sung>>,
+    pub sung: Option<Vec<Sung>>,
     looking: bool,
     sound: Option<Sound>,
     /// Chi sta prendendo la musica, e da dove.
     hearing: Option<(f32, f32, Arc<AtomicBool>)>,
     stage: Option<Arc<Stage>>,
-    /// La prima riga scelta, quando il video parte da lì.
-    line: Option<usize>,
+    /// Le righe scelte da cui parte il video, e se dura quanto loro.
+    line: Option<(usize, usize, bool)>,
     making: Option<Arc<Progress>>,
     /// Il video già fatto, con le sue scelte.
-    made: Option<(Style, f32, PathBuf)>,
+    made: Option<(Order, PathBuf)>,
 }
+
+/// Tutto ciò da cui nasce un video.
+type Order = (Style, f32, Vec<String>, Vec<Sung>);
 
 #[derive(Clone)]
 struct Sound {
@@ -66,30 +69,27 @@ struct Scene {
 }
 
 impl Reel {
-    pub fn lines(&self) -> Vec<Sung> {
-        self.sung.clone().unwrap_or_default()
-    }
-
     pub fn clip(&self) -> Option<Clip> {
         self.clip.clone().flatten()
     }
 
     /// C'è ciò che serve a questo stile?
-    fn allows(&self, need: Need) -> bool {
+    fn allows(&self, need: Need, words: bool) -> bool {
         match need {
             Need::Nothing => true,
             Need::Clip => matches!(self.clip, Some(Some(_))),
-            Need::Words => self.sung.as_ref().is_some_and(|s| !s.is_empty()),
+            Need::Words => words,
         }
     }
 
     /// Perché mancano degli stili.
-    fn note(&self) -> &'static str {
+    fn note(&self, words: bool) -> &'static str {
         match (&self.clip, &self.sung) {
             (None, _) | (_, None) => tr("Looking for the song's clip and lyrics…"),
-            (Some(None), Some(s)) if s.is_empty() => tr("I found neither a clip nor timed lyrics for this song: Canvas, Frame, Lyrics and Words can't be made here."),
+            (Some(None), Some(_)) if !words => tr("I found neither a clip nor lyrics for this song: Canvas, Frame and the phrase styles can't be made here."),
             (Some(None), _) => tr("I found no clip for this song: Canvas and Frame can't be made here."),
-            (_, Some(s)) if s.is_empty() => tr("I found no timed lyrics for this song: Lyrics and Words can't be made here."),
+            (_, Some(_)) if !words => tr("I found no lyrics for this song: the phrase styles can't be made here."),
+            (_, Some(s)) if s.is_empty() => tr("These lyrics have no timing: the words are spread over the clip."),
             _ => "",
         }
     }
@@ -138,6 +138,14 @@ fn workshop() -> PathBuf {
     base.join("condivisi")
 }
 
+/// Ciò che è arrivato da un altro Kalulu, dove le altre app lo possono leggere.
+pub(super) fn received(film: bool, data: &[u8]) -> std::io::Result<PathBuf> {
+    let path = if film { fresh_path()? } else { workshop().join("Kalulu.png") };
+    std::fs::create_dir_all(workshop())?;
+    std::fs::write(&path, data)?;
+    Ok(path)
+}
+
 /// Un posto nuovo, tolti i video di prima.
 fn fresh_path() -> std::io::Result<PathBuf> {
     let folder = workshop();
@@ -171,7 +179,10 @@ fn play(stage: &Stage) {
                 clock = Instant::now();
             }
             let seconds = s.style.seconds.max(1.0);
-            film = Some((Film::new(&s.poster, &s.style, s.sung, s.clip.as_ref(), s.pulse, s.start, PREVIEW), s.start, seconds));
+            let made = Film::new(&s.poster, &s.style, s.sung, s.clip.as_ref(), s.pulse, s.start, PREVIEW);
+            let boxes = made.boxes().to_vec();
+            on_screen(move |e| e.pieces_arrived(true, boxes));
+            film = Some((made, s.start, seconds));
         }
         let Some((film, _, seconds)) = &mut film else {
             std::thread::sleep(FRAME);
@@ -218,6 +229,7 @@ impl Engine {
             p.set_start(start.min(length - seconds).max(0.0).floor());
         });
         self.sharing.borrow_mut().reel.song = Some(song);
+        self.look_for_words();
         self.poster_changed();
     }
 
@@ -230,20 +242,36 @@ impl Engine {
         self.poster_changed();
     }
 
-    /// Cerca il filmato e il testo, una volta sola e solo se si vuole un video.
+    /// Cerca il filmato, una volta sola e solo se si vuole un video.
     fn look_for_parts(self: &Rc<Self>) {
         let mut s = self.sharing.borrow_mut();
         let Some(song) = s.reel.song.clone().filter(|_| !s.reel.looking) else { return };
         s.reel.looking = true;
         let turn = s.turn;
         drop(s);
-        let (visuals, for_clip) = (self.visuals.clone(), song.clone());
-        work(move || visuals.backdrop_of(&for_clip).map(Clip), move |e, clip| e.part_arrived(turn, |r| r.clip = Some(clip)));
-        let offset = self.data.song(&song.id).ok().flatten().map_or(0, |s| s.lyrics_offset_ms) + i64::from(self.saved.borrow().style.offset);
-        let here = self.state.borrow().song.as_ref().is_some_and(|s| s.id == song.id);
-        if let Some(text) = here.then(|| self.found_words()).flatten() {
-            return self.part_arrived(turn, |r| r.sung = Some(sung(&text, offset)));
+        let visuals = self.visuals.clone();
+        work(move || visuals.backdrop_of(&song).map(Clip), move |e, clip| e.part_arrived(turn, |r| r.clip = Some(clip)));
+    }
+
+    /// Il testo: quello che si sta ascoltando c'è già, gli altri si cercano.
+    pub(super) fn look_for_words(self: &Rc<Self>) {
+        let (turn, song, words) = {
+            let s = self.sharing.borrow();
+            (s.turn, s.reel.song.clone(), s.words)
+        };
+        let id = song.as_ref().map(|s| s.id.clone()).unwrap_or_default();
+        let offset = self.data.song(&id).ok().flatten().map_or(0, |s| s.lyrics_offset_ms) + i64::from(self.saved.borrow().style.offset);
+        let read = move |text: &Text| {
+            let lines: Vec<String> = text.lines.iter().map(|l| l.text.trim().to_owned()).filter(|l| !l.is_empty()).collect();
+            (lines, sung(text, offset))
+        };
+        let here = self.state.borrow().song.as_ref().is_some_and(|s| s.id == id);
+        if let Some(text) = (here || words).then(|| self.found_words()).flatten() {
+            let (lines, sung) = read(&text);
+            return self.words_arrived(turn, lines, sung);
         }
+        let Some(song) = song else { return self.words_arrived(turn, Vec::new(), Vec::new()) };
+        self.ui(|app| app.global::<Poster>().set_finding(true));
         let request = Request {
             id: song.id.clone(),
             title: song.title.clone(),
@@ -255,11 +283,23 @@ impl Engine {
         let updates = self.finder.find(request, false);
         work(
             move || {
-                let texts = updates.into_iter().filter_map(|u| if let Update::Lyrics(text) = u { Some(sung(&text, offset)) } else { None });
-                texts.filter(|s| !s.is_empty()).last().unwrap_or_default()
+                let texts = updates.into_iter().filter_map(|u| if let Update::Lyrics(text) = u { Some(read(&text)) } else { None });
+                texts.filter(|t| !t.0.is_empty()).last().unwrap_or_default()
             },
-            move |e, found| e.part_arrived(turn, |r| r.sung = Some(found)),
+            move |e, (lines, sung)| e.words_arrived(turn, lines, sung),
         );
+    }
+
+    /// Le righe da cantare nel video: quelle scelte, o tutte.
+    pub(super) fn sung_lines(&self, start: f32, seconds: f32) -> Vec<Sung> {
+        let (from, count) = self.picked_lines();
+        let s = self.sharing.borrow();
+        let all = s.reel.sung.as_deref().unwrap_or_default();
+        let only = self.app.upgrade().is_none_or(|app| app.global::<Poster>().get_only());
+        let chosen: Vec<Sung> = all.iter().skip(from).take(count).cloned().collect();
+        // Se il pezzo è altrove quelle righe non si canterebbero mai.
+        let heard = chosen.iter().any(|l| l.start < start + seconds && l.end > start);
+        if only && heard { chosen } else { all.to_vec() }
     }
 
     fn part_arrived(self: &Rc<Self>, turn: u32, put: impl FnOnce(&mut Reel)) {
@@ -275,24 +315,23 @@ impl Engine {
     }
 
     /// Quali stili si possono fare, e perché gli altri no.
-    fn show_parts(&self) {
+    pub(super) fn show_parts(&self) {
         let s = self.sharing.borrow();
         self.ui(|app| {
             let p = app.global::<Poster>();
-            let rows = p.get_films();
+            let words = !s.text.is_empty();
             for (i, style) in studio::FILMS.iter().enumerate() {
-                if let Some(row) = rows.row_data(i) {
-                    rows.set_row_data(i, PosterKind { ready: s.reel.allows(style.need), ..row });
-                }
+                share::change_kind(&p, true, i, |kind| PosterKind { ready: s.reel.allows(style.need, words), ..kind });
             }
-            p.set_note(s.reel.note().into());
+            p.set_note(s.reel.note(words).into());
         });
     }
 
     /// Le scelte del video; se lo stile non si può fare se ne usa uno che non ha bisogno di niente.
     fn film_plan(&self) -> Option<(studio::Poster, Style)> {
         let (poster, mut style) = self.poster()?;
-        if !self.sharing.borrow().reel.allows(studio::FILMS[style.film.min(studio::FILMS.len() - 1)].need) {
+        let s = self.sharing.borrow();
+        if !s.reel.allows(studio::FILMS[style.film.min(studio::FILMS.len() - 1)].need, !s.text.is_empty()) {
             style.film = Style::default().film;
         }
         Some((poster, style))
@@ -301,18 +340,19 @@ impl Engine {
     /// Aggiorna l'anteprima viva, e prende la musica se il pezzo è cambiato.
     pub(super) fn show_film(self: &Rc<Self>) {
         self.look_for_parts();
-        self.start_from_line();
+        self.aim_film();
         let Some((poster, style)) = self.film_plan() else { return };
         self.show_parts();
         self.hear(poster.at, style.seconds);
+        let sung = self.sung_lines(poster.at, style.seconds);
         let mut s = self.sharing.borrow_mut();
         // Il passaggio al telefono darebbe ancora il video di prima.
-        if s.phone.is_some() && !s.reel.made.as_ref().is_some_and(|m| m.0 == style && m.1 == poster.at) {
+        if s.phone.is_some() && !s.reel.made.as_ref().is_some_and(|m| (&m.0.0, m.0.1, &m.0.2, &m.0.3) == (&style, poster.at, &poster.lines, &sung)) {
             s.phone = None;
             self.ui(|app| app.global::<Poster>().set_phone("".into()));
         }
         let pulse = s.reel.sound.as_ref().filter(|h| h.covers(poster.at, 0.0)).map(|h| h.pulse.clone()).unwrap_or_default();
-        let scene = Scene { sung: s.reel.lines(), clip: s.reel.clip(), pulse, start: poster.at, poster, style };
+        let scene = Scene { sung, clip: s.reel.clip(), pulse, start: poster.at, poster, style };
         let stage = s.reel.stage.get_or_insert_with(|| {
             let stage = Arc::new(Stage::default());
             let own = stage.clone();
@@ -322,23 +362,25 @@ impl Engine {
         stage.next.lock().unwrap().replace(scene);
     }
 
-    /// Con le parole scelte a mano il video parte da lì.
-    fn start_from_line(&self) {
+    /// Il video parte dalla frase scelta e, se si vuole, dura quanto lei.
+    pub(super) fn aim_film(&self) {
         let Some(app) = self.app.upgrade() else { return };
-        let first = app.global::<Lyrics>().get_from().max(0) as usize;
+        let p = app.global::<Poster>();
+        let (from, count) = self.picked_lines();
+        let wanted = (from, count, p.get_fit());
         let mut s = self.sharing.borrow_mut();
-        if !s.words || s.reel.line == Some(first) {
+        if s.reel.line == Some(wanted) {
             return;
         }
-        let Some(text) = app.global::<Lyrics>().get_verses().row_data(first) else { return };
         let Some(sung) = &s.reel.sung else { return };
-        // Lo stesso verso può tornare: vale quello più vicino, contando le righe.
-        let near = sung.iter().enumerate().filter(|(_, l)| l.text == text.text.trim()).min_by_key(|(i, _)| i.abs_diff(first));
-        if let Some((_, line)) = near {
-            let p = app.global::<Poster>();
-            p.set_start((line.start - BREATH).min(p.get_length() - p.get_style().seconds).max(0.0));
+        let (Some(first), Some(last)) = (sung.get(from), sung.iter().skip(from).take(count).last()) else { return };
+        let mut style = p.get_style();
+        if wanted.2 {
+            style.seconds = (last.end - first.start + BREATH + 0.8).clamp(5.0, 60.0).ceil();
         }
-        s.reel.line = Some(first);
+        p.set_start((first.start - BREATH).min(p.get_length() - style.seconds).max(0.0));
+        p.set_style(style);
+        s.reel.line = Some(wanted);
     }
 
     pub(super) fn stop_reel(&self) {
@@ -400,8 +442,10 @@ impl Engine {
     /// Fa il video, se non è già pronto, e lo consegna.
     fn make_film(self: &Rc<Self>, done: impl FnOnce(&Rc<Engine>, PathBuf) + Send + 'static) {
         let Some((poster, style)) = self.film_plan() else { return };
+        let lines = self.sung_lines(poster.at, style.seconds);
+        let key: Order = (style.clone(), poster.at, poster.lines.clone(), lines.clone());
         let mut s = self.sharing.borrow_mut();
-        if let Some((.., path)) = s.reel.made.as_ref().filter(|m| m.0 == style && m.1 == poster.at && m.2.exists()) {
+        if let Some((.., path)) = s.reel.made.as_ref().filter(|m| m.0 == key && m.1.exists()) {
             let path = path.clone();
             drop(s);
             return done(self, path);
@@ -412,7 +456,7 @@ impl Engine {
         s.phone = None;
         let turn = s.turn;
         let heard = s.reel.sound.clone().filter(|h| h.covers(poster.at, style.seconds));
-        let (lines, clip) = (s.reel.lines(), s.reel.clip());
+        let clip = s.reel.clip();
         drop(s);
         // L'anteprima si ferma: al video serve tutto il processore.
         self.stop_reel();
@@ -430,7 +474,7 @@ impl Engine {
                 std::thread::sleep(Duration::from_millis(150));
             }
         });
-        let (online, key) = (self.online.clone(), (style.clone(), poster.at));
+        let online = self.online.clone();
         work(
             move || {
                 #[cfg(target_os = "android")]
@@ -461,7 +505,7 @@ impl Engine {
                 e.ui(|app| app.global::<Poster>().set_making(false));
                 match made {
                     Ok(Some(path)) => {
-                        e.sharing.borrow_mut().reel.made = Some((key.0, key.1, path.clone()));
+                        e.sharing.borrow_mut().reel.made = Some((key, path.clone()));
                         done(e, path);
                     }
                     Ok(None) => {}
@@ -491,10 +535,9 @@ impl Engine {
         });
     }
 
-    pub(super) fn film_to_phone(self: &Rc<Self>) {
-        self.make_film(|e, film| {
-            #[cfg(target_os = "android")]
-            if crate::phone::give_file(&film) {
+    pub(super) fn film_to_phone(self: &Rc<Self>, story: bool) {
+        self.make_film(move |e, film| {
+            if super::gift::hand_over(&film, story) {
                 return;
             }
             match std::fs::read(&film) {
@@ -522,11 +565,13 @@ mod tests {
     #[test]
     fn what_is_missing_is_said() {
         let mut reel = Reel::default();
-        assert!(reel.allows(Need::Nothing) && !reel.allows(Need::Clip) && !reel.allows(Need::Words));
-        assert!(reel.note().starts_with("Looking"));
+        assert!(reel.allows(Need::Nothing, false) && !reel.allows(Need::Clip, false) && !reel.allows(Need::Words, false));
+        assert!(reel.note(false).starts_with("Looking"));
         (reel.clip, reel.sung) = (Some(None), Some(vec![Sung::default()]));
-        assert!(reel.allows(Need::Words) && !reel.allows(Need::Clip) && reel.note().contains("clip"));
+        assert!(reel.allows(Need::Words, true) && !reel.allows(Need::Clip, true) && reel.note(true).contains("clip"));
         reel.clip = Some(Some(Clip("canvas.mp4".into())));
-        assert!(reel.allows(Need::Clip) && reel.note().is_empty());
+        assert!(reel.allows(Need::Clip, true) && reel.note(true).is_empty());
+        reel.sung = Some(Vec::new());
+        assert!(reel.note(true).contains("timing") && reel.note(false).contains("no lyrics"));
     }
 }

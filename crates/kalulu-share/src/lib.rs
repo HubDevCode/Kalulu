@@ -4,17 +4,22 @@
 use kalulu_lang::{mark, tr};
 mod export;
 mod film;
+mod fresh;
+mod originals;
 mod pages;
+mod place;
+mod says;
 mod pulse;
 mod sheet;
 mod sign;
 mod still;
 
 pub use export::{Job, Progress, export, listen};
-pub use film::{Clip, FILMS, Film, FilmStyle, Need};
+pub use film::{Clip, EFFECTS, FILMS, Film, FilmStyle, Need};
 pub use kalulu_wrapped::Lettering;
+pub use place::{PIECES, Piece, Placed, Spot, resting, spot_for};
 pub use pulse::Pulse;
-pub use sheet::{PAGES, PageStyle};
+pub use sheet::{Family, PAGES, PageStyle};
 pub use sign::{ICONS, icon as icon_file, small as icon};
 
 use kalulu_wrapped::fontdb;
@@ -79,9 +84,13 @@ pub struct Style {
     // I video.
     pub film: usize,
     pub film_back: usize,
+    /// Come entrano le parole nei video, tra [`EFFECTS`].
+    pub effect: usize,
     pub seconds: f32,
     pub strength: f32,
     pub sharp: bool,
+    /// Dove si è messo ogni pezzo, nell'ordine di [`Piece`].
+    pub spots: [Spot; PIECES.len()],
 }
 
 impl Default for Style {
@@ -112,14 +121,26 @@ impl Default for Style {
             mark: 1.0,
             film: 1,
             film_back: 0,
+            effect: 0,
             seconds: 15.0,
             strength: 1.0,
             sharp: false,
+            spots: Default::default(),
         }
     }
 }
 
 impl Style {
+    /// Da dove si comincia quando c'è una frase da mandare: è lei la protagonista.
+    pub fn phrase() -> Self {
+        Self { layout: pages::QUOTE, film: film::PHRASE, ..Default::default() }
+    }
+
+    /// Da dove si comincia senza parole: la copertina di sempre.
+    pub fn bare() -> Self {
+        Self { layout: pages::COVER, ..Default::default() }
+    }
+
     /// Larghezza e altezza in punti: la larghezza è sempre quella.
     pub fn points(&self) -> (f32, f32) {
         match self.format {
@@ -289,6 +310,38 @@ impl Poster {
 
     /// L'immagine larga `width` pixel, in RGBA.
     pub fn draw(&self, style: &Style, width: u32) -> Option<image::RgbaImage> {
+        Some(self.compose(style, width)?.0)
+    }
+
+    /// L'immagine, e dov'è finito ogni suo pezzo.
+    pub fn compose(&self, style: &Style, width: u32) -> Option<(image::RgbaImage, Vec<Placed>)> {
         pages::draw(&self.shown(style), style, width)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_styles_are_the_right_ones() {
+        assert_eq!((PAGES[Style::phrase().layout].name, FILMS[Style::phrase().film].name), ("Quote", "Big phrase"));
+        assert_eq!(PAGES[Style::bare().layout].name, "Classic cover");
+        assert!(PAGES[Style::phrase().layout].family == Family::Words && FILMS[Style::phrase().film].is_words());
+    }
+
+    #[test]
+    fn every_style_says_where_its_pieces_are() {
+        let poster = Poster { lines: vec!["Conto i passi sulla strada".into()], title: "Luci".into(), artist: "Vera Nova".into(), ..Default::default() };
+        for layout in 0..PAGES.len() {
+            let style = Style { layout, ..Default::default() };
+            let (_, boxes) = poster.compose(&style, 120).unwrap();
+            assert_eq!(boxes.iter().any(|b| b.piece == Piece::Words), PAGES[layout].family != Family::Cover, "{}", PAGES[layout].name);
+            assert!(boxes.iter().any(|b| b.piece == Piece::Sign), "{}", PAGES[layout].name);
+        }
+        for film in (0..FILMS.len()).filter(|f| FILMS[*f].need != Need::Clip) {
+            let reel = Film::new(&poster, &Style { film, ..Default::default() }, Vec::new(), None, Default::default(), 0.0, 120);
+            assert!(reel.boxes().iter().any(|b| b.piece == Piece::Words), "{}", FILMS[film].name);
+        }
     }
 }

@@ -176,11 +176,20 @@ public final class Main extends NativeActivity {
                 return start(new Intent(Intent.ACTION_VIEW, Uri.parse(text)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             case "share":
                 return start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null));
-            case "share-file": {
-                Uri uri = Shared.of(new File(text));
-                Intent send = new Intent(Intent.ACTION_SEND).setType(Shared.kind(text)).putExtra(Intent.EXTRA_STREAM, uri);
-                send.setClipData(ClipData.newRawUri(null, uri));
-                return start(Intent.createChooser(send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null));
+            case "share-file":
+                return start(Intent.createChooser(sending(text), null));
+            case "share-story": {
+                // La pagina delle storie di Instagram, se c'è: quale sia lo dice il telefono, cambia con le versioni.
+                Intent send = sending(text).setPackage("com.instagram.android");
+                for (android.content.pm.ResolveInfo one : getPackageManager().queryIntentActivities(send, 0)) {
+                    if (one.activityInfo.exported && one.activityInfo.name.contains("Story")) {
+                        send.setComponent(new ComponentName(one.activityInfo.packageName, one.activityInfo.name));
+                        if (!start(send).isEmpty()) {
+                            return "story";
+                        }
+                    }
+                }
+                return answer("share-file", text);
             }
             case "copy-picture":
                 runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newUri(getContentResolver(), "Kalulu", Shared.of(new File(text)))));
@@ -313,6 +322,14 @@ public final class Main extends NativeActivity {
         int extra = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
         int now = view.getSystemUiVisibility();
         view.setSystemUiVisibility(hide ? now | extra : now & ~extra);
+    }
+
+    /** Un file di `condivisi` pronto da dare a un'altra app. */
+    private static Intent sending(String path) {
+        Uri uri = Shared.of(new File(path));
+        Intent send = new Intent(Intent.ACTION_SEND).setType(Shared.kind(path)).putExtra(Intent.EXTRA_STREAM, uri);
+        send.setClipData(ClipData.newRawUri(null, uri));
+        return send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
     private String start(Intent intent) {

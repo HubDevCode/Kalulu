@@ -8,7 +8,7 @@ use slint::{
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     },
 };
-use std::{fs, io::BufWriter, path::Path, rc::Rc, time::Duration};
+use std::{cell::Cell, fs, io::BufWriter, path::Path, rc::Rc, time::Duration};
 
 const SIZE: (u32, u32) = (1440, 900);
 
@@ -34,7 +34,7 @@ fn schermate() {
     // così si dividono tra più processi.
     let wanted = std::env::var("SCHERMATE").unwrap_or_default();
     let part = wanted.split_once('/').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
-    let turn = std::cell::Cell::new(0);
+    let turn = Cell::new(0);
     let shot = |name: &str| {
         turn.set(turn.get() + 1);
         let skip = match part {
@@ -112,9 +112,9 @@ fn schermate() {
         }
         let poster = app.global::<Poster>();
         nav.set_dialog(Dialog::Verses);
-        for (kind, moving, groups) in [("", false, 5), ("-video", true, 6)] {
+        for (kind, moving) in [("", false), ("-video", true)] {
             kalulu_app::sample_share(&app, moving);
-            for group in 0..groups {
+            for group in (0..8).filter(|g| moving || *g != 3) {
                 poster.set_group(group);
                 shot(&format!("{name}{kind}{group}"));
             }
@@ -132,6 +132,13 @@ fn schermate() {
         nav.set_dialog(Dialog::Share);
         shot(&format!("{name}-racconto"));
         poster.set_fixed(false);
+        let present = app.global::<kalulu_app::Present>();
+        present.set_film(true);
+        present.set_from("192.168.1.20".into());
+        present.set_busy(true);
+        present.set_part(0.6);
+        nav.set_dialog(Dialog::Gift);
+        shot(&format!("{name}-dal-computer"));
         nav.set_dialog(Dialog::None);
     };
     sharing("condividi");
@@ -459,6 +466,21 @@ fn schermate() {
     shot("mobile-timer");
     nav.set_dialog(Dialog::None);
     sharing("mobile-condividi");
+    // Il dito sull'anteprima sposta il pezzo, non la scheda.
+    let poster = app.global::<Poster>();
+    let pulled = Rc::new(Cell::new((0.0, 0.0)));
+    let (grabbed, seen) = (Rc::new(Cell::new((0.0, 0.0))), pulled.clone());
+    let first = grabbed.clone();
+    poster.on_grab(move |x, y| first.set((x, y)));
+    poster.on_pull(move |x, y| seen.set((x, y)));
+    nav.set_dialog(Dialog::Verses);
+    kalulu_app::sample_share(&app, false);
+    shot("mobile-condividi-dito");
+    drag((210.0, 300.0), (240.0, 360.0));
+    release((240.0, 360.0));
+    assert!((0.3..0.7).contains(&grabbed.get().0) && (0.2..0.6).contains(&grabbed.get().1), "{:?}", grabbed.get());
+    assert!(pulled.get().0 > 0.1 && pulled.get().1 > 0.1 && nav.get_dialog() == Dialog::Verses, "{:?}", pulled.get());
+    nav.set_dialog(Dialog::None);
     player.set_video_on(true);
     player.set_video(player.get_song().cover);
     shot("mobile-player-video");

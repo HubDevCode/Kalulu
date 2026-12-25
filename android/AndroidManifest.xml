@@ -20,6 +20,10 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <!-- Per mandare una storia direttamente a Instagram bisogna poter vedere se c'è. -->
+    <queries>
+        <package android:name="com.instagram.android" />
+    </queries>
     <application
         android:label="Kalulu"
         android:icon="@mipmap/icona_natale"

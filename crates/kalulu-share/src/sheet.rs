@@ -1,5 +1,6 @@
 //! Il foglio su cui si compone un'immagine: sfondi, scritte, firma, codice e barra del brano, in SVG.
 
+use crate::place::{Piece, Placed, safe, settle};
 use crate::{Poster, Style, mix, sign};
 use image::RgbImage;
 use kalulu_wrapped::{Lettering, Picture};
@@ -19,11 +20,21 @@ const LEAST: f32 = 26.0;
 pub(crate) const LINE: f32 = 1.24;
 pub(crate) const VERSE: f32 = 0.34;
 
+/// Di che cosa è fatto uno stile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Family {
+    Words,
+    /// La copertina, e le parole se si vogliono.
+    Both,
+    Cover,
+}
+
 /// Che cosa si può regolare in uno stile.
 #[derive(Debug, Clone, Copy)]
 pub struct PageStyle {
     pub name: &'static str,
     pub(crate) draw: fn(&mut Sheet),
+    pub family: Family,
     /// Lo sfondo si sceglie; se no fa parte del disegno.
     pub back: bool,
     pub align: bool,
@@ -75,16 +86,31 @@ pub(crate) struct Sheet<'a> {
     pub s: &'a Style,
     pub face: Arc<RgbImage>,
     pub pictures: HashMap<String, Png>,
+    /// Dove sono finiti i pezzi.
+    pub boxes: Vec<Placed>,
+    /// Come sono girati e ingranditi i gruppi in cui si sta disegnando.
+    outer: Transform,
+    /// Il foglio su cui si sta disegnando, e se il pezzo di adesso ne è stato portato fuori.
+    paper: Option<Area>,
+    loose: bool,
+    /// Il riquadro colorato sotto alla prossima scritta: si sposta con lei.
+    plate: Option<(Area, f32, Color, f32)>,
     ids: usize,
 }
 
 /// Le righe spezzate e la loro grandezza.
 pub(crate) struct Rows {
     pub size: f32,
+    /// Quanto le si voleva grandi: spostate dove c'è posto, ci arrivano.
+    pub wish: f32,
     pub verses: Vec<Vec<String>>,
 }
 
 impl Rows {
+    pub fn none() -> Self {
+        Self { size: 0.0, wish: 0.0, verses: Vec::new() }
+    }
+
     pub fn tall(&self) -> f32 {
         let count: usize = self.verses.iter().map(Vec::len).sum();
         count as f32 * self.size * LINE + self.verses.len().saturating_sub(1) as f32 * self.size * VERSE
@@ -95,7 +121,7 @@ impl Rows {
 pub(crate) fn fit(l: &Lettering, lines: &[String], (w, h): (f32, f32), wish: f32, least: f32) -> Rows {
     let mut size = wish.max(least);
     loop {
-        let rows = Rows { size, verses: lines.iter().map(|t| l.wrap(t, size, w, 99)).collect() };
+        let rows = Rows { size, wish, verses: lines.iter().map(|t| l.wrap(t, size, w, 99)).collect() };
         // Una parola sola spezzata a metà si legge male.
         let broken = lines.iter().flat_map(|t| t.split_whitespace()).any(|t| t.is_ascii() && l.width(t) * size > w);
         if (rows.tall() <= h && !broken) || size <= least {
@@ -206,14 +232,69 @@ impl<'a> Sheet<'a> {
         let face = p.face(l, &c);
         let (cover, soft) = prepared(&face);
         let pictures = HashMap::from([("copertina".into(), cover), ("sfocata".into(), soft)]);
-        // Sulle storie i bordi alti e bassi li copre l'app che le mostra.
-        let (side, top, low) = match s.format {
-            0 => (72.0, 62.0, 58.0),
-            2 => (76.0, 70.0, 64.0),
-            _ => (84.0, 170.0, 190.0),
-        };
-        let a = Area { x: side, y: top, w: w - side * 2.0, h: h - top - low };
-        Self { svg: String::with_capacity(16 << 10), w, h, a, c, l, p, s, face, pictures, ids: 0 }
+        Self { svg: String::with_capacity(16 << 10), w, h, a: safe(s), c, l, p, s, face, pictures, boxes: Vec::new(), outer: Transform::identity(), paper: None, loose: false, plate: None, ids: 0 }
+    }
+
+    /// Disegna dentro a un gruppo girato o ingrandito.
+    pub fn within(&mut self, by: Transform, draw: impl FnOnce(&mut Self)) {
+        let keep = self.outer;
+        self.outer = keep.pre_concat(by);
+        let _ = write!(self.svg, r#"<g transform="matrix({} {} {} {} {} {})">"#, by.sx, by.ky, by.kx, by.sy, by.tx, by.ty);
+        draw(self);
+        self.put("</g>");
+        self.outer = keep;
+    }
+
+    /// Un pezzo che si può spostare: `b` è il posto che gli dà lo stile.
+    pub fn piece(&mut self, piece: Piece, b: Area, draw: impl FnOnce(&mut Self)) {
+        self.growing(piece, b, 1.0, draw);
+    }
+
+    pub fn growing(&mut self, piece: Piece, b: Area, grow: f32, draw: impl FnOnce(&mut Self)) {
+        let map = |t: &Transform, (x, y): (f32, f32)| (t.sx * x + t.kx * y + t.tx, t.ky * x + t.sy * y + t.ty);
+        let out = self.outer;
+        let zoom = out.sx.hypot(out.ky);
+        let (x, y) = map(&out, b.middle());
+        let (w, h) = (b.w * zoom, b.h * zoom);
+        let (to, size) = settle(self.s, piece, Area { x: x - w / 2.0, y: y - h / 2.0, w, h }, grow);
+        self.boxes.push(Placed { piece, x: to.0 / self.w, y: to.1 / self.h, w: w * size / self.w, h: h * size / self.h });
+        self.loose = self.paper.is_some_and(|p| (to.0 - p.x - p.w / 2.0).abs() > p.w / 2.0 || (to.1 - p.y - p.h / 2.0).abs() > p.h / 2.0);
+        if piece == Piece::Card {
+            self.paper = Some(Area { x: to.0 - w * size / 2.0, y: to.1 - h * size / 2.0, w: w * size, h: h * size });
+        }
+        if to == (x, y) && size == 1.0 {
+            draw(self);
+        } else {
+            let to = out.invert().map_or(to, |back| map(&back, to));
+            let (bx, by) = b.middle();
+            self.within(Transform::from_row(size, 0.0, 0.0, size, to.0 - bx * size, to.1 - by * size), draw);
+        }
+        self.loose = false;
+        if piece == Piece::Card {
+            self.paper = None;
+        }
+    }
+
+    /// Un riquadro sotto alla prossima scritta.
+    pub fn plate(&mut self, a: Area, round: f32, color: Color, alpha: f32) {
+        self.plate = Some((a, round, color, alpha));
+    }
+
+    fn lay_plate(&mut self, plate: Option<(Area, f32, Color, f32)>) {
+        if let Some((a, round, color, alpha)) = plate {
+            self.rect(a, round, color, alpha);
+        }
+    }
+
+    /// Quanto possono crescere le parole spostate, senza passare i bordi.
+    pub fn grow(&self, rows: &Rows, wide: f32) -> f32 {
+        if self.s.spots[Piece::Words as usize].moved { (rows.wish / rows.size.max(1.0)).min(self.s.text).min(safe(self.s).w / wide.max(1.0)).max(1.0) } else { 1.0 }
+    }
+
+    /// Il riquadro stretto attorno a delle righe scritte in `a`.
+    pub fn around<'t>(&self, rows: impl Iterator<Item = &'t String>, size: f32, a: Area, h: f32, align: u8) -> Area {
+        let w = rows.map(|r| self.l.width(r)).fold(0.0, f32::max) * size;
+        Area { x: self.anchor(a, align) - w * f32::from(align.min(2)) / 2.0, y: a.y, w, h }
     }
 
     pub fn id(&mut self) -> String {
@@ -264,6 +345,11 @@ impl<'a> Sheet<'a> {
         );
     }
 
+    /// La copertina, che si può spostare.
+    pub fn face(&mut self, a: Area, round: f32) {
+        self.piece(Piece::Cover, a, |sh| sh.image("copertina", a, round));
+    }
+
     /// La copertina ritagliata in una sagoma.
     pub fn cut(&mut self, name: &str, shape: Shape, (x, y): (f32, f32), r: f32, turn: f32) {
         let id = self.id();
@@ -284,6 +370,17 @@ impl<'a> Sheet<'a> {
 
     /// Le righe, dall'alto del riquadro. Dice quanto sono alte.
     pub fn rows(&mut self, rows: &Rows, a: Area, weight: u32, ink: Color, align: u8) -> f32 {
+        let b = self.around(rows.verses.iter().flatten(), rows.size, a, rows.tall(), align);
+        let plate = self.plate.take();
+        let b = plate.map_or(b, |p| p.0);
+        self.growing(Piece::Words, b, self.grow(rows, b.w), |sh| {
+            sh.lay_plate(plate);
+            sh.lines(rows, a, weight, if sh.loose { sh.c.ink } else { ink }, align);
+        });
+        rows.tall()
+    }
+
+    fn lines(&mut self, rows: &Rows, a: Area, weight: u32, ink: Color, align: u8) {
         let (x, size) = (self.anchor(a, align), rows.size);
         let mut y = a.y;
         for (i, verse) in rows.verses.iter().enumerate() {
@@ -295,7 +392,6 @@ impl<'a> Sheet<'a> {
                 y += size * LINE;
             }
         }
-        y - a.y
     }
 
     /// Le parole più grandi che stanno nel riquadro, in mezzo tra alto e basso.
@@ -317,21 +413,31 @@ impl<'a> Sheet<'a> {
 
     /// Il titolo in poche righe e sotto l'artista, dall'alto del riquadro.
     pub fn names(&mut self, a: Area, size: f32, rows: usize, inks: (Color, Color), align: u8) -> f32 {
-        let x = self.anchor(a, align);
-        let mut y = a.y;
-        if !self.p.title.is_empty() {
-            for row in self.title(a.w, size, rows).1 {
-                self.text(&row, (x, y + size * 0.92), size, 800, inks.0, 1.0, align);
+        let title = if self.p.title.is_empty() { Vec::new() } else { self.title(a.w, size, rows).1 };
+        let small = size * 0.68;
+        let artist = if self.p.artist.is_empty() { String::new() } else { self.l.cut(&self.p.artist, small, a.w) };
+        let plate = self.plate.take();
+        let tall = title.len() as f32 * size * 1.14 + if artist.is_empty() { 0.0 } else { size * 0.98 };
+        if tall == 0.0 {
+            return 0.0;
+        }
+        let mut b = self.around(title.iter(), size, a, tall, align);
+        b.w = b.w.max(self.l.width(&artist) * small);
+        b.x = self.anchor(a, align) - b.w * f32::from(align.min(2)) / 2.0;
+        self.piece(Piece::Names, plate.map_or(b, |p| p.0), |sh| {
+            sh.lay_plate(plate);
+            let inks = if sh.loose { (sh.c.ink, sh.c.quiet) } else { inks };
+            let x = sh.anchor(a, align);
+            let mut y = a.y;
+            for row in &title {
+                sh.text(row, (x, y + size * 0.92), size, 800, inks.0, 1.0, align);
                 y += size * 1.14;
             }
-        }
-        if !self.p.artist.is_empty() {
-            let small = size * 0.68;
-            let artist = self.l.cut(&self.p.artist, small, a.w);
-            self.text(&artist, (x, y + small * 1.08), small, 500, inks.1, 1.0, align);
-            y += size * 0.98;
-        }
-        y - a.y
+            if !artist.is_empty() {
+                sh.text(&artist, (x, y + small * 1.08), small, 500, inks.1, 1.0, align);
+            }
+        });
+        tall
     }
 
     pub fn fill(&mut self, color: Color) {
@@ -345,7 +451,9 @@ impl<'a> Sheet<'a> {
         match self.s.back {
             0 => {
                 self.image("sfocata", whole, 0.0);
-                self.rect(whole, 0.0, c.top, [0.5, 0.42, 0.66][self.s.mood.min(2)]);
+                let was = crate::pages::is_original(self.s) && self.s.mood == 0 && self.s.back_color.is_empty();
+                let (veil, alpha) = if was { ([0; 3], 0.42) } else { (c.top, [0.5, 0.42, 0.66][self.s.mood.min(2)]) };
+                self.rect(whole, 0.0, veil, alpha);
             }
             2 => {
                 let _ = write!(self.svg, r##"<linearGradient id="fondo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient><rect width="{w}" height="{h}" fill="url(#fondo)"/>"##, hex(c.glow), hex(c.low));
@@ -415,16 +523,21 @@ impl<'a> Sheet<'a> {
             (_, true) => logo,
             _ => 0.0,
         };
+        // Negli stili di sempre la firma sta in fondo al foglio.
+        let signed = if crate::pages::signs_itself(s) { 0.0 } else { signed };
         let band = f32::max(signed, code);
         if band > 0.0 {
             let high = s.place >= 3;
             let y = if high { a.y } else { a.y + a.h - band };
-            self.sign(Area { y, h: band, ..a }, self.c.ink);
+            if signed > 0.0 {
+                self.sign(Area { y, h: band, ..a }, s.mark, s.place % 3, self.c.ink);
+            }
             if code > 0.0 {
                 // Dall'altra parte rispetto alla firma.
                 let x = if s.place % 3 == 2 { a.x } else { a.x + a.w - code };
-                let svg = code_svg(&self.p.address, (x, y + (band - code) / 2.0), code);
-                self.put(&svg);
+                let b = Area { x, y: y + (band - code) / 2.0, w: code, h: code };
+                let svg = code_svg(&self.p.address, (b.x, b.y), code);
+                self.piece(Piece::Code, b, |sh| sh.put(&svg));
             }
             self.a.h -= band + 38.0;
             if high {
@@ -433,20 +546,27 @@ impl<'a> Sheet<'a> {
         }
         if self.p.length > 0.0 {
             let row = Area { y: self.a.y + self.a.h - 70.0, h: 70.0, ..self.a };
-            self.bar(row, self.c.primary, self.c.quiet);
+            self.piece(Piece::Bar, row, |sh| sh.bar(row, sh.c.primary, sh.c.quiet));
             self.a.h -= 104.0;
         }
         std::mem::replace(&mut self.svg, over)
     }
 
     /// L'icona e la scritta dell'app, nel riquadro.
-    pub fn sign(&mut self, a: Area, ink: Color) {
-        let mark = self.s.mark.clamp(0.6, 1.8);
+    pub fn sign(&mut self, a: Area, mark: f32, place: usize, ink: Color) {
+        let mark = mark.clamp(0.4, 1.8);
         let (icon, logo) = (if self.s.icon { 70.0 * mark } else { 0.0 }, if self.s.logo { 30.0 * mark } else { 0.0 });
         let gap = if icon > 0.0 && logo > 0.0 { 20.0 * mark } else { 0.0 };
         let wide = icon + gap + logo * sign::LOGO_WIDE;
-        let mut x = [a.x, a.x + (a.w - wide) / 2.0, a.x + a.w - wide][self.s.place % 3];
-        let middle = a.y + a.h / 2.0;
+        if wide <= 0.0 {
+            return;
+        }
+        let from = [a.x, a.x + (a.w - wide) / 2.0, a.x + a.w - wide][place];
+        let tall = f32::max(icon, logo);
+        self.piece(Piece::Sign, Area { x: from, y: a.y + (a.h - tall) / 2.0, w: wide, h: tall }, |sh| sh.signature((from, a.y + a.h / 2.0), (icon, logo, gap), if sh.loose { sh.c.ink } else { ink }));
+    }
+
+    fn signature(&mut self, (mut x, middle): (f32, f32), (icon, logo, gap): (f32, f32, f32), ink: Color) {
         if icon > 0.0 {
             let name = if self.s.icon_name.is_empty() { &self.p.icon } else { &self.s.icon_name };
             self.pictures.insert("icona".into(), sign::icon(name));

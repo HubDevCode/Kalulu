@@ -7,6 +7,7 @@ mod register;
 #[cfg(not(any(windows, target_os = "android")))]
 pub(crate) use register::icon;
 pub use register::{register, set_icon};
+use std::net::SocketAddrV4;
 use url::Url;
 
 const MUSIC: &str = "https://music.youtube.com";
@@ -27,6 +28,37 @@ pub enum Link {
     Podcast(String),
     /// L'invito a una stanza di Insieme.
     Room(String),
+    /// Un'immagine o un video da prendere da un Kalulu nella stessa rete.
+    Gift(Gift),
+}
+
+/// Ciò che un altro Kalulu tiene pronto da condividere, per pochi minuti.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gift {
+    pub at: SocketAddrV4,
+    pub key: String,
+    pub film: bool,
+}
+
+impl Gift {
+    /// Quello che sta dopo `share?`, o dopo il cancelletto nella pagina del sito.
+    pub fn query(&self) -> String {
+        format!("at={}&key={}&film={}", self.at, self.key, u8::from(self.film))
+    }
+
+    /// Solo dalla rete di casa e solo con una parola segreta come le nostre: un link può arrivare da qualunque sito.
+    fn parse(query: &str) -> Option<Self> {
+        let url = Url::parse(&format!("https://interno/?{query}")).ok()?;
+        let at: SocketAddrV4 = parameter(&url, "at")?.parse().ok()?;
+        let key = parameter(&url, "key")?;
+        let secret = key.len() == 32 && key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        let film = parameter(&url, "film").is_some_and(|f| f == "1");
+        (at.ip().is_private() && at.port() >= 1024 && secret).then_some(Self { at, key, film })
+    }
+
+    pub fn url(&self) -> String {
+        format!("http://{}/{}/{}", self.at, self.key, if self.film { "video.mp4" } else { "immagine.png" })
+    }
 }
 
 impl Link {
@@ -36,6 +68,9 @@ impl Link {
         let text = text.trim_matches(['"', '\'']).trim();
         if text.is_empty() || text.contains(char::is_whitespace) {
             return None;
+        }
+        if let Some(rest) = text.get(..15).filter(|t| t.eq_ignore_ascii_case("kalulu://share?")).map(|_| &text[15..]) {
+            return Gift::parse(rest.split('#').next()?).map(Self::Gift);
         }
         let url = resolve(text, MAX_NESTED)?;
         let plain = matches!(url.scheme(), "http" | "https")
@@ -65,6 +100,7 @@ impl Link {
             Self::Album(id) | Self::Podcast(id) => format!("{MUSIC}/browse/{id}"),
             Self::Artist(id) => format!("{MUSIC}/channel/{id}"),
             Self::Room(code) => format!("https://metrolist.cc/party?r={code}"),
+            Self::Gift(gift) => format!("kalulu://share?{}", gift.query()),
         }
     }
 }
@@ -292,6 +328,23 @@ mod tests {
             song("metrolist://watch?v=123456789").unwrap().0,
             "123456789"
         );
+    }
+
+    #[test]
+    fn un_regalo_solo_dalla_rete_di_casa() {
+        let key = "0123456789abcdef0123456789abcdef";
+        let link = |at: &str, key: &str| Link::parse(&format!("kalulu://share?at={at}&key={key}&film=1"));
+        let gift = Gift { at: "192.168.1.20:41234".parse().unwrap(), key: key.into(), film: true };
+        assert_eq!(link("192.168.1.20:41234", key), Some(Link::Gift(gift.clone())));
+        assert_eq!(Link::parse(&Link::Gift(gift.clone()).share()), Some(Link::Gift(gift.clone())));
+        assert_eq!(gift.url(), format!("http://192.168.1.20:41234/{key}/video.mp4"));
+        for bad in ["8.8.8.8:41234", "127.0.0.1:41234", "169.254.1.1:41234", "172.32.0.1:41234", "192.168.1.20:80", "192.168.1.20", "esempio.it:41234", "[::1]:41234", "192.168.1.20:41234@8.8.8.8:80"] {
+            assert_eq!(link(bad, key), None, "{bad}");
+        }
+        for bad in ["", "corta", "../../../../../../../../etc/passw", "0123456789ABCDEF0123456789ABCDEF"] {
+            assert_eq!(link("10.0.0.2:41234", bad), None, "{bad}");
+        }
+        assert_eq!(Link::parse(&format!("https://metrolist.cc/share?at=10.0.0.2:41234&key={key}")), None);
     }
 
     #[test]

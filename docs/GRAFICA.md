@@ -84,7 +84,7 @@ Il motore si collega solo ai `global` di Slint: `Player` (ciò che suona), `Cata
 
 ## Tocchi presi da Meld
 
-- **Testi:** parole che si accendono a tempo, duetti, cori, pallini nelle pause, traduzione e pronuncia; quattro righe diventano un'immagine da salvare o condividere, con stili, colori e formati (anche quello delle storie).
+- **Testi:** parole che si accendono a tempo, duetti, cori, pallini nelle pause, traduzione e pronuncia; le righe scelte diventano un'immagine o un video da salvare o condividere, con stili, colori e formati (anche quello delle storie).
 - **Sfondo del player:** sfumatura, copertina sfocata, liquido o tinta unita. Barre che seguono la musica.
 - **Titoli lunghi:** scorrono tre volte, poi si fermano (`Marquee`). Le attese hanno la sagoma di ciò che arriva (`SkeletonRows`).
 - **Liste:** ricerca, ordine e scelta di più brani. Sul telefono, un brano trascinato a destra suona dopo, a sinistra va in coda.
