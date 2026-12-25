@@ -3032,6 +3032,7 @@ dependencies = [
  "qrcode",
  "resvg",
  "rfd",
+ "roxmltree",
  "rustfft",
  "serde",
  "serde_json",

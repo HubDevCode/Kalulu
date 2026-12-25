@@ -49,6 +49,8 @@ final class Bridge {
     /** Ciò che si può chiedere anche a finestra chiusa. */
     static String answer(Context context, String what, String text) throws Exception {
         switch (what) {
+            case "language":
+                return java.util.Locale.getDefault().toLanguageTag();
             case "model":
                 return Build.MODEL;
             case "agent":

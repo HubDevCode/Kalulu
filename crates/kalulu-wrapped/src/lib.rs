@@ -13,7 +13,7 @@ pub mod tale;
 pub mod tones;
 
 pub use cards::{Area, Card, Enter, Line, spoken};
-pub use lettering::Lettering;
+pub use lettering::{Lettering, han_first};
 pub use resvg::usvg::fontdb;
 pub use scenes::{Painter, Rabbit};
 pub use show::{Frame, Show, still};

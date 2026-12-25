@@ -56,6 +56,7 @@ kalulu-windows = { path = "../kalulu-windows" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 kalulu-phone = { path = "../kalulu-phone" }
+roxmltree = "0.21"
 i-slint-backend-android-activity = { version = "=1.19.1", features = ["aa-06", "native-activity"] }
 libc = "0.2"
 slint = { version = "1.19", features = ["backend-android-activity-06"] }
@@ -67,3 +68,4 @@ slint-build = "1.19"
 # Per far arrivare ai test un dito vero e non un mouse.
 i-slint-core = "=1.19.1"
 png = "0.18"
+roxmltree = "0.21"

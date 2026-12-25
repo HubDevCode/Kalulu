@@ -35,8 +35,103 @@ pub(crate) fn folder() -> PathBuf {
     crate::engine::data_folder().join("font")
 }
 
+/// Come disegnare i caratteri cinesi: ogni paese ha le sue forme, e un font ne ha una sola. Il semplificato, se il
+/// sistema non è in una lingua che ne usa altre.
+fn han_language(system: &str) -> &'static str {
+    let tag = system.split(['.', '@']).next().unwrap_or_default().replace('_', "-").to_lowercase();
+    let mut parts = tag.split('-');
+    match parts.next() {
+        Some("ja") => "ja",
+        Some("ko") => "ko",
+        Some("zh") => {
+            let rest: Vec<&str> = parts.collect();
+            if rest.contains(&"hk") {
+                "zh-HK"
+            } else if rest.contains(&"mo") {
+                "zh-MO"
+            } else if rest.contains(&"tw") || rest.contains(&"hant") {
+                "zh-TW"
+            } else {
+                "zh-CN"
+            }
+        }
+        _ => "zh-CN",
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn system_language() -> String {
+    let system = kalulu_youtube::Locale::system();
+    format!("{}-{}", system.language, system.country)
+}
+
+#[cfg(target_os = "android")]
+fn system_language() -> String {
+    kalulu_phone::ask("language", "")
+}
+
+/// Le famiglie di Android per una lingua. Fontique le cerca col nome PostScript, che in `fonts.xml` è spesso lo stesso
+/// per tutte le lingue, e senza lingua prende sempre il tradizionale: qui contano il file e il posto che ha dentro.
+#[cfg(any(target_os = "android", test))]
+fn android_files(xml: &str, language: &str) -> Vec<(String, u32)> {
+    let wanted = match language {
+        "ja" | "ko" => language,
+        "zh-CN" => "zh-Hans",
+        _ => "zh-Hant",
+    };
+    let Ok(all) = roxmltree::Document::parse(xml) else { return Vec::new() };
+    all.descendants()
+        .filter(|n| n.has_tag_name("family") && n.attribute("lang").is_some_and(|l| l.split([',', ' ']).any(|l| l == wanted)))
+        .flat_map(|family| family.children().filter(|n| n.has_tag_name("font") && n.attribute("fallbackFor").is_none()))
+        .filter_map(|font| Some((font.text()?.trim().to_owned(), font.attribute("index").and_then(|i| i.parse().ok()).unwrap_or(0))))
+        .collect()
+}
+
+#[cfg(target_os = "android")]
+fn han_families(collection: &mut fontique::Collection, language: &str) -> Vec<fontique::FamilyId> {
+    let files = android_files(&std::fs::read_to_string("/system/etc/fonts.xml").unwrap_or_default(), language);
+    let ids: Vec<_> = collection.family_ids().collect();
+    let listed = ids.into_iter().filter(|id| {
+        collection.family(*id).is_some_and(|family| {
+            family.fonts().iter().any(|font| {
+                let fontique::SourceKind::Path(path) = font.source().kind() else { return false };
+                files.iter().any(|(name, index)| path.file_name().is_some_and(|f| f == name.as_str()) && font.index() == *index)
+            })
+        })
+    });
+    let mut found: Vec<_> = listed.collect();
+    let noto = match language {
+        "ja" => "Noto Sans CJK JP",
+        "ko" => "Noto Sans CJK KR",
+        "zh-CN" => "Noto Sans CJK SC",
+        "zh-HK" | "zh-MO" => "Noto Sans CJK HK",
+        _ => "Noto Sans CJK TC",
+    };
+    found.extend(collection.family_id(noto));
+    found
+}
+
+#[cfg(not(target_os = "android"))]
+fn han_families(collection: &mut fontique::Collection, language: &str) -> Vec<fontique::FamilyId> {
+    collection.fallback_families((fontique::Script::from_bytes(*b"Hani"), language)).collect()
+}
+
+/// Sceglie il font dei caratteri cinesi. Quello che c'era resta in fondo, per ciò che manca al primo.
+fn choose_han() {
+    let mut collection = shared_collection();
+    let hani = fontique::FallbackKey::new(fontique::Script::from_bytes(*b"Hani"), None);
+    let mut families = han_families(&mut collection, han_language(&system_language()));
+    for old in collection.fallback_families(hani).collect::<Vec<_>>() {
+        if !families.contains(&old) {
+            families.push(old);
+        }
+    }
+    collection.set_fallbacks(hani, families.into_iter());
+}
+
 /// Carica i font già scelti e dice come si chiamano.
 pub fn load() -> Vec<String> {
+    choose_han();
     let mut files: Vec<PathBuf> = std::fs::read_dir(folder()).into_iter().flatten().flatten().map(|e| e.path()).collect();
     files.sort();
     let mut names: Vec<String> = files.iter().flat_map(|f| register(f)).collect();
@@ -79,4 +174,33 @@ pub fn download(font: &Download) -> Result<Vec<PathBuf>, String> {
         keep(&format!("{}-{}.ttf", font.name, &print[..8]), &data)
     };
     font.files.iter().map(get).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simplified_unless_the_system_says_otherwise() {
+        for (system, han) in [("it-IT", "zh-CN"), ("", "zh-CN"), ("zh-Hans-CN", "zh-CN"), ("zh_CN.UTF-8", "zh-CN"), ("zh-Hant-TW", "zh-TW"), ("zh-TW", "zh-TW"), ("zh-Hant-HK", "zh-HK"), ("ja-JP", "ja")] {
+            assert_eq!(han_language(system), han, "{system}");
+        }
+    }
+
+    #[test]
+    fn android_tells_the_two_chinese_apart() {
+        // Come sui telefoni veri: stesso nome PostScript per tutti, e una voce vecchia lasciata in un commento.
+        let xml = r#"<familyset>
+            <!-- <family lang="zh-Hans"><font index="2">Vecchio.otc</font></family> -->
+            <family lang="zh-Hans">
+                <font weight="400" index="2" postScriptName="NotoSansCJKjp-Regular">
+                    NotoSansCJK-Regular.ttc
+                </font>
+                <font weight="400" index="2" fallbackFor="serif">NotoSerifCJK-Regular.ttc</font>
+            </family>
+            <family lang="zh-Hant,zh-Bopo"><font weight="400" postScriptName="Big5">SysSans-Hant-Regular.ttf<axis tag="wght" stylevalue="550"/></font></family>
+        </familyset>"#;
+        assert_eq!(android_files(xml, "zh-CN"), [("NotoSansCJK-Regular.ttc".to_owned(), 2)]);
+        assert_eq!(android_files(xml, "zh-TW"), [("SysSans-Hant-Regular.ttf".to_owned(), 0)]);
+    }
 }
