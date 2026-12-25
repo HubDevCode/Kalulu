@@ -10,7 +10,7 @@ Client musicale scritto in Rust: la libreria di Spotify e l'audio di YouTube Mus
 
 - **Stessa logica di Meld:** abbinamento dei brani, coda, precaricamento, crossfade, cache, like e gestione degli errori.
 - **Stessa velocità o migliore:** da misurare con Meld sugli stessi brani.
-- **Tutto in Rust**, grafica compresa. FFmpeg, PipeWire e la WebView di sistema restano librerie native, come in Meld.
+- **Tutto in Rust**, grafica compresa. FFmpeg, PipeWire (o WASAPI) e la WebView di sistema restano librerie native, come in Meld.
 - **Mobile e desktop:** prima il desktop Linux, poi Android. Le altre piattaforme si valutano dopo.
 
 ## Grafica
@@ -32,6 +32,16 @@ cargo run --release -p kalulu-app      # apre Kalulu (la prima volta compila a l
 cargo test -p kalulu-app               # disegna le schermate in target/schermate
 cargo run --release -p kalulu-prova    # audio da YouTube, analisi e mix da terminale
 ```
+
+### Windows
+
+Da Linux, con mingw-w64, il target `x86_64-pc-windows-gnu` di Rust, meson, 7z, zip e wine (che serve solo a fare l'installatore):
+
+```sh
+windows/pacchetto.sh                   # target/windows/: cartella, zip e installatore
+```
+
+Che cosa è provato e che cosa no è in [docs/PIANO.md](docs/PIANO.md#windows).
 
 ## Cartelle
 

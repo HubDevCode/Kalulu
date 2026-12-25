@@ -114,3 +114,41 @@ Manca:
 - [ ] Riconoscere ciò che suonano le altre app: Android non lo permette così
 - [ ] Discord senza account (vuole il programma del computer), widget, Android Auto, aggiornamento da dentro l'app
 - [ ] Chiave definitiva di firma: per ora è una chiave di prova, tenuta fuori dal repository
+
+## Windows
+
+Stessa app e stessa interfaccia del computer, per Windows 10 e 11 a 64 bit. Si costruisce tutto da Linux: `windows/pacchetto.sh` fa cartella, zip e installatore per il solo utente in `target/windows/`; prima lancia da sé `windows/ffmpeg.sh`. Il ponte col sistema è `kalulu-windows` (cartelle, registro, DPAPI, pipe, finestra, appunti). Al posto di ciò che c'è su Linux:
+
+| Linux | Windows |
+|---|---|
+| PipeWire (suono, microfono, ciò che si sente) | WASAPI |
+| MPRIS | comandi multimediali di Windows (SMTC) |
+| WebKitGTK | WebView2, guidata col protocollo di Chromium |
+| ONNX Runtime dentro al programma | `onnxruntime.dll` accanto |
+| file leggibile solo da chi lo possiede | file cifrato con DPAPI |
+| socket Unix | named pipe |
+| `~/.config`, `~/.local/share`, `~/.cache` | `%APPDATA%\Kalulu`, `%LOCALAPPDATA%\Kalulu` |
+
+**Nessuna prova è su Windows vero.** Tutto ciò che segue è in Wine 11, senza schermo e con un'uscita audio finta.
+
+Provato in Wine:
+
+- [x] Le prove di tutte le librerie; `schermate`, `computer`, `telefono`; col motore vero e senza account `dal_vero`, `funzioni`, `impostazioni`, `ultime`, `condividi`
+- [x] Suono, dissolvenza e DJ, voce e base separate, equalizzatore, testi, Canvas, filmati, video da condividere, riepilogo, scarichi, playlist, podcast, comandi da altri programmi
+- [x] Il programma finito in una cartella con spazi e accenti: parte, registra i link, un secondo avvio passa il link al primo e la musica esce davvero
+- [x] Installatore senza domande: installa, si ferma se Kalulu è aperto, disinstalla lasciando i dati
+- [x] Senza WebView2 Runtime la pagina risponde che manca, e il resto va avanti
+
+Scritto ma mai provato su un sistema che lo sappia fare:
+
+- [ ] WebView2: accessi a Google, Spotify e Discord, e token di YouTube dalla pagina nascosta. La logica è provata con un Chromium vero su Linux; lo strato di WebView2 è solo compilato, perché il suo Runtime chiede di accettare una licenza
+- [ ] Comandi multimediali: Wine accetta titolo e stato ma non ripetizione, ordine casuale e posizione, quindi i tasti non si sono visti funzionare
+- [ ] Finestra, icona vicino all'orologio, scelta dei file, schermo acceso, ripresa con le cuffie Bluetooth, cambio di uscita mentre suona
+- [ ] Discord aperto sul computer (provato solo il canale, con un Discord finto), TV, casse e altri dispositivi veri
+
+Manca o è diverso:
+
+- [ ] Matugen: è di Linux, la voce non c'è
+- [ ] Firma del programma: senza, SmartScreen avvisa al primo avvio
+- [ ] Windows su ARM
+- [ ] WebView2 Runtime e Visual C++ Redistributable (serve solo a separare le parti) non si possono mettere nel pacchetto: se mancano Kalulu dice quale serve
