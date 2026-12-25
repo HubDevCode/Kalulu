@@ -318,30 +318,36 @@ component FullPlayer inherits Rectangle {
     property <length> room: max(120px, root.height - (root.sung ? 80px : 0px) - (root.bare ? 450px : left.width < 410px ? 560px : left.width < 600px ? 510px : 470px));
     property <length> stage: Player.canvas-alone ? root.room : Player.canvas-on ? min(root.room, left.width * 84%) : min(root.room, root.height * (Look.cover == CoverStyle.vinyl ? 32% : 36%), left.width * 60%);
     Backdrop { width: 100%; height: 100%; visible: !film.covers; }
-    // Fermi davanti al solo Canvas, i comandi se ne vanno come sul telefono; muovendo il mouse tornano.
-    property <bool> by-itself;
-    property <bool> quiet: Player.canvas-on && Player.playing && !root.split && !root.stacked && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open;
+    // Fermi per tre secondi mentre suona, tasti e icone svaniscono: restano Canvas, copertina, titolo, testo e
+    // barra, ognuno al suo posto. Muovendo il mouse torna tutto.
+    property <bool> quiet: Player.playing && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open && !Cinema.open;
+    changed quiet => { if !root.quiet { Nav.resting = false; } }
+    init => { Nav.resting = false; }
+    property <float> keys: Nav.resting ? 0 : 1;
+    animate keys { duration: Nav.resting ? 600ms : 180ms; easing: ease-out; }
     property <length> last-x;
     property <length> last-y;
     function stir(x: length, y: length) {
-        // Il mouse fermo sopra a qualcosa che cambia non conta.
+        // Un tremolio non conta.
         if abs((x - root.last-x) / 1px) + abs((y - root.last-y) / 1px) > 3 {
             root.last-x = x;
             root.last-y = y;
-            if root.by-itself { root.by-itself = false; root.woke = true; Player.canvas-bare = false; }
+            Nav.resting = false;
             idle.restart();
         }
     }
-    // Il tocco che ha appena riportato i comandi non li richiude.
-    property <bool> woke;
-    Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
-    idle := Timer { interval: 5s; running: root.quiet && !Player.canvas-bare; triggered => { root.by-itself = true; Player.canvas-bare = true; } }
+    idle := Timer { interval: 3s; running: root.quiet && !Nav.resting; triggered => { Nav.resting = true; } }
     film := CanvasBack { width: 100%; height: 100%; busy: root.split; veiled: root.stacked; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
-    TouchArea { mouse-cursor: root.by-itself ? none : default; pointer-event(e) => { if e.kind == PointerEventKind.move { root.stir(self.mouse-x, self.mouse-y); } } }
+    // Sta attorno a tutto il resto: sa dov'è il mouse anche quando è sopra a un tasto o al testo.
+    TouchArea {
+    width: 100%; height: 100%;
+    changed mouse-x => { root.stir(self.mouse-x, self.mouse-y); }
+    changed mouse-y => { root.stir(self.mouse-x, self.mouse-y); }
     VerticalLayout {
         padding: 20px;
         spacing: 12px;
         HorizontalLayout {
+            opacity: root.keys;
             spacing: 8px;
             IconButton { filled: true; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } }
             Rectangle { horizontal-stretch: 1; }
@@ -360,7 +366,7 @@ component FullPlayer inherits Rectangle {
                 spacing: 16px;
                 Rectangle { vertical-stretch: 2; }
                 if root.sung && Look.line-above: SungLine { }
-                slide := CoverSlide { height: root.stage; stirred(x, y) => { root.stir(x, y); } tapped => { root.by-itself = false; if root.woke { root.woke = false; } else if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } }
+                slide := CoverSlide { height: root.stage; tapped => { if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } }
                     if root.stacked: LyricsView { width: 100%; height: 100%; }
                 }
                 Rectangle { vertical-stretch: 1; }
@@ -378,8 +384,9 @@ component FullPlayer inherits Rectangle {
                     }
                 }
                 Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
-                Transport { size: 72px; playing: root.playing; skip(n) => { root.skip(n); } }
+                Transport { opacity: root.keys; size: 72px; playing: root.playing; skip(n) => { root.skip(n); } }
                 if !root.bare: PlayerKeys {
+                    opacity: root.keys;
                     narrow: left.width < 600px;
                     tight: left.width < 410px;
                     liked: root.liked;
@@ -399,6 +406,9 @@ component FullPlayer inherits Rectangle {
                 }
             }
         }
+    }
+    // Un clic con i tasti spariti li riporta e basta: non ne preme uno che non si vede.
+    if Nav.resting: TouchArea { mouse-cursor: none; clicked => { Nav.resting = false; } }
     }
     // I comandi del testo, sopra alla loro icona.
     property <length> tools-x;
