@@ -40,7 +40,7 @@ for p in sorted(json.load(sys.stdin)["packages"], key=lambda p: p["name"]):
     if p["source"]: print(p["name"], p["version"], "-", p["license"] or "vedi il sorgente", "-", p["repository"] or "")' > "$out/licenze/librerie-Rust.txt"
 
 # Ogni DLL richiesta deve essere accanto o dentro Windows.
-system=" advapi32 avrt bcrypt bcryptprimitives combase comctl32 comdlg32 crypt32 d3d11 dwmapi dwrite dxgi gdi32 imm32 iphlpapi kernel32 mfplat msvcrt ncrypt normaliz ntdll ole32 oleaut32 opengl32 powrprof propsys psapi rpcrt4 secur32 setupapi shcore shell32 shlwapi uiautomationcore user32 userenv uxtheme version winmm winspool.drv ws2_32 "
+system=" advapi32 avrt bcrypt bcryptprimitives combase comctl32 comdlg32 crypt32 dbghelp d3d11 dwmapi dwrite dxgi gdi32 imm32 iphlpapi kernel32 mfplat msvcrt ncrypt normaliz ntdll ole32 oleaut32 opengl32 powrprof propsys psapi rpcrt4 secur32 setupapi shcore shell32 shlwapi uiautomationcore user32 userenv uxtheme version winmm winspool.drv ws2_32 "
 # Le porta Visual C++ Redistributable: solo per ONNX Runtime.
 visual=" msvcp140 msvcp140_1 vcruntime140 vcruntime140_1 "
 for file in "$out"/*.{exe,dll}; do
