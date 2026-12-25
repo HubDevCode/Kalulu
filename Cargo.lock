@@ -2945,6 +2945,7 @@ dependencies = [
  "kalulu-player",
  "kalulu-remote",
  "kalulu-services",
+ "kalulu-share",
  "kalulu-spotify",
  "kalulu-stems",
  "kalulu-together",
@@ -2964,7 +2965,6 @@ dependencies = [
  "sha2",
  "slint",
  "slint-build",
- "ttf-parser",
  "ureq",
 ]
 

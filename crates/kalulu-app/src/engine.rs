@@ -23,8 +23,9 @@ mod prefs;
 mod presence;
 mod pulse;
 mod recap;
+mod reel;
 mod rooms;
-mod share;
+pub(crate) mod share;
 mod site;
 mod spots;
 pub(crate) mod stage;
@@ -112,7 +113,7 @@ struct Saved {
     motion: kalulu_visuals::Settings,
     remote: kalulu_remote::Settings,
     library: library::View,
-    poster: crate::poster::Style,
+    poster: kalulu_share::Style,
 }
 
 impl Default for Saved {
@@ -666,7 +667,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.search("");
     engine.show_setup();
     engine.show_podcasts();
-    std::thread::spawn(crate::poster::warm);
+    std::thread::spawn(kalulu_share::families);
     engine.show_downloads();
     engine.sync_votes();
     engine.find_photo();

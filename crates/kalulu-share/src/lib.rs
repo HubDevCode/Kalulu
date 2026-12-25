@@ -14,7 +14,7 @@ pub use film::{Clip, FILMS, Film, FilmStyle, Need};
 pub use kalulu_wrapped::Lettering;
 pub use pulse::Pulse;
 pub use sheet::{PAGES, PageStyle};
-pub use sign::ICONS;
+pub use sign::{ICONS, small as icon};
 
 use kalulu_wrapped::fontdb;
 use kalulu_wrapped::space::Color;
@@ -186,7 +186,7 @@ pub fn fonts() -> Arc<fontdb::Database> {
 }
 
 /// I caratteri tra cui scegliere, solo quelli che ci sono davvero: il nome da leggere e la famiglia.
-pub fn families() -> Vec<(&'static str, &'static str)> {
+pub fn families() -> &'static [(&'static str, &'static str)] {
     const WISHED: [(&str, &[&str]); 9] = [
         ("Google Sans", &["Google Sans", "Google Sans Flex"]),
         ("Inter", &["Inter", "Inter Variable"]),
@@ -198,10 +198,11 @@ pub fn families() -> Vec<(&'static str, &'static str)> {
         ("Maiuscoletto", &["Carrois Gothic SC"]),
         ("Tondo", &["Nunito", "Comfortaa", "Quicksand", "Source Sans Pro"]),
     ];
+    static FOUND: OnceLock<Vec<(&str, &str)>> = OnceLock::new();
     let fonts = fonts();
     let has = |name: &str| fonts.faces().any(|f| f.families.iter().any(|(n, _)| n == name));
     let found = WISHED.iter().filter_map(|(label, names)| Some((*label, *names.iter().find(|n| has(n))?)));
-    std::iter::once(("Dell'app", "")).chain(found).collect()
+    FOUND.get_or_init(|| std::iter::once(("Dell'app", "")).chain(found).collect())
 }
 
 pub fn parse(text: &str) -> Option<Color> {

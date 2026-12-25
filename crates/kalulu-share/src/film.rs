@@ -39,21 +39,23 @@ pub struct FilmStyle {
     pub need: Need,
     /// Lo sfondo si sceglie.
     pub back: bool,
+    /// L'oggetto si può ingrandire.
+    pub sized: bool,
     /// Il titolo fa già parte della scena.
     pub(crate) titled: bool,
     play: fn(&mut Film, &mut Scene, f32),
 }
 
 const fn film(name: &'static str, need: Need, back: bool, play: fn(&mut Film, &mut Scene, f32)) -> FilmStyle {
-    FilmStyle { name, need, back, titled: false, play }
+    FilmStyle { name, need, back, sized: true, titled: false, play }
 }
 
 pub const FILMS: [FilmStyle; 13] = [
-    film("Canvas", Need::Clip, false, canvas),
+    FilmStyle { sized: false, ..film("Canvas", Need::Clip, false, canvas) },
     film("Vinile", Need::Nothing, true, vinyl),
     film("Copertina 3D", Need::Nothing, true, card),
-    film("Testo", Need::Words, true, verses),
-    film("Parole", Need::Words, false, words),
+    FilmStyle { sized: false, ..film("Testo", Need::Words, true, verses) },
+    FilmStyle { sized: false, ..film("Parole", Need::Words, false, words) },
     film("Forme", Need::Nothing, false, shapes),
     FilmStyle { titled: true, ..film("Tunnel", Need::Nothing, false, tunnel) },
     film("Giostra", Need::Nothing, true, carousel),

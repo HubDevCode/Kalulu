@@ -67,7 +67,7 @@ fn told(job: impl FnOnce(&Rc<Story>)) {
 }
 
 fn letters(font: &str) -> Lettering {
-    Lettering::new(crate::poster::fonts(), font)
+    Lettering::new(kalulu_share::fonts(), font)
 }
 
 fn hands() -> usize {

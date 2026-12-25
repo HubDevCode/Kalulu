@@ -156,7 +156,12 @@ pub fn deliver(path: &Path) -> Result<(), String> {
     if done.is_empty() { Err("Android non lo lascia scrivere".into()) } else { Ok(()) }
 }
 
-/// Un'immagine negli appunti o a un'altra app: `what` è `copy-picture` o `share-picture`.
+/// Un file di `condivisi` a un'altra app: quale lo sceglie chi usa il telefono.
+pub fn give_file(path: &Path) -> bool {
+    !ask("share-file", &path.to_string_lossy()).is_empty()
+}
+
+/// Un'immagine negli appunti o a un'altra app: `what` è `copy-picture` o `share-file`.
 pub fn give_picture(what: &str, png: &[u8]) -> bool {
     let Some(path) = folder("condivisi").map(|f| f.join("Kalulu.png")) else { return false };
     std::fs::write(&path, png).is_ok() && !ask(what, &path.to_string_lossy()).is_empty()

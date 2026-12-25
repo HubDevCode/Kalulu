@@ -1,15 +1,18 @@
-//! Condividere: l'immagine da mandare, i posti dove mandarla e il passaggio al telefono.
+//! Condividere: le scelte, l'immagine da mandare, i posti dove mandarla e il passaggio al telefono.
 
 use super::*;
-use crate::poster::{self, Style};
+use super::reel::Reel;
+use kalulu_share::{self as studio, Style};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::sync::atomic::AtomicU64;
 #[cfg(not(target_os = "android"))]
 use std::process::{Command, Stdio};
 
-/// Larghezza dell'anteprima e dell'immagine vera.
-const PREVIEW: u32 = 420;
+/// Larghezza degli stili in piccolo, dell'anteprima e dell'immagine vera.
+const SAMPLE: u32 = 144;
+const PREVIEW: u32 = 480;
 const REAL: u32 = 1080;
 /// Quanto resta aperto il passaggio al telefono.
 const OPEN_FOR: Duration = Duration::from_secs(600);
@@ -17,26 +20,46 @@ const OPEN_FOR: Duration = Duration::from_secs(600);
 /// Che cosa si sta condividendo.
 #[derive(Default)]
 pub(super) struct Sharing {
-    title: String,
+    pub title: String,
     artist: String,
     address: String,
-    words: bool,
+    pub words: bool,
     cover: Option<Arc<image::RgbImage>>,
     /// Una scheda del racconto dell'anno, che si disegna da sola.
     still: Option<crate::story::Still>,
     tint: [u8; 3],
-    shade: [u8; 3],
+    /// Il brano, il suo pezzo e il video che se ne fa.
+    pub reel: Reel,
     /// Si sta disegnando; vero dentro se intanto è cambiato qualcosa.
     drawing: Option<bool>,
     /// Cambia a ogni apertura: ciò che arriva tardi non conta più.
-    turn: u32,
+    pub turn: u32,
     /// Il passaggio al telefono, se aperto.
-    phone: Option<Phone>,
+    pub phone: Option<Phone>,
+    /// Gli stili in piccolo: per quali scelte sono stati disegnati, e chi li disegna adesso.
+    samples: Option<(bool, Style)>,
+    drawer: Drawer,
 }
 
-struct Phone {
+/// Il turno di chi disegna gli stili in piccolo. Quando si butta, chi stava disegnando smette.
+#[derive(Default)]
+struct Drawer(Arc<AtomicU64>);
+
+impl Drop for Drawer {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Relaxed);
+    }
+}
+
+pub(super) struct Phone {
     stop: Arc<AtomicBool>,
-    picture: Arc<Mutex<Vec<u8>>>,
+    gift: Arc<Mutex<Gift>>,
+}
+
+/// Ciò che il telefono viene a prendere.
+pub(super) struct Gift {
+    pub data: Vec<u8>,
+    pub film: bool,
 }
 
 impl Drop for Phone {
@@ -51,16 +74,23 @@ pub(super) fn connect(app: &App) {
     p.on_changed(|| {
         with(|e| {
             e.keep_poster();
-            e.draw_poster();
+            e.poster_changed();
         })
     });
-    p.on_save(|| with(|e| e.save_poster()));
+    p.on_save(|| with(|e| if e.is_film() { e.save_film() } else { e.save_poster() }));
     p.on_copy_image(|| with(|e| e.copy_poster("Immagine copiata")));
     p.on_copy_text(|| with(|e| e.copy(&e.share_text(false), "Parole copiate")));
     p.on_copy_link(|| with(|e| e.copy(&e.sharing.borrow().address, "Collegamento copiato")));
     p.on_send(|to| with(|e| e.send_to(to)));
-    p.on_to_phone(|| with(|e| e.to_phone()));
-    p.on_closed(|| with(|e| e.sharing.borrow_mut().phone = None));
+    p.on_to_phone(|| with(|e| if e.is_film() { e.film_to_phone() } else { e.to_phone() }));
+    p.on_from_here(|| with(|e| e.start_from_here()));
+    p.on_stop(|| with(|e| e.stop_film()));
+    p.on_closed(|| {
+        with(|e| {
+            let turn = e.sharing.borrow().turn.wrapping_add(1);
+            e.sharing.replace(Sharing { turn, ..Default::default() });
+        })
+    });
 }
 
 fn bytes(c: Color) -> [u8; 3] {
@@ -153,41 +183,63 @@ fn secret() -> String {
 }
 
 const PAGE: &str = "<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Kalulu</title>\
-<style>body{margin:0;background:#141218;color:#e6e0e9;font:16px sans-serif;text-align:center}img{max-width:92vw;max-height:76vh;border-radius:20px;margin:20px auto 12px;display:block}\
-a{display:inline-block;margin:8px;padding:14px 26px;border-radius:28px;background:#d0bcff;color:#381e72;font-weight:700;text-decoration:none}</style>\
-<img src='immagine.png' alt='Da condividere'><a href='immagine.png' download='kalulu.png'>Salva l'immagine</a><p>Poi scegli l'immagine dalla galleria quando crei la storia.</p>";
+<style>body{margin:0;background:#141218;color:#e6e0e9;font:16px sans-serif;text-align:center}img,video{max-width:92vw;max-height:76vh;border-radius:20px;margin:20px auto 12px;display:block}\
+a{display:inline-block;margin:8px;padding:14px 26px;border-radius:28px;background:#d0bcff;color:#381e72;font-weight:700;text-decoration:none}</style>";
+const PAGE_PICTURE: &str = "<img src='immagine.png' alt='Da condividere'><a href='immagine.png' download='kalulu.png'>Salva l'immagine</a><p>Poi scegli l'immagine dalla galleria quando crei la storia.</p>";
+const PAGE_FILM: &str = "<video src='video.mp4' controls playsinline loop></video><a href='video.mp4' download='kalulu.mp4'>Salva il video</a><p>Poi scegli il video dalla galleria quando crei la storia.</p>";
 
-fn answer(stream: TcpStream, key: &str, picture: &Mutex<Vec<u8>>) -> std::io::Result<()> {
+/// Il pezzo chiesto con `Range: bytes=da-a`: i telefoni i video li leggono così.
+fn range(line: &str, length: usize) -> Option<(usize, usize)> {
+    let (name, asked) = line.split_once(':')?;
+    let (from, to) = asked.trim().strip_prefix("bytes=").filter(|_| name.eq_ignore_ascii_case("range"))?.split_once('-')?;
+    let last = length.checked_sub(1)?;
+    let (from, to) = match from.parse() {
+        Ok(from) => (from, to.trim().parse().unwrap_or(last)),
+        // Solo gli ultimi.
+        Err(_) => (length.saturating_sub(to.trim().parse().ok()?), last),
+    };
+    (from <= to.min(last)).then_some((from, to.min(last)))
+}
+
+fn answer(stream: TcpStream, key: &str, gift: &Mutex<Gift>) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     stream.set_write_timeout(Some(Duration::from_secs(20)))?;
-    let mut line = String::new();
-    BufReader::new((&stream).take(4096)).read_line(&mut line)?;
+    let mut lines = BufReader::new((&stream).take(8192)).lines();
+    let line = lines.next().transpose()?.unwrap_or_default();
+    let asked: Vec<String> = lines.map_while(Result::ok).take_while(|l| !l.is_empty()).collect();
     let path = line.strip_prefix("GET ").and_then(|l| l.split(' ').next()).unwrap_or_default();
-    let (status, kind, body) = match path.strip_prefix('/').and_then(|p| p.strip_prefix(key)) {
-        Some("/") => ("200 OK", "text/html; charset=utf-8", PAGE.as_bytes().to_vec()),
-        Some("/immagine.png") => ("200 OK", "image/png", picture.lock().unwrap().clone()),
-        _ => ("404 Not Found", "text/plain", Vec::new()),
+    let (status, kind, part, body) = {
+        let gift = gift.lock().unwrap();
+        let (file, kind, page) = if gift.film { ("/video.mp4", "video/mp4", PAGE_FILM) } else { ("/immagine.png", "image/png", PAGE_PICTURE) };
+        match path.strip_prefix('/').and_then(|p| p.strip_prefix(key)) {
+            Some("/") => ("200 OK", "text/html; charset=utf-8", String::new(), format!("{PAGE}{page}").into_bytes()),
+            Some(name) if name == file => match asked.iter().find_map(|l| range(l, gift.data.len())) {
+                Some((from, to)) => ("206 Partial Content", kind, format!("Content-Range: bytes {from}-{to}/{}\r\n", gift.data.len()), gift.data[from..=to].to_vec()),
+                None => ("200 OK", kind, String::new(), gift.data.clone()),
+            },
+            _ => ("404 Not Found", "text/plain", String::new(), Vec::new()),
+        }
     };
     let mut out = &stream;
-    write!(out, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", body.len())?;
+    write!(out, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n{part}Cache-Control: no-store\r\nConnection: close\r\n\r\n", body.len())?;
     out.write_all(&body)
 }
 
 /// Apre il passaggio: dà l'indirizzo da inquadrare.
-fn open_phone(ip: IpAddr, picture: Vec<u8>) -> std::io::Result<(String, Phone)> {
+fn open_phone(ip: IpAddr, gift: Gift) -> std::io::Result<(String, Phone)> {
     let listener = TcpListener::bind(SocketAddr::new(ip, 0))?;
     listener.set_nonblocking(true)?;
     let key = secret();
     let address = format!("http://{}/{key}/", listener.local_addr()?);
-    let phone = Phone { stop: Default::default(), picture: Arc::new(Mutex::new(picture)) };
-    let (stop, picture) = (phone.stop.clone(), phone.picture.clone());
+    let phone = Phone { stop: Default::default(), gift: Arc::new(Mutex::new(gift)) };
+    let (stop, gift) = (phone.stop.clone(), phone.gift.clone());
     std::thread::spawn(move || {
         let end = Instant::now() + OPEN_FOR;
         while !stop.load(Relaxed) && Instant::now() < end {
             match listener.accept() {
                 Ok((stream, _)) => {
-                    let (key, picture) = (key.clone(), picture.clone());
-                    std::thread::spawn(move || stream.set_nonblocking(false).and_then(|()| answer(stream, &key, &picture)));
+                    let (key, gift) = (key.clone(), gift.clone());
+                    std::thread::spawn(move || stream.set_nonblocking(false).and_then(|()| answer(stream, &key, &gift)));
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(150)),
             }
@@ -211,28 +263,149 @@ fn code(text: &str) -> Option<Image> {
     Some(Image::from_rgb8(pixels))
 }
 
-fn style_of(p: &Poster) -> Style {
-    let color = |c: slint::SharedString| poster::parse(&c).map(|_| c.trim_start_matches('#').to_lowercase()).unwrap_or_default();
+fn style_of(s: &PosterStyle) -> Style {
+    let color = |c: &str| studio::parse(c).map(studio::code).unwrap_or_default();
+    let at = |i: i32| i.max(0) as usize;
     Style {
-        story: p.get_story(),
-        layout: p.get_layout().max(0) as usize,
-        back: p.get_back().max(0) as usize,
-        back_color: color(p.get_back_color()),
-        ink: color(p.get_ink()),
-        second: color(p.get_second()),
-        align: p.get_align().clamp(0, 2) as u8,
-        text: p.get_text(),
-        size: p.get_size(),
-        logo: p.get_logo(),
-        cover: p.get_cover(),
+        format: at(s.format),
+        layout: at(s.layout),
+        back: at(s.back),
+        mood: at(s.mood),
+        seed: color(&s.seed),
+        back_color: color(&s.back_color),
+        ink: color(&s.ink),
+        second: color(&s.second),
+        font: studio::families().get(at(s.font)).map(|f| f.1.to_owned()).unwrap_or_default(),
+        align: s.align.clamp(0, 2) as u8,
+        text: s.text,
+        size: s.size,
+        cover: s.cover,
+        title: s.title,
+        artist: s.artist,
+        words: s.words,
+        code: s.code,
+        bar: s.bar,
+        logo: s.logo,
+        icon: s.icon,
+        icon_name: studio::ICONS.get(at(s.icon_name)).map(|i| i.0.to_owned()).unwrap_or_default(),
+        place: at(s.place),
+        mark: s.mark,
+        film: at(s.film),
+        film_back: at(s.film_back),
+        seconds: s.seconds,
+        strength: s.strength,
+        sharp: s.sharp,
     }
+}
+
+/// Le scelte come le vuole la finestra. `icon` è l'icona dell'app, per chi non ne ha scelta una.
+fn shown_style(s: &Style, icon: &str) -> PosterStyle {
+    let icon = if s.icon_name.is_empty() { icon } else { &s.icon_name };
+    PosterStyle {
+        format: s.format as i32,
+        layout: s.layout.min(studio::PAGES.len() - 1) as i32,
+        back: s.back as i32,
+        mood: s.mood as i32,
+        seed: s.seed.as_str().into(),
+        back_color: s.back_color.as_str().into(),
+        ink: s.ink.as_str().into(),
+        second: s.second.as_str().into(),
+        font: studio::families().iter().position(|f| f.1 == s.font).unwrap_or(0) as i32,
+        align: s.align.into(),
+        text: s.text,
+        size: s.size,
+        cover: s.cover,
+        title: s.title,
+        artist: s.artist,
+        words: s.words,
+        code: s.code,
+        bar: s.bar,
+        logo: s.logo,
+        icon: s.icon,
+        icon_name: studio::ICONS.iter().position(|i| i.0 == icon).unwrap_or(0) as i32,
+        place: s.place as i32,
+        mark: s.mark,
+        film: s.film.min(studio::FILMS.len() - 1) as i32,
+        film_back: s.film_back as i32,
+        seconds: s.seconds,
+        strength: s.strength,
+        sharp: s.sharp,
+    }
+}
+
+/// Gli elenchi tra cui si sceglie, che non dipendono dal brano.
+fn fill(p: &Poster) {
+    let names = |all: &[&str]| list(all.iter().map(|n| (*n).into()).collect());
+    p.set_formats(names(&studio::FORMATS));
+    p.set_backs(names(&studio::BACKS));
+    p.set_film_backs(names(&studio::FILM_BACKS));
+    p.set_moods(names(&studio::MOODS));
+    p.set_places(names(&studio::PLACES));
+    p.set_fonts(list(studio::families().iter().map(|f| f.0.into()).collect()));
+    p.set_icons(list(studio::ICONS.iter().map(|i| studio::icon(i.0)).map(|i| Image::from_rgba8(SharedPixelBuffer::clone_from_slice(i.as_raw(), i.width(), i.height()))).collect()));
+    p.set_seeds(list(studio::SEEDS.iter().filter_map(|(_, code)| Some(swatch(studio::parse(code)?))).collect()));
+    let kind = |name: &str| PosterKind { name: name.into(), ready: true, ..Default::default() };
+    p.set_pages(list(studio::PAGES.iter().map(|k| PosterKind { back: k.back, align: k.align, cover: k.cover, sized: k.sized, ..kind(k.name) }).collect()));
+    p.set_films(list(studio::FILMS.iter().map(|k| PosterKind { back: k.back, align: true, sized: k.sized, ready: k.need == studio::Need::Nothing, ..kind(k.name) }).collect()));
+}
+
+fn swatch(color: [u8; 3]) -> Swatch {
+    Swatch { ink: Color::from_rgb_u8(color[0], color[1], color[2]), code: studio::code(color).into() }
+}
+
+/// Un'immagine disegnata qui, per la finestra.
+fn window_image(picture: &image::RgbaImage) -> SharedPixelBuffer<slint::Rgba8Pixel> {
+    SharedPixelBuffer::clone_from_slice(picture.as_raw(), picture.width(), picture.height())
+}
+
+/// Uno stile dei video in piccolo, fermo. Senza testo a tempo fa vedere il titolo.
+fn film_sample(poster: &studio::Poster, style: &Style, mut sung: Vec<studio::Sung>, clip: Option<&studio::Clip>, width: u32) -> Option<image::RgbaImage> {
+    if sung.is_empty() {
+        sung.push(studio::Sung { text: poster.title.clone(), start: poster.at - 2.0, end: poster.at, ..Default::default() });
+    }
+    let mut film = studio::Film::new(poster, style, sung, clip, Default::default(), poster.at, width);
+    let (w, h) = film.size();
+    let mut pixels = vec![0; (w * h * 4) as usize];
+    film.draw(0.4, &mut pixels, 1);
+    image::RgbaImage::from_raw(w, h, pixels)
+}
+
+/// La finestra con un brano d'esempio, per le schermate: gli stili sono disegnati davvero.
+pub(crate) fn sample(app: &App, poster: &studio::Poster, moving: bool) {
+    let p = app.global::<Poster>();
+    fill(&p);
+    let style = Style { film: 2, layout: 5, ..Default::default() };
+    p.set_style(shown_style(&style, "natale"));
+    p.set_has_video(true);
+    p.set_moving(moving);
+    p.set_length(poster.length);
+    p.set_start(poster.at);
+    p.set_here(true);
+    p.set_swatches(list([poster.tint, [255, 255, 255], [30, 215, 96]].map(swatch).into()));
+    let reel = |film: usize, width: u32| film_sample(poster, &Style { film, ..style.clone() }, Vec::new(), None, width);
+    for (rows, film) in [(p.get_pages(), false), (p.get_films(), true)] {
+        for (i, row) in rows.iter().enumerate() {
+            let picture = if film { reel(i, SAMPLE) } else { poster.draw(&Style { layout: i, ..style.clone() }, SAMPLE) };
+            rows.set_row_data(i, PosterKind { picture: picture.map(|p| Image::from_rgba8(window_image(&p))).unwrap_or_default(), ready: true, ..row });
+        }
+    }
+    let shown = if moving { reel(style.film, PREVIEW) } else { poster.draw(&style, PREVIEW) };
+    p.set_preview(shown.map(|p| Image::from_rgba8(window_image(&p))).unwrap_or_default());
 }
 
 impl Engine {
     /// La finestra per condividere una cosa qualunque.
-    pub(super) fn share(&self, item: &Item, address: String) {
+    pub(super) fn share(self: &Rc<Self>, item: &Item, address: String) {
         self.start_sharing(&item.song, address, false);
         self.ui(|app| app.global::<Nav>().set_dialog(Dialog::Share));
+        if item.kind == Kind::Song {
+            let turn = self.sharing.borrow().turn;
+            self.with_song(&item.song, move |e, song| {
+                if e.sharing.borrow().turn == turn {
+                    e.film_of(song);
+                }
+            });
+        }
     }
 
     /// Una scheda del racconto dell'anno: si sceglie solo se verticale o quadrata.
@@ -242,7 +415,9 @@ impl Engine {
         self.ui(|app| {
             let p = app.global::<Poster>();
             p.set_fixed(true);
-            p.set_story(true);
+            p.set_has_video(false);
+            p.set_moving(false);
+            p.set_style(PosterStyle { format: 1, ..p.get_style() });
             p.set_address("".into());
             p.set_phone("".into());
             p.set_preview(Default::default());
@@ -252,14 +427,18 @@ impl Engine {
         self.draw_poster();
     }
 
-    fn share_words(&self) {
+    fn share_words(self: &Rc<Self>) {
         let Some(app) = self.app.upgrade() else { return };
         let song = app.global::<Player>().get_song();
         let address = if song.id.is_empty() || song.id.starts_with("local_") { String::new() } else { self.song_address(&song.id) };
         self.start_sharing(&song, address, true);
+        let playing = self.state.borrow().song.clone();
+        if let Some(playing) = playing.filter(|s| s.id == song.id.as_str()) {
+            self.film_of(playing);
+        }
     }
 
-    fn start_sharing(&self, song: &Song, address: String, words: bool) {
+    fn start_sharing(self: &Rc<Self>, song: &Song, address: String, words: bool) {
         let turn = self.sharing.borrow().turn.wrapping_add(1);
         self.sharing.replace(Sharing {
             title: song.title.to_string(),
@@ -267,25 +446,22 @@ impl Engine {
             address: address.clone(),
             words,
             tint: bytes(song.tint),
-            shade: bytes(song.shade),
             turn,
             ..Default::default()
         });
-        let style = self.saved.borrow().poster.clone();
+        let (style, icon) = (self.saved.borrow().poster.clone(), self.saved.borrow().choices.phone.icon.clone());
         self.ui(|app| {
             let p = app.global::<Poster>();
+            fill(&p);
+            p.set_style(shown_style(&style, &icon));
             p.set_fixed(false);
-            p.set_story(style.story);
-            p.set_layout(style.layout as i32);
-            p.set_back(style.back as i32);
-            p.set_back_color(style.back_color.into());
-            p.set_ink(style.ink.into());
-            p.set_second(style.second.into());
-            p.set_align(style.align.into());
-            p.set_text(style.text);
-            p.set_size(style.size);
-            p.set_logo(style.logo);
-            p.set_cover(style.cover);
+            p.set_has_video(false);
+            p.set_moving(false);
+            p.set_making(false);
+            p.set_group(0);
+            p.set_sending(false);
+            p.set_length(0.0);
+            p.set_note("".into());
             p.set_address(address.into());
             p.set_phone("".into());
             p.set_preview(Default::default());
@@ -294,7 +470,7 @@ impl Engine {
         self.show_swatches();
         let (dir, url) = (self.covers.borrow().folder(), song.art.to_string());
         if url.is_empty() {
-            return self.draw_poster();
+            return self.poster_changed();
         }
         work(
             move || crate::covers::picture(&dir, &url),
@@ -306,10 +482,9 @@ impl Engine {
                     let mut s = e.sharing.borrow_mut();
                     s.cover = Some(Arc::new(picture));
                     s.tint = tint;
-                    s.shade = tint.map(|v| v / 4);
                 }
                 e.show_swatches();
-                e.draw_poster();
+                e.poster_changed();
             },
         );
     }
@@ -319,7 +494,7 @@ impl Engine {
         let s = self.sharing.borrow();
         let turned = |by: usize| std::array::from_fn(|i| s.tint[(i + by) % 3]);
         let lighter = s.tint.map(|v| v + (255 - v) / 2);
-        let own = [s.tint, lighter, s.tint.map(|v| v / 2), s.shade, turned(1), turned(2)];
+        let own = [s.tint, lighter, s.tint.map(|v| v / 2), s.tint.map(|v| v / 4), turned(1), turned(2)];
         let fixed = [[255, 255, 255], [245, 240, 230], [18, 18, 18], [0, 0, 0], [103, 80, 164], [214, 41, 118], [255, 112, 67], [255, 202, 40], [30, 215, 96], [0, 188, 212], [41, 98, 255]];
         let mut all: Vec<[u8; 3]> = Vec::new();
         for c in own.into_iter().chain(fixed) {
@@ -327,33 +502,107 @@ impl Engine {
                 all.push(c);
             }
         }
-        let swatch = |[r, g, b]: [u8; 3]| {
-            let ink = Color::from_rgb_u8(r, g, b);
-            Swatch { ink, code: poster::code(ink).into() }
-        };
         self.ui(|app| app.global::<Poster>().set_swatches(list(all.into_iter().map(swatch).collect())));
     }
 
-    fn poster(&self) -> Option<(poster::Poster, Style)> {
+    /// Di che cosa si parla e come lo si vuole vedere.
+    pub(super) fn poster(&self) -> Option<(studio::Poster, Style)> {
         let app = self.app.upgrade()?;
-        let s = self.sharing.borrow();
+        let p = app.global::<Poster>();
+        let (s, saved) = (self.sharing.borrow(), self.saved.borrow());
         let lines = if s.words { self.shared_lines() } else { Vec::new() };
-        let poster = poster::Poster {
+        let poster = studio::Poster {
             lines,
             title: s.title.clone(),
             artist: s.artist.clone(),
             cover: s.cover.clone(),
             tint: s.tint,
-            shade: s.shade,
-            font: self.saved.borrow().choices.font.clone(),
+            font: saved.choices.font.clone(),
+            icon: saved.choices.phone.icon.clone(),
+            address: s.address.clone(),
+            at: p.get_start(),
+            length: p.get_length(),
         };
-        Some((poster, style_of(&app.global::<Poster>())))
+        let mut style = style_of(&p.get_style());
+        // Finché non se ne sceglie un'altra vale quella dell'app, anche se poi la si cambia.
+        if saved.poster.icon_name.is_empty() && style.icon_name == saved.choices.phone.icon {
+            style.icon_name.clear();
+        }
+        Some((poster, style))
+    }
+
+    pub(super) fn is_film(&self) -> bool {
+        self.app.upgrade().is_some_and(|app| app.global::<Poster>().get_moving())
+    }
+
+    /// Una scelta diversa, o è arrivato un pezzo: si ridisegna ciò che si guarda.
+    pub(super) fn poster_changed(self: &Rc<Self>) {
+        self.draw_samples();
+        if self.is_film() { self.show_film() } else { self.draw_poster() }
+    }
+
+    /// Gli stili in piccolo, uno alla volta. Se intanto cambia qualcosa si ricomincia.
+    fn draw_samples(&self) {
+        if self.sharing.borrow().still.is_some() {
+            return;
+        }
+        let Some((poster, style)) = self.poster() else { return };
+        let moving = self.is_film();
+        // Ciò che non cambia le miniature, o che ognuna ha di suo.
+        let key = Style { layout: 0, film: 0, seconds: 0.0, strength: 1.0, sharp: false, ..style.clone() };
+        let mut s = self.sharing.borrow_mut();
+        let first = s.samples.is_none();
+        if s.samples.as_ref() == Some(&(moving, key.clone())) {
+            return;
+        }
+        s.samples = Some((moving, key));
+        let turn = s.drawer.0.fetch_add(1, Relaxed) + 1;
+        let latest = s.drawer.0.clone();
+        let (sung, clip) = (s.reel.lines(), s.reel.clip());
+        drop(s);
+        std::thread::spawn(move || {
+            #[cfg(target_os = "android")]
+            crate::phone::step_aside();
+            if !first {
+                // Mentre si trascina un cursore non serve.
+                std::thread::sleep(Duration::from_millis(350));
+            }
+            for i in 0..if moving { studio::FILMS.len() } else { studio::PAGES.len() } {
+                if latest.load(Relaxed) != turn {
+                    return;
+                }
+                let picture = if moving {
+                    film_sample(&poster, &Style { film: i, strength: 1.0, ..style.clone() }, sung.clone(), clip.as_ref(), SAMPLE)
+                } else {
+                    poster.draw(&Style { layout: i, ..style.clone() }, SAMPLE)
+                };
+                let Some(picture) = picture.map(|p| window_image(&p)) else { continue };
+                let latest = latest.clone();
+                on_screen(move |e| {
+                    if latest.load(Relaxed) != turn {
+                        return;
+                    }
+                    e.ui(|app| {
+                        let p = app.global::<Poster>();
+                        let rows = if moving { p.get_films() } else { p.get_pages() };
+                        if let Some(row) = rows.row_data(i) {
+                            rows.set_row_data(i, PosterKind { picture: Image::from_rgba8(picture), ..row });
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    /// Le miniature vanno rifatte: è arrivato il filmato o il testo.
+    pub(super) fn forget_samples(&self) {
+        self.sharing.borrow_mut().samples = None;
     }
 
     /// Chi disegna l'immagine com'è scelta adesso, largo quanto gli si chiede.
     fn drawer(&self) -> Option<Box<dyn Fn(u32) -> Option<image::RgbaImage> + Send>> {
         if let Some(still) = self.sharing.borrow().still.clone() {
-            let story = self.app.upgrade()?.global::<Poster>().get_story();
+            let story = self.app.upgrade()?.global::<Poster>().get_style().format == 1;
             return Some(Box::new(move |width| still(story, width)));
         }
         let (poster, style) = self.poster()?;
@@ -379,6 +628,7 @@ impl Engine {
 
     /// Ridisegna l'anteprima. Se se ne sta già facendo una, aspetta che finisca.
     fn draw_poster(&self) {
+        self.stop_reel();
         if let Some(again) = &mut self.sharing.borrow_mut().drawing {
             *again = true;
             return;
@@ -395,15 +645,17 @@ impl Engine {
                 }
                 let again = e.sharing.borrow_mut().drawing.take() == Some(true);
                 if let Some(picture) = picture {
-                    let pixels = SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(picture.as_raw(), picture.width(), picture.height());
                     e.ui(|app| {
                         let p = app.global::<Poster>();
-                        p.set_preview(Image::from_rgba8(pixels));
-                        p.set_busy(false);
+                        // Intanto si può essere passati al video.
+                        if !p.get_moving() {
+                            p.set_preview(Image::from_rgba8(window_image(&picture)));
+                            p.set_busy(false);
+                        }
                     });
                 }
                 if let (Some(full), Some(phone)) = (full, &e.sharing.borrow().phone) {
-                    *phone.picture.lock().unwrap() = full;
+                    *phone.gift.lock().unwrap() = Gift { data: full, film: false };
                 }
                 if again {
                     e.draw_poster();
@@ -479,22 +731,28 @@ impl Engine {
                 return;
             }
             #[cfg(target_os = "android")]
-            if crate::phone::give_picture("share-picture", &png(&picture)) {
+            if crate::phone::give_picture("share-file", &png(&picture)) {
                 return;
             }
-            let Some(ip) = own_address() else { return e.toast("Il computer non è in rete: salva l'immagine e mandala al telefono") };
-            match open_phone(ip, png(&picture)) {
-                Ok((address, phone)) => {
-                    e.sharing.borrow_mut().phone = Some(phone);
-                    e.ui(|app| {
-                        let p = app.global::<Poster>();
-                        p.set_code(code(&address).unwrap_or_default());
-                        p.set_phone(address.into());
-                    });
-                }
-                Err(why) => e.toast(&format!("Non riesco ad aprire il passaggio al telefono: {why}")),
-            }
+            e.pass_to_phone(Gift { data: png(&picture), film: false });
         });
+    }
+
+    /// Apre il passaggio nella rete di casa e mostra il codice da inquadrare.
+    pub(super) fn pass_to_phone(&self, gift: Gift) {
+        let Some(ip) = own_address() else { return self.toast("Il computer non è in rete: salvalo e mandalo al telefono") };
+        match open_phone(ip, gift) {
+            Ok((address, phone)) => {
+                self.sharing.borrow_mut().phone = Some(phone);
+                self.ui(|app| {
+                    let p = app.global::<Poster>();
+                    p.set_code(code(&address).unwrap_or_default());
+                    p.set_phone(address.into());
+                    p.set_sending(true);
+                });
+            }
+            Err(why) => self.toast(&format!("Non riesco ad aprire il passaggio al telefono: {why}")),
+        }
     }
 }
 
@@ -514,14 +772,35 @@ mod tests {
 
     #[test]
     fn the_phone_sees_only_the_picture() {
-        let (address, phone) = open_phone(Ipv4Addr::LOCALHOST.into(), b"immagine".to_vec()).unwrap();
+        let (address, phone) = open_phone(Ipv4Addr::LOCALHOST.into(), Gift { data: b"immagine".to_vec(), film: false }).unwrap();
         let get = |url: &str| ureq::get(url).call().ok().and_then(|mut a| a.body_mut().read_to_vec().ok());
         assert!(String::from_utf8(get(&address).unwrap()).unwrap().contains("immagine.png"));
         assert_eq!(get(&format!("{address}immagine.png")).unwrap(), b"immagine");
-        *phone.picture.lock().unwrap() = b"altra".to_vec();
+        phone.gift.lock().unwrap().data = b"altra".to_vec();
         assert_eq!(get(&format!("{address}immagine.png")).unwrap(), b"altra");
         let host = address.rsplit_once('/').unwrap().0.rsplit_once('/').unwrap().0;
         assert!(get(&format!("{host}/")).is_none() && get(&format!("{address}../etc/passwd")).is_none());
+    }
+
+    #[test]
+    fn the_phone_reads_a_video_in_parts() {
+        let (address, _phone) = open_phone(Ipv4Addr::LOCALHOST.into(), Gift { data: b"0123456789".to_vec(), film: true }).unwrap();
+        let get = |wanted: &str| {
+            let mut a = ureq::get(format!("{address}video.mp4")).header("Range", wanted).call().unwrap();
+            (a.status().as_u16(), a.headers().get("content-range").map(|v| v.to_str().unwrap().to_owned()), a.body_mut().read_to_string().unwrap())
+        };
+        assert_eq!(get("bytes=0-1"), (206, Some("bytes 0-1/10".into()), "01".into()));
+        assert_eq!(get("bytes=7-"), (206, Some("bytes 7-9/10".into()), "789".into()));
+        assert_eq!(get("bytes=-3").2, "789");
+        assert_eq!(get("bytes=5-900").2, "56789");
+        assert_eq!(get("bytes=40-"), (200, None, "0123456789".into()));
+        assert!(ureq::get(format!("{address}immagine.png")).call().is_err());
+    }
+
+    #[test]
+    fn the_choices_come_back_the_same() {
+        let style = Style { format: 2, layout: 7, seed: "1787e0".into(), icon_name: "kappa".into(), film: 6, seconds: 22.0, code: true, ..Default::default() };
+        assert_eq!(style_of(&shown_style(&style, "natale")), style);
     }
 
     #[test]

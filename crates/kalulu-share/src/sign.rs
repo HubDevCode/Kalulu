@@ -23,6 +23,12 @@ macro_rules! icon {
     };
 }
 
+/// L'icona da mostrare tra quelle da scegliere.
+pub fn small(name: &str) -> image::RgbaImage {
+    let icon = image::load_from_memory(&icon(name)).map(image::DynamicImage::into_rgba8).unwrap_or_default();
+    image::imageops::thumbnail(&icon, 120, 120)
+}
+
 /// Nello stesso ordine di [`ICONS`].
 const DRAWN: [&[u8]; 10] = [
     icon!("natale"),

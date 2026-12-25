@@ -11,7 +11,7 @@ use kalulu_wrapped::space::Color;
 use std::fmt::Write;
 
 const fn page(name: &'static str, draw: fn(&mut Sheet), back: bool, align: bool, cover: bool) -> PageStyle {
-    PageStyle { name, draw, back, align, cover }
+    PageStyle { name, draw, back, align, cover, sized: back }
 }
 
 /// Nell'ordine in cui si scelgono. I primi cinque ci sono da sempre: il loro posto è salvato.
@@ -26,11 +26,11 @@ pub const PAGES: [PageStyle; 18] = [
     page("Polaroid", polaroid, true, false, false),
     page("Biglietto", ticket, true, false, true),
     page("Cassetta", cassette, true, true, false),
-    page("Copertina 3D", nothing, false, true, false),
-    page("Vinile 3D", nothing, false, true, false),
+    PageStyle { sized: true, ..page("Copertina 3D", nothing, false, true, false) },
+    PageStyle { sized: true, ..page("Vinile 3D", nothing, false, true, false) },
     page("Griglia", grid, false, false, false),
     page("Minimale", minimal, false, true, true),
-    page("Racconto 3D", nothing, false, false, false),
+    PageStyle { sized: true, ..page("Racconto 3D", nothing, false, false, false) },
     page("Rivista", magazine, false, true, false),
     page("Lettore", player, true, false, false),
     page("Neon", neon, false, false, false),

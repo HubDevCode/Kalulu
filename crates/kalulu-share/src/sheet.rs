@@ -29,6 +29,8 @@ pub struct PageStyle {
     pub align: bool,
     /// La copertina si può togliere.
     pub cover: bool,
+    /// Il riquadro si può ingrandire.
+    pub sized: bool,
 }
 
 pub use crate::pages::PAGES;

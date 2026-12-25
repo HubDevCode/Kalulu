@@ -9,6 +9,7 @@ use rfd::FileDialog;
 
 mod covers;
 mod demo;
+pub use demo::sample_share;
 mod engine;
 mod fonts;
 mod mixing;
@@ -16,7 +17,6 @@ mod bunny;
 mod menu;
 #[cfg(target_os = "android")]
 pub mod phone;
-mod poster;
 mod shapes;
 mod story;
 pub use story::pose_story;
@@ -27,6 +27,7 @@ use slint::{Color, ComponentHandle, Model};
 
 fn blank() -> Result<App, slint::PlatformError> {
     let app = App::new()?;
+    kalulu_share::own_fonts(fonts::folder());
     app.global::<Theme>().set_seeds(slint::ModelRc::new(slint::VecModel::from((0..theme::SEEDS.len()).map(|i| theme::seed(i as i32)).collect::<Vec<_>>())));
     let weak = app.as_weak();
     app.global::<Look>().on_system_changed(move |dark| {

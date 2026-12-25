@@ -20,6 +20,10 @@ fn main() {
         }
         println!("cargo:rustc-link-lib=z");
         println!("cargo:rustc-link-lib=aaudio");
+        // L'encoder del telefono.
+        println!("cargo:rustc-link-lib=mediandk");
+        println!("cargo:rustc-link-lib=android");
+        println!("cargo:rerun-if-changed={}", folder.join("lib/libavcodec.a").display());
         include.push(folder.join("include"));
     }
     for lib in ["libavformat", "libavcodec", "libswresample", "libswscale", "libavutil"] {

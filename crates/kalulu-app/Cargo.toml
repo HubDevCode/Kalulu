@@ -23,6 +23,7 @@ kalulu-home = { path = "../kalulu-home" }
 kalulu-lyrics = { path = "../kalulu-lyrics" }
 kalulu-remote = { path = "../kalulu-remote" }
 kalulu-services = { path = "../kalulu-services" }
+kalulu-share = { path = "../kalulu-share" }
 kalulu-spotify = { path = "../kalulu-spotify" }
 kalulu-together = { path = "../kalulu-together" }
 kalulu-token = { path = "../kalulu-token" }
@@ -38,7 +39,6 @@ rustfft = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-ttf-parser = "0.25"
 slint = { version = "1.19", features = ["renderer-software", "unstable-fontique-012"] }
 ureq = "3"
 

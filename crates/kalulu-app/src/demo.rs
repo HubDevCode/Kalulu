@@ -354,15 +354,6 @@ fn more(app: &App, songs: &[Song]) {
         nav.set_menu_groups(groups);
     });
     let song = app.global::<Player>().get_song();
-    let poster = crate::poster::Poster {
-        lines: ["Conto i passi sulla strada", "e la notte mi risponde", "Resta ancora un altro giro"].map(Into::into).into(),
-        title: song.title.to_string(),
-        artist: song.artist.to_string(),
-        cover: song.cover.to_rgb8().and_then(|p| image::RgbImage::from_raw(p.width(), p.height(), p.as_bytes().to_vec())).map(Into::into),
-        tint: [song.tint.red(), song.tint.green(), song.tint.blue()],
-        shade: [song.shade.red(), song.shade.green(), song.shade.blue()],
-        font: String::new(),
-    };
     app.global::<Player>().set_has_video(true);
     let show = app.global::<Show>();
     show.set_styles(list(crate::visualizer::STYLES.map(Into::into)));
@@ -392,13 +383,26 @@ fn more(app: &App, songs: &[Song]) {
     accounts.set_token("***INNERTUBE COOKIE*** =…".into());
     let channel = |name: &str, note: &str, chosen| Channel { name: name.into(), note: note.into(), photo: song.cover.clone(), chosen };
     accounts.set_channels(list([channel("Alba", "@alba", true), channel("Alba dal vivo", "@albalive", false)]));
-    let sharing = app.global::<Poster>();
-    if let Some(p) = poster.draw(&crate::poster::Style { back: 3, ..Default::default() }, 420) {
-        sharing.set_preview(slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(p.as_raw(), p.width(), p.height())));
-    }
-    sharing.set_address("https://song.link/y/abc".into());
-    sharing.set_swatches(list([song.tint, song.shade, slint::Color::from_rgb_u8(255, 255, 255), slint::Color::from_rgb_u8(30, 215, 96)].map(|ink| Swatch { ink, code: crate::poster::code(ink).into() })));
+    app.global::<Poster>().set_address("https://song.link/y/abc".into());
     nav.set_about(about);
+}
+
+/// Il popup per condividere col brano d'esempio, coi disegni veri: ci vuole un attimo.
+pub fn sample_share(app: &App, moving: bool) {
+    let song = app.global::<Player>().get_song();
+    let poster = kalulu_share::Poster {
+        lines: ["Conto i passi sulla strada", "e la notte mi risponde", "Resta ancora un altro giro"].map(Into::into).into(),
+        title: song.title.to_string(),
+        artist: song.artist.to_string(),
+        cover: song.cover.to_rgb8().and_then(|p| image::RgbImage::from_raw(p.width(), p.height(), p.as_bytes().to_vec())).map(Into::into),
+        tint: [song.tint.red(), song.tint.green(), song.tint.blue()],
+        icon: "natale".into(),
+        address: "https://song.link/y/abc".into(),
+        at: 74.0,
+        length: 213.0,
+        ..Default::default()
+    };
+    engine::share::sample(app, &poster, moving);
 }
 
 fn wave(seed: f32) -> ModelRc<f32> {

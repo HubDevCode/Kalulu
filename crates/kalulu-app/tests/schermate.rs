@@ -1,6 +1,6 @@
 //! Disegna le schermate in PNG senza aprire finestre: `target/schermate/*.png`.
 
-use kalulu_app::{Catalog, CoverStyle, Dialog, Item, Kind, Look, Nav, Page, Player, Prefs, Show};
+use kalulu_app::{Catalog, CoverStyle, Dialog, Item, Kind, Look, Nav, Page, Player, Poster, Prefs, Show};
 use slint::{
     ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
     platform::{
@@ -104,9 +104,37 @@ fn schermate() {
     let artist = app.global::<Catalog>().get_shelves().row_data(1).unwrap().items.row_data(1).unwrap();
 
     shot("home");
-    nav.set_dialog(Dialog::Verses);
-    shot("condividi");
-    nav.set_dialog(Dialog::None);
+    // Ogni gruppo di scelte, per le immagini e per i video.
+    let sharing = |name: &str| {
+        // Disegnare tutti gli stili costa: non per chi guarda altro.
+        if !wanted.is_empty() && part.is_none() && !wanted.contains("condividi") {
+            return;
+        }
+        let poster = app.global::<Poster>();
+        nav.set_dialog(Dialog::Verses);
+        for (kind, moving, groups) in [("", false, 5), ("-video", true, 6)] {
+            kalulu_app::sample_share(&app, moving);
+            for group in 0..groups {
+                poster.set_group(group);
+                shot(&format!("{name}{kind}{group}"));
+            }
+        }
+        poster.set_group(0);
+        poster.set_making(true);
+        poster.set_part(0.42);
+        shot(&format!("{name}-si-fa"));
+        poster.set_making(false);
+        poster.set_moving(false);
+        poster.set_sending(true);
+        shot(&format!("{name}-manda"));
+        poster.set_sending(false);
+        poster.set_fixed(true);
+        nav.set_dialog(Dialog::Share);
+        shot(&format!("{name}-racconto"));
+        poster.set_fixed(false);
+        nav.set_dialog(Dialog::None);
+    };
+    sharing("condividi");
     // Il saluto all'avvio, in quattro momenti.
     nav.set_starting(true);
     for name in ["avvio-1", "avvio-2", "avvio-3", "avvio-4"] {
@@ -416,9 +444,8 @@ fn schermate() {
     shot("mobile-account");
     nav.set_dialog(Dialog::Sleep);
     shot("mobile-timer");
-    nav.set_dialog(Dialog::Verses);
-    shot("mobile-condividi");
     nav.set_dialog(Dialog::None);
+    sharing("mobile-condividi");
     player.set_video_on(true);
     player.set_video(player.get_song().cover);
     shot("mobile-player-video");

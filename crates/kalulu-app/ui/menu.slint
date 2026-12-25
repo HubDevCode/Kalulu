@@ -8,7 +8,7 @@ import { Show } from "show.slint";
 import { NicknameCard, GuestCard } from "together.slint";
 import { Accounts, LoginDialog, AccountCard, TokenCard, ChannelsCard } from "accounts.slint";
 import { DevicesDialog, HelpDialog, ReportDialog } from "extra.slint";
-import { ShareCard } from "poster.slint";
+import { Poster, ShareCard } from "poster.slint";
 
 export component MenuRow inherits Rectangle {
     in property <image> icon;
@@ -333,6 +333,8 @@ export component Dialogs inherits Rectangle {
     // Vero per i servizi collegati, falso per le impostazioni.
     callback settings(bool);
     property <bool> open: Nav.dialog != Dialog.none;
+    property <bool> sharing: Nav.dialog == Dialog.verses || Nav.dialog == Dialog.share;
+    changed sharing => { if !root.sharing { Poster.closed(); } }
     property <float> shown: drag.axis == 2 ? 1 - clamp(drag.by-y / max(1px, card.height), 0, 1) : root.open ? 1 : 0;
     animate shown { duration: drag.axis == 2 ? 0ms : Look.compact ? 320ms : 220ms; easing: Look.compact ? cubic-bezier(0.05, 0.7, 0.1, 1) : cubic-bezier(0.2, 0, 0, 1); }
     visible: root.shown > 0;
@@ -343,7 +345,7 @@ export component Dialogs inherits Rectangle {
     // Sul telefono è una scheda che sale dal basso e si trascina giù; sul computer un riquadro in mezzo.
     if Look.compact: Rectangle { y: root.height; height: Look.keys > 0px ? 0px : Look.bottom; width: root.width - 20px; background: Theme.container-high; visible: root.shown == 1; }
     card := Rectangle {
-        width: Look.compact ? root.width - 20px : min(root.width - 32px, Nav.dialog == Dialog.sleep || Nav.dialog == Dialog.share || Nav.dialog == Dialog.verses ? 560px : 480px);
+        width: Look.compact ? root.width - 20px : min(root.width - 32px, root.sharing && !Poster.fixed ? 940px : root.sharing || Nav.dialog == Dialog.sleep ? 560px : 480px);
         height: min(root.height - 48px, inside.preferred-height);
         y: Look.compact ? root.height - self.height + (1 - root.shown) * (self.height + Look.bottom) : (root.height - self.height) / 2 + (1 - root.shown) * 24px;
         opacity: Look.compact ? 1 : root.shown;
@@ -376,7 +378,7 @@ export component Dialogs inherits Rectangle {
                 }
                 IconButton { label: "Chiudi"; icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
-            if Nav.dialog == Dialog.verses || Nav.dialog == Dialog.share: ShareCard { room: root.height - 170px; words: Nav.dialog == Dialog.verses; done => { root.close(); } }
+            if root.sharing: ShareCard { room: root.height - 170px; words: Nav.dialog == Dialog.verses; }
             if Nav.dialog == Dialog.import: ImportDialog { done => { root.close(); } }
             if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }
             if Nav.dialog == Dialog.help: HelpDialog { room: root.height - 160px; }
