@@ -141,11 +141,11 @@ fn every_page_talks_to_the_engine() {
     // Un elenco incollato diventa una playlist.
     let imports = app.global::<Imports>();
     imports.invoke_read("Daft Punk - One More Time\nDaft Punk - Aerodynamic".into());
-    stage.wait("elenco letto", 5, || imports.get_ready() && imports.get_note() == "2 brani");
+    stage.wait("elenco letto", 5, || imports.get_ready() && imports.get_note() == "2 songs");
     imports.invoke_start("Incollata".into(), 0);
     stage.wait("fine dell'importazione", 40, || nav.get_toast().starts_with("Incollata"));
     // Meld vuole il titolo preciso: un brano può mancare se su YouTube Music si chiama in un altro modo.
-    assert!(nav.get_toast().contains(" su 2") && !nav.get_toast().contains(" 0 su"), "{}", nav.get_toast());
+    assert!(nav.get_toast().contains(" 1 of 2") || nav.get_toast().contains(" 2 of 2"), "{}", nav.get_toast());
     stage.wait("importata", 5, || app.global::<Library>().get_items().iter().any(|i| i.song.title == "Incollata"));
     imports.invoke_read("https://example.com/niente".into());
     stage.wait("link sbagliato", 20, || !imports.get_error().is_empty() || imports.get_ready());
