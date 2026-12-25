@@ -7,7 +7,7 @@ import { ContainedLoading } from "shapes.slint";
 import { SectionTitle, Carousel, SongPages, MoodGrid, SpeedDial } from "carousel.slint";
 import { Spots } from "spots.slint";
 import { Problem } from "pages.slint";
-import { Muted, IconButton, SongRow } from "widgets.slint";
+import { Muted, Heading, IconButton, SongRow } from "widgets.slint";
 
 // Le righe di Meld, nel suo ordine (HomeShelfBuilder). Le stesse sul computer e sul telefono.
 export component HomePage inherits Rectangle {
@@ -25,6 +25,13 @@ export component HomePage inherits Rectangle {
             padding-bottom: 24px + Look.under;
             spacing: Look.compact ? 18px : 24px;
             alignment: start;
+            // Sul computer il saluto e le icone scelte; sul telefono stanno nella testata.
+            if !Look.compact: HorizontalLayout {
+                height: 40px;
+                spacing: 6px;
+                Heading { text: Nav.greeting; font-size: 26px; font-weight: 700; horizontal-stretch: 1; }
+                for spot in Spots.icons: IconButton { filled: true; label: spot.text; icon: Spots.icon(spot.id); clicked => { Spots.visit(spot.id); } }
+            }
             if Catalog.problem != "": Problem { }
             if Recap.invited: RecapCard { removable: true; }
             if Catalog.shelves.length == 0 && Catalog.problem == "": VerticalLayout { spacing: 32px; SkeletonShelf { } SkeletonShelf { } SkeletonShelf { } }

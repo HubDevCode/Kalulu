@@ -167,6 +167,8 @@ export global Look {
     in-out property <bool> compact;
     // L'app per Android, e come chiamare l'apparecchio su cui gira.
     in property <bool> phone;
+    // L'icona scelta, per la finestra.
+    in property <image> badge;
     out property <string> here: root.phone ? "telefono" : "computer";
     // Kalulu suona ma non si vede: ciò che si muove si ferma.
     in property <bool> asleep;

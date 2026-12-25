@@ -17,6 +17,9 @@ export global Cinema {
     in-out property <bool> controls: true;
     // Il telefono si gira di lato, e sul computer la finestra riempie lo schermo.
     callback turn(bool);
+    // Il mouse si è mosso: il conto dei cinque secondi riparte.
+    in-out property <int> stirs;
+    public function stirred() { root.stirs += 1; }
     public function start() {
         root.aside = Aside.none;
         root.controls = true;
@@ -41,6 +44,29 @@ component Key inherits IconButton {
     border-bottom-right-radius: self.border-top-right-radius;
 }
 
+// Il fondo: un tocco mostra e toglie i comandi. Col mouse basta muoverlo, e fermo sparisce con loro.
+component Screen inherits TouchArea {
+    property <length> last-x;
+    property <length> last-y;
+    // Un dito arriva e se ne va nello stesso punto: conta solo chi, già lì sopra, si sposta.
+    property <bool> known;
+    changed has-hover => { if !self.has-hover { root.known = false; } }
+    mouse-cursor: Cinema.controls ? default : none;
+    clicked => { Cinema.controls = !Cinema.controls; }
+    double-clicked => { if !Look.phone { Cinema.leave(); } }
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.move && !Look.phone && !self.pressed && (!root.known || abs((self.mouse-x - root.last-x) / 1px) + abs((self.mouse-y - root.last-y) / 1px) > 3) {
+            root.last-x = self.mouse-x;
+            root.last-y = self.mouse-y;
+            if root.known {
+                Cinema.controls = true;
+                Cinema.stirred();
+            }
+            root.known = true;
+        }
+    }
+}
+
 export component CinemaView inherits Rectangle {
     property <bool> split: Cinema.aside != Aside.none;
     property <float> room: root.split ? 1 : 0;
@@ -59,7 +85,9 @@ export component CinemaView inherits Rectangle {
     clip: true;
     // Dietro resta un'ombra della copertina.
     Image { width: 100%; height: 100%; source: Player.haze-side > 0.5 ? Player.haze-even : Player.haze-odd; image-fit: cover; opacity: 0.35; }
-    TouchArea { clicked => { Cinema.controls = !Cinema.controls; } }
+    Screen { }
+    property <int> stirs: Cinema.stirs;
+    changed stirs => { hide.restart(); }
     hide := Timer {
         interval: 5s;
         running: Cinema.open && Cinema.controls && Player.playing && !Player.waiting && !Player.dragging && !Nav.menu && Nav.dialog == Dialog.none;
@@ -118,7 +146,7 @@ export component CinemaView inherits Rectangle {
         width: root.stage;
         opacity: root.veil;
         background: #00000080;
-        TouchArea { clicked => { Cinema.controls = !Cinema.controls; } }
+        Screen { }
         IconButton {
             x: 24px + Look.left; y: 16px + Look.top;
             width: 48px; height: 48px;

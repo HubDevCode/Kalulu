@@ -220,7 +220,7 @@ pub(super) struct Choices {
     pub connect_port: u16,
 }
 
-/// Le «Varie» di Meld, che valgono solo sul telefono.
+/// Le «Varie» di Meld. `stop_on_close` e `like_first` valgono solo sul telefono.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Phone {
@@ -516,6 +516,11 @@ impl Engine {
         self.votes.set_options(c.votes());
         #[cfg(target_os = "android")]
         super::pocket::explain(&c.phone);
+        #[cfg(not(target_os = "android"))]
+        {
+            self.show_icon();
+            self.keep_awake();
+        }
         self.auto_backup.set_frequency(c.auto_backup());
         self.likes.set_options(c.likes());
         self.listening.set_options(c.listening(self.access.scrobble()));

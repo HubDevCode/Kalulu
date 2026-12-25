@@ -1,7 +1,8 @@
 import { Theme, Look } from "theme.slint";
 import { Spots } from "spots.slint";
 import { Prefs } from "prefs.slint";
-import { Nav } from "state.slint";
+import { Nav, Page } from "state.slint";
+import { Fresh } from "refresh.slint";
 import { Icon, Label, Muted, IconButton } from "widgets.slint";
 
 component NavItem inherits Rectangle {
@@ -64,6 +65,12 @@ export component NavFoot inherits HorizontalLayout {
     height: 44px;
     vertical-stretch: 0;
     padding-left: 22px; padding-right: Look.compact ? 18px : 28px;
-    Muted { text: "Kalulu " + Nav.version + " · open source"; font-size: 12px; horizontal-stretch: 1; }
+    Muted { text: "Kalulu " + Nav.version + (Look.compact ? " · open source" : ""); font-size: 12px; horizontal-stretch: 1; }
+    // Sul telefono si trascina giù la pagina.
+    if !Look.compact: VerticalLayout { alignment: center; padding-right: 6px; IconButton {
+        filled: true; label: "Aggiorna la pagina"; selected: Fresh.busy;
+        enabled: Nav.page == Page.home || Nav.page == Page.library || Nav.page == Page.collection || Nav.page == Page.podcasts || Nav.page == Page.history || Nav.page == Page.stats;
+        icon: @image-url("../assets/icons/refresh.svg"); clicked => { Fresh.start(); }
+    } }
     VerticalLayout { alignment: center; IconButton { filled: true; label: "Scegli le voci del menu"; icon: @image-url("../assets/icons/edit.svg"); clicked => { Nav.drawer = false; Prefs.show("spots"); } } }
 }

@@ -1,6 +1,6 @@
 //! Disegna le schermate in PNG senza aprire finestre: `target/schermate/*.png`.
 
-use kalulu_app::{Catalog, CoverStyle, Dialog, Item, Kind, Look, Nav, Page, Player, Poster, Prefs, Show};
+use kalulu_app::{Catalog, CoverStyle, Dialog, Item, Kind, Look, Mini, MiniBack, MiniKind, Nav, Page, Player, Poster, Prefs, Show};
 use slint::{
     ComponentHandle, Model, PhysicalSize, PlatformError, Rgb8Pixel,
     platform::{
@@ -161,6 +161,19 @@ fn schermate() {
         assert!(!nav.get_starting(), "il saluto non finisce");
     }
     nav.set_starting(false);
+    // Il mini lettore di Meld nella barra del computer e nella finestra piccola: ogni tipo, coi suoi sfondi.
+    let mini = app.global::<Mini>();
+    mini.set_key_like(true);
+    for (kind, name) in [(MiniKind::Expressive, "espressivo"), (MiniKind::Modern, "moderno"), (MiniKind::Vintage, "vintage")] {
+        mini.set_kind(kind);
+        mini.set_back(if kind == MiniKind::Modern { MiniBack::Gradient } else { MiniBack::Themed });
+        shot(&format!("barra-{name}"));
+        window.set_size(PhysicalSize::new(440, 140));
+        shot(&format!("finestra-piccola-{name}"));
+        window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
+    }
+    mini.set_kind(MiniKind::Expressive);
+    mini.set_back(MiniBack::Themed);
     // Più alta, per vedere anche le righe in basso.
     window.set_size(PhysicalSize::new(SIZE.0, 1240));
     shot("home-intera");

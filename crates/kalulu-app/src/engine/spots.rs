@@ -1,4 +1,4 @@
-//! Le voci del menu laterale e le icone in alto sul telefono: quali ci sono le sceglie chi usa l'app.
+//! Le voci del menu laterale e le icone in alto nella Home: quali ci sono le sceglie chi usa l'app.
 
 use super::*;
 use std::collections::BTreeMap;

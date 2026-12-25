@@ -387,9 +387,21 @@ export component SongRow inherits Rectangle {
         }
         touch := HoldArea {
             holds: Look.compact && !root.picking;
+            changed has-hover => { if self.has-hover && root.more && root.kind == Kind.song && !Look.compact && root.width > 440px { root.warm = true; } }
             tapped => { root.clicked(); }
             menu(x, y) => { if !root.picking { root.menu(x, y); } }
         }
+    }
+    // Sul computer, al posto del dito: passandoci sopra compaiono gli stessi due comandi.
+    property <bool> warm;
+    if root.warm && !root.picking: Rectangle {
+        x: root.width - self.width - 44px;
+        width: 84px; height: 40px;
+        border-radius: 20px;
+        background: root.back.mix(root.ink, 93%);
+        next := IconButton { x: 0; label: "Suona dopo"; ink: root.ink; icon: @image-url("../assets/icons/play-next.svg"); clicked => { Player.play-next(root.song); } }
+        last := IconButton { x: 42px; label: "Metti in coda"; ink: root.ink; icon: @image-url("../assets/icons/queue.svg"); clicked => { Player.enqueue(root.song); } }
+        Timer { interval: 120ms; running: !touch.has-hover && !next.has-hover && !last.has-hover; triggered => { root.warm = false; } }
     }
     if root.more && !root.picking: dots := IconButton {
         x: root.width - self.width - 4px;

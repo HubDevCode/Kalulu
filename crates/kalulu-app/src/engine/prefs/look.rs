@@ -45,6 +45,8 @@ pub(super) fn shift<T>(all: &mut [T], at: usize, by: i32) {
 /// La pagina «Mini lettore» di Meld: ogni tipo ha le sue voci.
 fn mini_page(m: &Mini) -> Page {
     const SHOW: &str = "Mostra questo controllo nel mini lettore";
+    // Nella finestra grande del computer i comandi del brano stanno già al centro della barra.
+    const MOVE: &str = if cfg!(target_os = "android") { SHOW } else { "Nella finestra piccola e in quella stretta: in quella grande sta già al centro della barra" };
     fn key(id: &str, title: &str, on: bool, at: fn(&mut Mini) -> &mut bool) -> Row {
         Row::toggle(id, title, SHOW, on, move |s, on| *at(&mut s.choices.mini) = on)
     }
@@ -61,9 +63,9 @@ fn mini_page(m: &Mini) -> Page {
         rows.extend([
             Row::toggle("mini-ring", "Cerchio di avanzamento sulla copertina", "Mostra l'avanzamento della riproduzione intorno alla copertina nel mini lettore", m.ring, |s, on| s.choices.mini.ring = on),
             Row::toggle("mini-tap", "Tocca la copertina per riprodurre o mettere in pausa", "", m.tap_cover, |s, on| s.choices.mini.tap_cover = on),
-            key("mini-key-previous", "Indietro", m.key_previous, |m| &mut m.key_previous),
-            key("mini-key-play", "Pulsante Riproduci/Pausa", m.key_play, |m| &mut m.key_play),
-            key("mini-key-next", "Avanti", m.key_next, |m| &mut m.key_next),
+            key("mini-key-previous", "Indietro", m.key_previous, |m| &mut m.key_previous).says(MOVE),
+            key("mini-key-play", "Pulsante Riproduci/Pausa", m.key_play, |m| &mut m.key_play).says(MOVE),
+            key("mini-key-next", "Avanti", m.key_next, |m| &mut m.key_next).says(MOVE),
             key("mini-key-add", "Aggiungi alla playlist", m.key_add, |m| &mut m.key_add),
             key("mini-key-follow", "Iscriviti", m.key_follow, |m| &mut m.key_follow),
             key("mini-key-like", "Mi piace", m.key_like, |m| &mut m.key_like),
@@ -88,10 +90,11 @@ impl Engine {
         let matugen = c.matugen && system;
 
         let mut theme = vec![Row::choice("mode", "Modalità tema", "", &["Automatica", "Chiaro", "Scuro", "Nero puro"], c.mode, |s, i| s.choices.mode = i)];
-        if cfg!(target_os = "android") || cfg!(test) {
+        {
+            let note = if cfg!(target_os = "android") { "Il telefono può metterci qualche secondo a cambiarla" } else { "Accanto all'orologio e nella finestra, dove il desktop la mostra" };
             let chosen = ICONS.iter().position(|i| i.0 == c.phone.icon).unwrap_or(0);
             let names = ICONS.map(|i| i.1);
-            theme.push(Row::choice("app-icon", "Icona dell'app", "Il telefono può metterci qualche secondo a cambiarla", &names, chosen as i32, |s, i| s.choices.phone.icon = ICONS[(i as usize).min(ICONS.len() - 1)].0.into()));
+            theme.push(Row::choice("app-icon", "Icona dell'app", note, &names, chosen as i32, |s, i| s.choices.phone.icon = ICONS[(i as usize).min(ICONS.len() - 1)].0.into()));
         }
         if system {
             theme.push(Row::toggle("matugen", "Colori Matugen", "Usa la palette dello sfondo che Matugen salva in ~/.config/kalulu/matugen.properties", c.matugen, |s, on| s.choices.matugen = on));
@@ -303,7 +306,7 @@ impl Engine {
             })
         });
         let spots = page("spots", "Menu laterale e icone in alto", "", vec![
-            noted("Icone in alto sul telefono", "Stanno a destra del logo, nella Home.", icons.collect()),
+            noted("Icone in alto", if cfg!(target_os = "android") { "Stanno a destra del logo, nella Home." } else { "Stanno in cima alla Home, a destra del saluto." }, icons.collect()),
             noted("Menu laterale", "Impostazioni e Servizi collegati si aprono sempre anche toccando il profilo in cima al menu.", menu.collect()),
         ]);
         vec![appearance, style, mini_page(&c.mini), artwork, covers, spots, fonts_page]

@@ -101,21 +101,9 @@ impl Engine {
                 dialog(Dialog::Report);
             }
             Shortcut::Back => {
-                if app.global::<crate::Show>().get_full() {
-                    self.set_show(false);
-                } else if nav.get_menu() {
-                    nav.set_menu(false);
-                } else if nav.get_dialog() != Dialog::None {
-                    nav.set_dialog(Dialog::None);
-                } else if app.global::<crate::Prefs>().get_open() {
-                    self.prefs_back();
-                } else if nav.get_expanded() {
-                    nav.set_expanded(false);
-                } else if nav.get_page() != Page::Home {
-                    nav.invoke_back();
-                }
+                self.close_top();
             }
-            Shortcut::Refresh => self.load_home(true),
+            Shortcut::Refresh => app.global::<crate::Fresh>().invoke_start(),
             Shortcut::PlayPause => self.deck.toggle(),
             Shortcut::Next => self.skip(1),
             Shortcut::Previous => self.skip(-1),

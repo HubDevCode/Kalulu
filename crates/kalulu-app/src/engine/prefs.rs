@@ -117,6 +117,11 @@ impl Row {
         row
     }
 
+    fn says(mut self, note: &str) -> Self {
+        self.data.note = note.into();
+        self
+    }
+
     fn link(page: &str, title: &str, note: &str) -> Self {
         Self::new(SettingKind::Link, page, title, note, Box::new(|_, _| {}))
     }

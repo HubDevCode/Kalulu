@@ -149,7 +149,7 @@ export component MobileBars inherits Rectangle {
 
 // La riga che si canta, sotto o sopra alla copertina: va a capo come in Meld, e il posto di due righe c'è
 // sempre così il resto non balla. Cambiando, la vecchia svanisce mentre arriva la nuova.
-component SungLine inherits Rectangle {
+export component SungLine inherits Rectangle {
     property <bool> on: Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length;
     property <string> now: !root.on ? "" : Lyrics.verses[Lyrics.line].gap ? "•  •  •" : Lyrics.verses[Lyrics.line].text;
     property <string> first;

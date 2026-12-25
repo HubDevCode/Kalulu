@@ -1,5 +1,9 @@
 //! Quello che serve a un programma del computer e non riguarda la musica.
 
+#[cfg(target_os = "linux")]
+pub mod awake;
+#[cfg(target_os = "linux")]
+pub mod bluetooth;
 pub mod crashes;
 pub mod instance;
 pub mod links;

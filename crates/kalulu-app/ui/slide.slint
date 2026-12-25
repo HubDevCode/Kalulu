@@ -17,6 +17,11 @@ component Slide inherits Rectangle {
     callback pulled(/* di quanto */ length);
     callback let-go(/* di quanto */ length, /* px al ms */ float);
     callback tapped;
+    // Il mouse che ci passa sopra: la copertina lucida si inclina verso di lui.
+    callback stirred(/* dove */ length, length);
+    out property <float> lean-x;
+    out property <float> lean-y;
+    animate lean-x, lean-y { duration: 260ms; easing: ease-out; }
     in property <Song> song: Player.song;
     property <Song> last;
     property <Song> left-behind;
@@ -90,7 +95,17 @@ component Slide inherits Rectangle {
                 }
             } else { root.let-go(self.by-y, self.speed); }
         }
-        TouchArea { clicked => { root.tapped(); } }
+        TouchArea {
+            clicked => { root.tapped(); }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.move && !Look.phone && !self.pressed {
+                    root.lean-y = (self.mouse-x / self.width - 0.5) * 22;
+                    root.lean-x = (0.5 - self.mouse-y / self.height) * 22;
+                    root.stirred(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+            changed has-hover => { if !self.has-hover { root.lean-x = 0; root.lean-y = 0; } }
+        }
     }
     @children
 }
@@ -234,13 +249,13 @@ export component CoverSlide inherits Slide {
         y: (root.height - self.height) / 2;
         width: root.size; height: root.size;
         song: root.song;
-        tilt-x: Tilt.x * root.still;
-        tilt-y: Tilt.y * root.still;
+        tilt-x: (Tilt.x + root.lean-x) * root.still;
+        tilt-y: (Tilt.y + root.lean-y) * root.still;
         opacity: clamp(1 - abs(root.shift / root.width) * 0.7, 0, 1);
     }
     // Sul vinile, che resta piatto, scorre solo la luce.
     if root.lively && Look.cover == CoverStyle.vinyl: Rectangle {
-        property <float> band: 50% + Tilt.y * 2.4% - Tilt.x * 1.5%;
+        property <float> band: 50% + (Tilt.y + root.lean-y) * 2.4% - (Tilt.x + root.lean-x) * 1.5%;
         x: root.gap + root.shift;
         y: (root.height - self.height) / 2;
         width: root.size; height: root.size;

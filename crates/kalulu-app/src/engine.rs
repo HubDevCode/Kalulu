@@ -2,6 +2,7 @@
 //! Le richieste lente girano in altri thread e tornano qui, nel thread della grafica.
 
 mod accounts;
+mod back;
 mod chosen;
 mod covered;
 mod desktop;
@@ -17,6 +18,8 @@ mod motion;
 mod outside;
 mod past;
 mod places;
+#[cfg(not(target_os = "android"))]
+mod habits;
 #[cfg(target_os = "android")]
 mod pocket;
 mod podcasts;
@@ -304,6 +307,8 @@ pub struct Engine {
     timers: RefCell<Vec<Timer>>,
     #[cfg(not(target_os = "android"))]
     _mpris: Option<Mpris>,
+    #[cfg(not(target_os = "android"))]
+    habits: habits::Habits,
 }
 
 thread_local! {
@@ -624,6 +629,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         timers: Default::default(),
         #[cfg(not(target_os = "android"))]
         _mpris: log("controlli del desktop", mpris),
+        #[cfg(not(target_os = "android"))]
+        habits: Default::default(),
     });
     ENGINE.set(Some(engine.clone()));
     #[cfg(target_os = "android")]
@@ -631,6 +638,11 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         pocket::connect(app);
         pocket::explain(&engine.saved.borrow().choices.phone);
         pocket::follow(engine.player.clone(), engine.data.clone());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        habits::connect();
+        engine.show_icon();
     }
     app.global::<Sound>().set_levels(engine.levels.clone().into());
     app.global::<Catalog>().set_shelves(engine.home_rows.clone().into());
@@ -765,6 +777,8 @@ fn connect(app: &App) {
                 e.saved.borrow_mut().volume = v;
             }
             e.deck.set_volume(v);
+            #[cfg(not(target_os = "android"))]
+            e.heed_volume(v);
         })
     });
     player.on_start(|item| with(|e| e.start_item(&item)));
@@ -975,6 +989,7 @@ impl Engine {
             })
         });
         log("icona di sistema", tray.show());
+        self.ui(|app| tray.set_badge(app.global::<Look>().get_badge()));
         self.tray.replace(Some(tray));
         self.tell_tray();
     }

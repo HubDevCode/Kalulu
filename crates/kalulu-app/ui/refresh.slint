@@ -6,6 +6,8 @@ export global Fresh {
     // La pagina aperta si sta ricaricando.
     in-out property <bool> busy;
     callback again();
+    // Dal computer, col tasto o con F5.
+    public function start() { if !root.busy { root.busy = true; root.again(); } }
 }
 
 // Una pagina che si ricarica trascinandola giù dall'alto, come in Meld: l'indicatore di Material 3 scende col
@@ -42,6 +44,8 @@ export component Refresher inherits Rectangle {
             y: root.reach * root.at - 52px;
             border-radius: 24px;
             background: Theme.primary-container;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000070;
             transform-scale: clamp(0.5 + root.at / 2, 0.5, 1);
             if Fresh.busy: LoadingShape { width: 38px; tint: Theme.on-primary-container; }
             if !Fresh.busy: Path {

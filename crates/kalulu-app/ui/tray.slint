@@ -2,6 +2,7 @@
 export component Tray inherits SystemTrayIcon {
     in property <bool> playing;
     in property <string> song;
+    in property <image> badge;
     callback toggle();
     callback next();
     callback previous();
@@ -9,7 +10,7 @@ export component Tray inherits SystemTrayIcon {
     callback quit();
     callback touched();
     clicked => { root.touched(); }
-    icon: @image-url("../assets/coniglio.png");
+    icon: root.badge.width > 0 ? root.badge : @image-url("../assets/coniglio.png");
     title: "Kalulu";
     tooltip: root.song == "" ? "Kalulu" : root.song;
     Menu {

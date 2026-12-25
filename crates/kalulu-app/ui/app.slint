@@ -7,8 +7,9 @@ import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
 import { Library, LibraryPage } from "library.slint";
 import { SearchPage, CollectionPage } from "pages.slint";
-import { Bars, MobileBars, MobilePlayer, MobileMenu, Drawer } from "mobile.slint";
-import { Rise } from "pull.slint";
+import { Bars, MobileBars, MobilePlayer, MobileMenu, Drawer, SungLine } from "mobile.slint";
+import { Rise, Puller } from "pull.slint";
+import { Mini, MiniKind, MiniBody } from "mini.slint";
 import { MixEditor } from "mixer.slint";
 import { Lyrics, LyricsView, LyricsTools, Verse, Word, Syllable } from "lyrics.slint";
 import { Sound, Backdrop, EqualizerPage, Band, Named } from "sound.slint";
@@ -164,7 +165,45 @@ component SidePanel inherits Rectangle {
     }
 }
 
+// Il mini player di Meld dentro alla finestra grande: stessi stili e stessi gesti. Di lato cambia brano, in su
+// apre il player, in giù ferma e chiude la musica.
+component MiniPill inherits Rectangle {
+    // Falso quando i comandi del brano non sono lì accanto.
+    in property <bool> beside: true;
+    callback expand;
+    property <length> aside: grip.axis == 1 ? clamp(grip.by-x, Mini.can-next ? -root.width : 0px, Mini.has-previous ? root.width : 0px) : 0px;
+    animate aside { duration: grip.axis == 1 ? 0ms : 420ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    property <length> down: grip.axis == 2 ? clamp(grip.by-y / 3, -10px, 24px) : 0px;
+    animate down { duration: grip.axis == 2 ? 0ms : 300ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    height: Mini.height;
+    border-radius: Mini.round;
+    clip: true;
+    grip := Puller {
+        width: 100%; height: 100%;
+        handle-swipe-left: Mini.can-next;
+        handle-swipe-right: Mini.has-previous;
+        handle-swipe-up: true;
+        handle-swipe-down: true;
+        let-go => {
+            if self.axis == 1 {
+                if abs(root.aside / 1px) > 100 * Mini.reach { Player.change(root.aside < 0px ? 1 : -1); }
+            } else if self.by-y < -40px { root.expand(); } else if self.by-y > 40px && self.speed > -0.25 { Player.close(); }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            accessible-role: button;
+            accessible-label: "Apri il player";
+            accessible-action-default => { root.expand(); }
+            clicked => { root.expand(); }
+            pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { Nav.open-menu-at({ kind: Kind.song, song: Player.song }, self.absolute-position.x, self.absolute-position.y - 400px); } }
+        }
+        MiniBody { x: root.aside; y: root.down; width: root.width; height: root.height; beside: root.beside; }
+    }
+}
+
 component PlayerBar inherits Rectangle {
+    // Quanto è larga la pastiglia: a destra si lascia lo stesso posto, così i comandi restano al centro.
+    property <length> wing: root.width > 1240px ? 340px : 280px;
     in property <Song> song;
     in-out property <bool> playing;
     in-out property <float> progress;
@@ -182,21 +221,10 @@ component PlayerBar inherits Rectangle {
             alignment: center;
             Transport { playing: root.playing; skip(n) => { root.skip(n); } }
         }
-        HorizontalLayout {
-            width: Look.swapped ? 300px : 280px;
-            spacing: 14px;
-            VerticalLayout { alignment: center; Art { width: 60px; height: 60px; border-radius: Theme.cover; song: root.song; TouchArea {
-                clicked => { root.expand(); }
-                pointer-event(e) => { if e.button == PointerEventButton.right && e.kind == PointerEventKind.up && Player.songs.length > 0 { Nav.open-menu-at({ kind: Kind.song, song: root.song }, self.absolute-position.x, self.absolute-position.y - 400px); } }
-            } } }
-            VerticalLayout {
-                alignment: center;
-                spacing: 4px;
-                horizontal-stretch: 1;
-                Marquee { text: song.title; }
-                Muted { text: Player.note != "" ? Player.note : Devices.elsewhere != "" ? "Su " + Devices.elsewhere : song.artist; }
-            }
-            VerticalLayout { alignment: center; IconButton { label: "Mi piace"; selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
+        VerticalLayout {
+            width: root.wing;
+            alignment: center;
+            if Player.songs.length > 0: MiniPill { expand => { root.expand(); } }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -206,7 +234,7 @@ component PlayerBar inherits Rectangle {
             Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }
         }
         HorizontalLayout {
-            width: 280px;
+            width: root.wing;
             alignment: end;
             spacing: 0px;
             VerticalLayout { alignment: center; Icon { source: @image-url("../assets/icons/volume.svg"); tint: Theme.on-surface-variant; } }
@@ -278,11 +306,30 @@ component FullPlayer inherits Rectangle {
     property <bool> bare: Player.canvas-on && Player.canvas-bare;
     property <bool> split: !Nav.alone && !root.bare;
     // Senza Canvas la copertina è piccola come nel concept; col Canvas prende il posto che c'è.
-    property <length> room: max(120px, root.height - (root.bare ? 450px : left.width < 410px ? 560px : left.width < 600px ? 510px : 470px));
+    property <bool> sung: Nav.alone && !root.bare && Look.line-shown && Lyrics.synced;
+    property <length> room: max(120px, root.height - (root.sung ? 80px : 0px) - (root.bare ? 450px : left.width < 410px ? 560px : left.width < 600px ? 510px : 470px));
     property <length> stage: Player.canvas-alone ? root.room : Player.canvas-on ? min(root.room, left.width * 84%) : min(root.room, root.height * (Look.cover == CoverStyle.vinyl ? 32% : 36%), left.width * 60%);
     Backdrop { width: 100%; height: 100%; visible: !film.covers; }
+    // Fermi davanti al solo Canvas, i comandi se ne vanno come sul telefono; muovendo il mouse tornano.
+    property <bool> by-itself;
+    property <bool> quiet: Player.canvas-on && Player.playing && !root.split && !Nav.text-tools && !Nav.menu && Nav.dialog == Dialog.none && !Prefs.open;
+    property <length> last-x;
+    property <length> last-y;
+    function stir(x: length, y: length) {
+        // Il mouse fermo sopra a qualcosa che cambia non conta.
+        if abs((x - root.last-x) / 1px) + abs((y - root.last-y) / 1px) > 3 {
+            root.last-x = x;
+            root.last-y = y;
+            if root.by-itself { root.by-itself = false; root.woke = true; Player.canvas-bare = false; }
+            idle.restart();
+        }
+    }
+    // Il tocco che ha appena riportato i comandi non li richiude.
+    property <bool> woke;
+    Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
+    idle := Timer { interval: 5s; running: root.quiet && !Player.canvas-bare; triggered => { root.by-itself = true; Player.canvas-bare = true; } }
     film := CanvasBack { width: 100%; height: 100%; busy: root.split; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
-    TouchArea { }
+    TouchArea { mouse-cursor: root.by-itself ? none : default; pointer-event(e) => { if e.kind == PointerEventKind.move { root.stir(self.mouse-x, self.mouse-y); } } }
     VerticalLayout {
         padding: 20px;
         spacing: 12px;
@@ -290,6 +337,8 @@ component FullPlayer inherits Rectangle {
             spacing: 8px;
             IconButton { filled: true; label: "Indietro"; icon: @image-url("../assets/icons/back.svg"); clicked => { root.close(); } }
             Rectangle { horizontal-stretch: 1; }
+            if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: Devices.elsewhere == "" ? "Dispositivi" : "La musica si sente su " + Devices.elsewhere; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
+            IconButton { filled: true; label: Sound.sleep-left == "" ? "Timer di spegnimento" : "La musica si ferma tra " + Sound.sleep-left; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
             IconButton { filled: true; label: "Visualizer a tutto schermo"; icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Show.set-full(true); } }
             IconButton { filled: true; label: Nav.full ? "Esci da schermo intero" : "Schermo intero"; icon: Nav.full ? @image-url("../assets/icons/fullscreen-exit.svg") : @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.set-full(!Nav.full); } }
         }
@@ -302,8 +351,10 @@ component FullPlayer inherits Rectangle {
                 padding-left: 16px;
                 spacing: 16px;
                 Rectangle { vertical-stretch: 2; }
-                slide := CoverSlide { height: root.stage; tapped => { if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } } }
+                if root.sung && Look.line-above: SungLine { }
+                slide := CoverSlide { height: root.stage; stirred(x, y) => { root.stir(x, y); } tapped => { root.by-itself = false; if root.woke { root.woke = false; } else if Player.canvas-on && (Player.canvas-bare || Player.canvas-alone || !Look.cover-zoom) { Player.canvas-bare = !Player.canvas-bare; } else { slide.zoom(); } } }
                 Rectangle { vertical-stretch: 1; }
+                if root.sung && !Look.line-above: SungLine { }
                 if root.bare && Lyrics.synced && Lyrics.line >= 0 && Lyrics.line < Lyrics.verses.length: Label { text: Lyrics.verses[Lyrics.line].gap ? "♪" : Lyrics.verses[Lyrics.line].text; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
                 HorizontalLayout {
                     spacing: 16px;
@@ -363,43 +414,32 @@ component FullPlayer inherits Rectangle {
     }
 }
 
-// Il lettore in una finestra piccola, da tenere sopra alle altre.
+// Il lettore in una finestra piccola, da tenere sopra alle altre: la pastiglia intera, coi suoi tasti, e sotto la barra.
 component MiniWindow inherits Rectangle {
+    // Quelli che lo stile scelto non ha.
+    property <bool> has-previous: Mini.expressive && Mini.key-previous;
+    property <bool> has-next: Mini.kind == MiniKind.vintage || (Mini.expressive && Mini.key-next);
     background: @linear-gradient(120deg, Theme.glow 0%, Theme.surface 90%);
     TouchArea { }
-    HorizontalLayout {
-        padding: 14px;
-        spacing: 16px;
-        Art { width: root.height - 28px; border-radius: Theme.small; song: Player.song; }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: space-between;
-            HorizontalLayout {
-                spacing: 4px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 2px;
-                    Marquee { text: Player.song.title; size: 16px; }
-                    Muted { text: Player.note != "" ? Player.note : Player.song.artist; }
-                }
-                IconButton { label: "Mi piace"; selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
-                IconButton { label: "Finestra grande"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.mini(false); } }
-            }
-            HorizontalLayout {
-                spacing: 6px;
-                VerticalLayout { alignment: center; IconButton { label: "Precedente"; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } } }
-                PlayButton { size: 44px; playing: Player.playing; waiting: Player.waiting; clicked => { Player.toggle(); } }
-                VerticalLayout { alignment: center; IconButton { label: "Successivo"; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
-                VerticalLayout { horizontal-stretch: 1; alignment: center; Timeline { progress <=> Player.progress; seconds: Player.seconds; playing: Player.playing; } }
-            }
+    VerticalLayout {
+        padding: 8px;
+        spacing: 4px;
+        alignment: center;
+        MiniPill { beside: false; expand => { Nav.mini(false); } }
+        HorizontalLayout {
+            padding-left: 4px; padding-right: 4px;
+            spacing: 4px;
+            if !root.has-previous: IconButton { label: "Precedente"; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } }
+            VerticalLayout { horizontal-stretch: 1; alignment: center; Timeline { progress <=> Player.progress; seconds: Player.seconds; playing: Player.playing; } }
+            if !root.has-next: IconButton { label: "Successivo"; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } }
+            IconButton { label: "Finestra grande"; icon: @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.mini(false); } }
         }
     }
 }
 
 export component App inherits Window {
     title: "Kalulu";
-    icon: @image-url("../assets/coniglio.png");
+    icon: Look.badge.width > 0 ? Look.badge : @image-url("../assets/coniglio.png");
     preferred-width: 1440px;
     preferred-height: 900px;
     min-width: 340px;
@@ -489,10 +529,6 @@ export component App inherits Window {
     keys := FocusScope {
         pure function held(m: KeyboardModifiers) -> int { return (m.control ? 1 : 0) + (m.alt ? 2 : 0) + (m.shift ? 4 : 0) + (m.meta ? 8 : 0); }
         key-pressed(e) => {
-            if e.text == Key.Escape && Nav.dialog == Dialog.none && !Nav.menu && (Tilt.open || Cinema.open) {
-                if Cinema.open { Cinema.leave(); } else { Tilt.open = false; }
-                return accept;
-            }
             return Nav.key(e.text, self.held(e.modifiers), true) ? accept : reject;
         }
         key-released(e) => { return Nav.key(e.text, self.held(e.modifiers), false) ? accept : reject; }
