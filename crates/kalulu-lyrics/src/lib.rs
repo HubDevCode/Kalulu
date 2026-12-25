@@ -16,7 +16,7 @@ pub use editor::Editor;
 pub use model::{Line, Lyrics, Side, Singer, SingerKind, Timing, Word};
 pub use models::{Model, Models, default_model};
 pub use roman::Script;
-pub use sources::{Request, Source};
+pub use sources::{Ask, Raw, Request, Source};
 pub use text::{parse, write};
 pub use translate::{Engine, Mode, PRESETS, Preset, Protocol, Translated};
 
@@ -198,6 +198,11 @@ impl Finder {
         }))
     }
 
+    /// Da dove viene il testo dei brani di NetEase e QQ Music. Si sceglie una volta sola.
+    pub fn set_elsewhere(&self, ask: Ask) {
+        self.0.sources.elsewhere.set(ask).ok();
+    }
+
     pub fn options(&self) -> Options {
         self.0.options.lock().unwrap().clone()
     }
@@ -250,7 +255,11 @@ impl Finder {
         show: impl Fn(&Lyrics) -> bool,
     ) -> Result<bool, Error> {
         let options = self.options();
-        let order = options.order(request.is_video);
+        let mut order = options.order(request.is_video);
+        // Il servizio da cui viene il brano ha il testo giusto.
+        if kalulu_youtube::elsewhere::is_chinese(&request.id) {
+            order.insert(0, Source::Elsewhere);
+        }
         let saved = self.saved(&request.id)?;
         let show = |l: &Lyrics| show(&self.dress(l.clone(), &options));
         if let Some(own) = saved
@@ -385,6 +394,9 @@ impl Finder {
         let (sender, receiver) = channel();
         let mut sources: Vec<Source> = Source::CHOICES.into();
         sources.extend([Source::SimpMusic, Source::Captions, Source::YouTube]);
+        if kalulu_youtube::elsewhere::is_chinese(&request.id) {
+            sources.insert(0, Source::Elsewhere);
+        }
         sources.reverse();
         let queue = Arc::new(Mutex::new(sources));
         for _ in 0..3 {

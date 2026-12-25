@@ -30,6 +30,7 @@ pub(super) struct Reader {
     pub resolver: Resolver,
     pub covers: PathBuf,
     pub cache: AudioCache,
+    pub china: kalulu_cina::China,
 }
 
 pub(super) fn track_key(track: &Track) -> String {
@@ -65,7 +66,8 @@ impl Reader {
             }
             Place::Here(Found::Playlist(p)) if p.id == covered::CACHED => Ok(Contents { songs: covered::cached(&self.data, &self.cache), ..Default::default() }),
             Place::Here(Found::Playlist(p)) if p.id == RADIO => self.stations(),
-            Place::Here(found) => contents(&self.youtube, &self.data, found).map_err(|e| problem(&e)),
+            Place::Here(found) => china::contents(&self.china, &self.data, found)
+                .unwrap_or_else(|| contents(&self.youtube, &self.data, found).map_err(|e| problem(&e))),
             Place::Shelf(items) => {
                 let songs = songs_of(items);
                 let rest: Vec<_> = items.iter().filter(|i| !matches!(i, Found::Song(_))).cloned().collect();

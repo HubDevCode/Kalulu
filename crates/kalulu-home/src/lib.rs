@@ -45,6 +45,8 @@ pub struct Options {
     pub spotify: bool,
     /// Solo Spotify e le righe che nascono qui.
     pub spotify_only: bool,
+    /// Il resto della home viene da un altro servizio: qui solo le righe che nascono da ciò che si ascolta.
+    pub alone: bool,
     /// Mix e consigli da quello che si ascolta.
     pub from_listening: bool,
     pub shown: Visibility,
@@ -58,6 +60,7 @@ impl Default for Options {
             classic_picks: false,
             spotify: true,
             spotify_only: false,
+            alone: false,
             from_listening: true,
             shown: Default::default(),
             spotify_order: Default::default(),
@@ -351,7 +354,7 @@ impl Home {
         };
         spotify = order.apply(spotify, |s| &s.order_name);
         spotify.retain(|s| !order.is_off(&s.order_name));
-        let only = options.spotify_only && options.spotify && !spotify.is_empty();
+        let only = options.alone || options.spotify_only && options.spotify && !spotify.is_empty();
         if only {
             shelves.retain(|s| {
                 ["speed_dial", "keep_listening", "forgotten_favorites"].contains(&s.key.as_str())
@@ -719,6 +722,9 @@ impl Home {
     /// Carica altre righe: prima quelle della home, poi quelle di un filtro alla volta.
     pub fn load_more(&self) -> Result<(), Error> {
         let options = self.options();
+        if options.alone {
+            return Ok(());
+        }
         if options.spotify_only
             && options.spotify
             && !self.0.state.lock().unwrap().spotify.is_empty()

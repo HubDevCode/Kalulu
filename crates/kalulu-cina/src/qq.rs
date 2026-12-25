@@ -99,7 +99,7 @@ fn album(v: &Value) -> Option<Album> {
 impl China {
     pub(crate) fn qq(&self, module: &str, method: &str, param: Value) -> Result<Value> {
         let cookie = self.account(ME).map(|a| a.cookie).unwrap_or_default();
-        self.qq_as(module, method, param, &cookie)
+        self.steady(&format!("{method}{param}"), || self.qq_as(module, method, param.clone(), &cookie))
     }
 
     fn qq_as(&self, module: &str, method: &str, param: Value, cookie: &str) -> Result<Value> {
@@ -123,14 +123,15 @@ impl China {
         match reply["result"]["code"].as_i64() {
             Some(0) => Ok(reply["result"]["data"].take()),
             Some(1000 | 104_400 | 104_401) => Err(Error::SignedOut),
+            Some(2001) => Err(Error::Busy),
             code => Err(Error::Refused(format!("QQ Music: {}", code.or(reply["code"].as_i64()).unwrap_or(-1)))),
         }
     }
 
     pub(crate) fn qq_who(&self, cookie: &str) -> Result<Account> {
         let (Some(id), Some(_)) = (number(cookie), key(cookie)) else { return Err(Error::SignedOut) };
-        // Chiede le playlist: risponde solo a chi è entrato davvero.
-        self.qq_as("music.musicasset.PlaylistBaseRead", "GetPlaylistByUin", json!({ "uin": id }), cookie)?;
+        // Le playlist si vedono anche senza accesso: questa risponde solo a chi è entrato davvero.
+        self.qq_as("music.UserInfo.userInfoServer", "GetLoginUserInfo", json!({}), cookie)?;
         let home = self.qq_as("music.UnifiedHomepage.UnifiedHomepageSrv", "GetHomepageHeader", json!({ "uin": id, "IsQueryTabDetail": 1 }), cookie).unwrap_or_default();
         let info = &home["Info"]["BaseInfo"];
         let name = full(text(&info["Name"])).unwrap_or_else(|| id.clone());

@@ -224,7 +224,7 @@ impl Core {
 
     /// Cerca quello che serve sapere del brano, senza fermare il resto.
     fn look_up(&self, song: &Song) {
-        if self.options.sponsor && self.segments.0 != song.id {
+        if self.options.sponsor && self.segments.0 != song.id && !kalulu_youtube::elsewhere::is_unknown(&song.id) {
             let (sponsor, messages, music, song) = (
                 self.sponsor.clone(),
                 self.messages.clone(),

@@ -4,7 +4,7 @@ use crate::*;
 use aes::Aes128;
 use aes::cipher::{BlockEncrypt, KeyInit};
 use kalulu_youtube::pages::{AlbumRef, ArtistRef};
-use md5::{Digest, Md5};
+use md5::Md5;
 use serde_json::json;
 
 const KEY: &[u8; 16] = b"e82ckenh8dichen8";
@@ -89,7 +89,7 @@ fn list_item(v: &Value) -> Option<Item> {
 impl China {
     pub(crate) fn netease(&self, path: &str, body: Value) -> Result<Value> {
         let cookie = self.account(ME).map(|a| a.cookie).unwrap_or_default();
-        self.netease_as(path, body, &cookie)
+        self.steady(&format!("{path}{body}"), || self.netease_as(path, body.clone(), &cookie))
     }
 
     fn netease_as(&self, path: &str, mut body: Value, cookie: &str) -> Result<Value> {
@@ -97,12 +97,14 @@ impl China {
         body["header"] = "{}".into();
         // Del cookie si manda solo ciò che prova l'accesso.
         let mine = ["MUSIC_U", "__csrf"].iter().filter_map(|n| Some(format!("{n}={}; ", cookie_value(cookie, n)?)));
-        let cookie = mine.collect::<String>() + DEVICE;
+        // Senza il codice del dispositivo certe pagine vengono rifiutate come "rete a rischio".
+        let cookie = format!("{}{DEVICE}; deviceId={}", mine.collect::<String>(), self.0.device);
         let url = format!("https://interface.music.163.com/eapi/{}", path.trim_start_matches("/api/"));
         let reply = self.0.agent.post(&url).header("User-Agent", AGENT).header("Cookie", &cookie).send_form([("params", sealed(path, &body.to_string()))]);
         let reply: Value = reply?.body_mut().with_config().limit(32 << 20).read_json()?;
         match reply["code"].as_i64() {
             Some(200) | None => Ok(reply),
+            Some(-460 | -462 | -447) => Err(Error::Busy),
             Some(301) => Err(Error::SignedOut),
             Some(code) => Err(Error::Refused(full(text(&reply["message"])).unwrap_or_else(|| format!("NetEase: {code}")))),
         }

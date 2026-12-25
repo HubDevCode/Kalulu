@@ -4,6 +4,7 @@
 use kalulu_lang::{tr, trf};
 mod accounts;
 mod back;
+mod china;
 mod chosen;
 #[cfg(not(target_os = "android"))]
 mod corner;
@@ -247,6 +248,11 @@ pub struct Engine {
     downloads: Arc<Downloads>,
     spotify_downloads: Arc<SpotifyDownloads>,
     spotify: kalulu_spotify::Spotify,
+    china: kalulu_cina::China,
+    china_rows: RefCell<Vec<(kalulu_cina::Service, kalulu_cina::Row, yt::Section)>>,
+    china_error: RefCell<Option<String>>,
+    /// Che cosa cerca ogni filtro.
+    scopes: RefCell<Vec<china::Scope>>,
     playback: kalulu_spotify::Playback,
     likes: kalulu_spotify::Likes,
     reader: Reader,
@@ -465,6 +471,18 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let (covers, backups) = (data_dir.join("copertine"), data_dir.join("copie"));
     let folder = if saved.choices.folder.is_empty() { default_downloads() } else { PathBuf::from(&saved.choices.folder) };
     let downloads = Arc::new(Downloads::new(library.clone(), data.clone(), folder.clone(), covers.clone()));
+    let china = kalulu_cina::China::new(youtube.clone(), data.clone());
+    for (service, account) in access.china() {
+        china.set_account(service, Some(account));
+    }
+    china.set_only(saved.choices.china_only());
+    library.set_elsewhere(Box::new(china.clone()));
+    let words = china.clone();
+    let finder = kalulu_lyrics::Finder::new(youtube.clone(), data.clone(), saved.lyrics.clone());
+    finder.set_elsewhere(Box::new(move |id| {
+        let found = words.words(id).map_err(|e| e.to_string())?;
+        Ok(found.map(|w| kalulu_lyrics::Raw { lines: w.lines, timed: w.timed, translated: w.translated }))
+    }));
     let spotify = access.spotify();
     let resolver = kalulu_spotify::Resolver::new(Arc::new(youtube.clone()), data.clone());
     let shelves = kalulu_spotify::Library::new(spotify.clone(), data.clone(), resolver.clone());
@@ -584,16 +602,20 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         online: library.clone(),
         filter,
         home,
-        finder: kalulu_lyrics::Finder::new(youtube.clone(), data.clone(), saved.lyrics.clone()),
+        finder,
         words: Default::default(),
         levels: Rc::new(VecModel::from(vec![0.0; kalulu_player::equalizer::SPECTRUM.len()])),
         tone: Default::default(),
         downloads,
         spotify_downloads,
         spotify,
+        china: china.clone(),
+        china_rows: Default::default(),
+        china_error: Default::default(),
+        scopes: Default::default(),
         playback: kalulu_spotify::Playback::new(resolver.clone(), player.clone(), data.clone()),
         likes,
-        reader: Reader { youtube: youtube.clone(), data: data.clone(), library: shelves, resolver, covers, cache: library.cache.clone() },
+        reader: Reader { youtube: youtube.clone(), data: data.clone(), library: shelves, resolver, covers, cache: library.cache.clone(), china },
         votes,
         scrobbler,
         listening,
@@ -1617,6 +1639,7 @@ impl Engine {
                 log("home", result);
             },
         );
+        self.load_china();
         self.load_genres();
     }
 
@@ -1624,15 +1647,20 @@ impl Engine {
         let view = self.home.view();
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
+            let china = self.china_shelves();
+            let only = self.saved.borrow().choices.china_only().is_some();
             catalog.set_problem(match &view.error {
+                _ if !china.is_empty() => SharedString::new(),
+                _ if only => self.china_error.borrow().as_deref().unwrap_or_default().into(),
                 Some(_) if view.shelves.is_empty() => tr("Can't connect to YouTube Music").into(),
                 _ => SharedString::new(),
             });
             catalog.set_more_home(view.more && view.error.is_none());
-            let spotify: Vec<_> = view.spotify.iter().map(|s| (spotify_title(s), s.cards.clone())).collect();
+            let spotify: Vec<_> = view.spotify.iter().filter(|_| !only).map(|s| (spotify_title(s), s.cards.clone())).collect();
             let mut rows: Vec<HomeShelf> = self.card_rows(&spotify).into_iter()
                 .map(|row| HomeShelf { key: format!("spotify {}", row.title).into(), title: row.title, style: 1, items: row.items, ..Default::default() })
                 .collect();
+            rows.extend(china);
             for shelf in view.shelves.iter().filter(|s| !s.items.is_empty()) {
                 let shown = self.home_shelf(shelf);
                 // L'accesso rapido e le righe di qui vengono prima di Spotify.
@@ -1784,13 +1812,18 @@ impl Engine {
             return;
         }
         let kind = self.app.upgrade().map_or(0, |app| app.global::<Catalog>().get_kind());
+        let scope = self.scopes.borrow().get(kind.max(0) as usize).copied().unwrap_or(china::Scope::YouTube(None));
+        let china = self.china.clone();
         let remember = !self.saved.borrow().choices.pause_searches;
         let (youtube, data, spotify, text) = (self.youtube.clone(), self.data.clone(), self.spotify.clone(), text.to_owned());
         self.search_timer.start(TimerMode::SingleShot, Duration::from_millis(350), move || {
-            let (youtube, data, spotify, text) = (youtube.clone(), data.clone(), spotify.clone(), text.clone());
-            let (web, start) = (youtube.clone(), text.clone());
+            let (youtube, data, spotify, china, text) = (youtube.clone(), data.clone(), spotify.clone(), china.clone(), text.clone());
+            let (web, there, start) = (youtube.clone(), china.clone(), text.clone());
             work(
-                move || log("suggerimenti", web.suggestions(&start)).map(|s| s.queries).unwrap_or_default(),
+                move || match scope {
+                    china::Scope::China(service, _) => log("suggerimenti", there.suggestions(service, &start)).unwrap_or_default(),
+                    _ => log("suggerimenti", web.suggestions(&start)).map(|s| s.queries).unwrap_or_default(),
+                },
                 move |e, words| {
                     if e.searching.get() == turn {
                         e.ui(|app| app.global::<Catalog>().set_suggestions(list(words.into_iter().take(8).map(Into::into).collect())));
@@ -1799,20 +1832,17 @@ impl Engine {
             );
             work(
                 move || {
-                    if kind == 7 {
-                        return kalulu_spotify::Results::find(&spotify, &text).map(Hits::Spotify).map_err(|e| e.to_string());
-                    }
-                    let filter = [
-                        yt::Filter::Songs,
-                        yt::Filter::Videos,
-                        yt::Filter::Albums,
-                        yt::Filter::Artists,
-                        yt::Filter::Playlists,
-                        yt::Filter::Podcasts,
-                    ];
-                    let found = match usize::try_from(kind - 1).ok().and_then(|i| filter.get(i)) {
-                        Some(filter) => youtube.search_only(&text, *filter).map(|f| f.items),
-                        None => youtube.search(&text).map(|all| all.into_iter().flat_map(|g| g.items).collect()),
+                    let found = match scope {
+                        china::Scope::Spotify => return kalulu_spotify::Results::find(&spotify, &text).map(Hits::Spotify).map_err(|e| e.to_string()),
+                        china::Scope::China(service, sort) => {
+                            match sort {
+                                Some(sort) => china.search(service, &text, sort, 50),
+                                None => china.search_all(service, &text),
+                            }
+                            .map_err(|e| e.to_string())
+                        }
+                        china::Scope::YouTube(Some(filter)) => youtube.search_only(&text, filter).map(|f| f.items).map_err(|e| problem(&e)),
+                        china::Scope::YouTube(None) => youtube.search(&text).map(|all| all.into_iter().flat_map(|g| g.items).collect()).map_err(|e| problem(&e)),
                     };
                     match found {
                         Ok(found) => {
@@ -1824,7 +1854,7 @@ impl Engine {
                         // Senza rete restano i brani in libreria.
                         Err(e) => match data.search_library(&text) {
                             Ok(own) if !own.is_empty() => Ok(Hits::Here(own.into_iter().map(|s| Found::Song(s.song)).collect())),
-                            _ => Err(problem(&e)),
+                            _ => Err(e),
                         },
                     }
                 },

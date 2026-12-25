@@ -3002,6 +3002,7 @@ dependencies = [
  "i-slint-core",
  "image",
  "kalulu-cast",
+ "kalulu-cina",
  "kalulu-connect",
  "kalulu-core",
  "kalulu-data",

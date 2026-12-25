@@ -1,7 +1,7 @@
 //! Le stesse pagine sul telefono: le apre la WebView di Android, da `Page.java` e `Site.java`.
 
-use kalulu_lang::tr;
-use crate::sites::{GOOGLE, SPOTIFY};
+use kalulu_lang::{tr, trf};
+use crate::sites::known;
 use crate::{ANSWER_LIMIT, Made, Seen};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -54,8 +54,14 @@ impl Browser {
     /// Apre `google`, `spotify` o un indirizzo https. `seen` viene chiamata da un altro thread.
     pub fn open(site: &str, seen: impl Fn(Seen) + Send + Sync + 'static) -> Option<Self> {
         let mut order = match site {
-            "google" | "spotify" => {
-                let (site, title) = if site == "google" { (GOOGLE, tr("Sign in to YouTube Music")) } else { (SPOTIFY, tr("Sign in to Spotify")) };
+            _ if let Some(known) = known(site) => {
+                let title = match site {
+                    "google" => tr("Sign in to YouTube Music").to_owned(),
+                    "spotify" => tr("Sign in to Spotify").to_owned(),
+                    "netease" => trf!("Sign in to {name}", name = "NetEase Cloud Music"),
+                    _ => trf!("Sign in to {name}", name = "QQ Music"),
+                };
+                let site = known;
                 json!({ "title": title, "start": site.start.to_str().ok()?, "home": site.home.to_str().ok()?, "proof": site.proof })
             }
             _ if site.starts_with("https://discord.com/") => json!({ "title": tr("Sign in to Discord"), "start": site, "returns": true }),

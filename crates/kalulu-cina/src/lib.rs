@@ -14,6 +14,7 @@ use kalulu_lang::tr;
 use kalulu_youtube::YouTube;
 use kalulu_youtube::elsewhere;
 use kalulu_youtube::pages::{Album, Artist, Item, Playlist, Section, Song};
+use md5::Digest;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
@@ -66,6 +67,8 @@ pub enum Error {
     Network,
     #[error("{}", tr("the sign-in isn't valid or has expired"))]
     SignedOut,
+    #[error("{}", tr("the service is limiting requests, try again later"))]
+    Busy,
     #[error("{0}")]
     Refused(String),
 }
@@ -135,6 +138,8 @@ struct Inner {
     /// Per l'audio: un brano intero può metterci più di una richiesta normale.
     media: ureq::Agent,
     guid: String,
+    /// Chi siamo per NetEase: sempre lo stesso, come un programma installato.
+    device: String,
     accounts: Mutex<[Option<Account>; 2]>,
     /// Con «solo» acceso i consigli non escono dal servizio.
     only: Mutex<Option<Service>>,
@@ -159,7 +164,8 @@ impl China {
         Self(Arc::new(Inner {
             agent: agent(Some(Duration::from_secs(20))),
             media: agent(None),
-            guid: qq::guid(),
+            guid: identity(&data, "qq", 32),
+            device: identity(&data, "netease", 52),
             accounts: Mutex::default(),
             only: Mutex::default(),
             youtube,
@@ -279,8 +285,72 @@ impl China {
     }
 }
 
+const DEVICES: &str = "cina-dispositivo";
+const COPIES: &str = "cina-copie";
+/// Le copie servono solo quando il servizio non risponde.
+const COPY_MS: i64 = 14 * 24 * 3_600_000;
+/// Risposte più lunghe non si tengono.
+const COPY_LEN: usize = 2 << 20;
+
+/// Un codice a caso, scelto la prima volta e poi tenuto.
+fn identity(data: &Data, name: &str, len: usize) -> String {
+    let known: Option<String> = data.get(DEVICES, name).ok().flatten();
+    known.unwrap_or_else(|| {
+        let mut new = qq::guid() + &qq::guid();
+        new.truncate(len);
+        data.put(DEVICES, name, &new).ok();
+        new
+    })
+}
+
+impl China {
+    /// Fa una lettura e riprova se il servizio inciampa. Se non risponde più vale l'ultima copia buona.
+    fn steady(&self, what: &str, ask: impl Fn() -> Result<Value>) -> Result<Value> {
+        // Gli indirizzi dell'audio scadono, le ricerche sono troppe: non si copiano.
+        let copied = !["player/url", "UrlGetVkey", "/search", "Search", "SmartBox"].iter().any(|w| what.contains(w));
+        let key = format!("{:x}", md5::Md5::digest(what));
+        let mut wait = 400;
+        let error = loop {
+            match ask() {
+                Ok(reply) => {
+                    if copied && reply.to_string().len() < COPY_LEN {
+                        self.0.data.put(COPIES, &key, &reply).ok();
+                    }
+                    return Ok(reply);
+                }
+                Err(Error::Network | Error::Busy) if wait < 1500 => {
+                    std::thread::sleep(Duration::from_millis(wait));
+                    wait *= 3;
+                }
+                Err(error) => break error,
+            }
+        };
+        if !copied || error == Error::SignedOut {
+            return Err(error);
+        }
+        let copy: Option<(Value, i64)> = self.0.data.get_with_age(COPIES, &key).ok().flatten();
+        copy.filter(|c| c.1 < COPY_MS).map(|c| c.0).ok_or(error)
+    }
+}
+
 fn missing() -> Error {
     Error::Refused(tr("this page isn't there any more").into())
+}
+
+/// La pagina di un album, un artista o una playlist sul sito da cui viene.
+pub fn address(item: &Item) -> Option<String> {
+    let (service, id) = Service::of(item.id())?;
+    let chart = id.strip_prefix("top");
+    Some(match (service, item) {
+        (_, Item::Song(_)) => return elsewhere::song_page(item.id()),
+        (Service::NetEase, Item::Album(_)) => format!("https://music.163.com/album?id={id}"),
+        (Service::NetEase, Item::Artist(_)) => format!("https://music.163.com/artist?id={id}"),
+        (Service::NetEase, Item::Playlist(_)) => format!("https://music.163.com/playlist?id={id}"),
+        (Service::Qq, Item::Album(_)) => format!("https://y.qq.com/n/ryqq/albumDetail/{id}"),
+        (Service::Qq, Item::Artist(_)) => format!("https://y.qq.com/n/ryqq/singer/{id}"),
+        (Service::Qq, Item::Playlist(_)) => chart.map_or_else(|| format!("https://y.qq.com/n/ryqq/playlist/{id}"), |c| format!("https://y.qq.com/n/ryqq/toplist/{c}")),
+        _ => return None,
+    })
 }
 
 /// Un numero o un testo, com'è scritto; vuoto se manca o è zero.

@@ -90,8 +90,8 @@ fn address(place: &Place) -> Option<String> {
     const MUSIC: &str = "https://music.youtube.com";
     const SPOTIFY: &str = "https://open.spotify.com";
     Some(match place {
-        Place::Here(Found::Song(s) | Found::Episode(s)) if s.id.starts_with("local_") => return None,
-        Place::Here(Found::Song(s) | Found::Episode(s)) => format!("{MUSIC}/watch?v={}", s.id),
+        Place::Here(Found::Song(s) | Found::Episode(s)) => return kalulu_youtube::elsewhere::song_page(&s.id),
+        Place::Here(found) if kalulu_cina::Service::of(found.id()).is_some() => return kalulu_cina::address(found),
         Place::Here(Found::Album(a)) => match &a.playlist_id {
             Some(list) => format!("{MUSIC}/playlist?list={list}"),
             None => format!("{MUSIC}/browse/{}", a.id),
@@ -112,13 +112,17 @@ impl Engine {
     /// Un brano si può mandare con song.link, che porta anche agli altri servizi.
     fn shared(&self, place: &Place, address: String) -> String {
         match place {
-            Place::Here(Found::Song(s)) if self.saved.borrow().choices.song_link => kalulu_desktop::song_link(&s.id),
+            Place::Here(Found::Song(s)) if self.saved.borrow().choices.song_link && !kalulu_youtube::elsewhere::is_unknown(&s.id) => kalulu_desktop::song_link(&s.id),
             _ => address,
         }
     }
 
     pub(super) fn song_address(&self, id: &str) -> String {
-        if self.saved.borrow().choices.song_link { kalulu_desktop::song_link(id) } else { format!("https://music.youtube.com/watch?v={id}") }
+        if self.saved.borrow().choices.song_link && !kalulu_youtube::elsewhere::is_unknown(id) {
+            kalulu_desktop::song_link(id)
+        } else {
+            kalulu_youtube::elsewhere::song_page(id).unwrap_or_default()
+        }
     }
 
     // Avvisi

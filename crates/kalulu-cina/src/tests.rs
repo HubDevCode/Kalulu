@@ -175,10 +175,3 @@ fn quanti_se_ne_trovano() {
         println!("== {chart}: {} dal servizio, {} in tutto su {}", n.0, n.1, songs.len());
     }
 }
-
-#[test]
-#[ignore = "usa la rete"]
-fn prova_album() {
-    let (china, _folder) = real();
-    println!("{:?}", china.netease("/api/artist/albums/6452", json!({ "limit": 50, "offset": 0, "total": true })).map(|v| v.to_string().chars().take(300).collect::<String>()));
-}

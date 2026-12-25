@@ -4,7 +4,7 @@
 
 use crate::messages::{COOKIE, COPIED, FRAME, PLACE_AT, RETURN, RETURNED, SAME_WINDOW, proven, tell};
 use crate::page::{NO_WEBKIT, Pointer, function};
-use crate::sites::{GOOGLE, SPOTIFY, Site};
+use crate::sites::{Site, known};
 use libloading::Library;
 use serde_json::Value;
 use std::io::BufRead;
@@ -360,8 +360,7 @@ extern "C" fn on_order(order: Pointer) -> c_int {
 
 pub fn open(name: &str) -> ! {
     let site: &'static Site = match name {
-        "google" => &GOOGLE,
-        "spotify" => &SPOTIFY,
+        _ if let Some(site) = known(name) => site,
         // Una pagina da guardare e basta, per esempio dove si crea una password per le app.
         _ => match CString::new(name) {
             // Senza cifratura solo da questo computer, per le prove.

@@ -28,3 +28,27 @@ pub(crate) const SPOTIFY: Site = Site {
     home: c"https://open.spotify.com/",
     proof: &["sp_dc"],
 };
+pub(crate) const NETEASE: Site = Site {
+    #[cfg(not(target_os = "android"))]
+    start: c"https://music.163.com/",
+    #[cfg(not(target_os = "android"))]
+    home: c"https://music.163.com/",
+    #[cfg(target_os = "android")]
+    start: c"https://y.music.163.com/m/login",
+    #[cfg(target_os = "android")]
+    home: c"https://y.music.163.com/",
+    agent: None,
+    proof: &["MUSIC_U"],
+};
+pub(crate) const QQ: Site = Site {
+    start: c"https://y.qq.com/n/ryqq/profile",
+    agent: None,
+    home: c"https://y.qq.com/",
+    proof: &["qm_keyst", "qqmusic_key"],
+};
+
+/// I siti che si aprono per nome.
+pub(crate) fn known(name: &str) -> Option<&'static Site> {
+    static ALL: [(&str, Site); 4] = [("google", GOOGLE), ("spotify", SPOTIFY), ("netease", NETEASE), ("qqmusic", QQ)];
+    ALL.iter().find(|s| s.0 == name).map(|s| &s.1)
+}
