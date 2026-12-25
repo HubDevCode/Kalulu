@@ -170,7 +170,7 @@ impl Engine {
         ]);
 
         #[cfg(not(target_os = "android"))]
-        appearance.groups.push(self.corner_rows());
+        appearance.groups.insert(1, self.corner_rows());
 
         let style = page("player-style", "Stile lettore", "appearance", vec![
             group("Layout", vec![
