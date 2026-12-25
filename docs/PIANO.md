@@ -121,7 +121,7 @@ Manca:
 - [ ] Voce e base separate nel DJ: il modello è troppo pesante, l'interruttore non c'è
 - [ ] Riconoscere ciò che suonano le altre app: Android non lo permette così
 - [ ] Discord senza account (vuole il programma del computer), widget, Android Auto, aggiornamento da dentro l'app
-- [ ] Chiave definitiva di firma: per ora è una chiave di prova, tenuta fuori dal repository
+- [x] Chiave definitiva di firma, fuori dal repository: in `android/firma.txt` c'è solo la sua impronta, e `android/apk.sh` rifiuta le altre. Su GitHub sta nei segreti `FIRMA_KEYSTORE` e `FIRMA_PASSWORD`
 
 ## Windows
 

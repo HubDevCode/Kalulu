@@ -1,5 +1,6 @@
 #!/bin/bash
-# Costruisce l'APK, firmata con una chiave fatta qui, con i soli strumenti dell'SDK.
+# Costruisce l'APK con i soli strumenti dell'SDK. La firma con la chiave vera se ci sono KALULU_KEYSTORE (il file) e
+# KALULU_KEYSTORE_PASSWORD; altrimenti con una di prova fatta qui, che non va pubblicata.
 # Uso: android/apk.sh [arm64-v8a] [x86_64] [universale]   (senza niente: arm64-v8a, i telefoni veri)
 # Ogni nome è un'APK; «universale» le contiene tutte e due. Kalulu gira solo su queste.
 # SENZA_RUST=1 rifà solo l'involucro; PROVA=1 lascia entrare chi cerca i guasti (run-as).
@@ -53,8 +54,15 @@ javac -nowarn -Xlint:-options -source 11 -target 11 -classpath "$ANDROID_JAR" -d
   $(find android/java "$out/gen" -name '*.java')
 "$tools/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$out/files" $(find "$out/classes" -name '*.class')
 
-key=$root/android/prova.keystore
-[ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias kalulu \
+key=${KALULU_KEYSTORE:-}
+if [ -n "$key" ]; then
+  : "${KALULU_KEYSTORE_PASSWORD:?manca la password della chiave}"
+else
+  key=$root/android/prova.keystore
+  KALULU_KEYSTORE_PASSWORD=android
+fi
+export KALULU_KEYSTORE_PASSWORD
+[ -f "$key" ] || [ -n "${KALULU_KEYSTORE:-}" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias kalulu \
   -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Kalulu"
 (cd "$out/files" && zip -q "$out/base.apk" classes.dex)
 for pack in "${packs[@]}"; do
@@ -65,6 +73,10 @@ for pack in "${packs[@]}"; do
   (cd "$out" && zip -q -0 -r pack.apk "${inside[@]/#/lib/}")
   "$tools/zipalign" -f -P 16 4 "$out/pack.apk" "$out/aligned.apk"
   name=target/android/Kalulu-$version-android-$end.apk
-  "$tools/apksigner" sign --ks "$key" --ks-pass pass:android --v4-signing-enabled false --out "$name" "$out/aligned.apk"
+  "$tools/apksigner" sign --ks "$key" --ks-pass env:KALULU_KEYSTORE_PASSWORD --v4-signing-enabled false --out "$name" "$out/aligned.apk"
+  # Con la chiave vera l'impronta è sempre quella: un'altra non aggiornerebbe chi ha già l'app.
+  if [ -n "${KALULU_KEYSTORE:-}" ]; then
+    "$tools/apksigner" verify --print-certs "$name" | grep -q "SHA-256 digest: $(cat android/firma.txt)" || { rm "$name"; echo "firma sbagliata: $name" >&2; exit 1; }
+  fi
   ls -l "$name"
 done

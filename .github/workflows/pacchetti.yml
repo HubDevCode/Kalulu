@@ -1,0 +1,148 @@
+name: Pacchetti
+
+# Un'etichetta come v3.0.0 costruisce Kalulu per Linux, Windows e Android e prepara la versione su GitHub, in bozza:
+# si prova e poi si pubblica a mano. Sul ramo «prova-pacchetti», o a mano, costruisce soltanto.
+# Per Android servono due segreti: FIRMA_KEYSTORE (il file della chiave, in base64) e FIRMA_PASSWORD.
+on:
+  push:
+    tags: ["v*"]
+    branches: [prova-pacchetti]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pacchetti-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST: "1.99.1"
+  # Il giorno di Arch con cui si compila: stessa FFmpeg di linux/ffmpeg.sh, stesso wine e mingw. Si cambia insieme a loro.
+  ARCH: "2026/12/24"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  computer:
+    name: ${{ matrix.sistema }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container: archlinux:base-devel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sistema: linux
+            servono: ffmpeg libpipewire fontconfig
+          - sistema: windows
+            servono: mingw-w64-gcc wine zip 7zip
+    steps:
+      - name: Strumenti
+        run: |
+          echo 'Server=https://archive.archlinux.org/repos/${{ env.ARCH }}/$repo/os/$arch' > /etc/pacman.d/mirrorlist
+          pacman -Syyuu --noconfirm --needed git rustup clang meson ninja nasm python pkgconf cmake perl ${{ matrix.servono }}
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - name: Versione
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target/${{ matrix.sistema }}/ffmpeg
+            target/${{ matrix.sistema }}/scaricati
+          key: ${{ matrix.sistema }}-${{ hashFiles(format('{0}/*.sh', matrix.sistema)) }}
+      - name: Linux
+        if: matrix.sistema == 'linux'
+        run: |
+          cargo build --release --locked -p kalulu-app
+          linux/appimage.sh
+      - name: Windows
+        if: matrix.sistema == 'windows'
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          windows/pacchetto.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalulu-${{ matrix.sistema }}
+          if-no-files-found: error
+          path: |
+            target/linux/Kalulu-*.AppImage
+            target/windows/Kalulu-*.exe
+            target/windows/Kalulu-*.zip
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Il numero dell'APK è quello dei commit: servono tutti.
+          fetch-depth: 0
+      - name: Versione
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Strumenti
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" "platforms;android-34" "build-tools;36.0.0" > /dev/null
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --version 4.1.2 --locked
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target/android/ffmpeg
+            target/android/ffmpeg-*.tar.xz
+          key: android-${{ hashFiles('android/ffmpeg.sh') }}
+      - name: Android
+        env:
+          FIRMA_KEYSTORE: ${{ secrets.FIRMA_KEYSTORE }}
+          KALULU_KEYSTORE_PASSWORD: ${{ secrets.FIRMA_PASSWORD }}
+        run: |
+          export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358
+          [ -n "$FIRMA_KEYSTORE" ] || { echo "manca il segreto FIRMA_KEYSTORE"; exit 1; }
+          export KALULU_KEYSTORE=$RUNNER_TEMP/kalulu.keystore
+          trap 'rm -f "$KALULU_KEYSTORE"' EXIT
+          base64 -d <<< "$FIRMA_KEYSTORE" > "$KALULU_KEYSTORE"
+          unset FIRMA_KEYSTORE
+          android/apk.sh arm64-v8a x86_64 universale
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalulu-android
+          if-no-files-found: error
+          path: target/android/Kalulu-*.apk
+
+  bozza:
+    if: github.ref_type == 'tag'
+    needs: [computer, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kalulu-*
+          merge-multiple: true
+          path: tutto
+      - name: Versione in bozza
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir file
+          find tutto -type f -exec mv {} file/ \;
+          cd file
+          n=${GITHUB_REF_NAME#v}
+          for f in linux-x64.AppImage windows-x64.exe android-universal.apk android-arm64-v8a.apk android-x86_64.apk; do [ -f "Kalulu-$n-$f" ]; done
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Kalulu $n" --generate-notes -- *
