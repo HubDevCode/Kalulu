@@ -12,6 +12,9 @@ pub mod instance;
 pub mod links;
 pub mod matugen;
 pub mod shortcuts;
+#[cfg(not(target_os = "android"))]
+#[cfg_attr(windows, path = "windows/tray.rs")]
+pub mod tray;
 pub mod updates;
 
 pub use crashes::{Crashes, Report};

@@ -126,7 +126,8 @@ impl Engine {
         let density = DENSITIES.iter().position(|d| (d - c.density).abs() < 0.01).unwrap_or(5);
         let densities: Vec<String> = DENSITIES.iter().map(|d| format!("{:.0}%", d * 100.0)).collect();
         let densities: Vec<&str> = densities.iter().map(String::as_str).collect();
-        let appearance = page("appearance", "Aspetto", "", vec![
+        #[cfg_attr(target_os = "android", allow(unused_mut))]
+        let mut appearance = page("appearance", "Aspetto", "", vec![
             group("Tema", theme),
             group("Varie", vec![Row::toggle(
                 "long-titles",
@@ -155,16 +156,6 @@ impl Engine {
                 Row::choice("first-page", "Scheda iniziale predefinita", "Scegli la scheda da aprire all'avvio dell'app", &["Home", "Cerca", "Libreria"], c.first_page, |s, i| s.choices.first_page = i),
                 Row::toggle("bottom-bar", "Forza la barra di navigazione inferiore", "", c.bottom_bar, |s, on| s.choices.bottom_bar = on),
             ]),
-            group("Layout", vec![Row::switch(
-                "tray",
-                "Riduci a icona nella barra delle applicazioni",
-                "Chiudendo la finestra Kalulu resta nella barra delle applicazioni e la musica continua",
-                c.tray,
-                |e, on| {
-                    e.choose(|s| s.choices.tray = on);
-                    e.show_tray();
-                },
-            )]),
             group("Lettore", vec![
                 Row::link("player-style", "Stile lettore", "Lettore, copertina, sfondi, cursore, colore dei pulsanti"),
                 Row::link("artwork", "Copertina", "Canvas, copertine animate, fonti e qualità video"),
@@ -177,6 +168,9 @@ impl Engine {
                 Row::toggle("swipe-cover", "Scorri la copertina per cambiare brano", "", c.mini.swipe_cover, |s, on| s.choices.mini.swipe_cover = on),
             ]),
         ]);
+
+        #[cfg(not(target_os = "android"))]
+        appearance.groups.push(self.corner_rows());
 
         let style = page("player-style", "Stile lettore", "appearance", vec![
             group("Layout", vec![

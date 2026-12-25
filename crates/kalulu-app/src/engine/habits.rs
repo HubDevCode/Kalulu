@@ -68,9 +68,7 @@ impl Engine {
         let icon = image::imageops::thumbnail(&icon.into_rgba8(), 256, 256);
         let shown = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(icon.as_raw(), icon.width(), icon.height()));
         self.ui(|app| app.global::<Look>().set_badge(shown.clone()));
-        if let Some(tray) = &*self.tray.borrow() {
-            tray.set_badge(shown);
-        }
+        self.badge_tray(shown);
         self.habits.icon.replace(Some(name));
         std::thread::spawn(move || {
             if let Err(e) = kalulu_desktop::links::set_icon(&png).and_then(|()| kalulu_desktop::register()) {

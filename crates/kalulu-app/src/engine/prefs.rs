@@ -23,12 +23,12 @@ pub(super) enum Value {
 
 type Act = Box<dyn Fn(&Rc<Engine>, Value)>;
 
-struct Row {
+pub(super) struct Row {
     data: Setting,
     act: Act,
 }
 
-struct Group {
+pub(super) struct Group {
     title: &'static str,
     note: &'static str,
     rows: Vec<Row>,
@@ -84,14 +84,14 @@ impl Row {
         Self::switch(id, title, note, on, move |e, on| e.choose(|s| set(s, on)))
     }
 
-    fn switch(id: &str, title: &str, note: &str, on: bool, act: impl Fn(&Rc<Engine>, bool) + 'static) -> Self {
+    pub(super) fn switch(id: &str, title: &str, note: &str, on: bool, act: impl Fn(&Rc<Engine>, bool) + 'static) -> Self {
         let act = move |e: &Rc<Engine>, v| if let Value::On(on) = v { act(e, on) };
         let mut row = Self::new(SettingKind::Toggle, id, title, note, Box::new(act));
         row.data.on = on;
         row
     }
 
-    fn choice(id: &str, title: &str, note: &str, options: &[&str], chosen: i32, set: impl Fn(&mut Saved, i32) + 'static) -> Self {
+    pub(super) fn choice(id: &str, title: &str, note: &str, options: &[&str], chosen: i32, set: impl Fn(&mut Saved, i32) + 'static) -> Self {
         Self::pick(id, title, note, options, chosen, move |e, i| e.choose(|s| set(s, i as i32)))
     }
 
@@ -151,7 +151,7 @@ impl Row {
         self
     }
 
-    fn when(mut self, enabled: bool) -> Self {
+    pub(super) fn when(mut self, enabled: bool) -> Self {
         self.data.enabled = enabled;
         self
     }
@@ -179,7 +179,7 @@ impl Row {
 }
 
 /// Ciò che ha senso solo con una finestra, una tastiera o le cartelle di un computer.
-const DESKTOP_ROWS: [&str; 6] = ["matugen", "tray", "bottom-bar", "swapped", "visualizer", "shortcuts"];
+const DESKTOP_ROWS: [&str; 5] = ["matugen", "bottom-bar", "swapped", "visualizer", "shortcuts"];
 
 /// La stessa pagina per il telefono: senza le righe del computer, che non si nomina più.
 fn for_phone(page: &mut Page) {
@@ -196,7 +196,7 @@ fn for_phone(page: &mut Page) {
     page.groups.retain(|g| !g.rows.is_empty());
 }
 
-fn group(title: &'static str, rows: Vec<Row>) -> Group {
+pub(super) fn group(title: &'static str, rows: Vec<Row>) -> Group {
     Group { title, note: "", rows }
 }
 

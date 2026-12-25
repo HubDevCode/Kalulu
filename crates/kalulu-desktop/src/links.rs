@@ -4,6 +4,8 @@
 #[cfg_attr(not(windows), path = "links/register.rs")]
 mod register;
 
+#[cfg(not(any(windows, target_os = "android")))]
+pub(crate) use register::icon;
 pub use register::{register, set_icon};
 use url::Url;
 

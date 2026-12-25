@@ -167,6 +167,11 @@ pub(super) struct Choices {
     pub bottom_bar: bool,
     /// Chiusa la finestra, Kalulu resta accanto all'orologio.
     pub tray: bool,
+    /// L'icona di sistema. Manca a chi viene da quando c'era solo `tray`, che diceva tutte e due le cose.
+    #[serde(default)]
+    pub tray_icon: Option<bool>,
+    /// Gli è già stato detto dove va a finire.
+    pub tray_told: bool,
     pub cast_button: bool,
     pub square_play: bool,
     /// La copertina toccata si ingrandisce; si inclina anche nel player.
@@ -248,6 +253,12 @@ pub(super) struct Phone {
     pub awake: i32,
 }
 
+impl Choices {
+    pub fn has_tray(&self) -> bool {
+        self.tray_icon.unwrap_or(self.tray)
+    }
+}
+
 impl Default for Choices {
     fn default() -> Self {
         Self {
@@ -275,6 +286,8 @@ impl Default for Choices {
             first_page: 0,
             bottom_bar: false,
             tray: false,
+            tray_icon: Some(true),
+            tray_told: false,
             cast_button: true,
             square_play: false,
             cover_zoom: true,
@@ -938,6 +951,22 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_old_tray_choice_keeps_its_meaning() {
+        let read = |text: &str| -> (bool, bool) {
+            let c: Choices = serde_json::from_str(text).unwrap();
+            (c.has_tray(), c.tray)
+        };
+        assert_eq!(read(r#"{"tray":false}"#), (false, false));
+        assert_eq!(read(r#"{"tray":true}"#), (true, true));
+        assert_eq!(read(r#"{"tray":false,"tray_icon":true}"#), (true, false));
+        // Chi comincia adesso ha l'icona, e chiudendo la finestra chiude tutto.
+        let new = Choices::default();
+        assert!(new.has_tray() && !new.tray);
+        let text = serde_json::to_string(&new).unwrap();
+        assert_eq!(read(&text), (true, false));
+    }
 
     #[test]
     fn a_token_goes_out_and_comes_back() {

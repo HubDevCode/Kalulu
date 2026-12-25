@@ -53,6 +53,47 @@ core::cfg_select! {
     }
 }
 
+/// Kalulu: the icon at `size` pixels a side, averaging what falls into each pixel. The hosts shrink a big
+/// icon without smoothing, or with whatever they have at hand.
+#[cfg(all(feature = "system-tray", not(target_vendor = "apple"), not(target_os = "android")))]
+fn shrunk(
+    icon: &crate::graphics::SharedPixelBuffer<crate::graphics::Rgba8Pixel>,
+    size: u32,
+) -> crate::graphics::SharedPixelBuffer<crate::graphics::Rgba8Pixel> {
+    let (width, height) = (icon.width(), icon.height());
+    if width != height || width <= size || size == 0 {
+        return icon.clone();
+    }
+    let from = icon.as_slice();
+    let step = width as f32 / size as f32;
+    // The source pixels under a target one, and how much of each.
+    let under = |at: u32| {
+        let (start, end) = (at as f32 * step, (at + 1) as f32 * step);
+        (start as u32..(end.ceil() as u32).min(width))
+            .map(move |i| (i, (end.min(i as f32 + 1.) - start.max(i as f32)).max(0.)))
+    };
+    let mut to = crate::graphics::SharedPixelBuffer::new(size, size);
+    for (at, pixel) in to.make_mut_slice().iter_mut().enumerate() {
+        let (mut color, mut alpha, mut all) = ([0f32; 3], 0f32, 0f32);
+        for (y, high) in under(at as u32 / size) {
+            for (x, wide) in under(at as u32 % size) {
+                let p = from[(y * width + x) as usize];
+                let (part, solid) = (high * wide, high * wide * p.a as f32);
+                all += part;
+                alpha += solid;
+                for (sum, c) in color.iter_mut().zip([p.r, p.g, p.b]) {
+                    *sum += c as f32 * solid;
+                }
+            }
+        }
+        if alpha > 0. {
+            let [r, g, b] = color.map(|c| (c / alpha + 0.5) as u8);
+            *pixel = crate::graphics::Rgba8Pixel::new(r, g, b, (alpha / all + 0.5) as u8);
+        }
+    }
+    to
+}
+
 /// Parameters passed to the platform-specific tray backend when building a tray icon.
 pub struct Params<'a> {
     pub icon: &'a Image,

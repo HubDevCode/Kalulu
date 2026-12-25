@@ -29,7 +29,7 @@ enum Event {
 }
 
 struct KsniTray {
-    icon: ::ksni::Icon,
+    icon: std::vec::Vec<::ksni::Icon>,
     tooltip: std::string::String,
     title: std::string::String,
     menu: std::vec::Vec<MenuNode>,
@@ -39,7 +39,8 @@ struct KsniTray {
 impl ::ksni::Tray for KsniTray {
     fn id(&self) -> std::string::String {
         // This cannot be empty.
-        "slint-tray".into()
+        // Kalulu: the hosts remember by it where the icon goes, so it's not the same for every Slint app.
+        if self.title.is_empty() { "slint-tray".into() } else { self.title.to_lowercase() }
     }
 
     fn activate(&mut self, x: i32, y: i32) {
@@ -60,7 +61,7 @@ impl ::ksni::Tray for KsniTray {
     }
 
     fn icon_pixmap(&self) -> std::vec::Vec<::ksni::Icon> {
-        std::vec![self.icon.clone()]
+        self.icon.clone()
     }
 
     fn menu(&self) -> std::vec::Vec<::ksni::MenuItem<KsniTray>> {
@@ -121,7 +122,7 @@ pub struct PlatformTray {
     // the only way to bring it back is to spawn a new `KsniTray`. The state needed
     // to rebuild a fresh tray therefore lives on `PlatformTray`, not inside
     // `KsniTray` itself.
-    icon: core::cell::RefCell<::ksni::Icon>,
+    icon: core::cell::RefCell<std::vec::Vec<::ksni::Icon>>,
     tooltip: core::cell::RefCell<std::string::String>,
     title: core::cell::RefCell<std::string::String>,
     event_tx: async_channel::Sender<Event>,
@@ -136,7 +137,7 @@ impl PlatformTray {
         self_weak: crate::item_tree::ItemWeak,
         context: &crate::SlintContext,
     ) -> Result<Self, Error> {
-        let icon = image_to_argb_icon(params.icon)?;
+        let icon = image_to_argb_icons(params.icon)?;
 
         let (event_tx, event_rx) = async_channel::unbounded();
         let tooltip: std::string::String = params.tooltip.into();
@@ -175,7 +176,8 @@ impl PlatformTray {
         };
         // Blocks briefly on D-Bus name claim / service setup, then spawns the
         // service loop on its own background thread.
-        tray.disable_dbus_name(*IN_SANDBOX).spawn().map_err(|e| {
+        // Kalulu: without a watcher the service waits for one, the bar may start after the application.
+        tray.disable_dbus_name(*IN_SANDBOX).assume_sni_available(true).spawn().map_err(|e| {
             Error::PlatformError(crate::platform::PlatformError::Other(std::format!(
                 "Failed to spawn ksni tray: {e}"
             )))
@@ -228,7 +230,7 @@ impl PlatformTray {
         // If the conversion fails (image with no rgba8 buffer), keep the
         // previous icon. Mirrors the silent-failure behavior elsewhere on
         // this backend; the platform handle is best-effort.
-        let Ok(new_icon) = image_to_argb_icon(icon) else { return };
+        let Ok(new_icon) = image_to_argb_icons(icon) else { return };
         *self.icon.borrow_mut() = new_icon.clone();
         if let Some(handle) = self.handle.borrow().as_ref() {
             handle.update(move |tray: &mut KsniTray| {
@@ -266,15 +268,30 @@ impl Drop for PlatformTray {
     }
 }
 
-fn image_to_argb_icon(image: &Image) -> Result<::ksni::Icon, Error> {
-    let pixel_buffer = image.to_rgba8().ok_or(Error::Rgba8)?;
+/// Kalulu: one icon for each size the bars use at the various scales.
+fn image_to_argb_icons(image: &Image) -> Result<std::vec::Vec<::ksni::Icon>, Error> {
+    let whole = image.to_rgba8().ok_or(Error::Rgba8)?;
+    let square = whole.width() == whole.height();
+    let sizes = [16, 22, 24, 32, 44, 48, 64, 96, 128];
+    let mut all: std::vec::Vec<_> = sizes
+        .into_iter()
+        .filter(|size| square && *size < whole.width())
+        .map(|size| super::shrunk(&whole, size))
+        .collect();
+    if all.is_empty() {
+        all.push(whole);
+    }
+    Ok(all.iter().map(argb_icon).collect())
+}
+
+fn argb_icon(
+    pixel_buffer: &crate::graphics::SharedPixelBuffer<crate::graphics::Rgba8Pixel>,
+) -> ::ksni::Icon {
     let mut data = pixel_buffer.as_bytes().to_vec();
-    let width = pixel_buffer.width() as i32;
-    let height = pixel_buffer.height() as i32;
     for pixel in data.as_chunks_mut::<4>().0 {
         pixel.rotate_right(1) // rgba to argb
     }
-    Ok(::ksni::Icon { width, height, data })
+    ::ksni::Icon { width: pixel_buffer.width() as i32, height: pixel_buffer.height() as i32, data }
 }
 
 /// Whether the application runs in a Flatpak or Snap sandbox, where owning the D-Bus name

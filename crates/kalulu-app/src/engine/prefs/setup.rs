@@ -25,7 +25,7 @@ const STEPS: [Step; 12] = [
     step("lyrics", "I testi", "Come si accendono le parole mentre si cantano.", &["effect", "align", "ink", "size", "blur"]),
     step("mix", "Come passi da un brano all'altro?", "Il DJ Mixer sceglie il punto giusto e unisce i due brani a tempo.", &[]),
     step("sound", "Come vuoi ascoltare", "Qualità, volume e che cosa succede quando finisce la coda.", &["quality", "loudness", "skip-silence", "autoplay"]),
-    step("phone", "Le tue abitudini", "Che cosa si apre per primo e come si comporta Kalulu quando non lo guardi.", &["first-page", "density", "tray", "stop-on-close", "bluetooth", "like-first", "awake"]),
+    step("phone", "Le tue abitudini", "Che cosa si apre per primo e come si comporta Kalulu quando non lo guardi.", &["first-page", "density", "tray", "closing", "stop-on-close", "bluetooth", "like-first", "awake"]),
     step("accounts", "I tuoi account", "Sono facoltativi: la musica si ascolta anche senza accedere.", &[]),
     step("rabbit", "È tutto pronto", "Configurazione completata. Comincia ad ascoltare.", &[]),
 ];

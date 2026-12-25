@@ -352,6 +352,8 @@ impl Engine {
         log("mi piace", self.votes.set_liked(song, liked));
         if *self.playing.borrow() == song.id {
             self.ui(|app| app.global::<Player>().set_liked(liked));
+            #[cfg(not(target_os = "android"))]
+            self.tell_tray();
         }
         if liked && self.saved.borrow().download_likes {
             self.downloads.add(std::slice::from_ref(song));

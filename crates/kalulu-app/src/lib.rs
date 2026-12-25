@@ -115,6 +115,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(instance) = instance {
         instance.listen(engine::called);
     }
+    engine::dock();
     engine::called(link);
     // Senza scheda grafica non si può sapere quando si disegna: lì il ritmo resta quello dello schermo.
     let _ = app.window().set_rendering_notifier(|state, _| rest_between_frames(&state));

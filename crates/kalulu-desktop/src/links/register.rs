@@ -29,6 +29,12 @@ fn data() -> Option<std::path::PathBuf> {
     own.or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))
 }
 
+/// L'icona scelta, se è già stata messa da parte.
+#[cfg(not(target_os = "android"))]
+pub(crate) fn icon() -> Option<std::path::PathBuf> {
+    data().map(|d| d.join(ICON)).filter(|i| i.is_file())
+}
+
 /// Mette da parte l'icona scelta: la prossima [`register`] la dà al computer.
 pub fn set_icon(png: &[u8]) -> std::io::Result<()> {
     let Some(file) = data().map(|d| d.join(ICON)) else { return Ok(()) };

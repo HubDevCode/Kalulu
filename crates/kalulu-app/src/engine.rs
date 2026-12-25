@@ -4,6 +4,8 @@
 mod accounts;
 mod back;
 mod chosen;
+#[cfg(not(target_os = "android"))]
+mod corner;
 mod covered;
 mod desktop;
 mod devices;
@@ -304,12 +306,13 @@ pub struct Engine {
     /// La grandezza di tutto rispetto a quella dello schermo.
     density: Cell<f32>,
     fonts: RefCell<Vec<String>>,
-    tray: RefCell<Option<Tray>>,
     timers: RefCell<Vec<Timer>>,
     #[cfg(not(target_os = "android"))]
     _controls: Option<Controls>,
     #[cfg(not(target_os = "android"))]
     habits: habits::Habits,
+    #[cfg(not(target_os = "android"))]
+    corner: corner::Desk,
 }
 
 thread_local! {
@@ -440,13 +443,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     player.set_volume(saved.volume);
     let events = player.subscribe();
     #[cfg(not(target_os = "android"))]
-    let raise = app.as_weak();
-    #[cfg(not(target_os = "android"))]
     let controls = Controls::start(
         player.clone(),
-        move || {
-            raise.upgrade_in_event_loop(|app| app.window().set_minimized(false)).ok();
-        },
+        || on_screen(|e| e.bring_window()),
         || {
             slint::invoke_from_event_loop(|| slint::quit_event_loop().unwrap_or(())).ok();
         },
@@ -634,12 +633,13 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         space: Default::default(),
         density: Cell::new(1.0),
         fonts: RefCell::new(crate::fonts::load()),
-        tray: Default::default(),
         timers: Default::default(),
         #[cfg(not(target_os = "android"))]
         _controls: log("controlli del desktop", controls),
         #[cfg(not(target_os = "android"))]
         habits: Default::default(),
+        #[cfg(not(target_os = "android"))]
+        corner: Default::default(),
     });
     ENGINE.set(Some(engine.clone()));
     #[cfg(target_os = "android")]
@@ -664,7 +664,6 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.invite_recap();
     engine.tell_crash();
     engine.use_choices();
-    engine.show_tray();
     engine.start_clocks();
     connect(app);
     app.global::<Nav>().set_page([Page::Home, Page::Search, Page::Library][engine.saved.borrow().choices.first_page.clamp(0, 2) as usize]);
@@ -705,14 +704,21 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// L'icona di sistema e la chiusura, per chi ha una finestra vera.
+#[cfg(not(target_os = "android"))]
+pub fn dock() {
+    with(|e| e.dock());
+}
+
 /// Kalulu è stato riaperto, magari con un link.
 pub fn called(link: Option<String>) {
     on_screen(move |e| {
+        #[cfg(not(target_os = "android"))]
+        e.bring_window();
+        #[cfg(target_os = "android")]
         e.ui(|app| {
             log("finestra", app.show());
             app.window().set_minimized(false);
-            #[cfg(windows)]
-            kalulu_windows::window::raise();
         });
         if let Some(link) = link {
             match kalulu_desktop::Link::parse(&link) {
@@ -731,7 +737,8 @@ pub fn stop() {
         e.save_settings();
         e.player.stop();
         e.discords.link.close();
-        e.tray.take();
+        #[cfg(not(target_os = "android"))]
+        e.leave_tray();
     });
     ENGINE.set(None);
 }
@@ -969,53 +976,6 @@ impl Engine {
         }
     }
 
-    /// L'icona accanto all'orologio c'è solo se la si vuole. Finché c'è, chiudere la finestra non chiude Kalulu.
-    fn show_tray(&self) {
-        // Sul telefono ci sono i comandi nelle notifiche.
-        if cfg!(target_os = "android") || !self.saved.borrow().choices.tray {
-            self.tray.take();
-            return;
-        }
-        if self.tray.borrow().is_some() {
-            return;
-        }
-        let Some(tray) = log("icona di sistema", Tray::new()) else { return };
-        tray.on_toggle(|| with(|e| e.deck.toggle()));
-        tray.on_next(|| with(|e| e.skip(1)));
-        tray.on_previous(|| with(|e| e.skip(-1)));
-        tray.on_quit(|| drop(slint::quit_event_loop()));
-        tray.on_open(|| {
-            with(|e| {
-                e.ui(|app| {
-                    log("finestra", app.show());
-                    #[cfg(windows)]
-                    kalulu_windows::window::raise();
-                })
-            })
-        });
-        tray.on_touched(|| {
-            with(|e| {
-                e.ui(|app| {
-                    let shown = app.window().is_visible();
-                    log("finestra", if shown { app.hide() } else { app.show() });
-                });
-                e.watch_window();
-            })
-        });
-        log("icona di sistema", tray.show());
-        self.ui(|app| tray.set_badge(app.global::<Look>().get_badge()));
-        self.tray.replace(Some(tray));
-        self.tell_tray();
-    }
-
-    fn tell_tray(&self) {
-        if let Some(tray) = &*self.tray.borrow() {
-            let state = self.state.borrow();
-            tray.set_playing(state.playing);
-            tray.set_song(state.song.as_ref().map(|s| format!("{} · {}", s.title, s.artist_names())).unwrap_or_default().into());
-        }
-    }
-
     fn start_clocks(&self) {
         let every = |ms, job: fn(&Rc<Engine>)| {
             let timer = Timer::default();
@@ -1246,6 +1206,7 @@ impl Engine {
         if state.song.is_none() && old.song.is_some() && self.deck.remote().is_none() {
             self.save_session();
         }
+        #[cfg(not(target_os = "android"))]
         self.tell_tray();
         self.pace();
         self.show_position();

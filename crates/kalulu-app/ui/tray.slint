@@ -1,12 +1,17 @@
-// L'icona accanto all'orologio, quando si sceglie di tenere Kalulu aperto senza finestra.
+// L'icona di sistema, accanto all'orologio, coi comandi che servono senza aprire la finestra.
 export component Tray inherits SystemTrayIcon {
     in property <bool> playing;
+    /// Il brano, per il suggerimento e per la prima riga del menu.
     in property <string> song;
+    in property <string> song-label;
+    in-out property <bool> liked;
     in property <image> badge;
     callback toggle();
     callback next();
     callback previous();
+    callback like();
     callback open();
+    callback settings();
     callback quit();
     callback touched();
     clicked => { root.touched(); }
@@ -14,11 +19,15 @@ export component Tray inherits SystemTrayIcon {
     title: "Kalulu";
     tooltip: root.song == "" ? "Kalulu" : root.song;
     Menu {
-        MenuItem { title: "Apri Kalulu"; activated => { root.open(); } }
+        MenuItem { title: root.song-label == "" ? "Nessun brano in ascolto" : root.song-label; enabled: root.song != ""; activated => { root.open(); } }
         MenuSeparator { }
-        MenuItem { title: root.playing ? "Pausa" : "Riproduci"; activated => { root.toggle(); } }
-        MenuItem { title: "Precedente"; activated => { root.previous(); } }
-        MenuItem { title: "Successivo"; activated => { root.next(); } }
+        MenuItem { title: root.playing ? "Pausa" : "Riproduci"; enabled: root.song != ""; activated => { root.toggle(); } }
+        MenuItem { title: "Precedente"; enabled: root.song != ""; activated => { root.previous(); } }
+        MenuItem { title: "Successivo"; enabled: root.song != ""; activated => { root.next(); } }
+        MenuItem { title: "Mi piace"; checkable: true; checked <=> root.liked; enabled: root.song != ""; activated => { root.like(); } }
+        MenuSeparator { }
+        MenuItem { title: "Apri Kalulu"; activated => { root.open(); } }
+        MenuItem { title: "Impostazioni"; activated => { root.settings(); } }
         MenuSeparator { }
         MenuItem { title: "Esci"; activated => { root.quit(); } }
     }

@@ -29,14 +29,15 @@ use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_STATE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIS_HIDDEN,
     NOTIFY_ICON_MESSAGE, NOTIFY_ICON_STATE, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
+use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, ChangeWindowMessageFilterEx, CreateIconIndirect, CreatePopupMenu, CreateWindowExW,
     DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, GWLP_USERDATA, GetCursorPos,
     GetWindowLongPtrW, HICON, HMENU, ICONINFO, MF_CHECKED, MF_DISABLED, MF_GRAYED, MF_POPUP,
     MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSGFLT_ALLOW, PostMessageW, RegisterClassW,
-    RegisterWindowMessageW, SetForegroundWindow, SetWindowLongPtrW, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
+    RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, SetWindowLongPtrW, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
     TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
-    WM_CONTEXTMENU, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
+    WM_CONTEXTMENU, WM_DPICHANGED, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -57,6 +58,8 @@ const TRAY_UID: u32 = 1;
 struct Inner {
     hwnd: HWND,
     hicon: Cell<HICON>,
+    // Kalulu: kept to draw the icon again when the scale of the screen changes.
+    icon: RefCell<Image>,
     self_weak: ItemWeak,
     hmenu: Cell<Option<HMENU>>,
     tip: RefCell<HSTRING>,
@@ -85,6 +88,17 @@ impl Inner {
             ..Default::default()
         };
         unsafe { Shell_NotifyIconW(message, &data) }.as_bool()
+    }
+
+    // Kalulu: draws the icon again for the scale the screen has now.
+    fn refresh_icon(&self) {
+        // Build the new HICON before touching anything else; if conversion
+        // fails, leave the previous icon in place rather than blanking it.
+        let Ok(new_hicon) = create_hicon(&self.icon.borrow(), self.hwnd) else { return };
+        let old = self.hicon.replace(new_hicon);
+        self.notify(NIM_MODIFY);
+        // The shell keeps its own copy of the icon.
+        let _ = unsafe { DestroyIcon(old) };
     }
 
     fn activate(&self, entry_index: usize) {
@@ -127,10 +141,6 @@ impl PlatformTray {
             Error::PlatformError(crate::platform::PlatformError::Other(e.message()))
         })?;
 
-        let hicon_guard = scopeguard::guard(create_hicon(params.icon)?, |h| unsafe {
-            let _ = DestroyIcon(h);
-        });
-
         // A top-level window that is never shown: its only job is to receive
         // `Shell_NotifyIcon` callbacks (`WM_TRAYICON`) and the `TaskbarCreated`
         // broadcast. It can't be message-only (`HWND_MESSAGE`), because those
@@ -153,10 +163,16 @@ impl PlatformTray {
         }
         .map_err(|e| Error::PlatformError(crate::platform::PlatformError::Other(e.message())))?;
 
+        // The size of the icon depends on the screen the window is on.
+        let hicon = create_hicon(params.icon, hwnd).inspect_err(|_| unsafe {
+            let _ = DestroyWindow(hwnd);
+        })?;
+
         let tray = Self {
             inner: std::boxed::Box::new(Inner {
                 hwnd,
-                hicon: Cell::new(scopeguard::ScopeGuard::into_inner(hicon_guard)),
+                hicon: Cell::new(hicon),
+                icon: RefCell::new(params.icon.clone()),
                 self_weak,
                 hmenu: Cell::new(None),
                 tip: RefCell::new(HSTRING::from(params.tooltip)),
@@ -210,13 +226,8 @@ impl PlatformTray {
     }
 
     pub fn set_icon(&self, icon: &Image) {
-        // Build the new HICON before touching anything else; if conversion
-        // fails, leave the previous icon in place rather than blanking it.
-        let Ok(new_hicon) = create_hicon(icon) else { return };
-        let old = self.inner.hicon.replace(new_hicon);
-        self.inner.notify(NIM_MODIFY);
-        // The shell keeps its own copy of the icon.
-        let _ = unsafe { DestroyIcon(old) };
+        *self.inner.icon.borrow_mut() = icon.clone();
+        self.inner.refresh_icon();
     }
 
     pub fn set_tooltip(&self, tooltip: &str) {
@@ -288,6 +299,15 @@ unsafe extern "system" fn wnd_proc(
             if !inner.notify(NIM_ADD) {
                 inner.notify(NIM_MODIFY);
             }
+            inner.refresh_icon();
+        }
+        return LRESULT(0);
+    }
+
+    if msg == WM_DPICHANGED {
+        let inner_ptr = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *const Inner;
+        if !inner_ptr.is_null() {
+            unsafe { &*inner_ptr }.refresh_icon();
         }
         return LRESULT(0);
     }
@@ -367,8 +387,10 @@ fn taskbar_created_message() -> u32 {
 }
 
 // Slint `Image` -> `HICON` via a top-down 32bpp BGRA DIB.
-fn create_hicon(icon: &Image) -> Result<HICON, Error> {
-    let pixel_buffer = icon.to_rgba8().ok_or(Error::Rgba8)?;
+// Kalulu: at the size the taskbar shows it, since Windows shrinks a big one badly.
+fn create_hicon(icon: &Image, hwnd: HWND) -> Result<HICON, Error> {
+    let size = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(hwnd).max(96)) };
+    let pixel_buffer = super::shrunk(&icon.to_rgba8().ok_or(Error::Rgba8)?, size.max(16) as u32);
     let width = pixel_buffer.width() as i32;
     let height = pixel_buffer.height() as i32;
     let rgba = pixel_buffer.as_bytes();
