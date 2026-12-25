@@ -131,16 +131,6 @@ fn trace(commands: &str, place: impl Fn(f32, f32) -> (f32, f32)) -> Option<Path>
     path.finish()
 }
 
-/// Una sagoma come tracciato SVG, per le immagini.
-fn outline_svg(outline: &Outline, x: f32, y: f32, r: f32) -> String {
-    let mut path = String::new();
-    for i in 0..crate::shapes::RAYS {
-        let (px, py) = outline.point(i);
-        let _ = write!(path, "{} {:.1} {:.1} ", if i == 0 { 'M' } else { 'L' }, x + px * r, y + py * r);
-    }
-    path + "Z"
-}
-
 impl Painter {
     pub fn new(tale: Arc<Tale>, letters: Lettering, rabbit: Rabbit) -> Self {
         Self { tale, letters, rabbit, covers: HashMap::new(), labels: RefCell::default(), made: RefCell::default(), small: Vec::new(), snapshot: None }
@@ -199,7 +189,7 @@ impl Painter {
             return ready.clone();
         }
         self.made("vuota", c.container, || {
-            let shape = outline_svg(&Outline::of(Shape::Cookie9, 0.0), 50.0, 50.0, 38.0);
+            let shape = Outline::of(Shape::Cookie9, 0.0).svg(50.0, 50.0, 38.0);
             let svg = format!(
                 r##"<rect width="100" height="100" fill="{}"/><path d="{shape}" fill="{}" fill-opacity="0.35"/><path d="M44 64 V36 L62 32 V58" fill="none" stroke="{1}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="39" cy="64" r="5.4" fill="{1}"/><circle cx="57" cy="58" r="5.4" fill="{1}"/>"##,
                 hex(c.container),
@@ -1135,8 +1125,8 @@ impl Painter {
                 Kind::Weekend => Shape::Flower,
                 Kind::Records => Shape::Cookie12,
             };
-            let _ = write!(svg, r#"<path d="{}" fill="{}" fill-opacity="0.35"/>"#, outline_svg(&Outline::of(shape, 0.0), 150.0, 182.0, 142.0), hex(c.glow));
-            let _ = write!(svg, r#"<path d="{}" fill="{}"/>"#, outline_svg(&Outline::of(shape, 0.0), 150.0, 182.0, 122.0), hex(d.top));
+            let _ = write!(svg, r#"<path d="{}" fill="{}" fill-opacity="0.35"/>"#, Outline::of(shape, 0.0).svg(150.0, 182.0, 142.0), hex(c.glow));
+            let _ = write!(svg, r#"<path d="{}" fill="{}"/>"#, Outline::of(shape, 0.0).svg(150.0, 182.0, 122.0), hex(d.top));
             // Il coniglio, e ciò che lo distingue.
             let ink = hex(d.ink);
             let place = "translate(150 184) scale(0.36) translate(-330 -322)";
@@ -1167,7 +1157,7 @@ impl Painter {
             for i in 0..24 {
                 let outline = Outline::of(PARADE[i % PARADE.len()], 0.0);
                 let (x, y) = (37.0 + (i % 4) as f32 * 75.0, 42.0 + (i / 4) as f32 * 70.0);
-                let _ = write!(svg, r#"<path d="{}" fill="{}" fill-opacity="0.13"/>"#, outline_svg(&outline, x, y, 25.0), hex(c.glow2));
+                let _ = write!(svg, r#"<path d="{}" fill="{}" fill-opacity="0.13"/>"#, outline.svg(x, y, 25.0), hex(c.glow2));
             }
             self.letters.text(&mut svg, "I tuoi numeri", (28.0, 58.0), 25.0, 900, c.ink, 1.0, 0);
             for (i, (name, value)) in persona.map(|p| p.traits).unwrap_or_default().into_iter().enumerate() {
@@ -1233,7 +1223,7 @@ fn charm(kind: Kind, strong: &str, other: &str, paper: &str, light: &str) -> Str
         }
         format!(r#"<path d="{path}Z" fill="{light}"/>"#)
     };
-    let heart = |x: f32, y: f32, r: f32, color: &str| format!(r#"<path d="{}" fill="{color}"/>"#, outline_svg(&Outline::of(Shape::Heart, 0.0), x, y, r));
+    let heart = |x: f32, y: f32, r: f32, color: &str| format!(r#"<path d="{}" fill="{color}"/>"#, Outline::of(Shape::Heart, 0.0).svg(x, y, r));
     // Tutto attorno a zero, in un cerchio di 36.
     let sign = match kind {
         Kind::Moon => format!(r#"<path d="M4 -24 A24 24 0 1 0 24 6 A20 20 0 0 1 4 -24 Z" fill="{strong}"/>"#),

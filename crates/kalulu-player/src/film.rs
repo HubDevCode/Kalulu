@@ -193,6 +193,12 @@ impl Film {
             if self.scaler.is_null() {
                 return Err(Error::Decode("formato del filmato sconosciuto".into()));
             }
+            // I filmati di oggi usano i colori dell'alta definizione: senza dirlo tirerebbero al verde.
+            if frame.colorspace == ff::SWS_CS_ITU709 as ff::AVColorSpace {
+                let colors = ff::sws_getCoefficients(ff::SWS_CS_ITU709 as c_int);
+                let full = c_int::from(frame.color_range == 2);
+                ff::sws_setColorspaceDetails(self.scaler, colors, full, colors, 1, 0, 1 << 16, 1 << 16);
+            }
             let mut pixels = vec![0u8; (width * height * 3) as usize];
             let (target, row) = ([pixels.as_mut_ptr()], [width as c_int * 3]);
             check(ff::sws_scale(

@@ -1,0 +1,19 @@
+[package]
+name = "kalulu-share"
+description = "Le immagini e i video da condividere: gli stili, la firma e come si scrivono"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+kalulu-player = { path = "../kalulu-player" }
+kalulu-wrapped = { path = "../kalulu-wrapped" }
+qrcode = { version = "0.15", default-features = false }
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "raster-images"] }
+rustfft = "6"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

@@ -3201,6 +3201,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-share"
+version = "3.0.0"
+dependencies = [
+ "image",
+ "kalulu-player",
+ "kalulu-wrapped",
+ "qrcode",
+ "resvg",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "kalulu-spotify"
 version = "3.0.0"
 dependencies = [
