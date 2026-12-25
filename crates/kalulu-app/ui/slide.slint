@@ -1,12 +1,12 @@
 // Il cambio di brano: trascinando si vede arrivare l'altra copertina, e lo stesso quando cambia da solo.
-import { Clock, Theme, Song, Look, CoverStyle, Wave } from "theme.slint";
+import { Theme, Song, Look, CoverStyle } from "theme.slint";
 import { Player } from "state.slint";
-import { Art, Cover, Icon, Label, Muted } from "widgets.slint";
-import { Marquee } from "touches.slint";
+import { Art, Cover, Icon } from "widgets.slint";
 import { LoadingShape } from "shapes.slint";
 import { Puller } from "pull.slint";
 import { Tilt, TiltCard } from "tilt.slint";
 import { Cinema } from "cinema.slint";
+import { Mini } from "mini.slint";
 
 // Tiene i conti: `shift` è di quanto è spostato il brano di adesso, `other` quello che gli sta accanto.
 component Slide inherits Rectangle {
@@ -74,15 +74,15 @@ component Slide inherits Rectangle {
     }
     swipe := Puller {
         width: 100%; height: 100%;
-        handle-swipe-left: true;
-        handle-swipe-right: true;
+        handle-swipe-left: Mini.swipe-cover;
+        handle-swipe-right: Mini.swipe-cover;
         handle-swipe-down: root.handle-down;
         handle-swipe-up: root.handle-up;
         dragged => { if self.axis == 2 { root.pulled(self.by-y); } }
         let-go => {
             if self.axis == 1 {
                 root.held = clamp(self.by-x, -root.width, root.width);
-                if (abs(root.held / 1px) > min(80, root.width / 1px * 0.22) || (abs(self.speed) > self.fling && self.speed * (root.held / 1px) > 0)) && (root.held < 0px ? Player.after.title : Player.before.title) != "" {
+                if (abs(root.held / 1px) > min(80, root.width / 1px * 0.22) * Mini.reach || (abs(self.speed) > self.fling && self.speed * (root.held / 1px) > 0)) && (root.held < 0px ? Player.after.title : Player.before.title) != "" {
                     Player.change(root.held < 0px ? 1 : -1);
                     give-up.running = true;
                 } else {
@@ -286,45 +286,4 @@ export component CoverSlide inherits Slide {
             grow := TouchArea { clicked => { Cinema.start(); } }
         }
     }
-}
-
-export component MiniFace inherits Rectangle {
-    in property <Song> song;
-    in property <bool> live;
-    property <angle> turn: root.live ? mod(Clock.slow * 0.024, 360) * 1deg : 0deg;
-    property <float> time: root.live ? Clock.ms : 0;
-    HorizontalLayout {
-        padding-left: 10px;
-        spacing: 12px;
-        VerticalLayout { alignment: center; Rectangle {
-            // Con le misure scritte, la copertina che gira non fa rifare i conti al resto.
-            width: 48px; height: 48px;
-            // La copertina a biscotto gira piano, l'immagine resta dritta.
-            Image { width: 36px; height: 36px; source: song.cover.width > 0 ? Wave.spinning(song.cover, root.turn / 1deg) : song.cover; }
-            if song.cover.width == 0: Rectangle { width: 36px; height: 36px; border-radius: 18px; background: @linear-gradient(145deg, song.tint 0%, song.shade 100%); }
-            if root.live && Player.waiting: Rectangle { width: 38px; height: 38px; border-radius: 19px; background: #00000073; LoadingShape { width: 26px; tint: white; } }
-            Rectangle { width: 45px; height: 45px; border-radius: 22.5px; border-width: 3px; border-color: Theme.on-primary-container.with-alpha(22%); }
-            if root.live: Path {
-                width: 48px; height: 48px;
-                viewbox-width: 36; viewbox-height: 36;
-                commands: Wave.ring(Player.progress, root.time);
-                stroke: Theme.on-primary-container;
-                stroke-width: 3px;
-                stroke-line-cap: round;
-            }
-        } }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 1px;
-            if root.live: Marquee { text: song.title; size: 15px; weight: 600; ink: Theme.on-primary-container; }
-            if !root.live: Label { text: song.title; font-size: 15px; font-weight: 600; color: Theme.on-primary-container; }
-            Muted { text: root.live && Player.note != "" ? Player.note : song.artist; color: Theme.on-primary-container.with-alpha(70%); }
-        }
-    }
-}
-
-export component MiniSlide inherits Slide {
-    if root.has-other: MiniFace { x: root.shift + root.side * root.width; width: root.width; height: root.height; song: root.other; }
-    MiniFace { x: root.shift; width: root.width; height: root.height; song: root.song; live: true; }
 }

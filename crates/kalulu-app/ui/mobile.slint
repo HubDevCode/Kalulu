@@ -11,7 +11,8 @@ import { Accounts } from "accounts.slint";
 import { SidePane } from "side.slint";
 import { NavSections, NavFoot } from "nav.slint";
 import { Prefs } from "prefs.slint";
-import { SmallCover, CoverSlide, MiniSlide, MiniFace, ModeSwitch, CanvasBack } from "slide.slint";
+import { SmallCover, CoverSlide, ModeSwitch, CanvasBack } from "slide.slint";
+import { Mini, MiniBody } from "mini.slint";
 import { Puller, Rise } from "pull.slint";
 import { LoadingShape } from "shapes.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Panel, Art, Transport, Timeline } from "widgets.slint";
@@ -40,39 +41,12 @@ component NavBarItem inherits Rectangle {
     tap := TouchArea { clicked => { root.clicked(); } }
 }
 
-// Un tasto tondo del mini player.
-component MiniButton inherits Rectangle {
-    in property <image> icon;
-    in property <string> label;
-    in property <bool> strong;
-    in property <color> tint: root.strong ? Theme.on-primary : Theme.primary;
-    in property <bool> waiting;
-    callback clicked;
-    width: 42px; height: 42px;
-    border-radius: tap.pressed ? 14px : 21px;
-    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
-    background: root.strong ? Theme.primary : Theme.on-primary;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
-    if root.waiting: LoadingShape { width: 30px; tint: root.tint; }
-    if !root.waiting: Icon { source: root.icon; tint: root.tint; }
-    tap := TouchArea { clicked => { root.clicked(); } }
-}
-
-component MiniKeys inherits HorizontalLayout {
-    padding-right: 12px;
-    spacing: 8px;
-    VerticalLayout { alignment: center; MiniButton { label: "Mi piace"; tint: Player.liked ? #e5484d : Theme.primary; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } }
-    VerticalLayout { alignment: center; MiniButton { label: Player.playing ? "Pausa" : "Riproduci"; strong: true; waiting: Player.waiting; icon: Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg"); clicked => { Player.toggle(); } } }
-}
-
 // Le misure di Meld: la pastiglia sta sospesa sopra alla pagina, la barra è in fondo.
 export global Bars {
-    out property <length> mini: 66px;
-    out property <length> gap: 6px;
+    out property <length> mini: Mini.height;
+    out property <length> gap: Mini.gap;
     out property <length> nav: 64px;
-    out property <length> side: 12px;
+    out property <length> side: Mini.side;
     // C'è qualcosa da far suonare: altrimenti la pastiglia non serve.
     out property <bool> on: Player.songs.length > 0;
     out property <length> all: root.nav + (root.on ? root.mini + root.gap : 0px) + Look.bottom;
@@ -104,43 +78,57 @@ export component MobileBars inherits Rectangle {
     }
     // Se la musica non si può fermare, per esempio ospiti in una stanza, torna su.
     back := Timer { interval: 900ms; running: false; triggered => { self.running = false; root.gone = false; } }
+    // Di lato segue il dito intera e, lasciata, torna al suo posto.
+    property <length> aside: grip.axis == 1 ? clamp(grip.by-x, Mini.can-next ? -root.width : 0px, Mini.has-previous ? root.width : 0px) : 0px;
+    animate aside { duration: grip.axis == 1 ? 0ms : 420ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     // Chiudendosi va sotto alla barra, che è disegnata dopo.
-    if Bars.on: Rectangle {
+    grip := Puller {
+        visible: Bars.on;
         x: Bars.side + Look.left; y: root.down;
         width: root.width - Bars.side * 2 - Look.left - Look.right;
-        height: Bars.mini;
-        border-radius: self.height / 2;
-        background: Theme.primary-container;
-        TouchArea { }
-        HorizontalLayout {
-            // Il testo e la copertina scorrono sotto al bordo tondo.
-            Rectangle {
-                border-top-left-radius: Bars.mini / 2; border-bottom-left-radius: Bars.mini / 2;
-                clip: true;
-                MiniSlide {
-                    width: 100%; height: 100%;
-                    handle-up: true;
-                    handle-down: true;
-                    // Il player sale attaccato al dito e, lasciato, finisce da solo.
-                    pulled(by) => {
-                        root.sink = clamp(by, 0px, Bars.all);
-                        root.sinking = by > 0px;
-                        Rise.at = clamp(-by / root.way, 0.001, 0.999);
-                        Rise.pulling = by < 0px;
-                    }
-                    let-go(by, speed) => {
-                        if by > 0px && speed > -0.25 && (speed > 0.25 || by > Bars.all / 2) {
-                            root.gone = true;
-                            closed.running = true;
-                        }
-                        root.sinking = false;
-                        Nav.expanded = by < 0px && (speed < -0.3 || (speed < 0.3 && -by > root.way * 40%));
-                        Rise.pulling = false;
-                    }
-                    tapped => { Nav.expanded = true; }
-                }
+        height: Bars.on ? Bars.mini : 0px;
+        handle-swipe-left: Mini.can-next;
+        handle-swipe-right: Mini.has-previous;
+        handle-swipe-up: true;
+        handle-swipe-down: true;
+        // Il player sale attaccato al dito e, lasciato, finisce da solo.
+        dragged => {
+            if self.axis == 2 {
+                root.sink = clamp(self.by-y, 0px, Bars.all);
+                root.sinking = self.by-y > 0px;
+                Rise.at = clamp(-self.by-y / root.way, 0.001, 0.999);
+                Rise.pulling = self.by-y < 0px;
             }
-            MiniKeys { }
+        }
+        let-go => {
+            if self.axis == 1 {
+                // Come in Meld conta quanta strada si è fatta, secondo la sensibilità scelta.
+                if abs(root.aside / 1px) > 100 * Mini.reach {
+                    Nav.buzz();
+                    Player.change(root.aside < 0px ? 1 : -1);
+                }
+            } else {
+                if self.by-y > 0px && self.speed > -0.25 && (self.speed > 0.25 || self.by-y > Bars.all / 2) {
+                    root.gone = true;
+                    closed.running = true;
+                }
+                root.sinking = false;
+                Nav.expanded = self.by-y < 0px && (self.speed < -0.3 || (self.speed < 0.3 && -self.by-y > root.way * 40%));
+                Rise.pulling = false;
+            }
+        }
+        if Bars.on: Rectangle {
+            property <length> less: press.pressed && !Mini.expressive ? 1% * self.width : 0px;
+            press := TouchArea {
+                accessible-role: button;
+                accessible-label: "Apri il player";
+                accessible-action-default => { Nav.expanded = true; }
+                clicked => { Nav.expanded = true; }
+            }
+            MiniBody {
+                x: root.aside + parent.less;
+                width: parent.width - parent.less * 2;
+            }
         }
     }
     Rectangle {
@@ -299,9 +287,9 @@ export component MobilePlayer inherits Rectangle {
         y: root.way * root.left;
         width: root.width - (Bars.side * 2 + Look.left + Look.right) * root.left;
         height: Bars.mini + (root.height - Bars.mini) * root.shown;
-        border-radius: Bars.mini / 2 * root.left;
+        border-radius: Mini.round * root.left;
         clip: true;
-        background: Theme.primary-container;
+        background: Mini.fill;
         visible: root.shown > 0;
         whole := Rectangle {
         // Il player resta grande com'è: è la pastiglia che si apre e lo scopre.
@@ -421,14 +409,11 @@ export component MobilePlayer inherits Rectangle {
         }
         // Nel primo tratto il mini player svanisce e sotto compare quello grande.
         if root.shown < 0.4: Rectangle {
-            background: Theme.primary-container.with-alpha(1 - clamp((root.shown - 0.15) * 4, 0, 1));
-            HorizontalLayout {
+            background: Mini.fill.with-alpha(1 - clamp((root.shown - 0.15) * 4, 0, 1));
+            if root.shown < 0.25: MiniBody {
                 x: 0; y: 0;
                 width: page.width; height: Bars.mini;
-                visible: root.shown < 0.25;
                 opacity: clamp(1 - root.shown * 4, 0, 1);
-                MiniFace { horizontal-stretch: 1; song: Player.song; live: true; }
-                MiniKeys { }
             }
         }
     }

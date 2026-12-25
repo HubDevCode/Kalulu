@@ -1,6 +1,7 @@
 //! Aspetto: tema, font, disposizione, lettore e copertina.
 
 use super::*;
+use crate::engine::mini::Mini;
 use kalulu_visuals::{Settings as Films, Size, Source};
 
 const DENSITIES: [f32; 10] = [2.0, 1.75, 1.5, 1.25, 1.15, 1.0, 0.85, 0.75, 0.65, 0.55];
@@ -52,6 +53,44 @@ pub(super) fn shift<T>(all: &mut [T], at: usize, by: i32) {
     if let Some(to) = at.checked_add_signed(by as isize).filter(|to| *to < all.len()) {
         all.swap(at, to);
     }
+}
+
+/// La pagina «Mini lettore» di Meld: ogni tipo ha le sue voci.
+fn mini_page(m: &Mini) -> Page {
+    const SHOW: &str = "Mostra questo controllo nel mini lettore";
+    fn key(id: &str, title: &str, on: bool, at: fn(&mut Mini) -> &mut bool) -> Row {
+        Row::toggle(id, title, SHOW, on, move |s, on| *at(&mut s.choices.mini) = on)
+    }
+    let mut style = vec![Row::choice("mini-kind", "Tipo di mini lettore", "Cambia la disposizione delle copertine e dei controlli di riproduzione", &["Espressivo", "Moderno", "Vintage"], m.kind, |s, i| s.choices.mini.kind = i)];
+    if m.kind != 0 {
+        style.push(Row::choice("mini-back", "Sfondo", "", &["A tema", "Copertina sfocata", "Gradiente", "Nero tinta unita"], m.back, |s, i| s.choices.mini.back = i));
+    }
+    let mut groups = vec![group("Stile", style)];
+    if m.kind == 0 {
+        let mut rows = vec![Row::toggle("mini-cookie", "Copertina a forma di biscotto", "", m.cookie, |s, on| s.choices.mini.cookie = on)];
+        if m.cookie {
+            rows.push(Row::toggle("mini-spin", "Ruota la forma a biscotto quando è in riproduzione", "", m.spin, |s, on| s.choices.mini.spin = on));
+        }
+        rows.extend([
+            Row::toggle("mini-ring", "Cerchio di avanzamento sulla copertina", "Mostra l'avanzamento della riproduzione intorno alla copertina nel mini lettore", m.ring, |s, on| s.choices.mini.ring = on),
+            Row::toggle("mini-tap", "Tocca la copertina per riprodurre o mettere in pausa", "", m.tap_cover, |s, on| s.choices.mini.tap_cover = on),
+            key("mini-key-previous", "Indietro", m.key_previous, |m| &mut m.key_previous),
+            key("mini-key-play", "Pulsante Riproduci/Pausa", m.key_play, |m| &mut m.key_play),
+            key("mini-key-next", "Avanti", m.key_next, |m| &mut m.key_next),
+            key("mini-key-add", "Aggiungi alla playlist", m.key_add, |m| &mut m.key_add),
+            key("mini-key-follow", "Iscriviti", m.key_follow, |m| &mut m.key_follow),
+            key("mini-key-like", "Mi piace", m.key_like, |m| &mut m.key_like),
+        ]);
+        groups.push(group("Controlli", rows));
+    }
+    if m.kind == 1 {
+        groups.push(group("Controlli", vec![
+            key("mini-add", "Aggiungi alla playlist", m.add, |m| &mut m.add),
+            key("mini-like", "Mi piace", m.like, |m| &mut m.like),
+            key("mini-follow", "Iscriviti", m.follow, |m| &mut m.follow),
+        ]));
+    }
+    page("mini-player", "Mini lettore", "appearance", groups)
 }
 
 impl Engine {
@@ -139,6 +178,13 @@ impl Engine {
             group("Lettore", vec![
                 Row::link("player-style", "Stile lettore", "Lettore, copertina, sfondi, cursore, colore dei pulsanti"),
                 Row::link("artwork", "Copertina", "Canvas, copertine animate, fonti e qualità video"),
+                Row::link("mini-player", "Mini lettore", "Disposizione, copertine e pulsanti di riproduzione"),
+                Row::toggle("mini-videos", "Riproduci video nel mini lettore", if saved.motion.videos { "Mostra i video musicali quando il mini lettore è ridotto" } else { "Attiva prima Riproduci video musicali nelle impostazioni della copertina" }, c.mini.videos, |s, on| s.choices.mini.videos = on)
+                    .when(saved.motion.videos),
+            ]),
+            group("Gesti sui brani", vec![
+                Row::slider("swipe", "Sensibilità di scorrimento", "Regola la facilità con cui uno scorrimento cambia brano", c.mini.swipe, 73.0, (0.0, 100.0, 1.0), format!("{:.0}%", c.mini.swipe), |s, v| s.choices.mini.swipe = v),
+                Row::toggle("swipe-cover", "Scorri la copertina per cambiare brano", "", c.mini.swipe_cover, |s, on| s.choices.mini.swipe_cover = on),
             ]),
         ]);
 
@@ -273,7 +319,7 @@ impl Engine {
             noted("Icone in alto sul telefono", "Stanno a destra del logo, nella Home.", icons.collect()),
             noted("Menu laterale", "Impostazioni e Servizi collegati si aprono sempre anche toccando il profilo in cima al menu.", menu.collect()),
         ]);
-        vec![appearance, style, artwork, covers, spots, fonts_page]
+        vec![appearance, style, mini_page(&c.mini), artwork, covers, spots, fonts_page]
     }
 
     pub(crate) fn film(self: &Rc<Self>, change: impl FnOnce(&mut Films)) {

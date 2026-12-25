@@ -165,6 +165,7 @@ impl Engine {
         self.ui(|app| {
             let ui = app.global::<Together>();
             ui.set_phase(phase(state));
+            app.global::<crate::Mini>().set_guest(state.room.is_some() && state.role != Role::Host);
             ui.set_lost(state.connection == Connection::Failed);
             ui.set_name(state.options.name.as_str().into());
             ui.set_letter(letter(&state.options.name));

@@ -1,0 +1,298 @@
+// Il mini player di Meld: Espressivo, Moderno e Vintage, con i loro sfondi, i tasti a scelta e le misure.
+import { Clock, Theme, Song, Wave, Kind } from "theme.slint";
+import { Player, Mixing, Nav, Dialog } from "state.slint";
+import { Icon, Label } from "widgets.slint";
+import { Marquee } from "touches.slint";
+import { LoadingShape, ContainedLoading } from "shapes.slint";
+
+export enum MiniKind { expressive, modern, vintage }
+export enum MiniBack { themed, blurred, gradient, black }
+
+// Le scelte, che scrive Rust, e ciò che serve solo qui.
+export global Mini {
+    in property <MiniKind> kind;
+    in property <MiniBack> back;
+    in property <bool> videos;
+    // Moderno.
+    in property <bool> add: true;
+    in property <bool> like: true;
+    in property <bool> follow;
+    // Espressivo.
+    in property <bool> cookie: true;
+    in property <bool> spin: true;
+    in property <bool> ring;
+    in property <bool> tap-cover;
+    in property <bool> key-previous: true;
+    in property <bool> key-play: true;
+    in property <bool> key-next: true;
+    in property <bool> key-add;
+    in property <bool> key-follow;
+    in property <bool> key-like;
+    // Quanto poco basta trascinare per cambiare brano, in centesimi; e se la copertina grande si trascina.
+    in property <float> swipe: 73;
+    in property <bool> swipe-cover: true;
+    out property <float> reach: (173 - root.swipe) / 100;
+
+    // Ospiti in una stanza: il play toglie e rimette solo la voce.
+    in property <bool> guest;
+    in property <bool> can-follow;
+    in property <bool> followed;
+    // Quanto è già scaricato, e a che punto è il passaggio tra due brani; 0 se non ce n'è uno.
+    in property <float> loaded;
+    in property <float> mix;
+    callback toggle-follow();
+
+    out property <bool> muted: Player.volume <= 0.01;
+    out property <bool> can-next: !root.guest && (Player.after.title != "" || (Player.repeat == 1 && Player.songs.length > 0));
+    out property <bool> can-previous: !root.guest && Player.songs.length > 0;
+    // Trascinando si va solo dove c'è un brano.
+    out property <bool> has-previous: !root.guest && Player.before.title != "";
+
+    out property <bool> expressive: root.kind == MiniKind.expressive;
+    out property <bool> flat: root.expressive || root.back == MiniBack.themed || (Player.song.cover.width == 0 && root.back != MiniBack.black);
+    out property <length> height: root.kind == MiniKind.modern ? 66px : 64px;
+    out property <length> side: root.kind == MiniKind.vintage ? 0px : 12px;
+    out property <length> gap: root.kind == MiniKind.vintage ? 0px : 6px;
+    out property <length> round: root.kind == MiniKind.vintage ? 16px : root.height / 2;
+    out property <color> fill: root.expressive ? Theme.primary-container : root.flat ? Theme.container : black;
+    out property <color> ink: root.expressive ? Theme.on-primary-container : root.flat ? Theme.on-surface : white;
+    out property <color> like-ink: #e5484d;
+
+    public function press-play() {
+        if root.guest { Player.set-volume(root.muted ? 1 : 0); } else { Player.toggle(); }
+    }
+    public function add-song() {
+        Nav.subject = { kind: Kind.song, song: Player.song };
+        Nav.dialog = Dialog.playlist;
+    }
+    public pure function play-label() -> string {
+        return root.guest ? (root.muted ? "Riattiva audio" : "Disattiva audio") : Player.playing ? "Pausa" : "Riproduci";
+    }
+    public pure function play-icon() -> image {
+        return root.guest ? (root.muted ? @image-url("../assets/icons/volume-off.svg") : @image-url("../assets/icons/volume.svg"))
+            : Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg");
+    }
+}
+
+// Un tasto tondo: pieno, col solo bordo o senza niente dietro.
+component Key inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <color> tint;
+    in property <length> icon-size: 22px;
+    in property <bool> enabled: true;
+    in property <bool> waiting;
+    callback clicked;
+    border-radius: tap.pressed ? self.height * 0.3 : self.height / 2;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    if root.waiting: LoadingShape { width: 32px; tint: root.tint; }
+    if !root.waiting: Icon { width: root.icon-size; height: root.icon-size; source: root.icon; tint: root.enabled ? root.tint : root.tint.with-alpha(38%); }
+    // Spento non lascia passare il tocco alla pastiglia.
+    tap := TouchArea { clicked => { if root.enabled { root.clicked(); } } }
+}
+
+component SmallKey inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> strong;
+    in property <bool> enabled: true;
+    in property <color> tint: root.strong ? Theme.on-primary : Theme.primary;
+    callback clicked;
+    alignment: center;
+    Key { width: 36px; height: 36px; background: root.strong ? Theme.primary : Theme.on-primary; icon: root.icon; label: root.label; tint: root.tint; enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+component LineKey inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> label;
+    in property <color> tint;
+    in property <color> line;
+    callback clicked;
+    alignment: center;
+    Key { width: 48px; height: 48px; border-width: 1px; border-color: root.line; icon: root.icon; icon-size: 20px; label: root.label; tint: root.tint; clicked => { root.clicked(); } }
+}
+
+component Words inherits VerticalLayout {
+    in property <length> size;
+    in property <length> small;
+    in property <int> weight;
+    in property <int> wait;
+    horizontal-stretch: 1;
+    alignment: center;
+    spacing: 2px;
+    Marquee { text: Player.song.title; size: root.size; weight: root.weight; ink: Mini.ink; wait: root.wait; laps: 1; }
+    Marquee { text: Player.note != "" ? Player.note : Player.song.artist; size: root.small; weight: 400; ink: Mini.ink.with-alpha(70%); wait: root.wait; laps: 1; }
+}
+
+// La copertina di Moderno e Vintage: mentre due brani si mescolano sfuma dall'uno all'altro, e se si
+// vuole ci passa il videoclip.
+component Sleeve inherits Rectangle {
+    property <Song> other: Mixing.live ? Player.before : Player.after;
+    clip: true;
+    background: @linear-gradient(145deg, Player.song.tint 0%, Player.song.shade 100%);
+    Image { width: 100%; height: 100%; source: Player.song.cover; image-fit: cover; }
+    if Mini.mix > 0 && root.other.cover.width > 0: Image { width: 100%; height: 100%; source: root.other.cover; image-fit: cover; opacity: Mixing.live ? 1 - Mini.mix : Mini.mix; }
+    if Mini.videos && Player.video-on && Player.video.width > 0: Image { width: 100%; height: 100%; source: Player.video; image-fit: cover; }
+    @children
+}
+
+component Expressive inherits HorizontalLayout {
+    property <bool> ringed: Mini.ring && Player.seconds > 0;
+    property <length> art: root.ringed ? 38px : 44px;
+    // Il biscotto gira in venti secondi; fermandosi arriva alla posizione uguale più vicina, ogni 40 gradi.
+    property <bool> turning: Mini.cookie && Mini.spin && Player.playing;
+    property <float> base;
+    property <int> began;
+    property <float> rest;
+    animate rest { duration: 400ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    property <float> angle: root.turning ? root.base + (Clock.slow - root.began) * 0.018 : root.rest;
+    property <float> seen;
+    changed angle => { if root.turning { root.seen = root.angle; } }
+    init => { root.began = Clock.slow; }
+    changed turning => {
+        if root.turning {
+            root.base = mod(root.rest, 40);
+            root.began = Clock.slow;
+        } else {
+            root.rest = ceil(root.seen / 40) * 40;
+        }
+    }
+    padding-left: 10px;
+    padding-right: 12px;
+    spacing: 12px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 44px; height: 44px;
+            if Mini.cookie && Player.song.cover.width > 0: Image { width: root.art; height: root.art; source: Wave.spinning(Player.song.cover, root.angle); }
+            if !Mini.cookie || Player.song.cover.width == 0: Rectangle {
+                width: root.art; height: root.art;
+                border-radius: self.width / 2;
+                clip: true;
+                background: @linear-gradient(145deg, Player.song.tint 0%, Player.song.shade 100%);
+                Image { width: 100%; height: 100%; source: Player.song.cover; image-fit: cover; }
+            }
+            if Player.waiting && root.ringed: Rectangle { width: root.art; height: root.art; border-radius: self.width / 2; background: #00000073; }
+            if Player.waiting: LoadingShape { width: 24px; tint: root.ringed ? white : Mini.ink; }
+            if root.ringed: Rectangle { width: 49px; height: 49px; border-radius: self.width / 2; border-width: 4px; border-color: Mini.ink.with-alpha(25%); }
+            if root.ringed: Path {
+                width: 54px; height: 54px;
+                viewbox-width: 36; viewbox-height: 36;
+                commands: Wave.ring(Player.progress, Clock.ms);
+                stroke: Mini.ink;
+                stroke-width: 4px;
+                stroke-line-cap: round;
+            }
+            if Mini.tap-cover: TouchArea {
+                accessible-role: button;
+                accessible-label: Mini.play-label();
+                accessible-action-default => { Mini.press-play(); }
+                clicked => { Mini.press-play(); }
+            }
+        }
+    }
+    Words { size: 15px; small: 13px; weight: 600; wait: 3000; }
+    if Mini.key-previous || Mini.key-play || Mini.key-next || Mini.key-add || Mini.key-follow || Mini.key-like: Flickable {
+        // Al massimo metà della pastiglia: se sono di più si scorrono.
+        width: min(keys.preferred-width, (root.width - 22px) / 2);
+        content-width: keys.preferred-width;
+        interactive: self.content-width > self.width + 1px;
+        keys := HorizontalLayout {
+            width: self.preferred-width;
+            spacing: 8px;
+            if Mini.key-previous: SmallKey { label: "Indietro"; enabled: Mini.can-previous; icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } }
+            if Mini.key-play: SmallKey { label: Mini.play-label(); strong: true; icon: Mini.play-icon(); clicked => { Mini.press-play(); } }
+            if Mini.key-next: SmallKey { label: "Avanti"; enabled: Mini.can-next; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } }
+            if Mini.key-add: SmallKey { label: "Aggiungi alla playlist"; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Mini.add-song(); } }
+            if Mini.key-follow: SmallKey { label: Mini.followed ? "Disiscriviti dall'artista" : "Iscriviti all'artista"; enabled: Mini.can-follow; icon: Mini.followed ? @image-url("../assets/icons/person-remove.svg") : @image-url("../assets/icons/person-add.svg"); clicked => { Mini.toggle-follow(); } }
+            if Mini.key-like: SmallKey { label: "Mi piace"; tint: Player.liked ? Mini.like-ink : Theme.primary; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+        }
+    }
+}
+
+component Modern inherits HorizontalLayout {
+    property <color> line: Mini.ink.with-alpha(30%);
+    property <float> part: clamp(Player.progress, 0, 0.9999);
+    property <float> lit: Player.playing ? 1 : 0.5;
+    animate lit { duration: 300ms; }
+    padding-left: 10px;
+    padding-right: 10px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 48px; height: 48px;
+            accessible-role: button;
+            accessible-label: Mini.play-label();
+            accessible-action-default => { Mini.press-play(); }
+            Sleeve {
+                width: 40px; height: 40px;
+                border-radius: 20px;
+                if Player.waiting || Mini.guest || !Player.playing: Rectangle { border-radius: 20px; background: #00000066; }
+                if Player.waiting: ContainedLoading { width: 32px; height: 32px; }
+                if !Player.waiting && (Mini.guest || !Player.playing): Icon { width: 20px; height: 20px; tint: white; source: Mini.play-icon(); }
+            }
+            Rectangle { border-radius: 24px; border-width: 3px; border-color: Mini.ink.with-alpha(6% * root.lit); }
+            if root.part > 0: Path {
+                width: 48px; height: 48px;
+                viewbox-width: 48; viewbox-height: 48;
+                stroke: Theme.primary.with-alpha(root.lit);
+                stroke-width: 3px;
+                stroke-line-cap: round;
+                MoveTo { x: 24; y: 1.5; }
+                ArcTo { radius-x: 22.5; radius-y: 22.5; sweep: true; large-arc: root.part > 0.5; x: 24 + 22.5 * sin(root.part * 360deg); y: 24 - 22.5 * cos(root.part * 360deg); }
+            }
+            TouchArea { clicked => { Mini.press-play(); } }
+        }
+    }
+    Rectangle { width: 14px; }
+    Words { size: 13px; small: 11px; weight: 500; wait: 10000; }
+    Rectangle { width: 12px; }
+    HorizontalLayout {
+        spacing: 4px;
+        if Mini.add: LineKey { label: "Aggiungi alla playlist"; tint: Mini.ink.with-alpha(70%); line: root.line; icon: @image-url("../assets/icons/playlist-add.svg"); clicked => { Mini.add-song(); } }
+        if Mini.follow && Mini.can-follow: LineKey { label: Mini.followed ? "Disiscriviti dall'artista" : "Iscriviti all'artista"; tint: Mini.followed ? Theme.primary : Mini.ink.with-alpha(70%); line: Mini.followed ? Theme.primary.with-alpha(50%) : root.line; icon: Mini.followed ? @image-url("../assets/icons/person-remove.svg") : @image-url("../assets/icons/person-add.svg"); clicked => { Mini.toggle-follow(); } }
+        if Mini.like: LineKey { label: "Mi piace"; tint: Player.liked ? Mini.like-ink : Mini.ink.with-alpha(70%); line: root.line; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
+    }
+}
+
+component Vintage inherits HorizontalLayout {
+    padding-left: 10px;
+    padding-right: 10px;
+    VerticalLayout { alignment: center; Sleeve { width: 44px; height: 44px; border-radius: 8px; } }
+    Rectangle { width: 12px; }
+    Words { size: 14px; small: 12px; weight: 700; wait: 10000; }
+    VerticalLayout { alignment: center; Key { width: 40px; height: 40px; icon-size: 28px; label: Mini.play-label(); tint: Mini.ink; waiting: Player.waiting; icon: Mini.play-icon(); clicked => { Mini.press-play(); } } }
+    Rectangle { width: 8px; }
+    VerticalLayout { alignment: center; Key { width: 40px; height: 40px; icon-size: 28px; label: "Avanti"; background: Theme.secondary-container; tint: Theme.on-secondary-container; enabled: Mini.can-next; icon: @image-url("../assets/icons/next.svg"); clicked => { Player.skip(1); } } }
+}
+
+// Sfondo e contenuto, senza gesti: la pastiglia in fondo, e la stessa mentre si apre nel player.
+export component MiniBody inherits Rectangle {
+    border-radius: Mini.round;
+    background: Mini.fill;
+    clip: true;
+    if !Mini.flat && Mini.back == MiniBack.blurred: Rectangle {
+        Image { width: 100%; height: 100%; source: Player.haze-odd; image-fit: cover; opacity: 1 - Player.haze-side; }
+        Image { width: 100%; height: 100%; source: Player.haze-even; image-fit: cover; opacity: Player.haze-side; }
+        Rectangle { background: #00000073; }
+    }
+    if !Mini.flat && Mini.back == MiniBack.gradient: Rectangle {
+        background: @linear-gradient(90deg, Player.song.tint 0%, Player.song.tint.mix(black, 60%) 50%, black 100%);
+        Rectangle { background: #00000026; }
+    }
+    if Mini.kind == MiniKind.expressive: Expressive { width: 100%; height: 100%; }
+    if Mini.kind == MiniKind.modern: Modern { width: 100%; height: 100%; }
+    if Mini.kind == MiniKind.vintage: Vintage { width: 100%; height: 100%; }
+    if Mini.kind == MiniKind.modern: Rectangle { border-radius: Mini.round; border-width: 1px; border-color: Theme.on-surface-variant.with-alpha(30%); }
+    if Mini.kind == MiniKind.vintage: Rectangle {
+        x: 0; y: parent.height - self.height;
+        height: 3px;
+        background: Mini.ink.with-alpha(8%);
+        Rectangle { x: 0; width: parent.width * clamp(Mini.loaded, 0, 1); background: Theme.primary.with-alpha(38%); }
+        Rectangle { x: 0; width: parent.width * clamp(Player.progress, 0, 1); background: Theme.primary; }
+    }
+}

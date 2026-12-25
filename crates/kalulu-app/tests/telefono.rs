@@ -1,6 +1,6 @@
 //! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
 
-use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside};
+use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside, Mini, MiniKind, MiniBack};
 use i_slint_core::input::TouchPhase;
 use i_slint_core::lengths::LogicalPoint;
 use i_slint_core::platform::InternalEvent;
@@ -248,6 +248,60 @@ fn il_dito() {
     assert!(look.get_under() < 100.0, "senza musica il mini player c'è ancora");
     player.set_songs(songs);
     phone.rest(500);
+
+    // I tre tipi di Meld, coi loro sfondi e tutti i tasti.
+    let mini = app.global::<Mini>();
+    mini.set_can_follow(true);
+    phone.shot("mini-espressivo");
+    let faces = [(MiniKind::Expressive, MiniBack::Themed, "espressivo-tutto"), (MiniKind::Modern, MiniBack::Themed, "moderno"), (MiniKind::Modern, MiniBack::Blurred, "moderno-sfocato"), (MiniKind::Modern, MiniBack::Gradient, "moderno-gradiente"), (MiniKind::Vintage, MiniBack::Themed, "vintage"), (MiniKind::Vintage, MiniBack::Black, "vintage-nero")];
+    for (kind, back, name) in faces {
+        let all = name.ends_with("tutto");
+        mini.set_ring(all);
+        mini.set_key_add(all);
+        mini.set_key_like(all);
+        mini.set_key_follow(all);
+        mini.set_follow(true);
+        mini.set_loaded(0.7);
+        mini.set_kind(kind);
+        mini.set_back(back);
+        phone.rest(200);
+        phone.shot(&format!("mini-{name}"));
+    }
+    // Il Moderno mette in pausa dalla copertina; ospiti in una stanza si toglie solo la voce.
+    mini.set_back(MiniBack::Themed);
+    mini.set_kind(MiniKind::Modern);
+    phone.rest(200);
+    let was = player.get_playing();
+    phone.tap(46.0, 788.0);
+    assert!(player.get_playing() != was && !nav.get_expanded(), "la copertina non mette in pausa");
+    phone.shot("mini-moderno-pausa");
+    phone.tap(46.0, 788.0);
+    mini.set_guest(true);
+    let quiet = Rc::new(std::cell::Cell::new(-1.0));
+    let heard = quiet.clone();
+    player.on_set_volume(move |v| heard.set(v));
+    phone.tap(46.0, 788.0);
+    assert!(quiet.get() == 0.0 && player.get_playing() == was, "da ospiti il play non toglie la voce");
+    mini.set_guest(false);
+    mini.set_kind(MiniKind::Expressive);
+    // Di lato conta la strada, secondo la sensibilità: 60 punti non bastano, con quella al massimo sono 73.
+    let changed = Rc::new(std::cell::Cell::new(0));
+    let count = changed.clone();
+    player.on_change(move |by| count.set(count.get() + by));
+    let aside = |far: f32| {
+        phone.down(200.0, 788.0);
+        phone.slide(200.0 - far, 790.0, 200);
+        phone.shot("mini-di-lato");
+        phone.up();
+        phone.rest(600);
+        changed.replace(0)
+    };
+    assert_eq!(aside(60.0), 0, "cambia brano con un tratto corto");
+    assert_eq!(aside(85.0), 0, "cambia brano prima della soglia");
+    assert_eq!(aside(140.0), 1, "scorrendo il mini player non cambia brano");
+    mini.set_swipe(100.0);
+    assert_eq!(aside(95.0), 1, "la sensibilità non conta");
+    mini.set_swipe(73.0);
 
     // Il mini player sale col dito e finisce da solo.
     nav.invoke_go(Page::Home);

@@ -227,7 +227,7 @@ pub fn spinning(cover: Image, degrees: f32) -> Image {
         });
         let one = &mut spins[at].ready[step];
         if one.is_none() {
-            *one = cut(&cover, 104, Cookie(9.0, 0.05), (step as f32).to_radians());
+            *one = cut(&cover, 132, Cookie(9.0, 0.05), (step as f32).to_radians());
         }
         one.clone().unwrap_or(cover)
     })

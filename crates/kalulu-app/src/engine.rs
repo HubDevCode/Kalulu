@@ -12,6 +12,7 @@ mod hearing;
 mod imports;
 mod library;
 mod lists;
+mod mini;
 mod motion;
 mod outside;
 mod past;
@@ -712,6 +713,7 @@ pub fn stop() {
 
 fn connect(app: &App) {
     accounts::connect(app);
+    mini::connect(app);
     site::connect(app);
     desktop::connect(app);
     devices::connect(app);
@@ -1201,6 +1203,7 @@ impl Engine {
                 }
                 self.show_cover(app);
                 self.find_lyrics(false);
+                self.show_follow(app);
             }
         });
         // Chiuso il player, riaprendo l'app non deve tornare la coda di prima.
@@ -1227,6 +1230,9 @@ impl Engine {
                 mixing.set_playhead(self.view.borrow().as_ref().map_or(-1.0, playhead));
                 ui.set_progress(if at.duration_ms == 0 { 0.0 } else { at.ms as f32 / at.duration_ms as f32 });
             }
+            let mini = app.global::<crate::Mini>();
+            mini.set_loaded(at.loaded as f32);
+            mini.set_mix(at.mix.unwrap_or(0.0));
         });
         self.ui(|app| self.show_sleep(app, at.sleep_left));
         // Finita la transizione si passa alla prossima coppia.
@@ -1984,6 +1990,7 @@ impl Engine {
             self.toast("Salvato nella libreria");
         }
         self.show_saved();
+        self.ui(|app| self.show_follow(app));
         self.load_library();
     }
 

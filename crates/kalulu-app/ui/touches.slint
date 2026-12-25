@@ -13,7 +13,10 @@ export component Marquee inherits Rectangle {
     property <length> trip: words.preferred-width + root.gap;
     property <bool> long: words.preferred-width > root.width + 1px;
     property <length> moved;
-    property <int> rest: 40;
+    // Quanto aspetta prima di muoversi, in millesimi, e quanti giri fa.
+    in property <int> wait: 1320;
+    in property <int> laps: 3;
+    property <int> rest: root.wait / 33;
     property <int> trips;
     height: words.preferred-height;
     horizontal-stretch: 1;
@@ -22,32 +25,32 @@ export component Marquee inherits Rectangle {
     clip: true;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
-    function again() { root.moved = 0px; root.rest = 40; root.trips = 0; }
+    function again() { root.moved = 0px; root.rest = root.wait / 33; root.trips = 0; }
     changed text => { root.again(); }
     // Quando ci sta tutto (il telefono girato) torna al suo posto.
     changed long => { root.again(); }
     // Mentre suona va insieme a tutto il resto, altrimenti da solo.
-    property <int> beat: root.long && root.trips < 3 ? Clock.ms : 0;
+    property <int> beat: root.long && root.trips < root.laps ? Clock.ms : 0;
     changed beat => { if Player.playing { root.step(); } }
     function step() {
-        if !root.long || root.trips >= 3 { return; }
+        if !root.long || root.trips >= root.laps { return; }
         if root.rest > 0 {
             root.rest -= 1;
         } else {
             root.moved += 1px;
-            if root.moved >= root.trip { root.moved = 0px; root.rest = 40; root.trips += 1; }
+            if root.moved >= root.trip { root.moved = 0px; root.rest = root.wait / 33; root.trips += 1; }
         }
     }
     Timer {
         interval: 33ms;
-        running: root.long && root.trips < 3 && !Player.playing;
+        running: root.long && root.trips < root.laps && !Player.playing;
         triggered => { root.step(); }
     }
     words := Text { x: root.long ? -root.moved : 0px; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
     if root.long && root.moved > 0px: Text { x: root.trip - root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
-    touch := TouchArea { enabled: root.long && root.trips >= 3; }
+    touch := TouchArea { enabled: root.long && root.trips >= root.laps; }
     property <bool> over: touch.has-hover;
-    changed over => { if root.over && root.trips >= 3 { root.trips = 2; root.rest = 0; } }
+    changed over => { if root.over && root.trips >= root.laps { root.trips = 2; root.rest = 0; } }
 }
 
 component Glint inherits Rectangle {
