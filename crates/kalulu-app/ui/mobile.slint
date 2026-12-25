@@ -386,7 +386,7 @@ export component MobilePlayer inherits Rectangle {
                     width: root.wide ? column.x - Look.left : root.square && !root.bare && !Player.canvas-alone ? root.cover + 32px : parent.width;
                     height: root.wide ? root.height - Look.top - root.strip : parent.height;
                     // Il braccio sporge a destra: il vinile è un po' più piccolo della copertina.
-                    size: root.square ? root.cover : min(self.height - 16px, self.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
+                    size: root.square ? root.cover * (Look.cover == CoverStyle.vinyl && root.width >= 440px ? 90% : 100%) : min(self.height - 16px, self.width * (Look.cover == CoverStyle.vinyl ? 76% : 84%));
                     handle-down: true;
                     pulled(by) => { root.pull(by); }
                     let-go(by, speed) => { root.drop(by, speed); }

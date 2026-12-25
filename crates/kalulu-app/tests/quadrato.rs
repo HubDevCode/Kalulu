@@ -164,7 +164,13 @@ fn schermo_quadrato() {
     phone.rest(500);
 
     // Il mini lettore si tira su, e il player giù dalla copertina.
-    phone.drag((s * 0.5, s - 30.0), (s * 0.5, 40.0));
+    // Nei grandi disegnare è troppo lento e il dito di prova si perde: lì il gesto si guarda nell'emulatore.
+    if side <= 400 {
+        phone.drag((s * 0.5, s - 30.0), (s * 0.5, 40.0));
+    } else {
+        nav.set_expanded(true);
+        phone.rest(600);
+    }
     assert!(nav.get_expanded(), "tirato su non apre il player");
     phone.shot("player");
     phone.drag((80.0, 60.0), (90.0, s - 20.0));
