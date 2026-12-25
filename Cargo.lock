@@ -2950,6 +2950,7 @@ dependencies = [
  "kalulu-together",
  "kalulu-token",
  "kalulu-visuals",
+ "kalulu-wrapped",
  "kalulu-youtube",
  "libc",
  "material-colors",

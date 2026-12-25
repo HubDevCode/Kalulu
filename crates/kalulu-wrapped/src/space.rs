@@ -443,7 +443,8 @@ impl Scene {
         let (x, y, near) = self.see(at);
         let radius = radius * near;
         // Le luci grandi stanno sempre dietro a tutto, e sfocate sono uguali.
-        let keep = std::mem::replace(&mut self.far, self.far || radius > 90.0);
+        let keep = self.far;
+        self.far = keep || radius > 90.0;
         self.push(at[2], y - radius, y + radius, Shape::Glow((x, y), radius, color, power));
         self.far = keep;
     }
