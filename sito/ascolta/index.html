@@ -8,6 +8,7 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="../img/icona.svg" type="image/svg+xml">
 <script src="../js/config.js"></script>
+<script src="../js/scarica.js"></script>
 <script>
   // La stagione vale anche qui: la decide config.js, poi la scelta fatta nel sito.
   (() => { let festa = null; try { festa = localStorage.getItem("natale"); } catch {} if (window.KALULU?.festa() && festa !== "no") document.documentElement.classList.add("natale"); })();
@@ -51,12 +52,11 @@
   <p id="note" role="status">Se il browser lo chiede, consenti di aprire Kalulu.</p>
   <a class="main" id="open" hidden>Apri in Kalulu</a>
   <button id="stop" hidden>Annulla lo scaricamento</button>
-  <a id="get" href="https://github.com/HubDevCode/Kalulu/releases/latest">Scarica Kalulu</a>
+  <a id="get" href="../#scarica">Scarica Kalulu</a>
   <a id="youtube" href="https://music.youtube.com/" rel="noreferrer">Ascolta su YouTube Music</a>
 </main>
 <noscript>Per aprire Kalulu serve JavaScript.</noscript>
 <script>
-const REPO = "HubDevCode/Kalulu";
 if (document.documentElement.classList.contains("natale")) {
   document.querySelector(".disco img").src = "../img/icona-natale.svg";
   for (let i = 0; i < 16; i++) { const f = document.createElement("b"), c = (n) => (i * n) % 1; f.style.cssText = `--x:${(c(0.618) * 100).toFixed(0)}%;--l:${3 + (i % 4) * 1.5}px;--t:${11 + (i % 5) * 2.6}s;--r:-${(c(0.37) * 20).toFixed(1)}s;--v:${(i % 7) * 9 - 27}px`; document.querySelector(".fiocchi").append(f); }
@@ -68,9 +68,6 @@ const riposa = () => document.body.classList.add("fermo");
 // Dall'indirizzo si prende solo un codice di brano: niente altro finisce nella pagina.
 const asked = new URLSearchParams(location.search).get("v") || "";
 const song = /^[\w-]{11}$/.test(asked) ? asked : "";
-const agent = navigator.userAgent;
-const phone = /Android|iPhone|iPad|iPod/i.test(agent);
-const system = phone ? "" : /Windows/i.test(agent) ? ".exe" : /Linux|X11/i.test(agent) ? ".AppImage" : "";
 let timer = 0, left = false;
 
 if (song) byId("youtube").href = "https://music.youtube.com/watch?v=" + song;
@@ -85,23 +82,20 @@ function gone() {
 addEventListener("blur", gone);
 document.addEventListener("visibilitychange", () => { if (document.hidden) gone(); });
 
-async function latest() {
-  const answer = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
-  if (!answer.ok) throw new Error(answer.status);
-  const release = await answer.json();
-  const file = release.assets.find((a) => a.name.endsWith(system));
-  if (!file) throw new Error("manca il file");
-  return { version: release.tag_name, address: file.browser_download_url };
-}
+const DOPO = { linux: "Rendi eseguibile il file scaricato e aprilo.", windows: "Apri il file scaricato per installare Kalulu." };
 
-async function install() {
-  let file;
-  try { file = await latest(); } catch { say("Kalulu non si è aperto", "Se non è installato, scarica l'ultima versione da GitHub."); return; }
+async function install(own) {
+  let latest;
+  try { latest = await KALULU.ultima(); } catch { if (!left) say("Kalulu non si è aperto", "Se non è installato, scaricalo dal sito."); return; }
   if (left) return;
-  byId("get").href = file.address;
-  byId("get").textContent = `Scarica Kalulu ${file.version}`;
+  const file = latest.file[own];
+  if (!file) { say("Kalulu non si è aperto", "La versione nuova non è ancora uscita: quando c’è, si scarica dal sito."); return; }
+  byId("get").href = file.indirizzo;
+  byId("get").textContent = `Scarica Kalulu ${latest.numero} (${file.mega} MB)`;
+  // Su un telefono possono essere dati a pagamento: lo scaricamento parte solo se lo si chiede.
+  if (!DOPO[own]) { say("Kalulu non si è aperto", "Se non è installato, scaricalo da qui."); return; }
   let seconds = 5;
-  const count = () => say("Kalulu non si è aperto", `Se non è installato, tra ${seconds} secondi parte lo scaricamento dell'ultima versione.`);
+  const count = () => say("Kalulu non si è aperto", `Se non è installato, tra ${seconds} secondi parte lo scaricamento.`);
   count();
   byId("stop").hidden = false;
   timer = setInterval(() => {
@@ -109,24 +103,27 @@ async function install() {
     clearInterval(timer);
     byId("stop").hidden = true;
     removeEventListener("blur", gone);
-    say("Scaricamento avviato", system === ".exe" ? "Apri il file scaricato per installare Kalulu." : "Rendi eseguibile il file scaricato e aprilo.");
-    location.href = file.address;
+    say("Scaricamento avviato", DOPO[own]);
+    location.href = file.indirizzo;
   }, 1000);
 }
 byId("stop").onclick = () => { clearInterval(timer); byId("stop").hidden = true; say("Kalulu non si è aperto", "Scegli come continuare."); };
 
 if (!song) {
   riposa();
-  say("Kalulu", "Un lettore musicale per il computer.");
-} else if (!system) {
-  byId("get").hidden = phone;
-  say("Kalulu è per computer", "Da qui puoi ascoltare il brano su YouTube Music.");
-} else {
+  say("Kalulu", "Un lettore musicale per computer e telefoni Android.");
+} else KALULU.sistema().then(({ file: own }) => {
+  if (!own) {
+    riposa();
+    byId("get").hidden = true;
+    say("Qui Kalulu non c’è", "Su questo dispositivo puoi ascoltare il brano su YouTube Music.");
+    return;
+  }
   byId("open").href = "kalulu://watch?v=" + song;
   byId("open").hidden = false;
   setTimeout(() => { location.href = byId("open").href; }, 150);
-  setTimeout(() => { if (!left) install(); }, 3000);
-}
+  setTimeout(() => { if (!left) install(own); }, 3000);
+});
 </script>
 </body>
 </html>
