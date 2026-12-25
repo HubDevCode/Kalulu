@@ -14,6 +14,7 @@
   --calma: cubic-bezier(.2, 0, 0, 1);
   --lato: clamp(20px, 5vw, 88px);
   --chiaro-fisso: #fff3ee;
+  overscroll-behavior-x: none; /* Spazzando la neve o sfogliando i dischi col dito non si torna alla pagina di prima. */
   --sfuma: .3s;
   --scatti: steps(5); /* Ogni passo ricalcola la pagina: cinque bastano, diciotto la rallentano. */
   scrollbar-color: var(--secondary-container) var(--surface);
