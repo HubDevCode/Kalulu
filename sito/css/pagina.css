@@ -283,7 +283,7 @@ span.k-acceso { background: var(--secondary-container); color: var(--on-secondar
 .k-film-nota a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 .app[data-aspect="canvas"] .k-film-nota, .app[data-aspect="video"] .k-film-nota { opacity: 1; height: calc(30 * var(--u)); padding-top: calc(4 * var(--u)); }
 .k-titolo { font-size: calc(22 * var(--u)); font-weight: 600; padding-top: calc(10 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; } .k-artista { color: var(--primary); padding-top: calc(4 * var(--u)); flex: none; }
-.k-testo-riga { position: relative; flex: none; } .k-parole { position: absolute; right: 0; top: calc(8 * var(--u)); z-index: 2; width: calc(32 * var(--u)); height: calc(32 * var(--u)); border-radius: calc(16 * var(--u)); background: var(--high); }
+.k-testo-riga { position: relative; flex: none; } .k-parole { position: relative; flex: none; } .app .k-testo-riga .k-parole { position: absolute; right: 0; top: calc(8 * var(--u)); z-index: 2; width: calc(32 * var(--u)); height: calc(32 * var(--u)); border-radius: calc(16 * var(--u)); background: var(--high); }
 .k-parole svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
 .k-testo { padding: calc(10 * var(--u)) 0 calc(4 * var(--u)); text-align: center; font-weight: 600; flex: none; } .k-testo p { height: calc(30 * var(--u)); margin: 0 0 calc(2 * var(--u)); line-height: calc(30 * var(--u)); color: var(--on-surface-variant); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 calc(40 * var(--u)); } .k-testo .viva { opacity: 1; border-radius: calc(15 * var(--u)); background: var(--secondary-container); color: var(--on-secondary-container); }
 .k-coda-testa { display: flex; align-items: center; justify-content: space-between; height: calc(36 * var(--u)); flex: none; } .k-coda-testa b { font-size: calc(16 * var(--u)); font-weight: 600; } .k-coda-testa button { display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(14 * var(--u)); border-radius: calc(18 * var(--u)); font-weight: 600; } .k-coda-testa button:hover { background: var(--high); } .k-coda-testa svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
@@ -303,7 +303,7 @@ span.k-acceso { background: var(--secondary-container); color: var(--on-secondar
 .k-verso-tempo { flex: none; font-size: calc(12 * var(--u)); font-weight: 400; opacity: .7; font-variant-numeric: tabular-nums; }
 /* Strati di stato e increspature: il tocco lascia un alone del colore del brano */
 .app button:not(.k-tessera, .k-disco) { isolation: isolate; overflow: hidden; }
-.app button:not(.k-tessera, .k-disco, .k-via, .k-parole) { position: relative; }
+.app button:not(.k-tessera, .k-disco, .k-via, .k-testo-riga *) { position: relative; }
 .app button:not(.k-tessera, .k-disco)::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), color-mix(in srgb, var(--primary) 28%, transparent) 0, transparent 70%); opacity: 0; pointer-events: none; transition: opacity .18s; }
 .app button:not(.k-tessera, .k-disco):hover::after { opacity: .55; } .app button:not(.k-tessera, .k-disco):active::after { opacity: 1; transition-duration: .05s; }
 .app .k-tessera:hover, .app .k-scheda:hover .k-foto, .app .k-disco:hover { box-shadow: 0 calc(10 * var(--u)) calc(28 * var(--u)) calc(-10 * var(--u)) color-mix(in srgb, var(--primary) 60%, #000); }

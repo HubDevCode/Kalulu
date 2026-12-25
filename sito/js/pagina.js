@@ -57,7 +57,7 @@ function riserva(k) {
 }
 /** Un'immagine con la copertina del brano, alla misura che serve; `subito` non aspetta di essere vicina alla finestra. */
 K.arte = (k, lato = 300, subito = false) => {
-  const i = new Image(lato, lato); i.alt = ""; i.draggable = false; i.decoding = "async"; i.crossOrigin = "anonymous"; if (!subito) i.loading = "lazy";
+  const i = new Image(lato, lato); i.alt = ""; i.draggable = false; i.decoding = "async"; if (K.FAMOSI[k]) i.crossOrigin = "anonymous"; if (!subito) i.loading = "lazy";
   i.style.backgroundColor = K.BRANI[k].tinta;
   i.onerror = () => { i.onerror = null; i.removeAttribute("crossorigin"); i.src = riserva(k); };
   i.src = K.indirizzo(k, lato); return i;
@@ -136,7 +136,7 @@ function copertina() {
     w = r.width; h = r.height; dpr = min(devicePixelRatio || 1, w > 1600 ? 1.25 : 1.75);
     tela.width = round(w * dpr); tela.height = round(h * dpr);
     largo = w >= 900;
-    cx = largo ? w * 0.68 : w / 2; cy = largo ? h * 0.46 : h * 0.33;
+    cx = largo ? w * 0.68 : w / 2; cy = largo ? h * 0.46 : h * 0.305;
     R = largo ? min(w * 0.23, h * 0.31) : min(w * 0.37, h * 0.2);
     // Sul telefono il mare arriva dove comincia il titolo, e il coniglio sta tutto sopra.
     const titolo = $("h1", apertura); riva = apertura.offsetTop + titolo.offsetTop - 22; sole = max(min(w * 0.36, (riva - 84) * 0.49), 40);
@@ -152,7 +152,7 @@ function copertina() {
       { u: 2.05, prima: 0.3, r: r1(F.sole, 1.04), a: R, b: R, brano: n("forme2"), giro: 1 },
       { u: 2.6, prima: 0.35, r: K.raggi(K.riquadro(R * 0.96, R * 0.96, R * 0.14)), a: R * 0.96, b: R * 0.96, brano: disco, giro: 0, tipo: "mossa" },
       { u: 3.35, prima: 0.4, r: r1(F.cerchio, 0.52), a: R * 0.52, b: R * 0.52, brano: disco, giro: 0, disco: 1 },
-      { u: 4.1, prima: 0.4, r: K.raggi(K.riquadro(R * 0.7, R * 1.244, R * 0.12)), a: R * 0.7, b: R * 1.244, brano: film, giro: 0, film: 1, tipo: "canvas" },
+      { u: 4.1, prima: 0.4, r: K.raggi(K.riquadro(R * 0.645, R * 1.147, R * 0.12)), a: R * 0.645, b: R * 1.147, brano: film, giro: 0, film: 1, tipo: "canvas" },
       { u: 4.8, prima: 0.35, r: K.raggi(K.riquadro(q, q * 0.62, R * 0.1)), a: q, b: q * 0.62, brano: video, giro: 0, film: 1, tipo: "video" },
     ];
     // I solchi si disegnano una volta sola.
@@ -174,8 +174,8 @@ function copertina() {
 
   /** Dove sta il sole e il coniglio quando la scena riempie la pagina. */
   const casa = () => largo
-    ? { sx: w * 0.72, sy: h * 0.36, sr: min(w * 0.17, h * 0.27), by: h * 0.66 }
-    : { sx: w * 0.5, sy: max(riva - sole * 1.5, sole * 0.72 + 70), sr: sole * 0.72, by: riva };
+    ? { sx: w * 0.665, sy: h * 0.38, sr: min(w * 0.165, h * 0.27), by: h * 0.68 }
+    : { sx: w * 0.31, sy: max(riva - sole * 1.12, sole * 0.78 + 76), sr: sole * 0.78, by: riva };
   /** Il colore del mare e del sole: quello del disco tirato fuori dalla cassa. */
   const mare = () => (t0.disco ? { ...brani[t0.disco], neve: brani.luci.neve } : brani.luci);
   /** Dentro la forma: la scena disegnata, la copertina vera o il suo filmato. */
@@ -184,7 +184,7 @@ function copertina() {
     if (!s.famoso) { q.s = mare(); return K.scena(c, q); }
     const film = chiave.tipo && K.fotogramma(chiave.brano, chiave.tipo), che = film || K.figura(chiave.brano);
     c.fillStyle = K.scritta(s.tinta); c.fillRect(x - a * 1.3, y - b * 1.3, a * 2.6, b * 2.6);
-    if (che) K.copri(c, che, x - a, y - b, a * 2, b * 2, chiave.giro ? 1.1 + 0.03 * sin(t * 0.4) : 1.002);
+    if (che) K.copri(c, che, x - a, y - b, a * 2, b * 2, chiave.giro ? 1.1 + 0.03 * sin(t * 0.4) : 1.05);
   }
   /** Canvas e videoclip riempiono anche lo sfondo, sfocati, come nel player dell'app. */
   function alone(chiave, forte) {
@@ -328,8 +328,8 @@ function player() {
       const rx = lerp(62, 6, entra) + scoppia * 8 - coppia * 4, ry = lerp(-28, -16, entra) + apre * 10 - scoppia * 44 + coppia * 14 + sin(t * 0.7) * 1.6;
       const rz = lerp(24, 0, entra) + scoppia * 2;
       const dx = largo ? lerp(W * 0.18, W * 0.26, scoppia) + coppia * W * 0.17 : lerp(0, W * 0.3, scoppia) + coppia * W * 0.27;
-      const dy = lerp(H * 0.12, 0, entra) - coppia * (largo ? H * 0.09 : -H * 0.05) + scoppia * H * 0.03;
-      tel.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,${(coppia * 60).toFixed(1)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${(lerp(1, largo ? 0.7 : 0.7, coppia) - scoppia * (largo ? 0.17 : 0.3)).toFixed(3)})`;
+      const dy = lerp(H * 0.12, 0, entra) - coppia * (largo ? H * 0.09 : H * 0.015) + scoppia * H * 0.03;
+      tel.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,${(coppia * 60).toFixed(1)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${(lerp(1, largo ? 0.7 : 0.62, coppia) - scoppia * (largo ? 0.17 : 0.3)).toFixed(3)})`;
       const attivo = stretta(floor((u - VIA) / PASSO), 0, 4);
       tel.style.setProperty("--lastra", scoppia.toFixed(2));
       for (let i = 1; i < 6; i++) {

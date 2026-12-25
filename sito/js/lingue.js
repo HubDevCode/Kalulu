@@ -37,6 +37,7 @@ window.LINGUE = {
  "s3p": "Ondulata mentre ascolti, dritta in pausa.",
  "s4": "Comandi",
  "s4p": "Play è tondo da fermo e si squadra quando la musica parte.",
+ "pl": "Tira su e hai tutto il testo",
  "s5": "Testo",
  "s5p": "La riga cantata sta sempre in vista. Tirala su e hai tutte le parole.",
  "due": "Una app, due forme",

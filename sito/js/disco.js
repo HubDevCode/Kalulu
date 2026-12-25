@@ -77,7 +77,8 @@ function cassa() {
   function misura() {
     const r = fermo.getBoundingClientRect(); w = r.width; h = innerHeight; stretto = w < 900;
     const c = pagina.casa?.() || { sx: w * 0.72, sy: h * 0.36, sr: h * 0.27 };
-    lato = stretto ? min(w * 0.4, c.by ? (c.by - c.sy) * 0.86 : 160) : min(h * 0.37, w * 0.235); cx = c.sx; cy = stretto ? c.sy + c.sr * 0.55 + lato / 2 : h * 0.615;
+    // Sul telefono la cassa sta accanto al coniglio, e i suoi comandi tra lei e il titolo.
+    const riva = c.by || h * 0.4; lato = stretto ? min(w * 0.36, (riva - 150) / 1.5) : min(h * 0.335, w * 0.21); cx = stretto ? w * 0.66 : w * 0.822; cy = stretto ? riva - 56 - lato / 2 : h * 0.585;
     el.style.setProperty("--disco", `${lato.toFixed(0)}px`); el.style.left = `${cx}px`; el.style.top = `${cy}px`;
   }
   riempi(); document.addEventListener("stagione", () => { riempi(); misura(); }); document.addEventListener("lingua", () => scegli(ora));
@@ -198,7 +199,7 @@ function scaffale() {
       for (const { e, da, i } of pezzi) {
         const k = 1 - dolce(tra(p, (i % 7) * 0.05, 0.66 + (i % 7) * 0.05)), col = i % colonne, meta = da === "spotify" ? t0.w * 0.2 : t0.w * 0.8;
         // Prima di mettersi in fila stanno in due mucchi, uno per servizio.
-        const x = (meta - (col + 0.5) * t0.l) + (caso(i) - 0.5) * t0.w * 0.2, y = (caso(i + 60) - 0.5) * t0.h * 0.35 + 40;
+        const x = (meta - (col + 0.5) * t0.l) + (caso(i) - 0.5) * t0.w * 0.2, y = (caso(i + 60) - 0.5) * t0.h * 0.22 + 50;
         e.parentElement.style.transform = k > 0.001 ? `translate3d(${(x * k).toFixed(1)}px,${(y * k).toFixed(1)}px,0) rotate(${((caso(i + 20) - 0.5) * 50 * k).toFixed(1)}deg)` : "";
       }
       const o = 1 - dolce(tra(p, 0.5, 0.85)); sp.style.opacity = o; yt.style.opacity = o; el.classList.toggle("in-fila", p > 0.92);

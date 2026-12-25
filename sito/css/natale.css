@@ -18,7 +18,7 @@ html:not(.natale) .luminarie { display: none; }
 .luminarie .attacco { fill: #1f3b2c; }
 .luminarie g { --accesa: .8; color: var(--l); }
 .luminarie .bulbo { fill: color-mix(in srgb, currentColor calc(var(--accesa) * 100%), #2a2224); }
-.luminarie .alone { fill: url(#alone-luce); opacity: var(--accesa); }
+.luminarie .alone { opacity: var(--accesa); }
 .luminarie .riflesso { fill: #fff; opacity: .7; }
 @keyframes lucina { 0%, 42% { opacity: 1; } 50%, 92% { opacity: .45; } 100% { opacity: 1; } }
 .moto:not(.quiete) .luminarie:not(.suona) g { animation: lucina 3.6s calc(var(--i) * -.72s) infinite ease-in-out; }

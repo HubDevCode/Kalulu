@@ -166,7 +166,7 @@ const testoRiga = (x) => x[1], traduzione = (x) => (inglese() ? x[2] : x[3]);
 const paroleOra = () => PAROLE[ora] || [];
 const indiceParole = (s) => paroleOra().findLastIndex((x) => x[0] <= s);
 function mostraOra() {
-  const b = brani[ora]; tappa.ora = ora; document.dispatchEvent(new Event("ascolto")); app.classList.toggle("va", va);
+  const b = brani[ora]; tappa.ora = ora; document.dispatchEvent(new Event("ascolto")); app.classList.toggle("va", va); testo.classList.toggle("corto", !paroleOra().length);
   if (app.dataset.ora !== ora) {
     app.dataset.ora = ora; $(".k-disco span").replaceChildren(arte(ora)); $(".k-mini").replaceChildren(arte(ora)); disegno = ora === "tua" ? arte("tua") : K.arte(ora, 300, true); disegno.onload = () => { disegnaFilm(performance.now(), true); if (!MOTO) corona(1, null); };
     caricaFilm(); mostraParole();
