@@ -52,6 +52,9 @@ const BASE: Client = Client {
     skip_validation: false,
 };
 
+/// Nessuna app: per scaricare un file da un indirizzo qualunque.
+pub(crate) const PLAIN: Client = Client { name: "PLAIN", ..BASE };
+
 const fn sabr(client: Client) -> Client {
     Client {
         sabr: true,

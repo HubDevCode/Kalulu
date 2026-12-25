@@ -191,7 +191,7 @@ impl Votes {
 
     fn remember(&self, song: &Song, choice: Choice) -> Result<()> {
         let (data, id) = (&self.0.data, song.id.as_str());
-        if id.starts_with("local_") {
+        if kalulu_youtube::elsewhere::is_unknown(id) {
             return Ok(());
         }
         let held = data.get::<i64>(HELD, id)?.is_some();

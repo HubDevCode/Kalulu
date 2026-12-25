@@ -8,6 +8,7 @@ mod login;
 pub use account::User;
 pub use login::{Attempt, Problem, RETURN, Tokens};
 
+use kalulu_youtube::elsewhere;
 use kalulu_youtube::pages::Song;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -108,13 +109,17 @@ pub struct Playing {
 
 fn render(template: &str, song: &Song) -> String {
     let artists: Vec<&str> = song.artists.iter().map(|a| a.name.as_str()).collect();
+    let song_url = elsewhere::song_page(&song.id).unwrap_or_default();
     let artist_url = song
         .artists
         .first()
         .and_then(|a| a.id.as_ref())
-        .map(|id| format!("https://music.youtube.com/channel/{id}"));
-    let song_url = format!("https://music.youtube.com/watch?v={}", song.id);
+        .map(|id| match elsewhere::is_chinese(id) {
+            true => song_url.clone(),
+            false => format!("https://music.youtube.com/channel/{id}"),
+        });
     let album_id = song.album.as_ref().and_then(|a| a.id.as_ref());
+    let album_id = album_id.filter(|id| !elsewhere::is_chinese(id));
     let album_url = album_id.map_or(song_url.clone(), |id| match id.starts_with("MPRE") {
         true => format!("https://music.youtube.com/browse/{id}"),
         false => format!("https://music.youtube.com/playlist?list={id}"),
@@ -125,7 +130,8 @@ fn render(template: &str, song: &Song) -> String {
         ("song.title", &song.title),
         ("song.url", &song_url),
         ("song.id", &song.id),
-        ("kalulu.url", &format!("{PAGE}?v={}", song.id)),
+        // Un Kalulu più vecchio non saprebbe aprirli.
+        ("kalulu.url", &if elsewhere::is_chinese(&song.id) { song_url.clone() } else { format!("{PAGE}?v={}", song.id) }),
         ("video.id", &song.id),
         ("artist.name", &artists.join(", ")),
         ("artist.url", artist_url.as_deref().unwrap_or_default()),

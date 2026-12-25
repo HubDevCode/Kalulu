@@ -143,6 +143,18 @@ impl Download {
         Self { shared, len }
     }
 
+    /// Un file di un altro servizio, da un indirizzo normale. `renew` ne dà uno nuovo quando il primo scade.
+    pub fn plain(
+        agent: ureq::Agent,
+        url: String,
+        len: u64,
+        duration_ms: u64,
+        mut renew: impl FnMut() -> Option<String> + Send + 'static,
+    ) -> Self {
+        let origin = |url| Origin::Direct { client: &crate::client::PLAIN, url };
+        Self::start(agent, origin(url), len, duration_ms, Box::new(move |_| renew().map(origin)))
+    }
+
     /// Un file già in memoria, per esempio dalla cache.
     pub fn from_bytes(data: Vec<u8>) -> Self {
         let len = data.len() as u64;

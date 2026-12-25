@@ -24,7 +24,7 @@ pub enum PlaylistError {
     ReadOnly,
     #[error("{}", tr("this playlist needs a YouTube Music sign-in"))]
     SignedOut,
-    #[error("{}", tr("files on this computer can't go to YouTube Music"))]
+    #[error("{}", tr("only songs from YouTube Music can go to YouTube Music"))]
     LocalSong,
     #[error("{}", tr("the playlist changed on YouTube Music: try again"))]
     OutOfDate,
@@ -153,7 +153,7 @@ struct Inner {
 }
 
 fn is_local(song: &Song) -> bool {
-    song.id.starts_with("local_")
+    kalulu_youtube::elsewhere::is_unknown(&song.id)
 }
 
 fn counts(songs: &[Song]) -> HashMap<&str, usize> {
