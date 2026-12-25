@@ -1,21 +1,17 @@
-Immagini e audio di artisti veri / Real artists: pictures and audio
-Tutto di pubblico dominio, da Wikimedia Commons. / All public domain, from Wikimedia Commons.
+Immagini conservate nel sito / Pictures stored in this site
 
-foto-caruso.webp, caruso.webp   Enrico Caruso, 1910, Laveccha Studio, Chicago
-    https://commons.wikimedia.org/wiki/File:Enrico_Caruso_tenor.jpg
-foto-billie.webp   Billie Holiday, Downbeat, New York, 1947 ca., William P. Gottlieb, Library of Congress
-    https://commons.wikimedia.org/wiki/File:Billie_Holiday,_Downbeat,_New_York,_N.Y.,_ca._Feb._1947_(William_P._Gottlieb_04251).jpg
-foto-django.webp   Django Reinhardt, Aquarium, New York, 1946 ca., William P. Gottlieb, restauro di Adam Cuerden
-    https://commons.wikimedia.org/wiki/File:Django_Reinhardt_(Gottlieb_07301).jpg
-foto-ella.webp     Ella Fitzgerald, 1940, Carl Van Vechten
-    https://commons.wikimedia.org/wiki/File:Ella_Fitzgerald_1.jpg
-foto-louis.webp    Louis Armstrong, 1938-1948, William P. Gottlieb
-    https://commons.wikimedia.org/wiki/File:Louis_Armstrong,_between_1938_and_1948_(William_P._Gottlieb_09601)_cropped.jpg
+caruso.webp   Enrico Caruso, 1910, Laveccha Studio, Chicago. Pubblico dominio / public domain
+              https://commons.wikimedia.org/wiki/File:Enrico_Caruso_tenor.jpg
+stille.webp   Ernestine Schumann-Heink, 1916, Moffett. Pubblico dominio / public domain
+              https://commons.wikimedia.org/wiki/File:Ernestine_Schumann-Heink_1916.jpg
 
-../audio/caruso.mp3   Enrico Caruso, "La donna è mobile" (Rigoletto), 1908 ca.
-    Musica di Giuseppe Verdi (1813-1901), parole di Francesco Maria Piave (1810-1876)
-    https://commons.wikimedia.org/wiki/File:La_Donna_E_Mobile_Rigoletto.ogg
-    I tempi delle parole vengono dai sottotitoli della stessa pagina.
+app-*.webp, en/app-*.webp   Schermate di Kalulu, disegnate dall'interfaccia vera dell'app. Le copertine che si vedono
+              dentro appartengono ai loro artisti e alle case discografiche.
+              Kalulu's own interface. The covers shown inside belong to their artists and labels.
+scena.webp, anteprima.jpg, icona*   Disegni di Kalulu / Kalulu's own artwork
 
-La musica del mix del DJ è originale: la compone js/musica.js al momento, nel browser. Per gli altri brani: ../audio/CREDITI.txt
-The music in the DJ mix is original: js/musica.js composes it live, in the browser. For the other songs: ../audio/CREDITI.txt
+Copertine, Canvas e videoclip dei brani famosi / Covers, Canvas loops and music videos of the famous songs
+Non sono in questa cartella: si caricano dagli indirizzi ufficiali di Apple Music e Spotify mentre si guarda la pagina.
+Gli indirizzi sono in ../js/famosi.js. Appartengono ai loro artisti e alle case discografiche, che non sono legati a Kalulu.
+They are not stored here: they stream from Apple Music's and Spotify's official addresses, listed in ../js/famosi.js.
+They belong to their artists and labels, who are not connected to Kalulu.
