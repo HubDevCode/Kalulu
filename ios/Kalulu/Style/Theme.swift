@@ -52,6 +52,8 @@ extension EnvironmentValues {
 @Observable
 final class Look {
     private(set) var palette = Palette(seed: Palette.seeds[0], light: false, black: false, style: 0)
+    /// La stessa tavolozza, sempre scura: sopra al Canvas le scritte devono restare chiare.
+    private(set) var night = Palette(seed: Palette.seeds[0], light: false, black: false, style: 0)
     private let prefs: Prefs
     private var cover: UInt32?
     private var systemIsLight = false
@@ -93,6 +95,7 @@ final class Look {
         }
         let light = mode == 1 || mode == 0 && systemIsLight
         let new = Palette(seed: seed, light: light, black: mode == 3, style: prefs.pick("palette"))
+        night = light ? Palette(seed: seed, light: false, black: false, style: prefs.pick("palette")) : new
         guard new != palette else { return }
         if animated {
             withAnimation(.easeInOut(duration: 0.3)) { palette = new }

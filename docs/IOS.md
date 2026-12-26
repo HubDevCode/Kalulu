@@ -30,5 +30,5 @@ Senza Mac c'è `.github/workflows/ios.yml`: quando il ramo `ios` arriva su GitHu
 1. Il motore: una classe `Engine` che chiami i crate di Kalulu, con l'audio su AVAudioEngine o CoreAudio, i comandi nella schermata di blocco e AirPlay.
 2. FFmpeg e i crate che dipendono dal sistema (`kalulu-desktop`, `kalulu-phone`) per iOS.
 3. Gli accessi agli account, i file del telefono, l'importazione, i dispositivi e le stanze vere.
-4. Canvas, copertine animate e video: ci sono le scelte, non i filmati.
+4. Canvas, copertine animate e video: il player col Canvas c'è e aspetta solo l'indirizzo del filmato (`Song.film`); oggi il primo brano di prova mostra una foto ferma, da `ios/prove`.
 5. Della grafica: caratteri da importare, densità, copertine delle raccolte, ordine delle fonti dei testi, giro iniziale coi filmati, editor completo della cartolina.

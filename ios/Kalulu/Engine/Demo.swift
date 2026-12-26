@@ -25,7 +25,10 @@ final class DemoEngine: Engine {
             (tr("Sunday"), "I Satelliti", tr("Sunday"), 0xB85AC4, 0x2F1238),
         ]
         return all.enumerated().map { i, s in
-            Song(id: "demo\(i)", title: s.0, artist: s.1, album: s.2, tint: s.3, shade: s.4, seconds: i == 0 ? 164 : 180 + Double(i * 37 % 70))
+            Song(id: "demo\(i)", title: s.0, artist: s.1, album: s.2, tint: s.3, shade: s.4,
+                 // Il primo ha foto vere, per provare copertina e Canvas.
+                 asset: i == 0 ? "prova-copertina" : nil, filmAsset: i == 0 ? "prova-canvas" : nil,
+                 seconds: i == 0 ? 164 : 180 + Double(i * 37 % 70))
         }
     }()
 

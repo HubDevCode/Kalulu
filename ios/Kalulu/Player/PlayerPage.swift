@@ -1,7 +1,25 @@
+import AVFoundation
 import SwiftUI
 
 /// Il lettore a tutto schermo.
 struct PlayerPage: View {
+    @Environment(Look.self) private var look
+    @Environment(Player.self) private var player
+    @Environment(Prefs.self) private var prefs
+
+    var body: some View {
+        // Il Canvas sta al posto della copertina; col videoclip acceso si vede quello.
+        let filmed = prefs.flag("canvas") && !player.video && player.song?.hasCanvas == true
+        PlayerStage(filmed: filmed)
+            .environment(\.colors, filmed ? look.night : look.palette)
+            .environment(\.colorScheme, filmed ? .dark : scheme)
+    }
+
+    @Environment(\.colorScheme) private var scheme
+}
+
+private struct PlayerStage: View {
+    let filmed: Bool
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     @Environment(Player.self) private var player
@@ -11,34 +29,78 @@ struct PlayerPage: View {
     @State private var pull: CGFloat = 0
     @State private var zoomed = false
     @State private var show = false
+    /// Resta solo il Canvas, con titolo e barra: si tocca, o arriva da sé dopo tre secondi.
+    @State private var bare = false
+    /// Con VoiceOver i comandi non spariscono da soli.
+    @Environment(\.accessibilityVoiceOverEnabled) private var talking
 
     var body: some View {
         if let song = player.song {
             VStack(spacing: 0) {
-                top(song)
-                Picker(tr("Song or video"), selection: Bindable(player).video.animation(.snappy)) {
-                    Image(systemName: "music.note").accessibilityLabel(tr("Song")).tag(false)
-                    Image(systemName: "play.rectangle.fill").accessibilityLabel(tr("Video")).tag(true)
+                if !bare {
+                    top(song).transition(.opacity)
+                    Picker(tr("Song or video"), selection: Bindable(player).video.animation(.snappy)) {
+                        Image(systemName: "music.note").accessibilityLabel(tr("Song")).tag(false)
+                        Image(systemName: "play.rectangle.fill").accessibilityLabel(tr("Video")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 112)
+                    .padding(.top, 10)
+                    .transition(.opacity)
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 112)
-                .padding(.top, 10)
                 Spacer(minLength: 8)
-                if prefs.flag("line-shown"), prefs.flag("line-above") { CurrentLine().padding(.bottom, 8) }
-                stage(song)
+                if !bare, prefs.flag("line-shown"), prefs.flag("line-above") { CurrentLine().padding(.bottom, 8) }
+                if filmed {
+                    Color.clear.contentShape(.rect)
+                        .onTapGesture { strip(!bare) }
+                        .gesture(change, isEnabled: prefs.flag("swipe-cover"))
+                        .accessibilityElement()
+                        .accessibilityLabel("Canvas")
+                        .accessibilityAddTraits(.isButton)
+                } else {
+                    stage(song)
+                }
                 Spacer(minLength: 8)
+                if bare { CurrentLine().foregroundStyle(colors.onSurface).padding(.bottom, 14) }
                 titles(song)
                 Timeline().padding(.top, 14)
-                Transport().padding(.top, 10)
-                bottom.padding(.top, 16)
-                lyrics.padding(.top, 14)
+                if !bare {
+                    VStack(spacing: 0) {
+                        Transport().padding(.top, 10)
+                        bottom.padding(.top, 16)
+                        lyrics.padding(.top, 14)
+                    }
+                    .transition(.opacity.combined(with: .offset(y: 30)))
+                }
             }
+            .padding(.bottom, bare ? 12 : 0)
             .padding(.horizontal, 20)
-            .background { Backdrop(song: song).ignoresSafeArea() }
+            .background {
+                Group { if filmed { CanvasBack(song: song).id(song.id) } else { Backdrop(song: song) } }.transition(.opacity).ignoresSafeArea()
+            }
+            .animation(.easeInOut(duration: 0.3), value: filmed)
+            .statusBarHidden(bare)
+            .task(id: Quiet(song: song.id, on: filmed && player.playing && !bare && !show && nav.sheet == nil)) {
+                guard filmed, player.playing, !bare, !show, nav.sheet == nil, !talking else { return }
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled { strip(true) }
+            }
+            .onChange(of: filmed) { _, on in if !on { strip(false) } }
+            .onChange(of: player.playing) { _, on in if !on { strip(false) } }
             .overlay { if zoomed { Zoomed(song: song) { withAnimation(.spring(duration: 0.4)) { zoomed = false } } } }
             .fullScreenCover(isPresented: $show) { VisualizerPage() }
             .persistentSystemOverlays(.hidden)
         }
+    }
+
+    /// Che cosa fa ripartire i tre secondi.
+    private struct Quiet: Hashable {
+        let song: String
+        let on: Bool
+    }
+
+    private func strip(_ on: Bool) {
+        withAnimation(.easeInOut(duration: 0.3)) { bare = on }
     }
 
     private func top(_ song: Song) -> some View {
@@ -107,6 +169,7 @@ struct PlayerPage: View {
 
     private func titles(_ song: Song) -> some View {
         HStack(spacing: 10) {
+            if filmed { Cover(song: song).frame(width: 56, height: 56).clipShape(.rect(cornerRadius: Radius.medium)).padding(.trailing, 2) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(song.title).font(.system(size: 24, weight: .bold)).foregroundStyle(colors.onSurface).lineLimit(1).minimumScaleFactor(0.75)
                 Button(song.artist) { nav.open(.collection(song.artistItem)) }.buttonStyle(.plain).font(.system(size: 16)).foregroundStyle(colors.onSurfaceVariant).lineLimit(1)
@@ -171,6 +234,58 @@ private struct CurrentLine: View {
             let line = player.verses.last { $0.start <= now && !$0.gap }?.text ?? player.verses.first { !$0.gap }?.text ?? tr("No lyrics")
             Text(line).font(.system(size: 16, weight: .bold)).lineLimit(1).id(line).transition(.opacity).animation(.easeInOut(duration: 0.25), value: line)
         }
+    }
+}
+
+/// Il Canvas dietro al lettore, con l'ombra che tiene leggibili le scritte.
+private struct CanvasBack: View {
+    let song: Song
+    @Environment(Player.self) private var player
+
+    var body: some View {
+        Color.black
+            .overlay {
+                if let film = song.film {
+                    Film(url: film, playing: player.playing)
+                } else if let asset = song.filmAsset {
+                    Image(asset).resizable().scaledToFill()
+                }
+            }
+            .clipped()
+            .overlay {
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.65), location: 0), .init(color: .black.opacity(0.45), location: 0.12),
+                    .init(color: .black.opacity(0.2), location: 0.3), .init(color: .black.opacity(0.2), location: 0.48),
+                    .init(color: .black.opacity(0.65), location: 0.64), .init(color: .black.opacity(0.8), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Un filmato muto che ricomincia da capo.
+private struct Film: UIViewRepresentable {
+    let url: URL
+    let playing: Bool
+
+    final class Screen: UIView {
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+        let player = AVQueuePlayer()
+        var looper: AVPlayerLooper?
+    }
+
+    func makeUIView(context: Context) -> Screen {
+        let screen = Screen()
+        screen.player.isMuted = true
+        // Lo schermo si spegne come sempre: è uno sfondo.
+        screen.player.preventsDisplaySleepDuringVideoPlayback = false
+        screen.looper = AVPlayerLooper(player: screen.player, templateItem: AVPlayerItem(url: url))
+        if let layer = screen.layer as? AVPlayerLayer { (layer.player, layer.videoGravity) = (screen.player, .resizeAspectFill) }
+        return screen
+    }
+
+    func updateUIView(_ screen: Screen, context: Context) {
+        if playing { screen.player.play() } else { screen.player.pause() }
     }
 }
 

@@ -82,6 +82,10 @@ def main():
         folder = OUT / f"{file.stem}.imageset"
         write(folder, {"images": [{"filename": "copertina.png", "idiom": "universal"}]})
         subprocess.run(["magick", file, "-strip", folder / "copertina.png"], check=True)
+    for name in ("copertina", "canvas"):
+        folder = OUT / f"prova-{name}.imageset"
+        write(folder, {"images": [{"filename": f"{name}.jpg", "idiom": "universal"}]})
+        shutil.copy(ROOT / f"ios/prove/{name}.jpg", folder / f"{name}.jpg")
     logo = OUT / "logo.imageset"
     write(logo, {"images": [{"filename": "logo.png", "idiom": "universal"}], "properties": {"template-rendering-intent": "template"}})
     shutil.copy(ASSETS / "logo.png", logo / "logo.png")

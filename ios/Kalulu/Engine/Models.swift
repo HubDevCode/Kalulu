@@ -15,8 +15,13 @@ struct Song: Identifiable, Hashable {
     /// Una copertina che sta nell'app.
     var asset: String?
     var cover: URL?
+    /// Il Canvas: un filmato in rete o sul telefono, oppure un'immagine dell'app per le prove.
+    var film: URL?
+    var filmAsset: String?
     var seconds = 204.0
     var explicit = false
+
+    var hasCanvas: Bool { film != nil || filmAsset != nil }
 }
 
 struct Shelf: Identifiable, Hashable {
