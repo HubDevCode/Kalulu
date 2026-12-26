@@ -1,5 +1,5 @@
 /* Le scene delle funzioni nuove: il testo che sale, la cartolina, il canticchio, l'importazione, i servizi, i dispositivi vicini.
-   Il motore, i colori e le misure sono di pagina.js; forme e coniglio di forme.js; i brani inventati di dati.js.
+   Il motore, i colori e le misure sono di pagina.js; forme e coniglio di forme.js; i brani sono veri: famosi.js, classifiche.js, e La donna è mobile di dati.js.
    L'etichetta «In arrivo» si spegne da config.js. Senza movimento ogni scena mostra il suo momento finale, ferma. */
 (() => {
 const { K } = window, { pagina, T } = K, { brani, tavole } = pagina;
@@ -12,22 +12,28 @@ const molla = (t) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 const crea = (tag, classe = "", ...figli) => { const e = document.createElement(tag); if (classe) e.className = classe; if (tag === "button") e.type = "button"; e.append(...figli); return e; };
 const icona = (nome) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#i-" + nome); s.append(u); s.setAttribute("aria-hidden", "true"); return s; };
 const caso = (i) => { const v = sin(i * 71.3 + 9.7) * 43758.5453; return v - floor(v); };
-const nome = (k) => (radice.lang === "en" && brani[k].en) || brani[k].titolo;
+const nome = (k) => brani[k].titolo;
 const quieta = () => radice.classList.contains("quiete");
 const chiaro = () => (radice.dataset.tema || (matchMedia("(prefers-color-scheme: light)").matches ? "chiaro" : "scuro")) === "chiaro";
 const alCambio = (f) => { f(); document.addEventListener("lingua", f); };
 
-/* ---------- Copertine inventate ---------- */
+/* ---------- Copertine vere ---------- */
 const disegni = {};
-/** La copertina di un brano inventato, disegnata una volta sola. */
+/** La copertina di riserva, disegnata coi colori del brano: si vede finché quella vera non arriva. */
 function disegno(k) {
   if (disegni[k]) return disegni[k];
   const t = document.createElement("canvas"); t.width = t.height = 256; K.scena(t.getContext("2d"), K.inquadra(0, 0, 256, 256, brani[k], 1)); return (disegni[k] = t);
 }
-const indirizzi = {}, foto = (k) => (indirizzi[k] ||= `url(${disegno(k).toDataURL("image/webp", 0.86)})`);
-const vesti = (e, k) => { e.style.backgroundImage = foto(k); return e; };
-$$("[data-finto]").forEach((e) => vesti(e, e.dataset.finto));
-alCambio(() => $$("[data-nome-finto]").forEach((e) => { e.textContent = nome(e.dataset.nomeFinto); }));
+/** Una copertina: il nome di un brano, oppure [indirizzo, colore] per quelle di classifiche.js. */
+const dove = (k) => (Array.isArray(k) ? `https://is1-ssl.mzstatic.com/image/thumb/${k[0]}/300x300bb.webp` : K.indirizzo(k, 300));
+// Si chiedono solo quando la loro scena sta per vedersi.
+const vicine = new WeakSet(), foto = new WeakMap();
+function mostra(e) { const z = e.closest("[data-nome]"); if (z && vicine.has(z)) e.style.backgroundImage = `url("${dove(foto.get(e))}")`; }
+const occhio = new IntersectionObserver((visti) => { for (const v of visti) if (v.isIntersecting) { occhio.unobserve(v.target); vicine.add(v.target); $$(".con-foto", v.target).forEach(mostra); } }, { rootMargin: "120% 0px" });
+$$(".atto-scheda, .cartolina, .atto-canticchia, .atto-importa, .servizi, .passaggio").forEach((e) => occhio.observe(e));
+const vesti = (e, k) => { foto.set(e, k); e.classList.add("con-foto"); e.style.backgroundImage = ""; e.style.backgroundColor = Array.isArray(k) ? k[1] : K.BRANI[k].tinta; if (e.isConnected) mostra(e); else requestAnimationFrame(() => mostra(e)); return e; };
+$$("[data-copertina]").forEach((e) => vesti(e, e.dataset.copertina));
+$$("[data-vero]").forEach((e) => { e.textContent = nome(e.dataset.vero); });
 
 /* ---------- Le scene ferme: dove sta la figura, e quale passo si legge ---------- */
 function spazio(atto) {
@@ -44,40 +50,42 @@ function leggi(passi, fasce, u) {
 
 /* ---------- 1. Il testo che sale, gli artisti, lo schermo quadrato ---------- */
 function scheda() {
-  const atto = $(".atto-scheda"), palco = $(".palco-tel", atto), giro = $(".giratel", atto), fronte = $(".tel-fronte", atto), foglio = $(".tf-foglio", atto), righe = $(".tf-righe", atto), volo = $(".tf-volo", atto), nomi = $(".tel-fronte .tf-nome span", atto);
+  const atto = $(".atto-scheda"), palco = $(".palco-tel", atto), giro = $(".giratel", atto), fronte = $(".tel-fronte", atto), foglio = $(".tf-foglio", atto), righe = $(".tf-righe", atto), volo = $(".tf-volo", atto), nomi = $(".tel-fronte .tf-nome span", atto), t0 = pagina.tappe.find((x) => x.el === atto);
   const dischi = $$(".tf-disco i", atto), velo = $("i", foglio), testata = $("b", foglio), ritratti = $(".ritratti", atto), passi = $$(".passi li", atto), cerca = $(".tr-cerca", atto), tasti = $(".tr-tasti", atto);
-  const CHI = [["Vera Nova", "f-notte", "sole"], ["Marea", "f-onde", "trifoglio"], ["Nadir", "f-cobalto", "nove"], ["Alba Conti", "f-stagione", "quattro"], ["Leo Brando", "f-corri", "nuvola"]];
-  nomi.textContent = CHI.map((c) => c[0]).join(", ");
+  // Il testo è di una canzone libera; poi parte un brano con tre artisti veri, ognuno con la copertina di un suo disco.
+  const CHI = [["Daft Punk", "lucky", "nove"], ["Pharrell Williams", K.DISCHI.girl, "sole"], ["Nile Rodgers", K.DISCHI.chic, "quattro"]];
+  let suona = "";
+  function metti(k) { if (k === suona) return; suona = t0.ora = k; dischi.forEach((d) => vesti(d, k)); $$(".tf-nome", atto).forEach((n) => { $("b", n).textContent = nome(k); $("span", n).textContent = k === "lucky" ? CHI.map((c) => c[0]).join(", ") : brani[k].artista; }); }
   ritratti.replaceChildren(...CHI.map(([chi, k, f]) => { const l = crea("li", "", crea("span", "", vesti(crea("i"), k)), crea("b", "", chi)); l.style.setProperty("--f", `var(--f-${f})`); return l; }));
   const figure = [...ritratti.children];
   tasti.replaceChildren(...["qwertyuiop", "asdfghjkl", "zxcvbnm"].map((r) => crea("div", "", ...[...r].map((c) => { const e = crea("span", "", c); e.dataset.c = c; return e; }))));
   let parole = [], altre = [], z = null, L = 300, alto = 660, da = 0, a = 0, posti = [], lato = 100, scritto = "";
   alCambio(() => {
-    const versi = T("v.righe").split("|");
+    const versi = K.PAROLE.caruso.slice(0, 7).map((r) => r[1]);
     righe.replaceChildren(...versi.map((v) => crea("p", "", v))); altre = [...righe.children]; if (MOTO) altre[3].style.visibility = "hidden";
     parole = versi[3].split(" ").map((v) => crea("span", "", v)); volo.replaceChildren(...parole.flatMap((e) => [e, " "]));
   });
   const FASCE = [[-0.1, 0.25, 1.85, 2.05], [2.05, 2.3, 3.25, 3.45], [3.5, 3.75, 9, 10]];
   const scrivi = (n) => {
-    const tutta = nome("f-onde").toLowerCase().slice(0, 6), s = tutta.slice(0, n); if (s === scritto) return; scritto = s;
+    const tutta = nome("dreams").toLowerCase(), s = tutta.slice(0, n); if (s === scritto) return; scritto = s;
     $("b", cerca).textContent = s; cerca.classList.toggle("aperta", !!s); cerca.classList.toggle("piena", s.length > 2);
     $$(".giu", tasti).forEach((e) => e.classList.remove("giu")); if (n < tutta.length) $(`[data-c="${s.at(-1)}"]`, tasti)?.classList.add("giu");
   };
-  if (!MOTO) { scrivi(4); return; }
+  metti("caruso"); if (!MOTO) { scrivi(4); return; }
   pagina.aggiungi({
     el: $(".fermo", atto),
     misura() {
       z = spazio(atto); L = round(min(330, z.h / 2.2, z.w * 0.62)); alto = L * 2.2; giro.style.setProperty("--l", `${L}px`); giro.style.left = ritratti.style.left = `${z.cx}px`; giro.style.top = ritratti.style.top = `${z.cy}px`;
       palco.style.perspectiveOrigin = `${z.cx}px ${z.cy}px`;
       da = alto * 0.947; a = foglio.offsetTop + righe.offsetTop + altre[3].offsetTop + altre[3].offsetHeight / 2;
-      lato = z.largo ? min(150, z.w * 0.2, z.h * 0.215) : stretta(z.h * 0.21, 62, 92); ritratti.style.setProperty("--r", `${lato}px`);
+      lato = z.largo ? min(176, z.w * 0.23, z.h * 0.25) : stretta(z.h * 0.23, 66, 100); ritratti.style.setProperty("--r", `${lato}px`);
       const x = (z.largo ? min(z.W - z.cx, z.cx - z.W * 0.38) : z.W / 2) - max(lato * 0.62, z.largo ? 0 : 60), y = z.h / 2 - lato * 0.75;
-      posti = [[-1, -0.72, 90, -8], [0.96, -0.86, 30, 6], [-0.92, 0.42, 170, 5], [1, 0.26, 130, -7], [0.02, 0.8, 210, 4]].map(([px, py, pz, r]) => { const v = pz * (z.largo ? 1 : 0.5), k = 1 - v / 1500; return [px * x * k, py * y * k, v, r]; });
+      posti = [[-1, -0.55, 110, -8], [z.largo ? 0.98 : 0.7, -0.2, 60, 6], [-0.86, 0.6, 170, 5]].map(([px, py, pz, r]) => { const v = pz * (z.largo ? 1 : 0.5), k = 1 - v / 1500; return [px * x * k, py * y * k, v, r]; });
     },
     muovi(u, ms, t) {
       const entra = parte(u, -0.95, 0.2), sale = parte(u, 0.45, 1.3) * (1 - parte(u, 1.95, 2.3)), fuori = tra(u, 2.4, 3) * (1 - parte(u, 3.3, 3.55)), volta = parte(u, 3.45, 4.1), ondeggia = sin(t * 0.7) * 2;
-      giro.style.transform = `translate3d(0,${(lerp(z.H * 0.5, 0, entra) + sin(t * 0.9) * 4).toFixed(1)}px,${(-sin(volta * PI) * 260 - fuori * 120).toFixed(1)}px) rotateX(${(lerp(58, 5, entra) - sale * 4).toFixed(2)}deg) rotateY(${(lerp(34, -17, entra) + sale * 13 + volta * 192 + ondeggia).toFixed(2)}deg) rotateZ(${lerp(-16, 0, entra).toFixed(2)}deg)`;
-      foglio.style.transform = `translate3d(0,${((1 - sale) * alto * 0.755).toFixed(1)}px,0)`; velo.style.opacity = 1 - parte(sale, 0.15, 0.8); testata.style.opacity = parte(sale, 0.4, 0.9);
+      metti(u < 2.12 ? "caruso" : "lucky"); giro.style.transform = `translate3d(0,${(lerp(z.H * 0.5, 0, entra) + sin(t * 0.9) * 4).toFixed(1)}px,${(-sin(volta * PI) * 260 - fuori * 120).toFixed(1)}px) rotateX(${(lerp(58, 5, entra) - sale * 4).toFixed(2)}deg) rotateY(${(lerp(34, -17, entra) + sale * 13 + volta * 192 + ondeggia).toFixed(2)}deg) rotateZ(${lerp(-16, 0, entra).toFixed(2)}deg)`;
+      foglio.style.transform = `translate3d(0,${((1 - sale) * alto * 0.755).toFixed(1)}px,0)`; velo.style.opacity = 1 - parte(sale, 0.15, 0.8); testata.style.opacity = suona === "lucky" ? 1 : parte(sale, 0.4, 0.9); /* Il testo è solo di Caruso: sotto l'altro brano la striscia non canta. */ volo.style.visibility = suona === "lucky" ? "hidden" : "";
       altre.forEach((e, i) => { const d = abs(i - 3), k = parte(sale, 0.3 + d * 0.1, 0.65 + d * 0.1); e.style.opacity = (k * 0.42).toFixed(2); e.style.transform = `translate3d(0,${((1 - k) * (i - 3) * L * 0.09).toFixed(1)}px,0)`; });
       volo.style.transform = `translate3d(0,${lerp(da, a, sale).toFixed(1)}px,0) translateY(-50%) scale(${(lerp(0.9, 1.13, sale) + sin(sale * PI) * 0.1).toFixed(3)})`;
       const accese = (t * 1.5) % (parole.length + 3); parole.forEach((e, i) => { const k = stretta(accese - i), o = (0.4 + 0.6 * k).toFixed(2); if (e.stato !== o) { e.stato = o; e.style.opacity = o; } });
@@ -99,15 +107,15 @@ function cartolina() {
   const zona = $(".cartolina"), palco = $(".cart-palco", zona), carta = $(".carta", zona), ombre = $$(".ombra-carta", zona);
   const pezzo = (n) => { const e = crea("div", "pezzo p-" + n); e.tabIndex = 0; e.setAttribute("role", "img"); e.dataset.pezzo = n; return e; };
   const forma = crea("i", "c-forma"), arte = pezzo("arte"), frase = pezzo("frase"), chi = pezzo("nome"), firma = pezzo("firma"), dentro = crea("div", "carta-dentro", forma, arte, frase, chi, firma);
-  arte.append(vesti(crea("i", "c-foto"), "f-corri"), crea("i", "c-nastro", crea("i"), crea("i"))); firma.innerHTML = '<svg viewBox="4 -52.5 395 55" aria-hidden="true"><use href="#scritta"/></svg>'; carta.append(dentro);
+  arte.append(vesti(crea("i", "c-foto"), "caruso"), crea("i", "c-nastro", crea("i"), crea("i"))); firma.innerHTML = '<svg viewBox="4 -52.5 395 55" aria-hidden="true"><use href="#scritta"/></svg>'; carta.append(dentro);
   let stile = "frase", spinte = {};
   const posa = (e) => { const [x, y] = spinte[e.dataset.pezzo] || [0, 0]; e.style.translate = `${x}px ${y}px`; };
   /** Il pezzo si sposta ma resta dentro alla cartolina. */
   function sposta(e, x, y) { const m = carta.offsetWidth, n = carta.offsetHeight; spinte[e.dataset.pezzo] = [stretta(x, -e.offsetLeft, m - e.offsetLeft - e.offsetWidth), stretta(y, -e.offsetTop, n - e.offsetTop - e.offsetHeight)]; posa(e); }
   alCambio(() => {
-    const v = T("v.righe").split("|")[4]; let i = 0;
+    const v = K.PAROLE.caruso.slice(0, 2).map((r) => r[1]).join(" ").replace(/,$/, ""); let i = 0;
     frase.replaceChildren(...v.split(" ").flatMap((w) => [crea("span", "voce", ...[...w].map((c) => { const e = crea("span", "", c); e.style.setProperty("--i", i++); return e; })), " "])); frase.style.setProperty("--n", i);
-    chi.replaceChildren(crea("b", "", nome("f-corri")), crea("span", "", brani["f-corri"].artista));
+    chi.replaceChildren(crea("b", "", nome("caruso")), crea("span", "", brani.caruso.artista));
     for (const [e, k] of [[arte, "xc.arte"], [frase, null], [chi, null], [firma, "xc.firma"]]) e.setAttribute("aria-label", k ? T(k) : e.textContent);
   });
   for (const e of [arte, frase, chi, firma]) {
@@ -186,10 +194,10 @@ const investigatore = (() => {
 })();
 function canticchia() {
   const atto = $(".atto-canticchia"), tela = $(".spartito", atto), c = tela.getContext("2d"), pannello = $(".trovato", atto), passi = $$(".passi li", atto), t0 = pagina.tappe.find((x) => x.el === atto);
-  const TROVATI = [["f-onde", 92], ["f-respira", 71], ["f-agosto", 64], ["f-neon", 58]], N = 180;
+  const TROVATI = [["takeonme", 92], ["blinding", 71], ["sweet", 64], ["africa", 58]], N = 180;
   let z = null, dpr = 1, scelto = 0, era = 0, cambio = -9, perso = 0, ripreso = -9, adesso = 0, R = 90, rc = 80, yc = 0, tocco = { x: 0, y: 0, v: 0 }, ultimo = 0, orologio = 0, resa = false;
   const ruolo = (n) => tavole[t0.ora || t0.brano][chiaro() ? 1 : 0][K.RUOLI.indexOf(n)];
-  t0.ora = "f-onde";
+  t0.ora = "takeonme";
   function scrivi() {
     const [k, quanto] = TROVATI[scelto], prova = crea("button", "tasto tenue piccolo", icona(resa ? "microfono" : "cerca"), crea("span", "", T(resa ? "t.riprova" : "t.niente")));
     prova.onclick = () => { resa = !resa; if (resa) perso = adesso; else ripreso = adesso; scrivi(); $("button.piccolo", pannello).focus({ preventScroll: true }); pagina.misura(); };
@@ -212,6 +220,7 @@ function canticchia() {
     if (MOTO) { pannello.style.left = `${z.cx}px`; pannello.style.top = `${yc + rc + 18}px`; }
   }
   function disegna(u, t) {
+    if (u > 0.2) TROVATI.forEach(([k]) => K.figura(k));
     const forte = 0.5 + 0.35 * sin(t * 5.3) * sin(t * 2.1) + 0.15 * sin(t * 11), sente = pieno(u, 0.45, 0.8, 1.75, 2.1), k = tra(u, 1.8, 2.5), svela = parte(u, 2.4, 2.75), quadra = parte(u, 2.55, 2.95), riga = ruolo("on-surface-variant"), primo = ruolo("primary");
     const passo = z.largo ? 24 : 17, sx = z.largo ? z.W * 0.3 : 0, amp = 9 + (16 + 22 * forte) * sente, volte = z.largo ? 2.1 : 1.3;
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, z.W, z.H);
@@ -250,7 +259,7 @@ function canticchia() {
     if (svela > 0) {
       const cresce = 0.86 + 0.14 * molla(tra(u, 2.4, 2.8)), p = new Path2D(), n = 120; for (let i = 0; i < n; i++) { const a = i / n * TAU, r = raggio(a) * cresce, x = z.cx + cos(a) * r, y = yc + sin(a) * r; i ? p.lineTo(x, y) : p.moveTo(x, y); } p.closePath();
       c.save(); c.globalAlpha = svela; c.clip(p);
-      const lato = rc * 2.3, copre = (k2) => c.drawImage(disegno(k2), z.cx - lato / 2, yc - lato / 2, lato, lato), q = parte(adesso, cambio, cambio + 0.45);
+      const lato = rc * 2.3, copre = (k2) => c.drawImage(K.figura(k2) || disegno(k2), z.cx - lato / 2, yc - lato / 2, lato, lato), q = parte(adesso, cambio, cambio + 0.45);
       if (q < 1) { copre(TROVATI[era][0]); c.beginPath(); c.arc(z.cx, yc + rc * (1 - q), q * rc * 2.8, 0, TAU); c.clip(); } copre(TROVATI[scelto][0]);
       if (scossa > 0) { c.globalAlpha = scossa; c.fillStyle = K.scritta(primo); c.fillRect(z.cx - lato, yc - lato, lato * 2, lato * 2); }
       c.restore();
@@ -259,7 +268,7 @@ function canticchia() {
       const f = tra(u, 2.45, 3); if (f > 0 && f < 1) for (let i = 0; i < 7; i++) { const a = -PI / 2 + (i - 3) * 0.52, d = rc * (1.1 + 1.1 * (1 - (1 - f) ** 3)), x = z.cx + cos(a) * d, y = yc + sin(a) * d, g = rc * 0.09 * (1 - f) + 1; c.fillStyle = c.strokeStyle = K.scritta(primo, 1 - f); c.lineWidth = g * 0.45; c.beginPath(); c.ellipse(x, y, g, g * 0.75, -0.3, 0, TAU); c.fill(); c.beginPath(); c.moveTo(x + g * 0.8, y); c.lineTo(x + g * 0.8, y - g * 3.2); c.stroke(); }
     }
   }
-  if (!MOTO) { const rifai = () => { misura(); adesso = perso + 1; disegna(3.6, 1.2); }; rifai(); addEventListener("resize", rifai); pannello.addEventListener("click", rifai); document.addEventListener("lingua", rifai); new MutationObserver(rifai).observe(radice, { attributes: true, attributeFilter: ["data-tema", "style"] }); return; }
+  if (!MOTO) { const rifai = () => { misura(); adesso = perso + 1; disegna(3.6, 1.2); }; rifai(); for (const s of [1500, 4000]) setTimeout(rifai, s); addEventListener("resize", rifai); pannello.addEventListener("click", rifai); document.addEventListener("lingua", rifai); new MutationObserver(rifai).observe(radice, { attributes: true, attributeFilter: ["data-tema", "style"] }); return; }
   const fermo = $(".fermo", atto); for (const f of ["pointermove", "pointerdown"]) fermo.addEventListener(f, (e) => { tocco.x = e.clientX; tocco.y = e.clientY; tocco.v = min(tocco.v + 0.2, 1); }, { passive: true });
   const FASCE = [[-0.1, 0.2, 0.75, 0.95], [0.95, 1.15, 2.2, 2.4], [2.4, 2.65, 9, 10]];
   pagina.aggiungi({
@@ -274,22 +283,22 @@ function canticchia() {
 
 /* ---------- 4. L'importazione ---------- */
 function importa() {
-  const atto = $(".atto-importa"), fonti = $$(".fonti li", atto), prisma = $(".prisma", atto), palco = $(".prisma-palco", atto), aria = $(".volanti", atto), passi = $$(".passi li", atto), LISTE = [["im.l1", 48, "f-notte"], ["im.l2", 64, "f-onde"], ["im.l3", 48, "f-neon"]], TUTTE = Object.keys(brani).filter((k) => brani[k].finto);
+  const atto = $(".atto-importa"), fonti = $$(".fonti li", atto), prisma = $(".prisma", atto), palco = $(".prisma-palco", atto), aria = $(".volanti", atto), passi = $$(".passi li", atto), LISTE = [["im.l1", 48, "lucky"], ["im.l2", 64, "africa"], ["im.l3", 48, "miles"]], TUTTE = ["rhapsody", "levitating", "dreams", "billie", "despacito", "sun", "apt", "takeonme", "asitwas", "queen", "feelgood", "badguy", "espresso", "sweet", "rolling", "soldi", "vida", "marley", "beggin", "volare", "alors"];
   const facce = [0, 1, 2].map((i) => { const f = crea("div", "faccia-p"); f.style.setProperty("--n", i); return f; }); prisma.append(...facce);
-  let righe = [], numero = null, giusto = 0, aggiunti = false, cerchi = [];
+  let righe = [], numero = null, giusto = 1, aggiunti = false, cerchi = [];
   const riga = (k, a, b, ...coda) => crea("div", "im-riga", k ? vesti(crea("i", "im-foto"), k) : crea("i", "im-foto", icona("cerca")), crea("span", "", crea("b", "", a), crea("small", "", b)), ...coda);
   function scrivi() {
     cerchi = LISTE.map(() => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "im-giro"); s.innerHTML = '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9" pathLength="1"/><path d="M8 12.300 11 15.200 16.200 9.200"/>'; return s; });
     righe = LISTE.map(([k, n, foto1], i) => riga(foto1, T(k), T("h.nb", { n }), cerchi[i])); facce[0].replaceChildren(crea("h3", "", T("im.f1")), ...righe);
     numero = crea("strong", "", "153");
-    const scelte = [["im.v1", "4:10", "f-notte"], ["im.v2", "3:42", "f-onde"], ["im.v3", "3:39", "f-neon"]].map(([a, d, k], i) => { const b = crea("button", "im-riga", vesti(crea("i", "im-foto", icona("spunta")), k), crea("span", "", crea("b", "", nome("f-onde") + T(a)), crea("small", "", `${i === 2 ? "I Satelliti" : "Marea"} · ${d}`))); b.setAttribute("aria-pressed", i === giusto); b.onclick = () => { giusto = i; [...b.parentElement.children].forEach((x, j) => x.setAttribute("aria-pressed", j === i)); }; return b; });
-    facce[1].replaceChildren(crea("p", "im-fatto", numero, crea("span", "", T("im.f2", { n: 160 }))), crea("h4", "", T("im.quale")), crea("small", "im-avevi", T("im.avevi")), crea("div", "im-scelte", ...scelte), crea("h4", "", T("im.nontrovato")), riga("", nome("f-mappa"), "Vera Nova"));
-    const lista = crea("div", "im-lista", ...["f-notte", "f-stagione", "f-vetro", "f-cobalto"].map((k) => riga(k, nome(k), brani[k].artista))), quanti = crea("small", "", ""), tasto = crea("button", "tasto pieno piccolo", icona("aggiorna"), crea("span"));
+    const scelte = [["im.v1", "2:27", K.DISCHI.liveaid], ["im.v2", "5:54", K.DISCHI.opera], ["im.v3", "6:01", K.DISCHI.panic]].map(([a, d, k], i) => { const b = crea("button", "im-riga", vesti(crea("i", "im-foto", icona("spunta")), k), crea("span", "", crea("b", "", nome("rhapsody") + T(a)), crea("small", "", `${i === 2 ? "Panic! At The Disco" : "Queen"} · ${d}`))); b.setAttribute("aria-pressed", i === giusto); b.onclick = () => { giusto = i; [...b.parentElement.children].forEach((x, j) => x.setAttribute("aria-pressed", j === i)); }; return b; });
+    facce[1].replaceChildren(crea("p", "im-fatto", numero, crea("span", "", T("im.f2", { n: 160 }))), crea("h4", "", T("im.quale")), crea("small", "im-avevi", T("im.avevi")), crea("div", "im-scelte", ...scelte), crea("h4", "", T("im.nontrovato")), /* Registrata nel 1967 e mai pubblicata: non c'è su nessun servizio. */ riga("", "Carnival of Light", "The Beatles"));
+    const lista = crea("div", "im-lista", ...["lucky", "dreams", "despacito", "feelgood"].map((k) => riga(k, nome(k), brani[k].artista))), quanti = crea("small", "", ""), tasto = crea("button", "tasto pieno piccolo", icona("aggiorna"), crea("span"));
     const conta = () => { quanti.textContent = T("h.nb", { n: aggiunti ? 51 : 48 }); $("span", tasto).textContent = T(aggiunti ? "im.fatto" : "im.aggiungi"); $("use", tasto).setAttribute("href", aggiunti ? "#i-spunta" : "#i-aggiorna"); };
-    const entra = (subito) => ["f-domenica", "f-treno", "f-corri"].forEach((k, i) => { const r = riga(k, nome(k), brani[k].artista, crea("em", "", T("im.nuovo"))); r.classList.add("nuova"); r.style.setProperty("--i", subito ? 0 : 2 - i); lista.prepend(r); });
+    const entra = (subito) => ["espresso", "apt", "flowers"].forEach((k, i) => { const r = riga(k, nome(k), brani[k].artista, crea("em", "", T("im.nuovo"))); r.classList.add("nuova"); r.style.setProperty("--i", subito ? 0 : 2 - i); lista.prepend(r); });
     if (aggiunti) entra(true); conta();
     tasto.onclick = () => { aggiunti = !aggiunti; if (aggiunti) entra(); else $$(".nuova", lista).forEach((e) => e.remove()); conta(); };
-    facce[2].replaceChildren(crea("div", "im-testa", vesti(crea("i", "im-foto"), "f-notte"), crea("span", "", crea("h3", "", T("im.l1")), quanti)), tasto, lista);
+    facce[2].replaceChildren(crea("div", "im-testa", vesti(crea("i", "im-foto"), "lucky"), crea("span", "", crea("h3", "", T("im.l1")), quanti)), tasto, lista);
     // Il giro della pagina preme il tasto da solo.
     pagina.novita.aggiungi = (p) => { if (p > 0.9 && !aggiunti) tasto.click(); };
   }
@@ -328,26 +337,31 @@ function importa() {
 
 /* ---------- 5. Più servizi ---------- */
 function servizi() {
-  const zona = $(".servizi"), lista = $(".tessere", zona), chip = $$("[data-solo]", zona), stato = $("[role=status]", zona), TUTTE = Object.keys(brani).filter((k) => brani[k].finto);
+  const zona = $(".servizi"), lista = $(".tessere", zona), chip = $$("[data-solo]", zona), stato = $("[role=status]", zona);
   // A ogni servizio la sua forma: si capisce da dove arriva una tessera prima di leggere.
   const DATI = { yt: ["YouTube Music", "quadro"], sp: ["Spotify", "cerchio"], ne: ["NetEase Cloud Music", "trifoglio"], qq: ["QQ Music", "nove"] };
-  const facciaT = () => crea("div", "t-faccia", crea("span", "", crea("i")), crea("b"), crea("small"));
-  const tessere = Array.from({ length: 12 }, (_, i) => { const giro = crea("div", "t-giro", facciaT(), facciaT()), e = crea("li", "", giro); return { e, giro, volte: 0, i, da: "" }; }); lista.append(...tessere.map((x) => x.e));
+  const facciaT = () => crea("div", "t-faccia", crea("span", "", crea("i")), crea("b"), crea("small"), crea("em"));
+  const tessere = Array.from({ length: 12 }, (_, i) => { const giro = crea("div", "t-giro", facciaT(), facciaT()), e = crea("li", "", giro); return { e, giro, volte: 0, da: "" }; }); lista.append(...tessere.map((x) => x.e));
   let accesi = [];
-  const scritta = (f, i, da) => { const k = TUTTE[(i * 5 + Object.keys(DATI).indexOf(da) * 3) % 12]; vesti($("i", f), k); f.style.setProperty("--f", `var(--f-${DATI[da][1]})`); $("b", f).textContent = nome(k); $("small", f).textContent = DATI[da][0]; f.dataset.da = da; };
+  /** Una tessera: il brano al posto `n` nella classifica del servizio `da`. */
+  const scritta = (f, da, n) => { const [titolo, artista, ...arte] = K.CLASSIFICHE[da][n]; vesti($("i", f), arte); f.style.setProperty("--f", `var(--f-${DATI[da][1]})`); $("b", f).textContent = titolo; $("small", f).textContent = artista; $("em", f).textContent = DATI[da][0]; f.lang = /[\u4e00-\u9fff]/.test(titolo + artista) ? "zh-Hans" : ""; f.dataset.da = da; };
+  /** Che cosa va in ogni posto: i servizi si alternano, ognuno coi suoi brani dal primo in giù. */
+  function piano() {
+    const quali = accesi.length ? accesi : Object.keys(DATI), colonne = getComputedStyle(lista).gridTemplateColumns.split(" ").length, usati = {};
+    return { colonne, posti: tessere.map((_, i) => { const da = quali[(i + (quali.length > 1 && colonne % quali.length === 0 ? floor(i / colonne) : 0)) % quali.length]; return [da, (usati[da] = (usati[da] ?? -1) + 1)]; }) };
+  }
   function gira(da = 0) {
-    const quali = accesi.length ? accesi : ["yt"], colonne = getComputedStyle(lista).gridTemplateColumns.split(" ").length;
+    const { colonne, posti } = piano();
     tessere.forEach((x, i) => {
-      const nuovo = quali[(i + floor(i / colonne)) % quali.length], f = x.giro.children[(x.volte + 1) % 2]; if (nuovo === x.da) return; x.da = nuovo; scritta(f, i, nuovo); x.volte++;
+      const [s, n] = posti[i], f = x.giro.children[(x.volte + 1) % 2]; if (s + n === x.da) return; x.da = s + n; scritta(f, s, n); x.volte++;
       x.giro.style.transitionDelay = `${hypot(i % colonne - da, floor(i / colonne)) * 65}ms`; x.giro.style.transform = `rotateY(${x.volte * 180}deg)`;
     });
     chip.forEach((b) => b.setAttribute("aria-pressed", accesi.includes(b.dataset.solo)));
   }
   const accendi = (nuovi, da) => { accesi = nuovi; gira(da); };
-  chip.forEach((b, n) => b.onclick = () => { const s = b.dataset.solo; accendi(accesi.includes(s) ? accesi.filter((x) => x !== s) : [...accesi, s], n * 2); stato.textContent = T("se.ora", { s: (accesi.length ? accesi : ["yt"]).map((x) => DATI[x][0]).join(", ") }); });
-  tessere.forEach((x, i) => { x.da = "yt"; scritta(x.giro.children[0], i, "yt"); });
-  document.addEventListener("lingua", () => tessere.forEach((x, i) => scritta(x.giro.children[x.volte % 2], i, x.da)));
-  const PROVE = [["ne"], ["ne", "qq"], ["sp", "ne", "qq"], []]; let fatta = -1; pagina.novita.servizi = (p) => { const i = stretta(floor(p * 4), 0, 3); if (i !== fatta) { fatta = i; accendi(PROVE[i], i * 2); } };
+  chip.forEach((b, n) => b.onclick = () => { const s = b.dataset.solo; accendi(accesi.includes(s) ? accesi.filter((x) => x !== s) : [...accesi, s], n * 2); stato.textContent = T("se.ora", { s: (accesi.length ? accesi : Object.keys(DATI)).map((x) => DATI[x][0]).join(", ") }); });
+  piano().posti.forEach(([s, n], i) => { tessere[i].da = s + n; scritta(tessere[i].giro.children[0], s, n); });
+  const PROVE = [["ne"], ["ne", "qq"], ["sp"], []]; let fatta = -1; pagina.novita.servizi = (p) => { const i = stretta(floor(p * 4), 0, 3); if (i !== fatta) { fatta = i; accendi(PROVE[i], i * 2); } };
   if (!MOTO) return;
   let mx = 0, my = 0, x = 0, y = 0, su = 0, alta = 1;
   lista.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return; const r = lista.getBoundingClientRect(); mx = (e.clientX - r.left) / r.width * 2 - 1; my = (e.clientY - r.top) / r.height * 2 - 1; }); lista.addEventListener("pointerleave", () => { mx = my = 0; });

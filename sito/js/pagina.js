@@ -693,7 +693,7 @@ function scaricamento() {
   async function cerca() {
     stato = "cerca"; dire();
     mio ??= await KALULU.sistema();
-    try { uscita = await KALULU.ultima(); stato = "pronta"; } catch { stato = "rete"; }
+    try { uscita = await KALULU.ultima(); stato = "pronta"; if (KALULU.inArrivo && uscita.numero.localeCompare(KALULU.inArrivo, "en", { numeric: true }) >= 0) radice.classList.remove("in-arrivo"); } catch { stato = "rete"; }
     dire();
   }
   riprova.onclick = async () => { await cerca(); (riprova.hidden && !tasto.hidden ? tasto : riprova).focus(); };

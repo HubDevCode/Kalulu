@@ -51,6 +51,7 @@
 <script defer src="js/lingue.js"></script>
 <script defer src="js/dati.js"></script>
 <script defer src="js/famosi.js"></script>
+<script defer src="js/classifiche.js"></script>
 <script defer src="js/parole.js"></script>
 <script defer src="js/forme.js"></script>
 <script defer src="js/musica.js"></script>
@@ -215,7 +216,7 @@
             <button type="button" data-pagina="computer"><svg><use href="#i-computer"/></svg><span data-t="k.computer">On this computer</span></button>
           </div>
       </div>
-      <p class="k-piede"><span>Kalulu 3.0.0 · open source</span><a href="#tuo" aria-label="Choose the colours" data-ta="aria-label:k.a9"><svg><use href="#i-matita"/></svg></a></p>
+      <p class="k-piede"><span>Kalulu 3.1.0 · open source</span><a href="#tuo" aria-label="Choose the colours" data-ta="aria-label:k.a9"><svg><use href="#i-matita"/></svg></a></p>
     </nav>
     <div class="k-pagina" tabindex="0" role="region" aria-label="Demo home" data-ta="aria-label:x21"></div>
     <div class="k-lato">
@@ -293,7 +294,7 @@
 </div>
 
 <!-- 3b. Lo stesso telefono in tre momenti: il testo che sale, gli artisti che escono, il retro quadrato. Lo muove js/novita.js -->
-<div class="atto atto-scheda" id="scheda" data-brano="f-notte" data-nome="scheda">
+<div class="atto atto-scheda" id="scheda" data-brano="caruso" data-nome="scheda">
   <div class="fermo">
     <section class="novita-testo" aria-labelledby="t-scheda">
       <h2 id="t-scheda" data-t="sh">The line never loses its place</h2>
@@ -306,8 +307,8 @@
     <div class="palco-tel solo-js" aria-hidden="true">
       <div class="giratel">
         <div class="tel-fronte">
-          <div class="tf-disco"><i data-finto="f-notte"></i></div>
-          <p class="tf-nome"><b data-nome-finto="f-notte"></b><span>Vera Nova, Marea, Nadir</span></p>
+          <div class="tf-disco"><i></i></div>
+          <p class="tf-nome"><b></b><span></span></p>
           <svg class="onda" viewBox="0 0 260 16" preserveAspectRatio="none"><path class="resto" d="M112 8H258"/><path d="M2 8q6.500-9 13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0"/><path class="cursore" d="M108 1V15"/></svg>
           <div class="tf-comandi"><span><svg><use href="#i-casuale"/></svg></span><span><svg><use href="#i-prima"/></svg></span><span class="play"><svg><use href="#i-pausa"/></svg></span><span><svg><use href="#i-dopo"/></svg></span><span><svg><use href="#i-ripeti"/></svg></span></div>
           <div class="tf-foglio"><i></i><b data-t="s5">Lyrics</b><div class="tf-righe"></div></div>
@@ -315,11 +316,11 @@
         </div>
         <div class="tel-retro">
           <div class="tr-schermo">
-            <div class="tf-disco"><i data-finto="f-notte"></i></div>
-            <p class="tf-nome"><b data-nome-finto="f-notte"></b><span>Vera Nova</span></p>
+            <div class="tf-disco"><i></i></div>
+            <p class="tf-nome"><b></b><span></span></p>
             <svg class="onda" viewBox="0 0 260 16" preserveAspectRatio="none"><path class="resto" d="M112 8H258"/><path d="M2 8q6.500-9 13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0"/><path class="cursore" d="M108 1V15"/></svg>
             <div class="tf-comandi"><span><svg><use href="#i-prima"/></svg></span><span class="play"><svg><use href="#i-pausa"/></svg></span><span><svg><use href="#i-dopo"/></svg></span></div>
-            <div class="tr-cerca"><p><svg><use href="#i-cerca"/></svg><b></b></p><div><i data-finto="f-onde"></i><span><b data-nome-finto="f-onde"></b><small>Marea</small></span></div></div>
+            <div class="tr-cerca"><p><svg><use href="#i-cerca"/></svg><b></b></p><div><i data-copertina="dreams"></i><span><b data-vero="dreams"></b><small>Fleetwood Mac</small></span></div></div>
           </div>
           <div class="tr-tasti"></div>
         </div>
@@ -330,7 +331,7 @@
 </div>
 
 <!-- 3c. La cartolina: i pezzi si trascinano, lo stile la fa girare -->
-<section class="cartolina blocco" id="condividi" data-brano="f-corri" data-nome="condividi" aria-labelledby="t-condividi">
+<section class="cartolina blocco" id="condividi" data-brano="caruso" data-nome="condividi" aria-labelledby="t-condividi">
   <div class="cart-testo">
     <h2 id="t-condividi" data-t="co">A line you love, ready to post</h2>
     <p data-t="cop">Pick a line and a style, and Kalulu turns it into a picture or a video. Every piece goes where you want: drag them here too.</p>
@@ -394,7 +395,7 @@
 </section>
 
 <!-- 4b. Canticchia: il motivo sullo spartito si chiude in una forma e diventa la copertina -->
-<div class="atto atto-canticchia" id="canticchia" data-brano="f-onde" data-nome="canticchia">
+<div class="atto atto-canticchia" id="canticchia" data-brano="takeonme" data-nome="canticchia">
   <div class="fermo">
     <canvas class="spartito solo-js" aria-hidden="true"></canvas>
     <section class="novita-testo" aria-labelledby="t-canticchia">
@@ -447,7 +448,7 @@
 </section>
 
 <!-- 5b. L'importazione: i brani volano dai servizi in un prisma a tre facce -->
-<div class="atto atto-importa" id="importa" data-brano="f-vetro" data-nome="importa">
+<div class="atto atto-importa" id="importa" data-brano="rhapsody" data-nome="importa">
   <div class="fermo">
     <section class="novita-testo" aria-labelledby="t-importa">
       <h2 id="t-importa" data-t="im">Bring your playlists with you</h2>
@@ -463,7 +464,7 @@
 </div>
 
 <!-- 5c. Più servizi: le tessere della Home si girano -->
-<section class="servizi blocco" id="servizi" data-brano="f-agosto" data-nome="servizi" aria-labelledby="t-servizi">
+<section class="servizi blocco" id="servizi" data-brano="vida" data-nome="servizi" aria-labelledby="t-servizi">
   <div class="servizi-testo">
     <h2 id="t-servizi"><span class="arrivo" data-t="arr">Coming soon</span><span data-t="se">More services, one Home</span></h2>
     <div>
@@ -473,11 +474,12 @@
   </div>
   <p class="nascosto" role="status"></p>
   <ul class="tessere solo-js" aria-hidden="true"></ul>
+  <p class="nota" data-t="sec">These are the songs people really play there: the NetEase and QQ Music charts of 26 December 2026, the most streamed ever on Spotify, the most watched music videos on YouTube. Covers load from Apple Music.</p>
   <p class="nota" data-t="sen">Both stay off until you turn them on. When a song can’t play in full there, Kalulu looks for it on YouTube Music. Signing in with a real account and using them from China haven’t been tried yet.</p>
 </section>
 
 <!-- 5d. Dispositivi vicini: il disco passa dal telefono al computer -->
-<section class="passaggio blocco" id="dispositivi" data-brano="f-stagione" data-nome="dispositivi" aria-labelledby="t-dispositivi">
+<section class="passaggio blocco" id="dispositivi" data-brano="flowers" data-nome="dispositivi" aria-labelledby="t-dispositivi">
   <div class="passa-testo">
     <h2 id="t-dispositivi" data-t="di">The music comes with you</h2>
     <p data-t="dip">Start a song on your phone and move it to the computer, or the other way round. It carries on from the same point, and you can control it from either one.</p>
@@ -487,10 +489,10 @@
   </div>
   <div class="passa-palco solo-js" aria-hidden="true">
     <div class="passa-scena">
-      <div class="p-pc"><div class="p-schermo"><i class="p-posto"></i><p><b data-nome-finto="f-stagione"></b><span>Alba Conti</span></p><svg class="onda" viewBox="0 0 260 16" preserveAspectRatio="none"><path class="resto" d="M112 8H258"/><path d="M2 8q6.500-9 13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0"/></svg></div><div class="p-base"></div></div>
-      <div class="p-tel"><i class="p-posto"></i><p><b data-nome-finto="f-stagione"></b><span>Alba Conti</span></p><svg class="onda" viewBox="0 0 260 16" preserveAspectRatio="none"><path class="resto" d="M112 8H258"/><path d="M2 8q6.500-9 13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0"/></svg></div>
+      <div class="p-pc"><div class="p-schermo"><i class="p-posto"></i><p><b data-vero="flowers"></b><span>Miley Cyrus</span></p><svg class="onda" viewBox="0 0 260 16" preserveAspectRatio="none"><path class="resto" d="M112 8H258"/><path d="M2 8q6.500-9 13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0"/></svg></div><div class="p-base"></div></div>
+      <div class="p-tel"><i class="p-posto"></i><p><b data-vero="flowers"></b><span>Miley Cyrus</span></p><svg class="onda" viewBox="0 0 260 16" preserveAspectRatio="none"><path class="resto" d="M112 8H258"/><path d="M2 8q6.500-9 13 0t13 0t13 0t13 0t13 0t13 0t13 0t13 0"/></svg></div>
       <i class="cerchio-suono"></i><i class="cerchio-suono"></i><i class="cerchio-suono"></i>
-      <div class="p-disco"><i data-finto="f-stagione"></i></div>
+      <div class="p-disco"><i data-copertina="flowers"></i></div>
     </div>
   </div>
 </section>
@@ -618,7 +620,7 @@
     <p><a href="https://github.com/sponsors/HubDevCode" data-t="p0">Support Kalulu with GitHub Sponsors</a></p>
     <p data-t="p1">Independent project, not affiliated with or endorsed by Spotify, Apple, YouTube, Google, Discord, NetEase, Tencent or the other services named here. Trademarks belong to their owners.</p>
     <p data-t="p2">Covers, recordings, Canvas loops and music videos belong to their artists and labels, who have no ties to Kalulu. They stream from the official addresses and aren’t stored here. Numbers in the app’s pictures are examples. <a href="audio/CREDITI.txt">Recordings</a> and <a href="img/CREDITI.txt">pictures</a> in the public domain are credited separately.</p>
-    <p data-t="p3">Typefaces <a href="font/OFL-GoogleSansFlex.txt">Google Sans Flex</a> and <a href="font/OFL-Inter.txt">Inter</a>, OFL license. Material icons, Apache 2.0 license.</p>
+    <p data-t="p3">Typefaces <a href="font/OFL-GoogleSansFlex.txt">Google Sans Flex</a>, <a href="font/OFL-Inter.txt">Inter</a> and <a href="font/OFL-NotoSansSC.txt">Noto Sans SC</a>, OFL license. Material icons, Apache 2.0 license.</p>
   </div>
 </footer>
 
