@@ -3325,6 +3325,14 @@ msgid "Language, colors, player, Canvas, visualizer, lyrics, transitions and acc
 msgstr "Lingua, colori, lettore, Canvas, visualizer, testi, passaggi e account"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "Watch the tour again"
+msgstr "Rivedi il giro"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "Four short clips: accounts, importing, covers and Canvas"
+msgstr "Quattro filmati brevi: account, importazione, copertine e Canvas"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Diagnostics"
 msgstr "Diagnostica"
 
@@ -4587,6 +4595,54 @@ msgstr "fine brano"
 #: crates/kalulu-app/src/engine/tone.rs
 msgid "end of queue"
 msgstr "fine coda"
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Your accounts are right here"
+msgstr "I tuoi account sono qui"
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Open the menu at the top left and tap your picture: sign in, connect Spotify and the other services, or go to settings."
+msgstr "Apri il menu in alto a sinistra e tocca la tua foto: da lì accedi, colleghi Spotify e gli altri servizi e vai alle impostazioni."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Click your picture at the top left: sign in, connect Spotify and the other services, or go to settings."
+msgstr "Clicca la tua foto in alto a sinistra: da lì accedi, colleghi Spotify e gli altri servizi e vai alle impostazioni."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Bring your playlists with you"
+msgstr "Porta qui le tue playlist"
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "In the library, tap the arrow at the top right. Paste a link, open a file or connect Spotify: Kalulu finds the songs."
+msgstr "Nella libreria tocca la freccia in alto a destra. Incolla un link, apri un file o collega Spotify: i brani li trova Kalulu."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Open Playlists and albums, then the arrow at the top right. Paste a link, open a file or connect Spotify: Kalulu finds the songs."
+msgstr "Apri Playlist e album, poi la freccia in alto a destra. Incolla un link, apri un file o collega Spotify: i brani li trova Kalulu."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Cover, vinyl or Canvas"
+msgstr "Copertina, vinile o Canvas"
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "You choose how your music looks: in settings, open Appearance, then Player style or Cover."
+msgstr "Scegli tu come si vede la musica: nelle impostazioni apri Aspetto, poi Stile lettore o Copertina."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "You choose how your music looks: the buttons are under the player, and you can mix them."
+msgstr "Scegli tu come si vede la musica: i tasti sono sotto al player, e si possono combinare."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Covers you can move"
+msgstr "Copertine da muovere"
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Tap the cover in the player: it opens large, tilts with your phone and catches the light."
+msgstr "Tocca la copertina nel player: si apre in grande, si inclina col telefono e riflette la luce."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Click the cover in the player: it opens large. Drag it to tilt it and catch the light."
+msgstr "Clicca la copertina nel player: si apre in grande. Trascinala per inclinarla e farle riflettere la luce."
 
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "I can't open the browser"
@@ -9027,6 +9083,10 @@ msgstr "Aggiungi alla coda della stanza"
 #: crates/kalulu-app/ui/together.slint
 msgid "Leave and listen on my own"
 msgstr "Esci e ascoltala da solo"
+
+#: crates/kalulu-app/ui/tour.slint
+msgid "Start listening"
+msgstr "Inizia ad ascoltare"
 
 #: crates/kalulu-app/ui/tray.slint
 msgid "No song playing"

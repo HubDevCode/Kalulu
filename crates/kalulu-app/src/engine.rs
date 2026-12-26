@@ -43,6 +43,7 @@ pub(crate) mod stage;
 mod stats;
 mod tone;
 mod track;
+mod tour;
 mod trail;
 mod words;
 
@@ -115,6 +116,8 @@ struct Saved {
     canvas_only: bool,
     wavy: bool,
     setup_done: bool,
+    /// Finita la configurazione c'è ancora da vedere il giro: chi chiude a metà lo ritrova.
+    tour_due: bool,
     /// Voce e base separate nei mix.
     parts: bool,
     download_likes: bool,
@@ -140,6 +143,7 @@ impl Default for Saved {
             canvas_only: false,
             wavy: true,
             setup_done: false,
+            tour_due: false,
             parts: false,
             download_likes: false,
             lyrics: Default::default(),
@@ -194,6 +198,8 @@ pub struct Engine {
     seen_devices: RefCell<Option<(Arc<kalulu_connect::State>, Arc<kalulu_cast::State>)>>,
     visuals: kalulu_visuals::Visuals,
     reel: RefCell<Option<motion::Reel>>,
+    /// Il filmato del giro iniziale.
+    tour: RefCell<Option<motion::Reel>>,
     pulse: pulse::Pulse,
     sharing: RefCell<share::Sharing>,
     /// Ciò che un altro Kalulu ha pronto per questo telefono.
@@ -395,6 +401,7 @@ pub fn sample_collection(cover: &str) -> crate::Item {
 /// Impostazioni d'esempio, per le schermate.
 pub fn sample_prefs(app: &App) {
     prefs::sample(app);
+    tour::sample(app);
     updating::sample(app);
 }
 
@@ -570,6 +577,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         seen_devices: Default::default(),
         visuals,
         reel: Default::default(),
+        tour: Default::default(),
         pulse: Default::default(),
         sharing: Default::default(),
             gift: Default::default(),
@@ -808,6 +816,7 @@ fn connect(app: &App) {
     stage::connect(app);
     stats::connect(app);
     tone::connect(app);
+    tour::connect(app);
     trail::connect(app);
     fresh::connect(app);
     updating::connect(app);
@@ -921,8 +930,12 @@ fn connect(app: &App) {
     nav.on_settings_changed(|| with(|e| e.settings_changed()));
     nav.on_setup_done(|| {
         with(|e| {
-            e.saved.borrow_mut().setup_done = true;
+            {
+                let saved = &mut e.saved.borrow_mut();
+                (saved.setup_done, saved.tour_due) = (true, true);
+            }
             e.save_settings();
+            e.begin_tour();
         })
     });
     nav.on_show_artist(|song| {
@@ -987,6 +1000,9 @@ impl Engine {
         app.global::<Player>().set_volume(saved.volume);
         self.apply_library(app);
         nav.set_setup(!saved.setup_done);
+        if saved.setup_done && saved.tour_due {
+            self.begin_tour();
+        }
         nav.set_greeting(
             match chrono::Local::now().hour() {
                 5..=12 => tr("Good morning"),

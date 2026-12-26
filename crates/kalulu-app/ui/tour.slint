@@ -1,0 +1,197 @@
+import { Theme, Look } from "theme.slint";
+import { Icon } from "widgets.slint";
+import { Puller } from "pull.slint";
+
+export struct TourStep { title: string, text: string }
+
+// Il giro che si vede arrivando nella Home la prima volta: un filmato vero dell'app per ogni cosa da sapere.
+export global Tour {
+    in property <[TourStep]> steps;
+    in-out property <bool> open;
+    in-out property <int> step;
+    // Due posti per i filmati: quello nuovo sfuma sopra a quello di prima, che resta fermo.
+    in property <image> even;
+    in property <image> odd;
+    // La stessa immagine sfocata: niente in alto, sempre di più verso il basso.
+    in property <image> even-soft;
+    in property <image> odd-soft;
+    // Quale dei due si vede: 0 o 1.
+    in-out property <float> side;
+    // Il primo fotogramma del filmato nuovo deve ancora arrivare.
+    in-out property <bool> awaited;
+    // Cambia passo, forma della finestra o visibilità: Rust sceglie il filmato.
+    callback turned();
+    callback done();
+    public function go(by: int) {
+        if root.step + by >= root.steps.length { root.open = false; root.done(); }
+        else if root.step + by >= 0 { root.step += by; }
+    }
+    public function leave() { root.open = false; root.done(); }
+}
+
+// Colori fissi: sotto c'è sempre un filmato scuro, anche col tema chiaro.
+global Ink {
+    out property <color> ground: #0d0a12;
+    out property <color> accent: #b69cff;
+    out property <color> on-accent: #1f0b52;
+}
+
+component Film inherits Rectangle {
+    in property <image> sharp;
+    in property <image> soft;
+    // Riempie la larghezza partendo dall'alto; ciò che esce in basso è comunque sfumato.
+    property <float> ratio: root.sharp.width > 0 ? root.sharp.height / root.sharp.width : 1;
+    property <length> w: Look.compact ? root.width : max(root.width, root.height / max(0.1, root.ratio));
+    clip: true;
+    for picture in [root.sharp, root.soft]: Image {
+        x: (root.width - root.w) / 2; y: 0;
+        width: root.w; height: root.w * root.ratio;
+        source: picture;
+        image-fit: fill;
+        image-rendering: smooth;
+    }
+}
+
+component Round inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> filled;
+    // L'ultimo passo: la freccia si allarga e diventa un tasto con la scritta.
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+    property <color> ink: root.filled ? Ink.on-accent : white;
+    height: Look.square ? 48px : 60px;
+    width: root.text == "" ? self.height : words.preferred-width + 76px;
+    animate width { duration: 420ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.05); }
+    border-radius: touch.pressed ? 18px : self.height / 2;
+    animate border-radius { duration: 200ms; easing: ease-out-back; }
+    background: root.filled ? Ink.accent.mix(white, touch.pressed ? 80% : touch.has-hover ? 90% : 100%) : white.with-alpha(touch.pressed ? 30% : touch.has-hover ? 24% : 16%);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    clip: true;
+    words := Text {
+        visible: root.text != "";
+        x: 26px; height: 100%;
+        text: root.text;
+        font-size: 17px; font-weight: 700;
+        color: root.ink;
+        vertical-alignment: center;
+    }
+    Icon { x: root.text == "" ? (root.width - self.width) / 2 : root.width - self.width - 20px; width: 24px; height: 24px; source: root.icon; tint: root.ink; }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component TourView inherits Rectangle {
+    // Da 0 a 1 quando arriva; torna a 0 quando si comincia ad ascoltare.
+    in property <float> shown;
+    property <bool> last: Tour.step == Tour.steps.length - 1;
+    property <float> at: Tour.step;
+    animate at { duration: 460ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    property <float> side: Tour.side;
+    animate side { duration: 420ms; easing: ease-in-out; }
+    property <length> edge: Look.square ? 18px : Look.compact ? 24px : 56px;
+    property <length> foot: Look.compact ? max(Look.bottom, 0px) + (Look.square ? 12px : 24px) : 44px;
+    // Un telefono girato è largo ma basso: il testo è quello del telefono.
+    property <bool> low: root.height < 560px;
+    property <int> now: Tour.step;
+    changed now => { Tour.turned(); }
+    property <bool> tall: Look.compact;
+    changed tall => { Tour.turned(); }
+    property <bool> asleep: Look.asleep;
+    changed asleep => { Tour.turned(); }
+    init => { Tour.turned(); keys.focus(); }
+    background: Ink.ground;
+
+    if root.side < 1: Film { width: 100%; height: 100%; sharp: Tour.even; soft: Tour.even-soft; }
+    if root.side > 0: Film { width: 100%; height: 100%; opacity: root.side; sharp: Tour.odd; soft: Tour.odd-soft; }
+    // Dal filmato al fondo: comincia piano a metà schermo e in fondo è pieno.
+    Rectangle {
+        background: Look.compact
+            ? @linear-gradient(180deg, transparent 34%, Ink.ground.with-alpha(35%) 50%, Ink.ground.with-alpha(82%) 66%, Ink.ground 86%)
+            : @linear-gradient(180deg, transparent 42%, Ink.ground.with-alpha(38%) 60%, Ink.ground.with-alpha(84%) 80%, Ink.ground 100%);
+    }
+    if !Look.compact: Rectangle { background: @radial-gradient(circle at 0px root.height, Ink.ground.with-alpha(90%) 0%, transparent 62%); }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.RightArrow || e.text == Key.Return || e.text == " " { Tour.go(1); return accept; }
+            if e.text == Key.LeftArrow { Tour.go(-1); return accept; }
+            if e.text == Key.Escape { Tour.leave(); return accept; }
+            accept
+        }
+    }
+    // Ferma i tocchi per la pagina sotto; di lato si cambia passo.
+    TouchArea { }
+    swipe := Puller {
+        width: 100%; height: 100%;
+        handle-swipe-left: !root.last;
+        handle-swipe-right: Tour.step > 0;
+        let-go => { if self.by-x < -50px || self.speed < -self.fling { Tour.go(1); } else if self.by-x > 50px || self.speed > self.fling { Tour.go(-1); } }
+    }
+
+    for one[i] in Tour.steps: words := VerticalLayout {
+        property <float> away: i - root.at;
+        visible: abs(self.away) < 0.98;
+        x: root.edge + self.away * 90px + (swipe.axis == 1 ? swipe.by-x * 0.25 : 0px);
+        width: Look.compact ? root.width - root.edge * 2 : min(620px, root.width - root.edge * 2);
+        height: self.preferred-height;
+        y: buttons.y - self.height - (Look.square || root.low ? 14px : Look.compact ? 28px : 34px);
+        spacing: Look.square || root.low ? 6px : 12px;
+        Text {
+            text: one.title;
+            font-size: Look.square || root.low ? 26px : Look.compact ? 38px : 56px;
+            font-weight: 800;
+            letter-spacing: -0.02 * self.font-size;
+            wrap: word-wrap;
+            color: white.with-alpha(clamp(1 - abs(words.away) * 1.6, 0, 1));
+        }
+        Text {
+            text: one.text;
+            font-size: Look.square || root.low ? 14px : Look.compact ? 16px : 19px;
+            wrap: word-wrap;
+            color: #e8e0f2.with-alpha(0.86 * clamp(1 - abs(words.away) * 1.6, 0, 1));
+        }
+    }
+
+    buttons := HorizontalLayout {
+        x: root.edge;
+        width: root.width - root.edge * 2;
+        height: Look.square ? 48px : 60px;
+        y: root.height - root.foot - self.height + (1 - root.shown) * 30px;
+        spacing: 12px;
+        // Sul telefono all'ultimo passo il posto serve al tasto largo.
+        if !Look.compact || !root.last: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                for i in Tour.steps.length: Rectangle {
+                    width: i == Tour.step ? 26px : 8px; height: 8px;
+                    border-radius: 4px;
+                    background: i == Tour.step ? Ink.accent : white.with-alpha(32%);
+                    animate width { duration: 320ms; easing: ease-out-back; }
+                    animate background { duration: 200ms; }
+                }
+            }
+        }
+        if !root.last: Rectangle {
+            width: skip.preferred-width + 24px;
+            accessible-role: button;
+            accessible-label: skip.text;
+            accessible-action-default => { Tour.leave(); }
+            skip := Text { text: @tr("Skip"); font-size: 15px; font-weight: 600; color: white.with-alpha(hit.pressed ? 100% : 72%); vertical-alignment: center; }
+            hit := TouchArea { mouse-cursor: pointer; clicked => { Tour.leave(); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if Tour.step > 0: Round { icon: @image-url("../assets/icons/back.svg"); label: @tr("Back"); clicked => { Tour.go(-1); } }
+        Round {
+            filled: true;
+            icon: root.last ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/forward.svg");
+            text: root.last ? @tr("Start listening") : "";
+            label: root.last ? @tr("Start listening") : @tr("Next");
+            clicked => { Tour.go(1); }
+        }
+    }
+}

@@ -311,6 +311,10 @@ impl Engine {
                     e.close_prefs();
                     e.begin_setup();
                 }),
+                Row::action("tour", tr("Watch the tour again"), tr("Four short clips: accounts, importing, covers and Canvas"), |e| {
+                    e.close_prefs();
+                    e.begin_tour();
+                }),
             ]),
             group(tr("Diagnostics"), vec![Row::action("report-errors", tr("Error reports"), tr("It stays on this computer: you decide whether to send it to anyone"), |e| {
                 e.show_report();

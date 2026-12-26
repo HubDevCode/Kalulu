@@ -74,10 +74,11 @@ fn soften(picture: &SharedPixelBuffer<Rgb8Pixel>) -> SharedPixelBuffer<Rgb8Pixel
 }
 
 impl Reel {
-    /// `show` mette ogni immagine al suo posto; `failed` se il filmato non si vede.
-    fn start(
+    /// `every` è il tempo minimo tra due immagini; `show` mette ogni immagine al suo posto; `failed` se il filmato non si vede.
+    pub(super) fn start(
         clip: Clip,
         side: u32,
+        every: Duration,
         source: impl FnOnce() -> Option<String> + Send + 'static,
         show: Show,
         failed: impl FnOnce() + Send + 'static,
@@ -86,7 +87,7 @@ impl Reel {
         let (stop, paused) = (reel.stop.clone(), reel.paused.clone());
         std::thread::spawn(move || {
             let played = source().ok_or_else(|| tr("not downloaded").to_owned()).and_then(|source| {
-                run(&source, &clip, side, &stop, &paused, show).map_err(|e| e.to_string())
+                run(&source, &clip, side, every, &stop, &paused, show).map_err(|e| e.to_string())
             });
             if let Err(e) = played
                 && !stop.load(Relaxed)
@@ -98,7 +99,7 @@ impl Reel {
         reel
     }
 
-    fn pause(&self, paused: bool) {
+    pub(super) fn pause(&self, paused: bool) {
         self.paused.store(paused, Relaxed);
     }
 }
@@ -108,6 +109,7 @@ fn read(
     source: &str,
     clip: &Clip,
     side: u32,
+    every: Duration,
     stop: &AtomicBool,
     out: &std::sync::mpsc::SyncSender<(usize, Picture)>,
 ) -> Result<(), sound::decoder::Error> {
@@ -123,7 +125,7 @@ fn read(
             if picture.at_ms >= to {
                 break;
             }
-            if last.is_some_and(|l| picture.at_ms.saturating_sub(l) < FRAME.as_millis() as u64) {
+            if last.is_some_and(|l| picture.at_ms.saturating_sub(l) < every.as_millis() as u64) {
                 continue;
             }
             last = Some(picture.at_ms);
@@ -142,10 +144,10 @@ fn read(
     Ok(())
 }
 
-fn run(source: &str, clip: &Clip, side: u32, stop: &Arc<AtomicBool>, paused: &AtomicBool, show: Show) -> Result<(), sound::decoder::Error> {
+fn run(source: &str, clip: &Clip, side: u32, every: Duration, stop: &Arc<AtomicBool>, paused: &AtomicBool, show: Show) -> Result<(), sound::decoder::Error> {
     let (out, pictures) = std::sync::mpsc::sync_channel(if side > CANVAS { AHEAD / 2 } else { AHEAD });
     std::thread::scope(|threads| {
-        let reader = threads.spawn(move || read(source, clip, side, stop, &out));
+        let reader = threads.spawn(move || read(source, clip, side, every, stop, &out));
         let busy = Arc::new(AtomicBool::new(false));
         let mut clock: Option<(Instant, usize, u64)> = None;
         for (turn, picture) in pictures {
@@ -159,7 +161,7 @@ fn run(source: &str, clip: &Clip, side: u32, stop: &Arc<AtomicBool>, paused: &At
             let (start, _, first) = match clock {
                 Some(c) if c.1 == turn => c,
                 // Un pezzo nuovo comincia subito dopo quello di prima.
-                _ => (Instant::now() + clock.map_or(Duration::ZERO, |_| FRAME), turn, picture.at_ms),
+                _ => (Instant::now() + clock.map_or(Duration::ZERO, |_| every), turn, picture.at_ms),
             };
             let due = start + Duration::from_millis(picture.at_ms.saturating_sub(first));
             std::thread::sleep(due.saturating_duration_since(Instant::now()));
@@ -477,7 +479,7 @@ impl Engine {
             // Più grande dello schermo non serve a nessuno.
             Source::MusicVideo => (Some(self.saved.borrow().motion.canvas_height).filter(|h| *h > 0).unwrap_or(CANVAS), (Late::Canvas, show_canvas)),
         };
-        let mut reel = Reel::start(clip.clone(), side, source, show, move || broken.0.failed(&broken.1));
+        let mut reel = Reel::start(clip.clone(), side, FRAME, source, show, move || broken.0.failed(&broken.1));
         reel.canvas = clip.source != Source::AppleMusic;
         self.reel.replace(Some(reel));
         self.pace_reel(&app, self.state.borrow().playing);
@@ -507,7 +509,7 @@ impl Engine {
                 let visuals = e.visuals.clone();
                 let clip = Clip::simple(Source::AppleMusic, url.clone());
                 let source = move || Some(visuals.save(&url)?.to_string_lossy().into_owned());
-                let reel = Reel::start(clip, SIDE, source, (Late::Artist, |app, picture| app.global::<Catalog>().set_film(Image::from_rgb8(picture))), || {});
+                let reel = Reel::start(clip, SIDE, FRAME, source, (Late::Artist, |app, picture| app.global::<Catalog>().set_film(Image::from_rgb8(picture))), || {});
                 e.artist_reel.replace(Some(reel));
             }
         });

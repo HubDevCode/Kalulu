@@ -22,6 +22,7 @@ pub(super) enum Late {
     Artist,
     Canvas,
     Video,
+    Tour,
 }
 
 type Job = Box<dyn FnOnce(&App)>;

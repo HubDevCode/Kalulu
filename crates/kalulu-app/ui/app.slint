@@ -2,6 +2,7 @@ import { Update } from "update.slint";
 import { ScrollView, Palette as Desktop } from "std-widgets.slint";
 import { Clock, Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo } from "theme.slint";
 import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning } from "settings.slint";
+import { Tour, TourStep, TourView } from "tour.slint";
 import { Setup, Start, SetupStep } from "setup.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
@@ -42,6 +43,7 @@ import { TogetherPage, Together, Person, Wish } from "together.slint";
 import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton, Art, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, ChipRow } from "widgets.slint";
 
 export { Update }
+export { Tour, TourStep }
 export { Singers, Bench }
 export { Clock, Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
@@ -573,7 +575,11 @@ export component App inherits Window {
     }
     if root.compact: Rectangle { background: Theme.surface; }
     // Sotto al player aperto non si disegna niente: ogni fotogramma ridisegna tutta la finestra.
-    property <bool> covered: Show.full || (Recap.open && Recap.whole) || (root.compact ? Nav.risen || root.prefs >= 1 || (Nav.setup && !Nav.starting) : Nav.expanded);
+    property <bool> covered: root.tour >= 1 || Show.full || (Recap.open && Recap.whole) || (root.compact ? Nav.risen || root.prefs >= 1 || (Nav.setup && !Nav.starting) : Nav.expanded);
+    property <float> tour: Tour.open ? 1 : 0;
+    animate tour { duration: Tour.open ? 500ms : 420ms; easing: ease-in-out; }
+    property <bool> touring: Tour.open;
+    changed touring => { if !root.touring { keys.focus(); } }
     property <float> prefs: Prefs.open ? 1 : 0;
     animate prefs { duration: 320ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
     // Resta solo il Canvas: spariscono anche l'ora e le icone di sistema, e tornano con i comandi.
@@ -654,6 +660,7 @@ export component App inherits Window {
         step <=> Nav.setup-step;
         done => { Nav.setup = false; Nav.setup-step = 0; Nav.setup-done(); }
     }
+    if Tour.open || root.tour > 0: TourView { width: 100%; height: 100%; opacity: root.tour; shown: root.tour; }
     if Recap.open: RecapStory { width: 100%; height: 100%; }
     if root.mini: MiniWindow { width: 100%; height: 100%; }
     // Resta finché non è uscita del tutto.

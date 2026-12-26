@@ -25,6 +25,12 @@ impl Engine {
         } else if recap.get_open() {
             recap.set_open(false);
             recap.invoke_turned();
+        } else if app.global::<crate::Tour>().get_open() {
+            let tour = app.global::<crate::Tour>();
+            if tour.get_step() == 0 {
+                return false;
+            }
+            tour.set_step(tour.get_step() - 1);
         } else if nav.get_setup() {
             if nav.get_setup_step() == 0 {
                 return false;
