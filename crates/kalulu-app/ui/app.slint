@@ -5,7 +5,7 @@ import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBas
 import { Setup, Start, SetupStep } from "setup.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
-import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
+import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, ImportRow, ImportStep, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
 import { Library, LibraryPage } from "library.slint";
 import { SearchPage, CollectionPage } from "pages.slint";
 import { Rail, Bars, MobileBars, MobilePlayer, MobileMenu, Drawer, SungLine } from "mobile.slint";
@@ -23,6 +23,7 @@ import { Refresher, Fresh } from "refresh.slint";
 import { Tilt, CoverZoom } from "tilt.slint";
 import { Cinema, CinemaView, Aside } from "cinema.slint";
 import { Greeting } from "bunny.slint";
+import { ImportsPage } from "imports.slint";
 import { Singers, SingerLine, Bench } from "singers.slint";
 import { HomePage } from "home.slint";
 import { NavSections, NavFoot } from "nav.slint";
@@ -44,7 +45,7 @@ export { Update }
 export { Singers, Bench }
 export { Clock, Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
-export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup }
+export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, ImportRow, ImportStep, Choice, Loading, MenuEntry, MenuGroup }
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap }
 
@@ -610,6 +611,7 @@ export component App inherits Window {
         if Nav.page == Page.stats: Refresher { at-top: stats.content-y > -1px; stats := StatsPage { width: 100%; height: 100%; } }
         if Nav.page == Page.history: Refresher { at-top: history.at-top; history := HistoryPage { width: 100%; height: 100%; } }
         if Nav.page == Page.together: TogetherPage { width: 100%; height: 100%; }
+        if Nav.page == Page.imports: ImportsPage { width: 100%; height: 100%; }
     }
     // Le icone di sistema si leggono sempre; dove in cima c'è un'immagine ci pensa la pagina.
     if root.compact && Look.top > 0px && (Podcasts.inside || Nav.page != Page.collection) && Nav.page != Page.history: Rectangle { visible: !root.covered; y: 0; height: Look.top; background: Theme.surface; }

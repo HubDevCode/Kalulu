@@ -477,7 +477,8 @@ impl Library {
 
     // ---- Dove aggiungere un brano ----
 
-    fn all_playlists(&self, folder: Option<&str>) -> Result<Vec<Playlist>> {
+    /// Tutte, anche quelle dentro alle cartelle.
+    pub fn all_playlists(&self, folder: Option<&str>) -> Result<Vec<Playlist>> {
         let mut found = Vec::new();
         for item in self.playlists(folder).load_all()? {
             match item {

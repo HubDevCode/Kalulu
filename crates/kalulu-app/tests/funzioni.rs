@@ -1,7 +1,7 @@
 //! Testi, equalizzatore, playlist, scarichi e menu col motore vero, senza account.
 //! Come `dal_vero`, ma serve anche `HOME` in una cartella di prova: gli scarichi vanno in Musica.
 
-use kalulu_app::{Action, Catalog, Dialog, Imports, Kind, Library, Lists, Lyrics, Nav, Page, Player, Sound, Stats};
+use kalulu_app::{Action, Catalog, Dialog, Imports, ImportStep, Kind, Library, Lists, Lyrics, Nav, Page, Player, Sound, Stats};
 use palco::open;
 use slint::{ComponentHandle, Model};
 
@@ -140,16 +140,19 @@ fn every_page_talks_to_the_engine() {
 
     // Un elenco incollato diventa una playlist.
     let imports = app.global::<Imports>();
+    imports.invoke_open();
     imports.invoke_read("Daft Punk - One More Time\nDaft Punk - Aerodynamic".into());
-    stage.wait("elenco letto", 5, || imports.get_ready() && imports.get_note() == "2 songs");
-    imports.invoke_start("Incollata".into(), 0);
-    stage.wait("fine dell'importazione", 40, || nav.get_toast().starts_with("Incollata"));
-    // Meld vuole il titolo preciso: un brano può mancare se su YouTube Music si chiama in un altro modo.
-    assert!(nav.get_toast().contains(" 1 of 2") || nav.get_toast().contains(" 2 of 2"), "{}", nav.get_toast());
+    stage.wait("elenco letto", 5, || imports.get_step() == ImportStep::Pick && imports.get_rows().row_count() == 1);
+    imports.set_name("Incollata".into());
+    imports.invoke_start();
+    stage.wait("fine dell'importazione", 40, || imports.get_step() == ImportStep::Done);
+    assert_eq!(imports.get_found().parse::<usize>().unwrap() + imports.get_missing().row_count(), 2);
     stage.wait("importata", 5, || app.global::<Library>().get_items().iter().any(|i| i.song.title == "Incollata"));
+    imports.invoke_open();
+    assert_eq!(imports.get_last(), "Incollata", "il resoconto si può riaprire");
     imports.invoke_read("https://example.com/niente".into());
-    stage.wait("link sbagliato", 20, || !imports.get_error().is_empty() || imports.get_ready());
-    imports.invoke_forget();
+    stage.wait("link sbagliato", 20, || !imports.get_error().is_empty() || imports.get_step() == ImportStep::Pick);
+    imports.invoke_back();
 
     // Scarichi.
     nav.invoke_act(Action::Download);

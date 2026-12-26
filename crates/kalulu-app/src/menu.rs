@@ -50,6 +50,7 @@ pub fn build(asked: &Asked) -> (Vec<MenuEntry>, Vec<Vec<MenuEntry>>) {
     let details = [when(song, noted(15, tr("Details"), tr("Quality, file and song code"), Action::Details))];
     let list = [
         when(about.own || artist, entry(18, if artist { tr("Rename") } else { tr("Rename playlist") }, Action::Rename)),
+        when(about.updatable, entry(28, tr("Add the new songs"), Action::Refresh)),
         when(about.convertible, entry(1, tr("Copy to your playlists"), Action::Convert)),
         when(*kind == Kind::Playlist, entry(17, tr("Export to a file"), Action::Export)),
         when(about.can_cover, entry(25, tr("Change cover"), Action::Cover)),

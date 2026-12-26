@@ -893,12 +893,100 @@ msgid "Playlist"
 msgstr "Playlist"
 
 #: crates/kalulu-app/src/engine/imports.rs
+msgid "Imported playlist"
+msgstr "Playlist importata"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Maybe it's another version"
+msgstr "Forse è un'altra versione"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Maybe it's a live version"
+msgstr "Forse è una versione dal vivo"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "{} and {n} more"
+msgstr "{} e altre {n}"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "All good"
+msgstr "Tutto a posto"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "To check: {n}"
+msgstr "Da controllare: {n}"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Links not read: {n}. {why}"
+msgstr "Link non letti: {n}. {why}"
+
+#: crates/kalulu-app/src/engine/imports.rs
 msgid "Wait for the previous import to finish"
 msgstr "Aspetta che finisca l'importazione di prima"
 
 #: crates/kalulu-app/src/engine/imports.rs
-msgid "{count} from {}"
-msgstr "{count} da {}"
+msgid "Looking for new songs"
+msgstr "Cerco i brani nuovi"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Waiting"
+msgstr "In attesa"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Reading…"
+msgstr "Leggo…"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "{done} of {total}"
+msgstr "{done} di {total}"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Stopped"
+msgstr "Interrotta"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "{}: reading the songs"
+msgstr "{}: leggo i brani"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "{}: looking for {title} · {artist}"
+msgstr "{}: cerco {title} · {artist}"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "{}: saving the songs"
+msgstr "{}: salvo i brani"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "{}: no new songs"
+msgstr "{}: nessun brano nuovo"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "{}: new songs, {n}"
+msgstr "{}: brani nuovi, {n}"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Imported {found} of {total} songs"
+msgstr "Importati {found} brani su {total}"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Unknown artist"
+msgstr "Artista sconosciuto"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "of {total} songs imported"
+msgstr "brani importati su {total}"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "And {n} more"
+msgstr "E altri {n}"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Which one is right?"
+msgstr "Qual è quello giusto?"
+
+#: crates/kalulu-app/src/engine/imports.rs
+msgid "Which one is right? You had: {known}"
+msgstr "Qual è quello giusto? Avevi: {known}"
 
 #: crates/kalulu-app/src/engine/imports.rs
 msgid "Open another app's backup"
@@ -911,26 +999,6 @@ msgstr "Da {}: {} e {} playlist"
 #: crates/kalulu-app/src/engine/imports.rs
 msgid "Couldn't read the file: {why}"
 msgstr "Non riesco a leggere il file: {why}"
-
-#: crates/kalulu-app/src/engine/imports.rs
-msgid "{}: looking for {title} · {artist}"
-msgstr "{}: cerco {title} · {artist}"
-
-#: crates/kalulu-app/src/engine/imports.rs
-msgid "{}: saving the songs"
-msgstr "{}: salvo i brani"
-
-#: crates/kalulu-app/src/engine/imports.rs
-msgid ", 1 not found"
-msgstr ", 1 non trovato"
-
-#: crates/kalulu-app/src/engine/imports.rs
-msgid ", {n} not found"
-msgstr ", {n} non trovati"
-
-#: crates/kalulu-app/src/engine/imports.rs
-msgid "{}: {} of {}{missing}"
-msgstr "{}: {} su {}{missing}"
 
 #: crates/kalulu-app/src/engine/imports.rs
 msgid "Export playlist"
@@ -5069,6 +5137,10 @@ msgid "Rename playlist"
 msgstr "Rinomina la playlist"
 
 #: crates/kalulu-app/src/menu.rs
+msgid "Add the new songs"
+msgstr "Aggiungi i brani nuovi"
+
+#: crates/kalulu-app/src/menu.rs
 msgid "Copy to your playlists"
 msgstr "Copia tra le tue playlist"
 
@@ -5471,6 +5543,10 @@ msgstr "non ho riconosciuto nessun brano"
 #: crates/kalulu-import/src/lib.rs
 msgid "none of these songs were found on YouTube Music"
 msgstr "nessuno di questi brani è stato trovato su YouTube Music"
+
+#: crates/kalulu-import/src/lib.rs
+msgid "this album isn't on YouTube Music"
+msgstr "questo album non è su YouTube Music"
 
 #: crates/kalulu-import/src/lib.rs
 msgid "YouTube Music search isn't working: try again later"
@@ -7412,6 +7488,110 @@ msgstr "Brani riconosciuti"
 msgid "Menu"
 msgstr "Menu"
 
+#: crates/kalulu-app/ui/imports.slint
+msgid "Stopping…"
+msgstr "Mi fermo…"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Importing…"
+msgstr "Importo…"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Liked"
+msgstr "Mi piace"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Sign in to see your playlists"
+msgstr "Accedi per vedere le tue playlist"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Link"
+msgstr "Link"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Even many at once"
+msgstr "Anche tanti insieme"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "CSV, M3U or text"
+msgstr "CSV, M3U o testo"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Another app"
+msgstr "Altra app"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "From its backup"
+msgstr "Dal suo backup"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Last import"
+msgstr "Ultima importazione"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Paste one link per line, or a list with one song per line."
+msgstr "Incolla un link per riga, oppure un elenco con un brano per riga."
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Links or list"
+msgstr "Link o elenco"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Spotify, Apple Music, Deezer, Tidal, Amazon Music and YouTube Music."
+msgstr "Spotify, Apple Music, Deezer, Tidal, Amazon Music e YouTube Music."
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Playlist name"
+msgstr "Nome della playlist"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Add to liked songs"
+msgstr "Aggiungi ai brani che ti piacciono"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "On YouTube Music too"
+msgstr "Anche su YouTube Music"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Not imported"
+msgstr "Non importate"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "To check"
+msgstr "Da controllare"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Not found"
+msgstr "Non trovati"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Continue"
+msgstr "Continua"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Import {}"
+msgstr "Importa {}"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Stop"
+msgstr "Ferma"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Go to the library"
+msgstr "Vai alla libreria"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Search for a song"
+msgstr "Cerca un brano"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "No results"
+msgstr "Nessun risultato"
+
+#: crates/kalulu-app/ui/imports.slint
+msgid "Search for another one"
+msgstr "Cercane un altro"
+
 #: crates/kalulu-app/ui/library.slint
 msgid "Sort"
 msgstr "Ordina"
@@ -7431,10 +7611,6 @@ msgstr "Elenco"
 #: crates/kalulu-app/ui/library.slint
 msgid "Your library"
 msgstr "La tua libreria"
-
-#: crates/kalulu-app/ui/library.slint
-msgid "Liked"
-msgstr "Mi piace"
 
 #: crates/kalulu-app/ui/library.slint
 msgid "×  Albums"
@@ -7461,14 +7637,6 @@ msgid "Search your library"
 msgstr "Cerca nella libreria"
 
 #: crates/kalulu-app/ui/library.slint
-msgid "Stop"
-msgstr "Ferma"
-
-#: crates/kalulu-app/ui/library.slint
-msgid "No results"
-msgstr "Nessun risultato"
-
-#: crates/kalulu-app/ui/library.slint
 msgid "Try other words."
 msgstr "Prova con altre parole."
 
@@ -7479,10 +7647,6 @@ msgstr "Quello che salvi, scarichi o segni con Mi piace compare qui."
 #: crates/kalulu-app/ui/library.slint
 msgid "New playlist"
 msgstr "Nuova playlist"
-
-#: crates/kalulu-app/ui/library.slint
-msgid "Playlist name"
-msgstr "Nome della playlist"
 
 #: crates/kalulu-app/ui/library.slint
 msgid "Create"
@@ -7563,42 +7727,6 @@ msgstr "Salva nella libreria"
 #: crates/kalulu-app/ui/menu.slint
 msgid "Play"
 msgstr "Riproduci"
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "Paste a playlist link from Spotify, Apple Music, Deezer, Tidal, Amazon or YouTube, or a list with one song per line."
-msgstr "Incolla il link di una playlist di Spotify, Apple Music, Deezer, Tidal, Amazon o YouTube, oppure un elenco con un brano per riga."
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "Link or list"
-msgstr "Link o elenco"
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "Reading…"
-msgstr "Leggo…"
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "Read"
-msgstr "Leggi"
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "From a file"
-msgstr "Da un file"
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "From another app"
-msgstr "Da un'altra app"
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "Other apps: InnerTune, ViMusic, Kreate, SimpMusic, Prism and BitChord, from their backup file."
-msgstr "Le altre app: InnerTune, ViMusic, Kreate, SimpMusic, Prism e BitChord, dal loro file di copia."
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "Here"
-msgstr "Qui"
-
-#: crates/kalulu-app/ui/menu.slint
-msgid "On YouTube too"
-msgstr "Anche su YouTube"
 
 #: crates/kalulu-app/ui/menu.slint
 msgid "Rename artist"
@@ -8347,10 +8475,6 @@ msgstr "Più in basso"
 #: crates/kalulu-app/ui/prefs.slint
 msgid "Color "
 msgstr "Colore "
-
-#: crates/kalulu-app/ui/prefs.slint
-msgid "Continue"
-msgstr "Continua"
 
 #: crates/kalulu-app/ui/prefs.slint
 msgid "Search settings"

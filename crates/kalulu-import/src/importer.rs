@@ -263,6 +263,8 @@ struct Inner {
     known: Mutex<HashMap<String, Song>>,
     status: Mutex<Option<Status>>,
     reports: Mutex<Vec<Report>>,
+    /// Dove cominciano quelli in corso.
+    first: AtomicUsize,
     stop: AtomicBool,
     changed: Box<dyn Fn() + Send + Sync>,
 }
@@ -346,6 +348,7 @@ impl Importer {
             known: Mutex::default(),
             status: Mutex::default(),
             reports: Mutex::new(reports),
+            first: AtomicUsize::new(0),
             stop: AtomicBool::new(false),
             changed,
         }))
@@ -496,7 +499,12 @@ impl Importer {
             }
             self.0.stop.store(false, Ordering::Relaxed);
             *status = Some(first_status(&first.title, first.total, (1, count)));
-            *self.0.reports.lock().unwrap() = jobs.iter().map(Report::of).collect();
+            let mut reports = self.0.reports.lock().unwrap();
+            // Aggiornare una playlist non fa perdere i brani ancora da controllare.
+            let update = jobs.iter().all(|j| matches!(j.destination, Destination::Existing(_)));
+            reports.retain(|r| update && !(r.missing.is_empty() && r.doubtful.is_empty()));
+            self.0.first.store(reports.len(), Ordering::Relaxed);
+            reports.extend(jobs.iter().map(Report::of));
         }
         (self.0.changed)();
         let this = self.clone();
@@ -552,7 +560,7 @@ impl Importer {
     }
 
     fn report(&self, at: usize, change: impl FnOnce(&mut Report)) {
-        if let Some(report) = self.0.reports.lock().unwrap().get_mut(at) {
+        if let Some(report) = self.0.reports.lock().unwrap().get_mut(self.0.first.load(Ordering::Relaxed) + at) {
             change(report);
         }
     }
@@ -620,10 +628,10 @@ impl Importer {
         if let Some(playlist) = &of.playlist {
             self.see(playlist, [mark(track)]);
         }
-        self.report(report, |r| {
+        if let Some(r) = inner.reports.lock().unwrap().get_mut(report) {
             r.doubtful.retain(|c| c.track != *track);
             r.missing.retain(|t| t != track);
-        });
+        }
         self.keep();
         (inner.changed)();
         Ok(())
@@ -1223,6 +1231,7 @@ mod tests {
             importer.start(list(&format!("{first}\nMina - Nuovo")), "Estate", Destination::Existing(id.clone()));
             let Progress::Done(again) = wait(&importer) else { panic!() };
             assert_eq!((again.added, again.total), (added, added));
+            assert!(importer.reports().last().unwrap().update);
             assert_eq!(ids(), ["giusto", "tre", "due", "nuovo"]);
         }
     }

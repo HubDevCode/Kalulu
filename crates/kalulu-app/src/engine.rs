@@ -260,8 +260,8 @@ pub struct Engine {
     votes: Votes,
     playlists: kalulu_core::Playlists,
     importer: kalulu_import::Importer,
-    /// La playlist letta, in attesa del nome.
-    incoming: RefCell<Option<kalulu_import::Source>>,
+    /// Che cosa si sta scegliendo di importare.
+    desk: RefCell<imports::Desk>,
     auto_backup: kalulu_data::AutoBackup,
     scrobbler: Arc<kalulu_services::Scrobbler>,
     listening: Listening,
@@ -600,7 +600,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         shelves: Default::default(),
         playlists,
         importer,
-        incoming: Default::default(),
+        desk: Default::default(),
         auto_backup,
         online: library.clone(),
         filter,
@@ -1516,6 +1516,7 @@ impl Engine {
             self.paint_podcasts(app);
             self.paint_matches(app);
             self.paint_singers();
+            self.paint_imports(app);
             self.show_channel_photos();
             let mut item = nav.get_item();
             if self.paint(&mut item.song) {

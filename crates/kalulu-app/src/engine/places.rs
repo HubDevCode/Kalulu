@@ -37,7 +37,7 @@ pub(super) fn track_key(track: &Track) -> String {
     format!("{SPOTIFY}track:{}", track.id)
 }
 
-fn card_key(card: &Card) -> String {
+pub(super) fn card_key(card: &Card) -> String {
     match card.source() {
         Some(source) => format!("{SPOTIFY}{source}"),
         None => format!("{SPOTIFY}folder:{}", card.id),

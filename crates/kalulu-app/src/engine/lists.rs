@@ -182,6 +182,7 @@ impl Engine {
             can_save: saved.is_some(),
             own: own.is_some(),
             convertible: matches!(&place, Place::Spotify(kalulu_spotify::Source::Playlist(_) | kalulu_spotify::Source::Liked, _)),
+            updatable: own.as_ref().is_some_and(|id| self.importer.origin(id).is_some()),
             inside: song.is_some()
                 && opened.place.as_ref().is_some_and(|p| self.own_playlist(p).is_some())
                 && opened.songs.iter().any(|s| s.id == id),
@@ -322,6 +323,11 @@ impl Engine {
                 let name = item.song.title.to_string();
                 self.toast(tr("Looking for the songs on YouTube Music"));
                 self.gather(&item, move |e, songs| e.create_playlist(name, songs));
+            }
+            Action::Refresh => {
+                if let Some(id) = self.own_playlist(&place) {
+                    self.refresh_import(id);
+                }
             }
             Action::Details => self.show_details(song),
             Action::Cover => self.choose_cover(item.song.id.to_string()),

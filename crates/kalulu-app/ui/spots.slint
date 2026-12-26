@@ -1,5 +1,5 @@
 import { Kind, Look } from "theme.slint";
-import { Nav, Page, Dialog } from "state.slint";
+import { Nav, Page, Dialog, Imports } from "state.slint";
 import { Prefs } from "prefs.slint";
 import { Show } from "show.slint";
 
@@ -56,7 +56,7 @@ export global Spots {
         if id == "local" { Nav.show({ kind: Kind.playlist, song: { id: "local", title: @tr("Music on your ") + Look.here, tint: #7a5af0, shade: #1d1040 } }); }
         if id == "sleep" { Nav.drawer = false; Nav.dialog = Dialog.sleep; }
         if id == "devices" { Nav.drawer = false; Nav.dialog = Dialog.devices; }
-        if id == "import" { Nav.drawer = false; Nav.dialog = Dialog.import; }
+        if id == "import" { Nav.drawer = false; Imports.open(); }
         if id == "visualizer" { Nav.drawer = false; Show.set-full(true); }
         if id == "settings" { Nav.drawer = false; Prefs.show(""); }
         if id == "services" { Nav.drawer = false; Prefs.show("services"); }

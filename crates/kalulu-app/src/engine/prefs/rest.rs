@@ -275,7 +275,10 @@ impl Engine {
                 Row::action("backup-make", tr("Create backup"), tr("Library, playlists, history and settings in a single file"), |e| e.backup()),
                 Row::action("backup-restore", tr("Restore backup"), tr("Meld's backups work too"), |e| e.restore()).asks(tr("Your current library and settings will be replaced with those in the backup.")),
             ]),
-            group(tr("Import"), vec![Row::action("import", tr("Import playlists"), tr("From Spotify, YouTube and other services, or from a file"), |e| e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Import)))]),
+            group(tr("Import"), vec![Row::action("import", tr("Import playlists"), tr("From Spotify, YouTube and other services, or from a file"), |e| {
+                e.ui(|app| app.global::<crate::Prefs>().set_open(false));
+                e.open_import();
+            })]),
         ]);
         vec![storage, backup]
     }

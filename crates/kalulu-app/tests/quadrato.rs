@@ -222,7 +222,7 @@ fn schermo_quadrato() {
     assert!(nav.get_queue(), "il tasto della coda non risponde");
     phone.shot("scheda-coda");
     nav.set_queue(false);
-    for (name, dialog) in [("timer", Dialog::Sleep), ("velocita", Dialog::Tempo), ("playlist", Dialog::Playlist), ("dispositivi", Dialog::Devices), ("account", Dialog::Account), ("importa", Dialog::Import), ("google", Dialog::Google)] {
+    for (name, dialog) in [("timer", Dialog::Sleep), ("velocita", Dialog::Tempo), ("playlist", Dialog::Playlist), ("dispositivi", Dialog::Devices), ("account", Dialog::Account), ("google", Dialog::Google)] {
         nav.set_dialog(dialog);
         phone.shot(&format!("riquadro-{name}"));
     }

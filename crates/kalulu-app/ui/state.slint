@@ -1,12 +1,12 @@
 import { Song, Item, Kind, Row, HomeShelf, DeckInfo, Look } from "theme.slint";
 
-export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads, history }
+export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads, history, imports }
 
 // I riquadri che si aprono sopra a tutto.
-export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, netease, qqmusic, lastfm, listenbrainz, sonosphere, teal, discord, account, token, channels, nickname, guest, details, verses, share, import, devices, help, report, update, news, gift, artists }
+export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, netease, qqmusic, lastfm, listenbrainz, sonosphere, teal, discord, account, token, channels, nickname, guest, details, verses, share, choice, devices, help, report, update, news, gift, artists }
 
 // Che cosa si può fare con ciò a cui si riferisce il menu.
-export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert, add, rename, tempo, sleep, equalizer, together, visualizer, cover, uncover, later, played, podcast }
+export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert, add, rename, tempo, sleep, equalizer, together, visualizer, cover, uncover, later, played, podcast, refresh }
 
 // Una voce del menu, con l'icona per numero. Due sole voci senza spiegazione stanno affiancate.
 export struct MenuEntry { icon: int, text: string, note: string, act: Action }
@@ -22,6 +22,8 @@ export struct About {
     own: bool,
     // Una lista di Spotify, da copiare tra le playlist di Kalulu.
     convertible: bool,
+    // Importata da un altro servizio: si possono aggiungere i brani nuovi.
+    updatable: bool,
     // Il brano si può togliere dalla playlist aperta.
     inside: bool,
     has-artist: bool,
@@ -362,23 +364,62 @@ export struct Choice { id: string, name: string, note: string, has: bool }
 export struct Loading { song: Song, progress: float, failed: string }
 
 // Playlist e librerie che arrivano da fuori.
+// Una playlist o un album da importare: 1 in attesa, 2 in corso, 3 fatto, 4 non riuscito.
+export struct ImportRow { song: Song, picked: bool, state: int, progress: float }
+
+// Da dove, incollare i link, che cosa, l'importazione e il resoconto.
+export enum ImportStep { from, link, pick, run, done }
+
 export global Imports {
+    in-out property <ImportStep> step;
     in property <bool> busy;
+    in property <bool> stopping;
     in property <string> error;
-    // Letta e pronta: come si chiama, da dove viene, quanti brani.
-    in property <bool> ready;
-    in property <string> title;
-    in property <string> note;
-    // Che cosa sta cercando adesso, vuoto se non sta importando.
+    // Che cosa sta cercando adesso, vuoto se non sta importando: lo dice anche la libreria.
     in property <string> doing;
     in property <float> progress;
+    // Le cose scelte vengono da link o da un file, non dalla libreria di Spotify.
+    in property <bool> linked;
+    in-out property <string> links;
+    in-out property <string> name;
+    in-out property <bool> into-likes;
+    in-out property <bool> youtube;
+    in property <int> tab;
+    in property <[ImportRow]> rows;
+    in property <int> picked;
+    in property <bool> all-picked;
+    // Il resoconto: quanti su quanti, e che cosa resta da sistemare.
+    in property <string> last;
+    in property <string> last-note;
+    in property <string> found;
+    in property <string> total;
+    in property <[Song]> failed;
+    in property <[Song]> doubtful;
+    in property <[Song]> missing;
+    in property <string> more;
+    // Il foglio per scegliere un brano.
+    in property <string> choosing;
+    in property <string> wanted;
+    in property <bool> weighing;
+    in property <[ImportRow]> choices;
+    in-out property <string> words;
+    callback open();
+    callback back();
+    callback spotify();
+    callback show-tab(int);
+    callback toggle(int);
+    callback toggle-all();
     callback read(string);
     callback open-file();
     callback open-app();
-    // Nome, e dove: 0 qui, 1 anche su YouTube Music, 2 tra i brani che piacciono.
-    callback start(string, int);
-    callback forget();
+    callback start();
     callback cancel();
+    callback review();
+    callback finish();
+    callback check(int);
+    callback find(int);
+    callback look(string);
+    callback choose(int);
 }
 
 export global Lists {
