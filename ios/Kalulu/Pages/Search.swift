@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// La ricerca: il campo è quello di iOS, in basso nel vetro della barra. Sotto, il coniglio che riconosce i brani e i
-/// generi che si affacciano dal fondo.
+/// cassetto dei generi che si affaccia dal fondo.
 struct SearchPage: View {
     @Environment(\.colors) private var colors
     @Environment(Player.self) private var player
@@ -91,33 +91,44 @@ private struct Listener: View {
     @State private var listening: Task<Void, Never>?
     @State private var found: Song?
     @State private var past = false
+    @State private var browsing = false
 
     var body: some View {
-        ZStack {
-            Stave(on: phase == 1, loud: loud).ignoresSafeArea()
-            ScrollView {
-                VStack(spacing: 20) {
-                    Spacer(minLength: phase == 0 ? 8 : 90)
-                    if let found, phase == 0 { answer(found) } else { rabbit }
-                    Text(phase == 0 ? (humming ? tr("Tap and hum a song") : tr("Tap to recognize a song")) : phase == 1 ? tr("Listening…") : tr("Searching…"))
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(colors.onSurface)
-                        .contentTransition(.opacity)
-                    if phase == 0 {
+        // Mentre ascolta, o quando ha trovato, il cassetto scende e il posto è tutto del coniglio.
+        let away = phase > 0 || found != nil
+        GeometryReader { area in
+            let tall = area.size.height
+            let peek = min(270, max(150, tall * 0.34))
+            ZStack(alignment: .top) {
+                Stave(on: phase == 1, loud: loud).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    if let found, phase == 0 { answer(found) } else {
+                        rabbit(away ? 1 : min(1, max(0.5, (tall - peek) * 0.44 / 184)))
+                        Text(phase == 0 ? (humming ? tr("Tap and hum a song") : tr("Tap to recognize a song")) : phase == 1 ? tr("Listening…") : tr("Searching…"))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(colors.onSurface)
+                            .contentTransition(.opacity)
+                    }
+                    if !away {
                         Picker(tr("What to listen to"), selection: $humming) {
                             Text(tr("Music around")).tag(false)
                             Text(tr("I'll hum it")).tag(true)
                         }
                         .pickerStyle(.segmented)
                         .padding(.horizontal, 48)
-                        genres.padding(.top, 12)
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.bottom, 24)
+                .frame(height: away ? tall : tall - peek)
+                // Dietro al vetro del cassetto aperto traspare solo lo spartito.
+                .opacity(browsing ? 0 : 1)
+                .accessibilityHidden(browsing)
             }
-            .scrollDisabled(phase != 0)
+            .overlay(alignment: .top) {
+                GenreDrawer(open: $browsing, genres: library.genres, tall: tall, peek: peek, under: area.safeAreaInsets.bottom, away: away)
+            }
         }
+        .ignoresSafeArea(.keyboard)
         .animation(.spring(duration: 0.55), value: phase)
         .animation(.spring(duration: 0.55), value: found)
         .toolbar {
@@ -131,7 +142,7 @@ private struct Listener: View {
         .sensoryFeedback(.impact, trigger: phase)
     }
 
-    private var rabbit: some View {
+    private func rabbit(_ part: Double) -> some View {
         Button(action: toggle) {
             ZStack {
                 if phase == 1 {
@@ -157,7 +168,8 @@ private struct Listener: View {
                     .glass(phase == 2 ? nil : colors.primaryContainer, in: Circle())
             }
             .frame(width: 184, height: 184)
-            .scaleEffect(1 + (phase == 1 ? loud * 0.04 : 0))
+            .scaleEffect(part * (1 + (phase == 1 ? loud * 0.04 : 0)))
+            .frame(width: 184 * part, height: 184 * part)
             .padding(24)
         }
         .buttonStyle(.plain)
@@ -181,6 +193,7 @@ private struct Listener: View {
                     WideButton(tr("Play"), icon: "play.fill", main: true) { player.play([song]) }
                     RoundButton(tr("Add to playlist"), icon: "plus") { nav.sheet = .addTo(song) }
                     RoundButton(tr("Listen again"), icon: "arrow.clockwise") { found = nil; toggle() }
+                    RoundButton(tr("Close"), icon: "xmark") { found = nil }
                 }
             }
         }
@@ -207,28 +220,123 @@ private struct Listener: View {
         listening?.cancel()
         (phase, loud) = (0, 0)
     }
+}
 
-    private var genres: some View {
-        VStack(spacing: 12) {
-            Heading(tr("Genres and moods"))
-            LazyVGrid(columns: [GridItem(spacing: 10), GridItem()], spacing: 10) {
-                ForEach(library.genres) { genre in
-                    Button { nav.open(.collection(genre)) } label: {
-                        Color(hex: genre.tint).mix(with: .black, by: 0.28)
-                            .frame(height: 92)
-                            .overlay(alignment: .bottomTrailing) {
-                                Cover(song: genre).frame(width: 66, height: 66).clipShape(.rect(cornerRadius: 10)).rotationEffect(.degrees(22)).offset(x: 14, y: 12)
-                            }
-                            .overlay(alignment: .topLeading) {
-                                Text(genre.title).font(.system(size: 17, weight: .bold)).foregroundStyle(.white).padding(14)
-                            }
-                            .clipShape(.rect(cornerRadius: Radius.medium))
+/// Il cassetto dei generi: spunta dal fondo, si tira su per vederli tutti e giù per tornare al coniglio.
+private struct GenreDrawer: View {
+    @Binding var open: Bool
+    let genres: [Song]
+    /// Il posto libero sopra alla barra, quanto spunta da chiuso e quanto è coperto dalla barra.
+    let tall, peek, under: CGFloat
+    let away: Bool
+    @Environment(\.colors) private var colors
+    @Environment(Nav.self) private var nav
+    /// Quanto lo ha spostato il dito.
+    @State private var pull: CGFloat = 0
+    @State private var held = false
+    @State private var scroll = ScrollPosition(edge: .top)
+
+    private var trip: CGFloat { max(1, tall - peek - 8) }
+
+    private var top: CGFloat {
+        if away { return tall + under + 24 }
+        return 8 + min(trip, max(0, (open ? 0 : trip) + pull))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                    ForEach(genres) { genre in
+                        Button { nav.open(.collection(genre)) } label: { GenreTile(genre: genre) }.buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, under + 16)
             }
-            .padding(.horizontal, 16)
+            .scrollPosition($scroll)
+            .scrollDisabled(!open)
+            .scrollIndicators(.hidden)
+            .ignoresSafeArea(.container, edges: .bottom)
+            // In cima alla lista, tirare ancora giù lo richiude.
+            .onScrollPhaseChange { old, _, now in
+                if open, old == .interacting, now.geometry.contentOffset.y < -50 { put(false) }
+            }
         }
+        .frame(height: tall - 8 + under, alignment: .top)
+        .clipShape(shape)
+        .background { Color.clear.glassEffect(.regular.tint(colors.container.opacity(0.55)), in: shape) }
+        .contentShape(shape)
+        // Da chiuso si tira da ogni punto; da aperto solo dalla maniglia, perché sotto si scorre.
+        .highPriorityGesture(drag, isEnabled: !open)
+        .offset(y: top)
+        .animation(.spring(duration: 0.55), value: away)
+        .onChange(of: away) { if away { put(false) } }
+        .sensoryFeedback(.selection, trigger: open)
+        .accessibilityHidden(away)
+    }
+
+    private var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: Radius.sheet, topTrailingRadius: Radius.sheet, style: .continuous)
+    }
+
+    private var header: some View {
+        Button { put(!open) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Capsule()
+                    .fill(colors.onSurfaceVariant.opacity(held ? 0.9 : 0.5))
+                    .frame(width: held ? 52 : 36, height: 5)
+                    .frame(maxWidth: .infinity)
+                HStack {
+                    Text(tr("Browse genres")).font(.system(size: 20, weight: .bold)).foregroundStyle(colors.onSurface)
+                    Spacer()
+                    Image(systemName: "chevron.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.onSurfaceVariant).rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .padding(.horizontal, 20)
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .highPriorityGesture(drag, isEnabled: open)
+        .animation(.spring(duration: 0.2, bounce: 0.4), value: held)
+    }
+
+    private var drag: some Gesture {
+        // Il cassetto segue il dito: si misura sullo schermo, non su di lui.
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .onChanged { (pull, held) = ($0.translation.height, true) }
+            .onEnded { move in
+                let going = move.predictedEndTranslation.height
+                put(open ? going < trip * 0.35 : going < -trip * 0.35)
+            }
+    }
+
+    private func put(_ up: Bool) {
+        withAnimation(.spring(duration: 0.4, bounce: 0.12)) { (open, pull, held) = (up, 0, false) }
+        // Richiuso, si riparte dalle prime righe.
+        if !up { scroll.scrollTo(edge: .top) }
+    }
+}
+
+/// Un genere: il suo colore, il nome e la copertina storta che esce dall'angolo.
+private struct GenreTile: View {
+    let genre: Song
+
+    var body: some View {
+        Color(hex: genre.tint).mix(with: .black, by: 0.28)
+            .frame(height: 92)
+            .overlay(alignment: .topTrailing) {
+                Cover(song: genre).frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 10)).rotationEffect(.degrees(22)).offset(x: 6, y: 28)
+            }
+            .overlay(alignment: .topLeading) {
+                Text(genre.title).font(.system(size: 15, weight: .bold)).foregroundStyle(.white).lineLimit(2).padding(.leading, 16).padding(.top, 14).padding(.trailing, 58)
+            }
+            .clipShape(.rect(cornerRadius: Radius.medium))
+            .contentShape(.rect)
     }
 }
 
