@@ -100,6 +100,8 @@ pub fn draw(solid: bool, time: f32, search: f32, loud: f32) -> String {
 pub fn acting(solid: bool, time: f32, act: Act) -> String {
     let Act { search, loud, dance, joy } = act;
     let party = part(joy, 0.0, 0.12);
+    // Il salto della festa prende il posto del ballo: sommati uscirebbe dal disegno.
+    let dance = dance * (1.0 - party);
     let still = (1.0 - dance).min(1.0 - party);
     let beat = (time * (1.8 + 4.2 * search)).sin();
     // Ogni tanto, da fermo, un orecchio si scuote.
