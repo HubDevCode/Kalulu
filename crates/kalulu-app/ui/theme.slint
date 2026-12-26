@@ -93,8 +93,15 @@ export global Wave {
     pure callback spinning(cover: image, turn: float) -> image;
     // La copertina quadrata con gli angoli già tondi; `round` in parti del lato.
     pure callback framed(cover: image, round: float) -> image;
-    // Il coniglio: tratti o parti piene, secondi, quanto cerca e quanto sente.
-    pure callback bunny(solid: bool, time: float, search: float, loud: float) -> string;
+    // Lo stesso che nasce da un cerchio, mano a mano che `much` va da 0 a 1.
+    pure callback melting(time: float, much: float) -> string;
+    // Il coniglio: tratti o parti piene, secondi, quanto cerca, sente, balla e a che punto è della festa.
+    pure callback bunny(solid: bool, time: float, search: float, loud: float, dance: float, joy: float) -> string;
+    // Il coniglio investigatore, dal fondo: 0 tratti, 1 parti piene, 2 ciò che cappello e lente coprono, 3 e 4 loro.
+    pure callback sleuth(layer: int, time: float) -> string;
+    // Le righe dello spartito in un riquadro, e a che altezza passano in `x`; tra 0 e 1.
+    pure callback stave(width: float, height: float, time: float, flow: float, loud: float) -> string;
+    pure callback stave-at(x: float, time: float, flow: float, loud: float) -> float;
     // Lo stesso che si sveglia all'avvio, dopo quei secondi; `leave` va da 0 a 1 mentre salta via.
     pure callback intro(solid: bool, time: float, leave: float) -> string;
 }

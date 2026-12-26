@@ -126,7 +126,7 @@ component Words inherits VerticalLayout {
     alignment: center;
     spacing: 2px;
     Marquee { text: Player.song.title; size: root.size; weight: root.weight; ink: Mini.ink; wait: root.wait; laps: 1; }
-    Marquee { text: Player.note != "" ? Player.note : Devices.elsewhere != "" ? @tr("On ") + Devices.elsewhere : Player.song.artist; size: root.small; weight: 400; ink: Mini.ink.with-alpha(70%); wait: root.wait; laps: 1; }
+    Label { text: Player.note != "" ? Player.note : Devices.elsewhere != "" ? @tr("On ") + Devices.elsewhere : Player.song.artist; font-size: root.small; color: Mini.ink.with-alpha(70%); }
 }
 
 // La copertina di Moderno e Vintage: mentre due brani si mescolano sfuma dall'uno all'altro, e se si

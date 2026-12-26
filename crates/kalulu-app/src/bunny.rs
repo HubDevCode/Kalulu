@@ -4,27 +4,27 @@
 use std::fmt::Write;
 
 /// L'asse attorno a cui il coniglio è uguale dalle due parti.
-const AXIS: f32 = 330.0;
+pub(crate) const AXIS: f32 = 330.0;
 
-const EAR: &str = "M 287 275 L 279 200 Q 252 110 208 89 C 186 79 178 92 179 122 C 181 180 206 240 246 300";
-const BAND: &str = "M 287 275 Q 330 260 373 275";
-const ARC: &str = "M 190 312 C 205 225 270 203 330 203 C 390 203 455 225 470 312";
-const CUP: &str = "M 206 309 L 192 309 Q 163 311 161 342 L 161 376 Q 163 407 192 410 L 208 410";
-const PAD: &str = "M 198 320 Q 202 304 216 304 Q 232 306 234 318 Q 217 345 213 385 L 214 412 L 198 412 Z";
-const FACE: &str = "M 246 300 Q 212 345 207 405 C 200 452 226 484 262 497";
-const SHOULDER: &str = "M 238 492 Q 206 522 195 575";
-const MOUTH: &str = "M 287 442 Q 298 458 313 458 Q 330 456 330 430";
-const NOSE: &str = "M 309 407 Q 330 401 351 407 Q 354 414 346 421 L 330 435 L 314 421 Q 306 414 309 407 Z";
-const EYE: &str = "M 258 374 Q 279 394 300 374";
+pub(crate) const EAR: &str = "M 287 275 L 279 200 Q 252 110 208 89 C 186 79 178 92 179 122 C 181 180 206 240 246 300";
+pub(crate) const BAND: &str = "M 287 275 Q 330 260 373 275";
+pub(crate) const ARC: &str = "M 190 312 C 205 225 270 203 330 203 C 390 203 455 225 470 312";
+pub(crate) const CUP: &str = "M 206 309 L 192 309 Q 163 311 161 342 L 161 376 Q 163 407 192 410 L 208 410";
+pub(crate) const PAD: &str = "M 198 320 Q 202 304 216 304 Q 232 306 234 318 Q 217 345 213 385 L 214 412 L 198 412 Z";
+pub(crate) const FACE: &str = "M 246 300 Q 212 345 207 405 C 200 452 226 484 262 497";
+pub(crate) const SHOULDER: &str = "M 238 492 Q 206 522 195 575";
+pub(crate) const MOUTH: &str = "M 287 442 Q 298 458 313 458 Q 330 456 330 430";
+pub(crate) const NOSE: &str = "M 309 407 Q 330 401 351 407 Q 354 414 346 421 L 330 435 L 314 421 Q 306 414 309 407 Z";
+pub(crate) const EYE: &str = "M 258 374 Q 279 394 300 374";
 const NOTE: &str = "M 550 362 L 550 283 Q 556 302 574 309 Q 590 324 573 342";
 const BALL: &str = "M 519 365 C 519 353 531 346 541 349 C 552 352 555 361 551 370 C 547 378 536 382 527 378 C 521 375 519 370 519 365 Z";
 /// Il centro della nota e la sua orbita quando gira.
 const NOTE_AT: (f32, f32) = (552.0, 328.0);
 const ORBIT: (f32, f32) = (330.0, 322.0);
 
-type Move<'a> = &'a dyn Fn(f32, f32) -> (f32, f32);
+pub(crate) type Move<'a> = &'a dyn Fn(f32, f32) -> (f32, f32);
 
-fn put(out: &mut String, shape: &str, place: Move) {
+pub(crate) fn put(out: &mut String, shape: &str, place: Move) {
     let mut words = shape.split_ascii_whitespace();
     while let Some(word) = words.next() {
         match word.parse::<f32>() {
@@ -41,28 +41,92 @@ fn put(out: &mut String, shape: &str, place: Move) {
     }
 }
 
-fn turn((x, y): (f32, f32), (cx, cy): (f32, f32), angle: f32, size: f32) -> (f32, f32) {
+pub(crate) fn turn((x, y): (f32, f32), (cx, cy): (f32, f32), angle: f32, size: f32) -> (f32, f32) {
     let ((s, c), dx, dy) = (angle.sin_cos(), (x - cx) * size, (y - cy) * size);
     (cx + dx * c - dy * s, cy + dx * s + dy * c)
 }
 
-/// I tratti (`solid` falso) o le parti piene. `time` in secondi, `search` quanto sta cercando e `loud`
-/// quanto è forte ciò che sente, da 0 a 1. Il disegno sta in un quadrato di 560 unità che parte da 50.
+/// Un braccio pieno: due linee che partono dalla spalla e si chiudono tonde attorno alla zampa. `wide` è
+/// la metà della larghezza, alla spalla e alla zampa.
+pub(crate) fn limb(out: &mut String, from: (f32, f32), elbow: (f32, f32), hand: (f32, f32), wide: (f32, f32)) {
+    const STEPS: usize = 12;
+    let at = |t: f32| {
+        let one = |a: f32, b: f32, c: f32| (1.0 - t).powi(2) * a + 2.0 * (1.0 - t) * t * b + t * t * c;
+        let slope = |a: f32, b: f32, c: f32| (1.0 - t) * (b - a) + t * (c - b);
+        let (dx, dy) = (slope(from.0, elbow.0, hand.0), slope(from.1, elbow.1, hand.1));
+        let long = dx.hypot(dy).max(0.01);
+        // La zampa è un po' più grossa del polso.
+        let half = wide.0 + (wide.1 - wide.0) * part(t, 0.55, 0.95) - 3.0 * hump(t, 0.3, 0.8);
+        ((one(from.0, elbow.0, hand.0), one(from.1, elbow.1, hand.1)), (dx / long, dy / long), half)
+    };
+    let mut line = |x: f32, y: f32, first: bool| {
+        let _ = write!(out, "{} {x:.1} {y:.1} ", if first { 'M' } else { 'L' });
+    };
+    for i in 0..=STEPS {
+        let (p, d, half) = at(i as f32 / STEPS as f32);
+        line(p.0 - d.1 * half, p.1 + d.0 * half, i == 0);
+    }
+    let (p, d, half) = at(1.0);
+    for i in 1..10 {
+        let (s, c) = (i as f32 / 10.0 * std::f32::consts::PI).sin_cos();
+        line(p.0 + (-d.1 * c + d.0 * s) * half, p.1 + (d.0 * c + d.1 * s) * half, false);
+    }
+    for i in (0..=STEPS).rev() {
+        let (p, d, half) = at(i as f32 / STEPS as f32);
+        line(p.0 + d.1 * half, p.1 - d.0 * half, false);
+    }
+}
+
+/// Come sta il coniglio del tasto, oltre a respirare. Tutto va da 0 a 1 e si può mescolare.
+#[derive(Clone, Copy, Default)]
+pub struct Act {
+    /// Quanto sta cercando.
+    pub search: f32,
+    /// Quanto è forte ciò che sente.
+    pub loud: f32,
+    /// Quanto sta ballando.
+    pub dance: f32,
+    /// A che punto è della festa per averlo trovato.
+    pub joy: f32,
+}
+
+/// Il coniglio che aspetta, ascolta e cerca.
 pub fn draw(solid: bool, time: f32, search: f32, loud: f32) -> String {
+    acting(solid, time, Act { search, loud, ..Act::default() })
+}
+
+/// I tratti (`solid` falso) o le parti piene, con `time` in secondi. Il disegno sta in un quadrato di 560
+/// unità che parte da 50; ballando le note arrivano da più lontano, fino a 450 unità dal centro.
+pub fn acting(solid: bool, time: f32, act: Act) -> String {
+    let Act { search, loud, dance, joy } = act;
+    let party = part(joy, 0.0, 0.12);
+    let still = (1.0 - dance).min(1.0 - party);
     let beat = (time * (1.8 + 4.2 * search)).sin();
     // Ogni tanto, da fermo, un orecchio si scuote.
     let twitch = {
         let t = time % 4.5;
         if t < 0.5 { (t * 38.0).sin() * (1.0 - t * 2.0) * 0.09 } else { 0.0 }
     };
-    let tilt = beat * (0.012 + 0.035 * search);
-    let lift = -beat.abs() * (3.0 + 8.0 * search) - loud * 10.0;
-    let body = |x: f32, y: f32| turn((x, y + lift), (AXIS, 560.0), tilt, 1.0);
+    // Il ballo: un passo di qua e uno di là, con un saltello in mezzo.
+    let step = time * std::f32::consts::TAU / 1.1;
+    let (sway, bounce) = (step.sin() * dance, step.cos().abs() * dance);
+    let jump = hump(joy, 0.14, 0.5) + 0.5 * hump(joy, 0.56, 0.8);
+    let crouch = hump(joy, 0.0, 0.16) + 0.6 * hump(joy, 0.48, 0.58);
+    let tilt = beat * (0.012 + 0.035 * search) * still + 0.13 * sway;
+    let lift = -beat.abs() * (3.0 + 8.0 * search) * still - loud * 10.0 - (22.0 + 16.0 * loud) * bounce - 95.0 * jump;
+    let tall = 1.0 + 0.05 * bounce - 0.045 * (dance - bounce) + 0.07 * jump - 0.13 * crouch;
+    let body = |x: f32, y: f32| {
+        let (x, y) = (AXIS + (x - AXIS) * (2.0 - tall), 560.0 + (y - 560.0) * tall);
+        let (x, y) = turn((x, y + lift), (AXIS, 560.0), tilt, 1.0);
+        (x + 20.0 * sway, y)
+    };
     let ear = |x: f32, y: f32, side: f32| {
-        let swing = search * 0.2 * (time * 6.0 + side).sin() - loud * 0.08 + if side > 0.0 { twitch } else { 0.0 };
+        // Ballando le orecchie arrivano un po' dopo la testa; `side` a destra è girato.
+        let late = (step - 0.9).sin() * dance * if side > 0.0 { 0.3 } else { -0.3 };
+        let swing = search * 0.2 * (time * 6.0 + side).sin() - loud * 0.08 + if side > 0.0 { twitch * still } else { 0.0 } + late - 0.16 * jump;
         // Si piega dalla punta: la base resta attaccata.
         let bend = ((285.0 - y) / 200.0).clamp(0.0, 1.0);
-        turn((x, y), (262.0, 285.0), swing * bend, 1.0 + loud * 0.12 * bend)
+        turn((x, y), (262.0, 285.0), swing * bend, 1.0 + (loud * 0.12 + 0.1 * jump) * bend)
     };
     let left: Move = &|x, y| body(x, y);
     let right: Move = &|x, y| body(2.0 * AXIS - x, y);
@@ -73,6 +137,7 @@ pub fn draw(solid: bool, time: f32, search: f32, loud: f32) -> String {
         }
         put(&mut out, NOSE, left);
         // Cercando apre gli occhi e si guarda attorno.
+        let search = search * (1.0 - party);
         if search > 0.05 {
             for x in [279.0, 381.0] {
                 let (x, y) = body(x + (time * 2.6).sin() * 7.0 * search, 376.0);
@@ -90,30 +155,73 @@ pub fn draw(solid: bool, time: f32, search: f32, loud: f32) -> String {
             put(&mut out, shape, left);
             put(&mut out, shape, right);
         }
-        if search < 0.5 {
+        // Contento canta a bocca aperta; ballando una battuta sì e una no.
+        if party > 0.5 || (dance > 0.6 && (time / 1.1) as u32 % 4 > 1) {
+            put(&mut out, TONGUE, left);
+        }
+        if search * (1.0 - party) < 0.5 {
             put(&mut out, EYE, left);
             put(&mut out, EYE, right);
         }
-        // Le spalle restano ferme: dondola la testa.
-        put(&mut out, SHOULDER, &|x, y| (x, y));
-        put(&mut out, SHOULDER, &|x, y| (2.0 * AXIS - x, y));
+        // Le spalle restano ferme: dondola la testa. Ballando la seguono un po'.
+        let follow = |x: f32, y: f32| (x + 9.0 * sway, y + (lift + 10.0 * loud) * 0.3 * dance.max(party) - 60.0 * jump);
+        // Le zampe vanno su una alla volta; quando lo trova, tutte e due.
+        let arms = dance.max(party);
+        for side in [-1.0f32, 1.0] {
+            // La spalla arriva fin dove comincia il braccio.
+            let cut = 1.0 - 0.5 * arms;
+            let on = |t: f32| (AXIS + side * ((1.0 - t).powi(2) * 92.0 + 2.0 * (1.0 - t) * t * 124.0 + t * t * 135.0), (1.0 - t).powi(2) * 492.0 + 2.0 * (1.0 - t) * t * 522.0 + t * t * 575.0);
+            for i in 0..=8 {
+                let (x, y) = on(cut * i as f32 / 8.0);
+                let (x, y) = follow(x, y);
+                let _ = write!(out, "{} {x:.1} {y:.1} ", if i == 0 { 'M' } else { 'L' });
+            }
+            if arms > 0.04 {
+                let up = (0.5 + 0.5 * side * sway) * (1.0 - party) + party * (0.8 + 0.4 * jump);
+                let from = follow(AXIS + side * 112.0, 561.0);
+                let to = |x: f32, y: f32| (from.0 + (AXIS + side * x + 14.0 * sway - from.0) * arms, from.1 + (y + lift * 0.3 - from.1) * arms);
+                let (elbow, hand) = (to(226.0, 588.0 - 26.0 * up), to(230.0 + 8.0 * up, 488.0 - 96.0 * up));
+                limb(&mut out, from, elbow, hand, (32.0 * arms, 35.0 * arms));
+            }
+        }
     }
+    let shape = if solid { BALL } else { NOTE };
+    let mut note = |at: (f32, f32), size: f32, lean: f32| {
+        if size > 0.05 {
+            put(&mut out, shape, &|x, y| {
+                let (x, y) = turn((x, y), NOTE_AT, lean, size);
+                (x + at.0 - NOTE_AT.0, y + at.1 - NOTE_AT.1)
+            });
+        }
+    };
     // La nota salta accanto al coniglio; cercando diventano tre e gli girano attorno.
     for i in 0..3 {
         let size = if i == 0 { 1.0 } else { search };
-        if size < 0.05 {
-            continue;
-        }
         let angle = time * 2.4 + i as f32 * std::f32::consts::TAU / 3.0;
         let round = (ORBIT.0 + angle.cos() * 292.0, ORBIT.1 + angle.sin() * 292.0);
         let home = (NOTE_AT.0, NOTE_AT.1 - (time * 2.2).sin().abs() * 8.0 - loud * 46.0);
         let at = (home.0 + (round.0 - home.0) * search, home.1 + (round.1 - home.1) * search);
         let lean = (time * 2.2 + i as f32).sin() * (0.06 + 0.12 * search + loud * 0.2);
-        let shape = if solid { BALL } else { NOTE };
-        put(&mut out, shape, &|x, y| {
-            let (x, y) = turn((x, y), NOTE_AT, lean, size * (1.0 - 0.2 * search));
-            (x + at.0 - NOTE_AT.0, y + at.1 - NOTE_AT.1)
-        });
+        note(at, size * (1.0 - 0.2 * search) * still, lean);
+    }
+    // Ballando gli arrivano da ogni parte e, vicino a lui, svaniscono.
+    if dance > 0.05 {
+        for (i, angle) in [-2.75f32, -0.3, -1.95, 0.35, -1.15, 2.85].into_iter().enumerate() {
+            let life = (time * 0.42 + i as f32 / 6.0).fract();
+            let near = 1.0 - (1.0 - life).powi(2);
+            let angle = angle + 0.22 * (time * 1.6 + i as f32).sin();
+            let far = 352.0 - 112.0 * near;
+            let size = (life * std::f32::consts::PI).sin().powf(0.6) * (0.72 + 0.3 * loud) * dance;
+            note((ORBIT.0 + angle.cos() * far, ORBIT.1 + 8.0 + angle.sin() * far * 0.96 - 16.0 * bounce), size, (time * 5.7 + i as f32).sin() * 0.22);
+        }
+    }
+    // Trovato: le note schizzano via.
+    if joy > 0.16 && joy < 0.8 {
+        let out = (joy - 0.16) / 0.64;
+        let far = 220.0 + 200.0 * (1.0 - (1.0 - out).powi(3));
+        for (i, angle) in [-2.8f32, -2.2, -1.57, -0.94, -0.34].into_iter().enumerate() {
+            note((ORBIT.0 + angle.cos() * far, ORBIT.1 + 20.0 + angle.sin() * far), 0.85 * (1.0 - out), (i as f32 - 2.0) * 0.25);
+        }
     }
     out
 }
@@ -147,13 +255,13 @@ enum Mouth {
 }
 
 /// La parte di strada fatta tra due istanti, da 0 a 1, morbida.
-fn part(t: f32, from: f32, to: f32) -> f32 {
+pub(crate) fn part(t: f32, from: f32, to: f32) -> f32 {
     let p = ((t - from) / (to - from)).clamp(0.0, 1.0);
     p * p * (3.0 - 2.0 * p)
 }
 
 /// Sale e torna giù tra due istanti.
-fn hump(t: f32, from: f32, to: f32) -> f32 {
+pub(crate) fn hump(t: f32, from: f32, to: f32) -> f32 {
     let p = ((t - from) / (to - from)).clamp(0.0, 1.0);
     4.0 * p * (1.0 - p)
 }
@@ -334,6 +442,18 @@ mod tests {
                 assert!((now.lift - before.lift).abs() < 30.0 && (now.stretch - before.stretch).abs() < 0.06 && (now.tilt - before.tilt).abs() < 0.05, "salto a {time}");
             }
             before = Some(now);
+        }
+    }
+
+    #[test]
+    fn dancing_and_cheering_stay_on_the_page() {
+        for i in 0..400 {
+            for (dance, joy) in [(1.0, 0.0), (0.4, 0.0), (0.0, i as f32 / 400.0), (1.0, i as f32 / 400.0)] {
+                for solid in [true, false] {
+                    let path = acting(solid, i as f32 * 0.05, Act { loud: 1.0, dance, joy, search: 0.0 });
+                    assert!(numbers(&path).iter().all(|n| (-120.0..=780.0).contains(n)), "{i} {dance} {joy}");
+                }
+            }
         }
     }
 

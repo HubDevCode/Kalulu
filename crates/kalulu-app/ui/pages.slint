@@ -4,35 +4,52 @@ import { Match, MatchPage, MatchHistory } from "heard.slint";
 import { BunnyButton } from "bunny.slint";
 import { Puller } from "pull.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
+import { Theme, Look, CoverStyle, Song, Item, Kind, Wave } from "theme.slint";
 import { Player, Catalog, Nav, Page, Lists, Imports, Dialog, Action } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, PlayButton, Art, ArtistArt, Vinyl, SongRow, Card, Panel, ButtonGroup, Shelf, ChipRow, Field } from "widgets.slint";
 
-// Lo spartito dei concept, appena visibile dietro a ricerca e libreria.
+// Lo spartito dei concept, appena visibile dietro alla ricerca. Con `on` prende vita: le righe ondeggiano e
+// le note ci corrono sopra, finché non si ferma dolcemente.
 export component Stave inherits Rectangle {
-    pure function line(at: float, i: int) -> float { return root.height / 1px * (at + i * 0.024); }
+    in property <bool> on;
+    in property <float> loudness;
+    property <float> flow: root.on ? 1 : 0;
+    animate flow { duration: 900ms; easing: ease-in-out; }
+    property <float> loud: root.loudness;
+    animate loud { duration: 180ms; easing: ease-out; }
+    property <float> time;
+    // Quanta strada hanno fatto le note, in larghezze: ferme restano dove sono.
+    property <float> gone;
+    property <duration> last;
     clip: true;
-    for i in 5: Path {
-        width: 100%;
-        height: 100%;
-        viewbox-width: self.width / 1px;
-        viewbox-height: self.height / 1px;
-        stroke: Theme.on-surface.with-alpha(7%);
-        stroke-width: 1px;
-        MoveTo { x: 0; y: root.line(24%, i); }
-        CubicTo {
-            control-1-x: root.width / 1px * 0.3; control-1-y: root.line(4%, i);
-            control-2-x: root.width / 1px * 0.45; control-2-y: root.line(70%, i);
-            x: root.width / 1px; y: root.line(46%, i);
+    Timer {
+        interval: 16ms; running: root.visible && root.flow > 0;
+        triggered => {
+            if animation-tick() - root.last < 200ms {
+                root.time = root.time > 1000 ? 0 : root.time + (animation-tick() - root.last) / 1s;
+                root.gone = mod(root.gone + (animation-tick() - root.last) / 1s * 0.17 * root.flow, 1.2);
+            }
+            root.last = animation-tick();
         }
     }
-    for at in [{ x: 0.14, y: 0.18 }, { x: 0.36, y: 0.24 }, { x: 0.58, y: 0.42 }, { x: 0.82, y: 0.45 }]: Icon {
-        x: root.width * at.x;
-        y: root.height * at.y;
-        width: 34px;
-        height: 34px;
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+        commands: Wave.stave(root.width / 1px, root.height / 1px, root.time, root.flow, root.loud);
+        stroke: Theme.on-surface.mix(Theme.primary, 1 - root.flow).with-alpha(7% + 17% * root.flow);
+        stroke-width: 1px + 0.4px * root.flow;
+    }
+    // Le ultime ci sono solo mentre scorre.
+    for note in [{ x: 0.18, up: -0.02 }, { x: 0.40, up: -0.045 }, { x: 0.62, up: 0.01 }, { x: 0.86, up: -0.03 }, { x: 0.03, up: 0.015 }, { x: 0.29, up: 0.02 }, { x: 0.51, up: -0.05 }, { x: 0.74, up: 0.025 }, { x: 0.99, up: 0 }]: Icon {
+        property <bool> guest: note.x == 0.03 || note.x == 0.29 || note.x == 0.51 || note.x == 0.74 || note.x == 0.99;
+        property <float> at: mod(note.x + 1.3 - root.gone, 1.2) - 0.1;
+        visible: !self.guest || root.flow > 0;
+        x: root.width * self.at - self.width / 2;
+        y: root.height * (Wave.stave-at(self.at, root.time, root.flow, root.loud) + note.up) - self.height / 2 - 14px * root.loud * root.flow * abs(sin((root.time * 420 + note.x * 700) * 1deg));
+        width: 34px; height: 34px;
         source: @image-url("../assets/icons/note.svg");
-        tint: Theme.on-surface.with-alpha(9%);
+        tint: Theme.on-surface.mix(Theme.primary, 1 - root.flow).with-alpha((self.guest ? 0% : 9%) + (self.guest ? 46% : 37%) * root.flow);
+        transform-rotation: 13deg * root.flow * sin((root.time * 190 + note.x * 900) * 1deg);
     }
 }
 
@@ -48,10 +65,8 @@ export component Problem inherits Panel {
 
 export component TopBar inherits Rectangle {
     in property <string> title;
-    in property <bool> back;
     height: Look.head + Look.over;
-    if root.back: IconButton { x: 8px; y: Look.nudge + Look.over; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Nav.back(); } }
-    Heading { x: root.back ? 60px : 16px; y: Look.over; height: Look.head; width: root.width - 76px; text: root.title; }
+    Heading { x: 16px; y: Look.over; height: Look.head; width: root.width - 76px; text: root.title; }
     @children
 }
 
@@ -106,18 +121,15 @@ component HearChoice inherits Rectangle {
     tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-component HumNote inherits Muted {
-    visible: Catalog.humming;
-    text: @tr("Your voice goes to Google, which finds the song");
-    wrap: word-wrap;
-}
-
 export component SearchPage inherits Rectangle {
-    property <bool> open;
+    property <bool> open <=> Catalog.genres-open;
+    init => { root.open = false; Catalog.seeking = false; }
     // Quanto spunta il pannello dei generi: si vede una fila e mezza di copertine.
     property <length> peek: Look.square ? 56px : Look.compact ? 56px + 4px + 92px + 12px + 40px : clamp((root.height - Look.under - Look.over) * 34%, 150px, 270px);
-    // Le ricerche di prima, sotto al campo.
-    property <length> past: Catalog.suggestions.length > 0 ? 44px : 0px;
+    // Le ricerche di prima si vedono solo toccando il campo, prima di scrivere.
+    property <bool> recalling: Catalog.seeking && input.text == "" && !root.open && Catalog.suggestions.length > 0;
+    property <length> past: root.recalling ? 44px : 0px;
+    animate past { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     // Il campo di ricerca e, quando il pannello è aperto, dove arriva.
     property <length> top: (Look.square ? 62px : 84px) + Look.over;
     property <length> resting: root.height - Look.under - root.peek;
@@ -125,50 +137,61 @@ export component SearchPage inherits Rectangle {
     property <int> columns: max(2, floor(root.width / 210px));
     property <string> asks: Catalog.hearing == 1 ? (Catalog.humming ? @tr("Hum the song…") : @tr("Listening…")) : Catalog.hearing == 2 ? @tr("Looking for it…") : Catalog.humming ? @tr("Tap and hum a song") : @tr("Tap to recognize a song");
     background: Theme.surface;
-    Stave { }
 
-    // Il coniglio riconosce il brano che si sente attorno.
-    if !Look.square: VerticalLayout {
-        y: root.top + root.past;
-        height: root.trip - root.past;
-        alignment: center;
-        spacing: 24px;
-        Heading { text: root.asks; horizontal-alignment: center; }
-        HorizontalLayout {
-            alignment: center;
-            BunnyButton { size: clamp((root.trip - root.past) * 44%, 96px, 230px); }
-        }
-        VerticalLayout {
-            spacing: 10px;
-            HearFrom { }
-            HumNote { horizontal-alignment: center; }
-        }
+    // Mentre ascolta e cerca la pagina si libera: il campo sale, i generi scendono e il coniglio va in mezzo.
+    // Tutto torna al suo posto quando smette, o quando si chiude ciò che ha trovato.
+    property <bool> away: Catalog.hearing > 0 || (Match.state > 0 && (!Match.leaving || Match.retry));
+    property <float> calm: root.away ? 1 : 0;
+    animate calm { duration: 700ms; easing: cubic-bezier(0.3, 0, 0, 1); }
+    changed away => { if root.away { Catalog.seeking = false; root.open = false; } }
+    property <length> space: root.trip - root.past;
+    property <length> middle: root.top + root.past + root.space / 2;
+    property <length> free-top: 8px + Look.over;
+    property <length> free: root.height - Look.under - root.free-top;
+    property <length> small: Look.square ? clamp(root.space * 74%, 72px, min(170px, root.width * 34%)) : clamp(root.space * 44%, 96px, 230px);
+    property <length> big: Look.square ? min(190px, (root.free - 30px) / 1.4) : min(280px, root.width * 58%, root.free * 46%);
+    property <length> size: root.small + (root.big - root.small) * root.calm;
+    property <length> rest-x: Look.square ? 16px + root.small * 0.75 : root.width / 2;
+    property <length> rest-y: Look.square ? root.middle : root.middle - 4px;
+    property <length> bunny-x: root.rest-x + (root.width / 2 - root.rest-x) * root.calm;
+    property <length> bunny-y: root.rest-y + (root.free-top + root.free / 2 + (Look.square ? 14px : 28px) - root.rest-y) * root.calm;
+
+    Stave { on: Catalog.hearing > 0; loudness: Catalog.loudness; }
+    TouchArea { enabled: Catalog.seeking; clicked => { Catalog.seeking = false; } }
+
+    // Il coniglio riconosce il brano che si sente attorno. Dove c'è poca altezza da fermo non ha scritte e la
+    // scelta gli sta accanto, non sotto.
+    bunny := BunnyButton {
+        visible: Match.state == 0 || Match.leaving;
+        size: root.size;
+        x: root.bunny-x - self.width / 2;
+        y: root.bunny-y - self.height / 2;
     }
-
-    // Dove c'è poca altezza: il coniglio e accanto la scelta, senza parole. Toccandolo i tasti scivolano via
-    // verso destra, lui va in mezzo e sopra compare che cosa sta facendo.
-    if Look.square: Rectangle {
-        property <float> away: Catalog.hearing > 0 ? 1 : 0;
-        animate away { duration: 450ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-        property <length> side: clamp(self.height * 74%, 72px, min(170px, root.width * 34%));
-        property <length> beside: 32px + self.side * 1.5;
-        y: root.top + root.past;
-        height: root.trip - root.past;
-        clip: true;
-        BunnyButton {
-            size: parent.side * (1 - 0.18 * parent.away);
-            x: 16px + ((parent.width - self.width) / 2 - 16px) * parent.away;
-            y: (parent.height - self.height) / 2 + 13px * parent.away;
-        }
-        Label { y: 0px; width: 100%; height: 24px; opacity: Catalog.hearing > 0 ? parent.away : 0; text: root.asks; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
-        Rectangle {
-            x: parent.beside + (parent.width - parent.beside) * parent.away;
-            width: parent.width - parent.beside - 16px;
-            height: 76px;
-            opacity: 1 - parent.away;
-            HearChoice { y: 0px; text: @tr("Music around"); on: !Catalog.humming; first: true; clicked => { Catalog.humming = false; } }
-            HearChoice { y: 40px; text: @tr("Humming"); on: Catalog.humming; clicked => { Catalog.humming = true; } }
-        }
+    Heading {
+        width: 100%;
+        height: 32px;
+        y: root.bunny-y - bunny.height / 2 - (Look.square ? 26px : 56px);
+        text: root.asks;
+        font-size: Look.square ? 16px : 22px;
+        horizontal-alignment: center;
+        visible: bunny.visible;
+        opacity: Look.square ? root.calm : 1;
+    }
+    if !Look.square && root.calm < 1: HearFrom {
+        width: 100%;
+        y: root.rest-y + root.small * 0.7 + 24px + 90px * root.calm;
+        height: 40px;
+        opacity: 1 - min(1, root.calm * 1.6);
+    }
+    if Look.square && root.calm < 1: Rectangle {
+        property <length> beside: 32px + root.small * 1.5;
+        x: self.beside + (root.width - self.beside) * root.calm;
+        y: root.middle - 38px;
+        width: root.width - self.beside - 16px;
+        height: 76px;
+        opacity: 1 - root.calm;
+        HearChoice { y: 0px; text: @tr("Music around"); on: !Catalog.humming; first: true; clicked => { Catalog.humming = false; } }
+        HearChoice { y: 40px; text: @tr("Humming"); on: Catalog.humming; clicked => { Catalog.humming = true; } }
     }
 
     // Generi: un pannello che si trascina col dito, su per vederli tutti e giù per tornare al coniglio.
@@ -177,7 +200,8 @@ export component SearchPage inherits Rectangle {
         property <float> up: self.pulled ? clamp((root.open ? 1 : 0) - drag.by-y / root.trip, 0, 1) : root.open ? 1 : 0;
         animate up { duration: self.pulled ? 0ms : 400ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
         x: Look.compact ? 0px : 28px;
-        y: root.resting - root.trip * self.up;
+        y: root.resting - root.trip * self.up + (root.height - root.resting + 8px) * root.calm;
+        visible: root.calm < 1;
         width: root.width - self.x * 2;
         height: root.height - root.top;
         border-top-left-radius: Theme.large;
@@ -268,15 +292,21 @@ export component SearchPage inherits Rectangle {
         }
     }
 
-    if input.text == "" && !root.open && Catalog.suggestions.length > 0: ChipRow { x: 16px; y: root.top; width: root.width - 32px; options: Catalog.suggestions; picked(i) => { input.text = Catalog.suggestions[i]; Catalog.search(input.text); } }
+    if root.recalling: ChipRow {
+        x: 16px; y: root.top - 12px * (1 - self.opacity); width: root.width - 32px;
+        opacity: root.past / 44px;
+        options: Catalog.suggestions;
+        picked(i) => { input.text = Catalog.suggestions[i]; Catalog.search(input.text); }
+    }
 
-    IconButton { x: Look.square ? 4px : 10px; y: (Look.square ? 11px : 24px) + Look.over; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { if root.open { root.open = false; } else if input.text != "" { input.text = ""; Catalog.search(""); } else { Nav.back(); } } }
     // Campo di ricerca di Material 3.
     Rectangle {
-        x: Look.square ? 46px : 60px;
-        y: (Look.square ? 7px : 16px) + Look.over;
-        width: min(root.width - (Look.square ? 54px : 76px), 640px);
+        x: Look.square ? 8px : Look.compact ? 16px : 28px;
+        y: (Look.square ? 7px : 16px) + Look.over - 48px * root.calm;
+        width: min(root.width - self.x * 2, 640px);
         height: Look.square ? 48px : 56px;
+        opacity: 1 - min(1, root.calm * 1.5);
+        visible: root.calm < 1;
         border-radius: self.height / 2;
         background: Theme.container-high;
         Icon { x: 18px; source: @image-url("../assets/icons/search.svg"); tint: Theme.on-surface-variant; }
@@ -293,22 +323,28 @@ export component SearchPage inherits Rectangle {
             accessible-role: text-input;
             accessible-label: @tr("Search");
             edited => { Catalog.search(self.text); }
+            changed has-focus => { Catalog.seeking = self.has-focus; }
             // Con la tastiera vera si comincia a scrivere da qualunque pagina: la prima lettera è già qui. Prima il cursore, poi la tastiera: Android tiene quello che trova.
             init => { if Catalog.typing { Catalog.typing = false; self.set-selection-offsets(9999, 9999); self.focus(); } }
             // Invio sul telefono: la tastiera lascia posto ai risultati.
             accepted => { if Look.phone { self.clear-focus(); } }
         }
-        if input.text == "": Muted { x: 54px; font-size: 16px; text: @tr("Songs, albums, artists"); }
-        if input.text != "": IconButton {
-            x: parent.width - 48px;
-            label: @tr("Clear");
-            icon: @image-url("../assets/icons/close.svg");
-            clicked => { input.text = ""; Catalog.search(""); }
+        // Anche Indietro e un tocco fuori lasciano il campo.
+        property <bool> seeking: Catalog.seeking;
+        changed seeking => { if !self.seeking && input.has-focus { input.clear-focus(); } }
+        if input.text == "": Muted { x: 54px; width: parent.width - 108px; font-size: 16px; text: @tr("Songs, albums, artists"); }
+        IconButton {
+            x: parent.width - self.width - 6px;
+            label: input.text != "" ? @tr("Clear") : @tr("Recognized songs");
+            icon: input.text != "" ? @image-url("../assets/icons/close.svg") : @image-url("../assets/icons/history.svg");
+            clicked => { if input.text != "" { input.text = ""; Catalog.search(""); } else { Match.past = true; } }
         }
     }
-    if input.text == "" && Catalog.hearing == 0: IconButton { x: Look.square ? root.width - 52px : 60px + min(root.width - 76px, 640px) - 48px; y: (Look.square ? 11px : 24px) + Look.over; label: @tr("Recognized songs"); icon: @image-url("../assets/icons/history.svg"); clicked => { Match.past = true; } }
-    if Match.state > 0: MatchPage { width: 100%; height: 100%; }
-    if Match.state > 0: IconButton { x: 10px; y: Look.nudge + Look.over; label: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { Match.close(); } }
+    if Match.state > 0: MatchPage {
+        width: 100%; height: 100%;
+        from-x: root.bunny-x; from-y: root.bunny-y; from-size: root.size;
+        from-time: bunny.time; from-turned: bunny.turned;
+    }
     if Match.past: MatchHistory { width: 100%; height: 100%; }
 }
 

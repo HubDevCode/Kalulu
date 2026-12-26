@@ -14,6 +14,8 @@ mod engine;
 mod fonts;
 mod mixing;
 mod bunny;
+mod sleuth;
+mod stave;
 mod menu;
 #[cfg(target_os = "android")]
 pub mod phone;
@@ -43,7 +45,11 @@ fn blank() -> Result<App, slint::PlatformError> {
     app.global::<Wave>().on_outline(|id| shapes::outline(&id).into());
     app.global::<Wave>().on_spinning(shapes::spinning);
     app.global::<Wave>().on_framed(shapes::framed);
-    app.global::<Wave>().on_bunny(|solid, time, search, loud| bunny::draw(solid, time, search, loud).into());
+    app.global::<Wave>().on_bunny(|solid, time, search, loud, dance, joy| bunny::acting(solid, time, bunny::Act { search, loud, dance, joy }).into());
+    app.global::<Wave>().on_sleuth(|layer, time| sleuth::draw(layer, time).into());
+    app.global::<Wave>().on_melting(|time, much| shapes::melting(time, much).into());
+    app.global::<Wave>().on_stave(|width, height, time, flow, loud| stave::lines(width, height, time, flow, loud).into());
+    app.global::<Wave>().on_stave_at(stave::height);
     app.global::<Wave>().on_intro(|solid, time, leave| bunny::intro(solid, time, leave).into());
     app.global::<Nav>().set_version(env!("CARGO_PKG_VERSION").into());
     app.global::<Wave>().on_path(|width, wavelength, amplitude, phase| {

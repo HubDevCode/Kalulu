@@ -1,8 +1,9 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Look, Song, Item, Kind } from "theme.slint";
+import { Theme, Look, Song, Item, Kind, Wave } from "theme.slint";
 import { Player, Catalog, Nav, Dialog } from "state.slint";
 import { Past, Day } from "past.slint";
 import { LoadingShape } from "shapes.slint";
+import { Bunny, Sleuth } from "bunny.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button, Art, SongRow } from "widgets.slint";
 
 // Il brano che il coniglio ha riconosciuto, e quelli di prima.
@@ -20,6 +21,11 @@ export global Match {
     in property <bool> resolving;
     in property <bool> playable;
     in property <bool> liked;
+    // La pagina si sta abbassando; `retry` se poi si riascolta subito.
+    in-out property <bool> leaving;
+    in-out property <bool> retry;
+    public function leave() { root.leaving = true; }
+    public function listen-again() { root.retry = true; root.leaving = true; }
     in-out property <bool> past;
     in property <[Day]> days;
     callback play();
@@ -65,21 +71,107 @@ component Action inherits Rectangle {
     tap := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
+// La forma su cui sta il coniglio si allarga dal centro fino a coprire la pagina e diventa del suo colore.
+// Se il brano c'è lui fa festa, salta via e lo lascia vedere; se no si mette il cappello da investigatore.
 export component MatchPage inherits Rectangle {
-    property <float> shown;
-    init => { self.shown = 1; }
-    animate shown { duration: 280ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-    background: Theme.surface;
-    opacity: root.shown;
+    // Dove stava il coniglio, quanto era grande e a che punto era.
+    in property <length> from-x;
+    in property <length> from-y;
+    in property <length> from-size;
+    in property <float> from-time;
+    in property <float> from-turned;
+    property <bool> found: Match.state == 1;
+    property <float> at;
+    animate at { duration: 1500ms; }
+    property <float> gone: Match.leaving ? 1 : 0;
+    animate gone { duration: 420ms; easing: cubic-bezier(0.3, 0, 0.2, 1); }
+    pure function between(from: float, to: float) -> float {
+        return clamp((root.at - from) / (to - from), 0, 1);
+    }
+    pure function soft(x: float) -> float { return x * x * (3 - 2 * x); }
+    property <float> grown: pow(root.between(0.1, 0.55), 2);
+    property <float> shown: root.soft(root.between(0.58, 0.95));
+    property <bool> whole: root.at >= 0.62;
+    init => { bunny.time = root.from-time; root.turned = root.from-turned; root.at = 1; }
+    property <float> turned;
+    Timer { interval: 16ms; running: !root.whole; triggered => { root.turned += 16; } }
+    // Finito di abbassarsi, la pagina non c'è più.
+    Timer { interval: 420ms; running: Match.leaving; triggered => { self.running = false; if Match.retry { Match.again(); } else { Match.close(); } } }
+
+    // Dove si mette l'investigatore, e lo spazio per le parole.
+    property <length> head: 56px + Look.over;
+    property <length> room: root.height - root.head - Look.under;
+    property <length> side: Look.square ? min(root.width * 40%, root.room * 86%) : clamp(root.room - 190px, 110px, 240px);
+    property <length> to-x: Look.square ? 14px + root.side / 2 : root.width / 2;
+    property <length> to-y: Look.square ? root.head + root.room / 2 : root.head + max(0px, (root.room - root.side - 180px) / 2) + root.side / 2;
+    property <float> moved: root.soft(root.between(0.1, 0.55));
+
+    clip: true;
     TouchArea { }
-    top := ScrollView {
+    page := Rectangle {
+        y: root.height * root.gone;
+        height: root.height;
+        border-top-left-radius: root.gone > 0 ? Theme.large : 0px;
+        border-top-right-radius: self.border-top-left-radius;
+        background: root.whole || Match.leaving ? Theme.surface : transparent;
+        if !root.whole: Path {
+            // Grande abbastanza da coprire l'angolo più lontano anche con la forma più stretta.
+            property <length> far: 2.9 * (max(root.from-x, root.width - root.from-x) + max(root.from-y, root.height - root.from-y));
+            width: root.from-size * 1.42 + self.far * root.grown; height: self.width;
+            x: root.from-x - self.width / 2; y: root.from-y - self.height / 2;
+            viewbox-width: 48; viewbox-height: 48;
+            commands: Wave.loading(root.turned);
+            fill: Theme.surface.mix(Theme.primary-container, root.soft(root.between(0.24, 0.58)));
+        }
+        bunny := Bunny {
+            property <float> up: root.found ? pow(root.between(0.56, 0.74), 2) : 0;
+            visible: root.at < 0.75;
+            width: root.from-size * 80%;
+            x: root.from-x + (root.found ? 0px : (root.to-x - root.from-x) * root.moved) - self.width / 2;
+            y: root.from-y + (root.found ? 0px : (root.to-y - root.from-y) * root.moved) - self.height / 2 - (root.from-y + self.height) * self.up;
+            phase: root.found ? 0 : 2;
+            joy: root.found ? root.between(0, 0.62) : 0;
+            opacity: root.found ? 1 : 1 - root.between(0.3, 0.42);
+            // Il fondo diventa scuro: lui si schiarisce, e si vede fino all'ultimo.
+            ink: root.found ? Theme.on-surface.mix(Theme.on-primary-container, root.soft(root.between(0.24, 0.45))) : Theme.on-primary-container;
+        }
+        if !root.found: Rectangle {
+            property <length> size: root.from-size + (root.side - root.from-size) * root.moved;
+            x: root.from-x + (root.to-x - root.from-x) * root.moved - self.width / 2;
+            y: root.from-y + (root.to-y - root.from-y) * root.moved - self.height / 2;
+            width: self.size; height: self.size;
+            opacity: root.between(0.3, 0.42);
+            Rectangle { border-radius: self.width / 2; background: Theme.primary-container; }
+            Sleuth { width: parent.size * 80%; ink: Theme.on-primary-container; under: Theme.primary-container; on: root.at > 0.42; }
+        }
+        if !root.found: VerticalLayout {
+            x: Look.square ? root.side + 28px : max(24px, (root.width - 460px) / 2);
+            width: Look.square ? root.width - self.x - 12px : min(root.width - 48px, 460px);
+            y: (Look.square ? root.head + max(0px, (root.room - self.preferred-height) / 2) : root.to-y + root.side / 2 + 24px) + 28px * (1 - root.shown);
+            height: self.preferred-height;
+            opacity: root.shown;
+            spacing: Look.square ? 6px : 10px;
+            Heading { text: Match.state == 3 ? @tr("Recognition error") : @tr("No match"); horizontal-alignment: Look.square ? left : center; }
+            Muted { text: Match.message; horizontal-alignment: Look.square ? left : center; wrap: word-wrap; font-size: Look.square ? 12px : 14px; }
+            HorizontalLayout {
+                padding-top: Look.square ? 0px : 10px;
+                alignment: Look.square ? start : center;
+                spacing: 8px;
+                Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.listen-again(); } }
+                if !Look.square: Button { text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.leave(); } }
+            }
+        }
+    if root.found: top := ScrollView {
+        y: 28px * (1 - root.shown);
+        height: root.height;
+        opacity: root.shown;
         content-width: self.visible-width;
         content-height: max(self.visible-height, all.preferred-height);
         all := VerticalLayout {
             width: parent.visible-width;
             alignment: center;
             padding: 24px; padding-top: 72px + Look.over; padding-bottom: 24px + Look.under;
-            if Match.state == 1: VerticalLayout {
+            VerticalLayout {
                 x: (parent.width - self.width) / 2;
                 width: min(parent.width - 32px, 460px);
                 alignment: start;
@@ -117,8 +209,8 @@ export component MatchPage inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 2px;
-                        Action { horizontal-stretch: 1; first: true; labelled: true; text: @tr("Listen again"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.again(); } }
-                        Action { width: 64px; last: true; text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.close(); } }
+                        Action { horizontal-stretch: 1; first: true; labelled: true; text: @tr("Listen again"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.listen-again(); } }
+                        Action { width: 64px; last: true; text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.leave(); } }
                     }
                 }
                 // Toccandone uno prende il posto di quello grande; tenendolo premuto c'è il menu di sempre.
@@ -138,15 +230,9 @@ export component MatchPage inherits Rectangle {
                     }
                 }
             }
-            if Match.state > 1: VerticalLayout {
-                alignment: center;
-                spacing: 16px;
-                HorizontalLayout { alignment: center; Rectangle { width: 150px; height: 150px; border-radius: 75px; background: Match.state == 3 ? Theme.tertiary-container : Theme.primary-container; Icon { width: 56px; height: 56px; source: Match.state == 3 ? @image-url("../assets/icons/info.svg") : @image-url("../assets/icons/search.svg"); tint: Match.state == 3 ? Theme.on-tertiary-container : Theme.on-primary-container; } } }
-                Heading { text: Match.state == 3 ? @tr("Recognition error") : @tr("No match"); horizontal-alignment: center; }
-                Muted { text: Match.message; horizontal-alignment: center; wrap: word-wrap; font-size: 14px; }
-                HorizontalLayout { alignment: center; spacing: 8px; Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.again(); } } Button { text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.close(); } } }
-            }
         }
+    }
+        IconButton { x: 10px; y: Look.nudge + Look.over; opacity: root.shown; label: @tr("Close"); icon: @image-url("../assets/icons/down.svg"); clicked => { Match.leave(); } }
     }
 }
 

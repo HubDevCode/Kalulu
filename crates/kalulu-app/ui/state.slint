@@ -197,6 +197,9 @@ export global Catalog {
     in property <bool> searching-podcasts;
     callback search-podcasts(string);
     in property <[string]> suggestions;
+    // Si sta scrivendo nel campo di ricerca, e il pannello dei generi è aperto.
+    in-out property <bool> seeking;
+    in-out property <bool> genres-open;
     // Il coniglio che riconosce i brani: 0 fermo, 1 ascolta, 2 cerca.
     in property <int> hearing;
     in property <float> loudness;

@@ -222,8 +222,10 @@ component LyricsStrip inherits Rectangle {
     clip: true;
     Rectangle { y: Look.square ? 5px : 8px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(root.pulled ? 80% : 40%); animate width, background { duration: 200ms; easing: ease-out-back; } }
     if Look.square: Label { x: 14px; y: 14px; width: parent.width - 28px; horizontal-alignment: center; text: root.line == "" ? "Lyrics" : root.line; font-size: 15px; font-weight: 700; color: Theme.on-secondary-container; }
-    if !Look.square: Label { x: 24px; y: 20px; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; }
-    if !Look.square: Label { x: 24px; y: 44px; width: parent.width - 48px; text: root.line; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
+    // Allineato come i testi grandi: di solito in mezzo.
+    property <TextHorizontalAlignment> side: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right;
+    if !Look.square: Label { x: 24px; y: 20px; width: parent.width - 48px; horizontal-alignment: root.side; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; }
+    if !Look.square: Label { x: 24px; y: 44px; width: parent.width - 48px; horizontal-alignment: root.side; text: root.line; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
 }
 
 // Pannello che sale dal basso e segue il dito; si chiude toccando fuori o trascinando giù. Il contenuto
@@ -334,6 +336,11 @@ export component MobilePlayer inherits Rectangle {
     idle := Timer { interval: 3s; running: false; triggered => { self.running = false; if root.quiet && !Player.canvas-bare { root.by-itself = true; Player.canvas-bare = true; } } }
     Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
 
+    // Quanto resta del colore della pastiglia. Aprendolo con un tocco la salita è svelta all'inizio: il colore
+    // ci mette di più; col dito, e chiudendolo, va insieme a lei.
+    property <float> dyed: 1 - clamp((root.shown - 0.06) / 0.84, 0, 1);
+    property <float> veil: root.dyed * root.dyed * (3 - 2 * root.dyed);
+    animate veil { duration: Nav.expanded && !Rise.pulling ? 460ms : 0ms; easing: ease-out; }
     page := Rectangle {
         x: Bars.start * root.left;
         y: root.way * root.left;
@@ -347,7 +354,7 @@ export component MobilePlayer inherits Rectangle {
         // Il player resta grande com'è: è la pastiglia che si apre e lo scopre.
         x: -page.x; y: 0;
         width: root.width; height: root.height;
-        visible: root.shown > 0.15;
+        visible: root.shown > 0.06;
         Backdrop { width: 100%; height: 100%; visible: !film.covers; }
         film := CanvasBack { width: 100%; height: 100%; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
         TouchArea { }
@@ -489,9 +496,9 @@ export component MobilePlayer inherits Rectangle {
             TouchArea { enabled: !root.bare; clicked => { Nav.lyrics = true; } }
         }
         }
-        // Nel primo tratto il mini player svanisce e sotto compare quello grande.
-        if root.shown < 0.4: Rectangle {
-            background: Mini.fill.with-alpha(1 - clamp((root.shown - 0.15) * 4, 0, 1));
+        // Il colore della pastiglia sfuma in quello del player lungo tutta la salita, non in un colpo solo.
+        if root.veil > 0: Rectangle {
+            background: @linear-gradient(180deg, Mini.fill.with-alpha(root.veil) 0%, Mini.fill.with-alpha(root.veil * root.veil) 100%);
             if root.shown < 0.25: MiniBody {
                 x: 0; y: 0;
                 width: page.width; height: Bars.mini;

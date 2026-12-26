@@ -91,6 +91,11 @@ pub fn outline(id: &str) -> String {
 
 /// L'indicatore di caricamento dopo `time` millisecondi, in un quadrato di 48 unità.
 pub fn loading(time: f32) -> String {
+    melting(time, 1.0)
+}
+
+/// La stessa che nasce da un cerchio: `much` va da 0, tondo, a 1.
+pub fn melting(time: f32, much: f32) -> String {
     let step = (time / STEP_MS).max(0.0);
     let (now, part) = (step.floor() as usize, step.fract());
     // Arriva un po' oltre e torna, come la molla di Material.
@@ -98,7 +103,7 @@ pub fn loading(time: f32) -> String {
     let blend = 1.0 + (over + 1.0) * t.powi(3) + over * t.powi(2);
     let (from, to) = (LOADING[now % LOADING.len()], LOADING[(now + 1) % LOADING.len()]);
     let turn = (now as f32 + blend) * PI / 2.0 + time / 4_666.0 * TAU;
-    path(24.0, turn % TAU, |a| 19.0 * (radius(from, a) * (1.0 - blend) + radius(to, a) * blend))
+    path(24.0, turn % TAU, |a| 19.0 * (1.0 - much + much * (radius(from, a) * (1.0 - blend) + radius(to, a) * blend)))
 }
 
 /// Quanto di un punto sta dentro alla forma, da 0 a 1, coi bordi lisci.

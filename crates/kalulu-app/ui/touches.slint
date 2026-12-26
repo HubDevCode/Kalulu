@@ -3,15 +3,20 @@ import { Clock, Theme } from "theme.slint";
 import { Player } from "state.slint";
 import { Label } from "widgets.slint";
 
-// Un titolo che, se non ci sta, scorre tre volte e poi si ferma. Passandoci sopra riparte.
+// Un titolo, fermo. Se per poco non ci sta si stringe; solo se è lungo tanto finisce coi puntini e poi scorre
+// per farsi leggere: `laps` volte, e di nuovo passandoci sopra.
 export component Marquee inherits Rectangle {
     in property <string> text;
     in property <length> size: 14px;
     in property <int> weight: 700;
     in property <color> ink: Theme.on-surface;
     property <length> gap: 48px;
-    property <length> trip: words.preferred-width + root.gap;
-    property <bool> long: words.preferred-width > root.width + 1px;
+    // Quanto è largo per intero, e quanto si può stringere prima di doverlo muovere.
+    property <length> natural: words.preferred-width;
+    property <float> least: 0.84;
+    property <bool> long: root.width > 0px && root.natural * root.least > root.width;
+    property <length> fitted: root.long ? root.size : root.size * clamp((root.width - 1px) / max(1px, root.natural), root.least, 1);
+    property <length> trip: root.natural + root.gap;
     property <length> moved;
     // Quanto aspetta prima di muoversi, in millesimi, e quanti giri fa.
     in property <int> wait: 1320;
@@ -46,8 +51,11 @@ export component Marquee inherits Rectangle {
         running: root.long && root.trips < root.laps && !Player.playing;
         triggered => { root.step(); }
     }
-    words := Text { x: root.long ? -root.moved : 0px; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
-    if root.long && root.moved > 0px: Text { x: root.trip - root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
+    // Solo per misurarlo.
+    words := Text { visible: false; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; }
+    if root.moved == 0px: Text { x: 0; width: 100%; height: 100%; vertical-alignment: center; overflow: elide; text: root.text; font-size: root.fitted; font-weight: root.weight; color: root.ink; }
+    if root.moved > 0px: Text { x: -root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
+    if root.moved > 0px: Text { x: root.trip - root.moved; width: self.preferred-width; text: root.text; font-size: root.size; font-weight: root.weight; color: root.ink; }
     touch := TouchArea { enabled: root.long && root.trips >= root.laps; }
     property <bool> over: touch.has-hover;
     changed over => { if root.over && root.trips >= root.laps { root.trips = 2; root.rest = 0; } }

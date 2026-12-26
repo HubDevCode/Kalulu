@@ -52,6 +52,7 @@ impl Engine {
             }
         } else if nav.get_drawer() {
             nav.set_drawer(false);
+        } else if nav.get_page() == Page::Search && self.close_in_search() {
         } else if nav.get_page() != Page::Home {
             nav.invoke_back();
         } else {

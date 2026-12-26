@@ -150,7 +150,6 @@ export component LibraryPage inherits Rectangle {
     VerticalLayout {
         TopBar {
             title: @tr("Your library");
-            back: true;
             IconButton { x: parent.width - 48px; y: Look.nudge + Look.over; label: @tr("Import"); icon: @image-url("../assets/icons/import.svg"); clicked => { Imports.forget(); Nav.dialog = Dialog.import; } }
         }
         // Scelto album o podcast restano solo quelli, come in Meld.

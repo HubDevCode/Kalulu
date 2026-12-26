@@ -318,10 +318,39 @@ impl Engine {
         });
     }
 
+    /// Ciò che nella ricerca si chiude prima della pagina: falso se non c'è niente.
+    pub(super) fn close_in_search(&self) -> bool {
+        let Some(app) = self.app.upgrade() else { return false };
+        let (page, catalog) = (app.global::<Match>(), app.global::<Catalog>());
+        if page.get_past() {
+            page.set_past(false);
+        } else if page.get_state() > 0 {
+            page.invoke_leave();
+        } else if self.hearing.borrow().is_some() {
+            self.recognize();
+        } else if !catalog.get_typed().is_empty() {
+            catalog.set_typed(SharedString::new());
+            catalog.set_seeking(false);
+            catalog.invoke_search(SharedString::new());
+        } else if catalog.get_seeking() {
+            catalog.set_seeking(false);
+        } else if catalog.get_genres_open() {
+            catalog.set_genres_open(false);
+        } else {
+            return false;
+        }
+        true
+    }
+
     fn close_match(&self) {
         self.matched.take();
         self.hummed.take();
-        self.ui(|app| app.global::<Match>().set_state(0));
+        self.ui(|app| {
+            let page = app.global::<Match>();
+            page.set_state(0);
+            page.set_leaving(false);
+            page.set_retry(false);
+        });
     }
 
     /// I brani riconosciuti finora, divisi per giorno.

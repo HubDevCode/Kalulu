@@ -1,69 +1,133 @@
 import { Theme, Look, Wave } from "theme.slint";
 import { Catalog, Nav, Page } from "state.slint";
-import { LoadingShape } from "shapes.slint";
 
-// Il coniglio a tratti, di un colore solo. `phase` è 0 fermo, 1 ascolta, 2 cerca.
+// Il coniglio a tratti, di un colore solo. `phase` è 0 fermo, 1 ascolta e balla, 2 cerca. Largo com'è il
+// disegno; le note che gli arrivano escono dal riquadro.
 export component Bunny inherits Rectangle {
     in property <int> phase;
     in property <float> loud;
     in property <color> ink: white;
+    // A che punto è della festa per aver trovato il brano, da 0 a 1.
+    in property <float> joy;
     // Da solo in un angolo resta fermo: muoverlo costa quanto muovere tutta la finestra.
     in property <bool> still;
-    property <float> time;
+    in-out property <float> time;
+    property <duration> last;
     property <float> search: root.phase == 2 ? 1 : 0;
-    animate search { duration: 600ms; easing: ease-in-out; }
+    property <float> dance: root.phase == 1 ? 1 : 0;
+    animate search, dance { duration: 600ms; easing: ease-in-out; }
     property <length> thick: root.width * 17 / 560;
-    Timer { interval: root.phase == 0 ? 66ms : 33ms; running: root.visible && !root.still; triggered => { root.time = root.time > 3000 ? 0 : root.time + (root.phase == 0 ? 0.066 : 0.033); } }
+    init => { root.last = animation-tick(); }
+    Timer {
+        interval: root.phase == 0 && root.joy == 0 ? 66ms : 16ms;
+        running: root.visible && !root.still;
+        triggered => {
+            root.time = root.time > 3000 ? 0 : root.time + min(80, (animation-tick() - root.last) / 1ms) / 1000;
+            root.last = animation-tick();
+        }
+    }
     height: self.width;
     // Slint rimpicciolisce il disegno per farci stare lo spessore: glielo si aggiunge attorno.
     Path {
-        width: root.width + root.thick; height: root.width + root.thick;
-        viewbox-x: 50; viewbox-y: 50; viewbox-width: 560; viewbox-height: 560;
-        commands: Wave.bunny(false, root.time, root.search, root.loud);
+        width: root.width * 900 / 560 + root.thick; height: self.width;
+        viewbox-x: -120; viewbox-y: -120; viewbox-width: 900; viewbox-height: 900;
+        commands: Wave.bunny(false, root.time, root.search, root.loud, root.dance, root.joy);
         stroke: root.ink; stroke-width: root.thick;
         stroke-line-cap: round; stroke-line-join: round;
     }
     Path {
-        width: 100%; height: 100%;
-        viewbox-x: 50; viewbox-y: 50; viewbox-width: 560; viewbox-height: 560;
-        commands: Wave.bunny(true, root.time, root.search, root.loud);
+        width: root.width * 900 / 560; height: self.width;
+        viewbox-x: -120; viewbox-y: -120; viewbox-width: 900; viewbox-height: 900;
+        commands: Wave.bunny(true, root.time, root.search, root.loud, root.dance, root.joy);
         fill: root.ink;
     }
 }
 
-// Il tasto che riconosce i brani: il cerchio col coniglio, che cercando cambia forma come l'indicatore
-// di Material 3 mentre le orecchie girano e le note corrono attorno.
+// Lo stesso vestito da investigatore, quando non ha trovato niente: cerca con la lente e poi fa no con la testa.
+export component Sleuth inherits Rectangle {
+    in property <color> ink;
+    // Il colore che ha dietro: cappello e lente coprono ciò che c'è sotto.
+    in property <color> under;
+    in property <bool> on: true;
+    property <float> time;
+    property <duration> last;
+    property <length> thick: root.width * 17 / 560;
+    height: self.width;
+    changed on => { root.last = animation-tick(); }
+    init => { root.last = animation-tick(); }
+    Timer {
+        interval: 16ms; running: root.visible && root.on;
+        triggered => {
+            // I movimenti della fine si ripetono ogni 5 secondi: tornando indietro di tanti giri interi non si vede.
+            root.time += min(80, (animation-tick() - root.last) / 1ms) / 1000 - (root.time > 1310 ? 1300 : 0);
+            root.last = animation-tick();
+        }
+    }
+    for layer in 5: Path {
+        property <bool> line: layer == 0 || layer == 3;
+        // Sopra c'è posto per il cappello che cade.
+        width: root.width * 1140 / 560 + (self.line ? root.thick : 0px); height: self.width;
+        y: (root.height - self.height) / 2 - root.width * 120 / 560;
+        viewbox-x: -240; viewbox-y: -360; viewbox-width: 1140; viewbox-height: 1140;
+        commands: Wave.sleuth(layer, root.time);
+        stroke: self.line ? root.ink : transparent; stroke-width: self.line ? root.thick : 0px;
+        stroke-line-cap: round; stroke-line-join: round;
+        fill: self.line ? transparent : layer == 2 ? root.under : root.ink;
+    }
+}
+
+// Il tasto che riconosce i brani: il cerchio col coniglio, che ascoltando balla e cercando cambia forma come
+// l'indicatore di Material 3 mentre le orecchie girano e le note corrono attorno.
 export component BunnyButton inherits Rectangle {
     in property <length> size: 200px;
-    property <float> pulse;
     // I colori vengono dal tema, quindi dalla copertina: il coniglio si legge sempre sul suo fondo.
     property <color> fill: Theme.primary-container;
+    out property <float> time <=> bunny.time;
+    out property <float> turned;
+    property <float> pulse;
+    property <duration> last;
+    property <float> loud: Catalog.loudness;
+    animate loud { duration: 140ms; easing: ease-out; }
+    property <float> waves: Catalog.hearing == 1 ? 1 : 0;
+    property <float> melt: Catalog.hearing == 2 ? 1 : 0;
+    property <float> rings: Catalog.hearing == 0 ? 1 : 0;
+    animate waves, melt, rings { duration: 500ms; easing: ease-in-out; }
     width: root.size * 1.5; height: root.size * 1.4;
     accessible-role: button;
     accessible-label: Catalog.hearing > 0 ? @tr("Stop listening") : @tr("Recognize a song");
     accessible-action-default => { Catalog.recognize(); }
-    Timer { interval: 40ms; running: Catalog.hearing == 1; triggered => { root.pulse = root.pulse >= 1 ? 0 : root.pulse + 0.02; } }
-    // Le onde partono dal cerchio e seguono il volume.
-    for i in Catalog.hearing == 1 ? 3 : 0: Rectangle {
-        property <float> part: mod(root.pulse + i / 3, 1);
-        width: root.size * (1 + self.part * (0.18 + Catalog.loudness * 0.3)); height: self.width;
-        border-radius: self.width / 2;
-        background: Theme.primary.with-alpha((1 - self.part) * 30%);
+    init => { root.last = animation-tick(); }
+    Timer {
+        interval: 16ms; running: root.visible && (root.waves > 0 || root.melt > 0);
+        triggered => {
+            root.pulse = mod(root.pulse + min(80, (animation-tick() - root.last) / 1ms) / 2000, 1);
+            root.turned = root.turned > 90000 ? 0 : root.turned + min(80, (animation-tick() - root.last) / 1ms);
+            root.last = animation-tick();
+        }
     }
-    for scale in Catalog.hearing == 0 ? [1.2, 1.1] : []: Rectangle {
-        width: root.size * scale; height: self.width;
+    // Le onde partono dal cerchio e seguono il volume.
+    for i in root.waves > 0 ? 3 : 0: Rectangle {
+        property <float> part: mod(root.pulse + i / 3, 1);
+        width: root.size * (1 + self.part * (0.18 + root.loud * 0.3)); height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.primary.with-alpha((1 - self.part) * 30% * root.waves);
+    }
+    for scale in [1.2, 1.1]: Rectangle {
+        width: root.size * (1 + (scale - 1) * root.rings); height: self.width;
         border-radius: self.width / 2;
         border-width: 1px;
-        border-color: Theme.primary.with-alpha(40%);
+        border-color: Theme.primary.with-alpha(40% * root.rings);
     }
-    if Catalog.hearing != 2: Rectangle {
-        width: root.size * (tap.pressed ? 0.95 : 1); height: self.width;
-        animate width { duration: 200ms; easing: ease-out-back; }
-        border-radius: self.width / 2;
-        background: root.fill;
+    Path {
+        property <float> press: tap.pressed ? 0.95 : 1;
+        animate press { duration: 200ms; easing: ease-out-back; }
+        // Nel suo riquadro di 48 unità il cerchio ne occupa 38.
+        width: root.size * (48 / 38 + 0.157 * root.melt) * self.press; height: self.width;
+        viewbox-width: 48; viewbox-height: 48;
+        commands: Wave.melting(root.turned, root.melt);
+        fill: root.fill;
     }
-    if Catalog.hearing == 2: LoadingShape { width: root.size * 1.42; tint: root.fill; }
-    Bunny { ink: Theme.on-primary-container; width: root.size * 80%; phase: Catalog.hearing; loud: Catalog.loudness; }
+    bunny := Bunny { ink: Theme.on-primary-container; width: root.size * 80%; phase: Catalog.hearing; loud: root.loud; }
     tap := TouchArea { mouse-cursor: pointer; clicked => { Catalog.recognize(); } }
 }
 
