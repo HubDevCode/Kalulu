@@ -1,3 +1,4 @@
 /target
 /riferimenti
 *.keystore
+__pycache__/
