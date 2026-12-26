@@ -116,7 +116,7 @@ struct SongRow: View {
             Menu {
                 SongMenu(song: song, remove: remove)
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(colors.onSurfaceVariant).frame(width: 32, height: 44).contentShape(.rect)
+                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(current ? colors.onPrimaryContainer.opacity(0.8) : colors.onSurfaceVariant).frame(width: 32, height: 44).contentShape(.rect)
             }
             .accessibilityLabel(tr("More"))
         }
