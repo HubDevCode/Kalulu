@@ -70,7 +70,7 @@ function scheda() {
       z = spazio(atto); L = round(min(330, z.h / 2.2, z.w * 0.62)); alto = L * 2.2; giro.style.setProperty("--l", `${L}px`); giro.style.left = ritratti.style.left = `${z.cx}px`; giro.style.top = ritratti.style.top = `${z.cy}px`;
       palco.style.perspectiveOrigin = `${z.cx}px ${z.cy}px`;
       da = alto * 0.947; a = foglio.offsetTop + righe.offsetTop + altre[3].offsetTop + altre[3].offsetHeight / 2;
-      lato = z.largo ? min(150, z.w * 0.2, z.h * 0.27) : stretta(z.h * 0.21, 62, 92); ritratti.style.setProperty("--r", `${lato}px`);
+      lato = z.largo ? min(150, z.w * 0.2, z.h * 0.215) : stretta(z.h * 0.21, 62, 92); ritratti.style.setProperty("--r", `${lato}px`);
       const x = (z.largo ? min(z.W - z.cx, z.cx - z.W * 0.38) : z.W / 2) - max(lato * 0.62, z.largo ? 0 : 60), y = z.h / 2 - lato * 0.75;
       posti = [[-1, -0.72, 90, -8], [0.96, -0.86, 30, 6], [-0.92, 0.42, 170, 5], [1, 0.26, 130, -7], [0.02, 0.8, 210, 4]].map(([px, py, pz, r]) => { const v = pz * (z.largo ? 1 : 0.5), k = 1 - v / 1500; return [px * x * k, py * y * k, v, r]; });
     },
