@@ -1,6 +1,6 @@
 name: Pacchetti
 
-# Un'etichetta come v3.0.0 costruisce Kalulu per Linux, Windows e Android e prepara la versione su GitHub, in bozza:
+# Un'etichetta come v3.1.0 costruisce Kalulu per Linux, Windows e Android e prepara la versione su GitHub, in bozza:
 # si prova e poi si pubblica a mano. Sul ramo «prova-pacchetti», o a mano, costruisce soltanto.
 # Per Android servono due segreti: FIRMA_KEYSTORE (il file della chiave, in base64) e FIRMA_PASSWORD.
 on:

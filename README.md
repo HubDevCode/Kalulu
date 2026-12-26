@@ -280,7 +280,7 @@ On its own, the APK is signed with a throwaway test key. The real one is passed 
 GitHub does it all, with `.github/workflows/pacchetti.yml`:
 
 1. update `version` in `Cargo.toml` and write what's new in `docs/versioni/<version>.md`: it's what the app shows after the update;
-2. push a tag with the same number, such as `v3.0.0`;
+2. push a tag with the same number, such as `v3.1.0`;
 3. GitHub builds and signs the packages and prepares a **draft** release;
 4. try the files and publish it: the website turns its download buttons on by itself.
 

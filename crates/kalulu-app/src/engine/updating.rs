@@ -608,12 +608,12 @@ pub(super) fn sample(app: &App) {
     let update = app.global::<Update>();
     update.set_title(trf!("Kalulu {} is available", "3.1.0").into());
     update.set_state(update.get_title());
-    update.set_note(trf!("You have {}", "3.0.0").into());
+    update.set_note(trf!("You have {}", "3.1.0").into());
     update.set_message(tr("Tap Update to download the update and continue to Android's installer.").into());
     update.set_action(tr("Update").into());
     update.set_preview(list(lines(notes, PREVIEW)));
     update.set_news(list(lines(notes, usize::MAX)));
-    update.set_news_title(trf!("What's new in Kalulu {}", "3.0.0").into());
+    update.set_news_title(trf!("What's new in Kalulu {}", "3.1.0").into());
     update.set_news_date("25/12/2026".into());
 }
 
