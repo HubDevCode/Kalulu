@@ -5,6 +5,8 @@ window.KALULU = {
   // Chi guarda può comunque spegnerlo dal fiocco in alto. Tutto il resto sta in js/natale.js e css/natale.css.
   stagione: "natale",
   festa() { const g = new Date(), m = g.getMonth(); return this.stagione === "natale" || (this.stagione === "auto" && (m === 11 || (m === 0 && g.getDate() < 7))); },
+  // L'etichetta «In arrivo» sulle funzioni che l'ultima versione pubblicata non ha ancora. Quando escono, metti false: sparisce ovunque.
+  inArrivo: true,
   repo: "HubDevCode/Kalulu",
   // Chi dice qual è l'ultima versione, e da dove si accettano i suoi file: sono quelli allegati alla versione su GitHub.
   versioni: "https://api.github.com/repos/HubDevCode/Kalulu/releases/latest",

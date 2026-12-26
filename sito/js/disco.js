@@ -32,9 +32,9 @@ function segna() {
 document.addEventListener("ascolto", () => requestAnimationFrame(segna));
 
 /* ---------- Il titolo di ogni sezione: lato, numero e brano, come sull'etichetta ---------- */
-const LATI = [["a", "dentro"], ["a", "filmati"], ["a", "testi"], ["a", "dj"], ["b", "librerie"], ["b", "resto"], ["b", "tuo"], ["b", "dati"], ["b", "domande"], ["b", "scarica"]];
-const DOVE = { dentro: "#dentro", filmati: "#filmati", testi: "#testi", dj: "#dj", librerie: "#librerie", resto: "#resto", tuo: "#tuo", dati: "#dati", domande: "#domande", scarica: "#scarica" };
-const branoDi = (nome) => ({ dj: "billie", tuo: "vida", scarica: "luci", filmati: K.posto("filmati")[0] }[nome] || K.posto(nome));
+const LATI = [["a", "dentro"], ["a", "filmati"], ["a", "testi"], ["a", "scheda"], ["a", "condividi"], ["a", "dj"], ["a", "canticchia"], ["b", "librerie"], ["b", "importa"], ["b", "servizi"], ["b", "dispositivi"], ["b", "resto"], ["b", "tuo"], ["b", "dati"], ["b", "domande"], ["b", "scarica"]];
+const DOVE = { dentro: "#dentro", filmati: "#filmati", testi: "#testi", scheda: "#scheda", condividi: "#condividi", dj: "#dj", canticchia: "#canticchia", librerie: "#librerie", importa: "#importa", servizi: "#servizi", dispositivi: "#dispositivi", resto: "#resto", tuo: "#tuo", dati: "#dati", domande: "#domande", scarica: "#scarica" };
+const branoDi = (nome) => ({ scheda: "luci", condividi: "luci", canticchia: "luci", importa: "luci", servizi: "luci", dispositivi: "luci", dj: "billie", tuo: "vida", scarica: "luci", filmati: K.posto("filmati")[0] }[nome] || K.posto(nome));
 const numero = (nome) => { const [l] = LATI.find((x) => x[1] === nome), n = LATI.filter((x) => x[0] === l).findIndex((x) => x[1] === nome) + 1; return l.toUpperCase() + n; };
 /** Sopra al titolo delle sezioni ferme: il brano che le colora, da far partire. */
 function solchi() {

@@ -25,6 +25,16 @@ const BRANI = {
   caruso: { titolo: "La donna è mobile", artista: "Enrico Caruso", album: "Rigoletto", anno: 1908, durata: 130, suono: "audio/caruso.mp3", tinta: "#c8923e", ombra: "#281d0c" },
   stille: { titolo: "Stille Nacht", artista: "Ernestine Schumann-Heink", album: "Victor 88138", anno: 1911, durata: 88, suono: "audio/stille.mp3", tinta: "#8d97a8", ombra: "#14171d" },
 };
+// I brani inventati dell'app (src/demo.rs): copertina disegnata, nessun suono. Servono alle scene di js/novita.js, ognuno con la sua tavolozza.
+const FINTI = [
+  ["notte", "Luci di mezzanotte", "Midnight Lights", "Vera Nova", "#d9583a", "#3a1420", "luci"], ["onde", "Onde lente", "Slow Waves", "Marea", "#2f8fb5", "#10263f", "s3"],
+  ["neon", "Neon", "Neon", "Quartiere 9", "#9b4de0", "#1d1040", "s0"], ["stagione", "Fuori stagione", "Out of Season", "Alba Conti", "#d8a13a", "#4a2a10", "s7"],
+  ["vetro", "Vetro", "Glass", "I Satelliti", "#3aa77a", "#0f2e2a", "s4"], ["corri", "Corri piano", "Run Softly", "Leo Brando", "#d6457a", "#36102e", "s10"],
+  ["agosto", "Pioggia d’agosto", "August Rain", "Marea", "#5b78d6", "#151d45", "s1"], ["treno", "Ultimo metrò", "Last Train", "Quartiere 9", "#c9c14a", "#36350f", "s6"],
+  ["mappa", "Senza mappa", "No Map", "Vera Nova", "#e07b4a", "#40190f", "s8"], ["cobalto", "Blu cobalto", "Cobalt Blue", "Nadir", "#3557d1", "#0d1238", "s2"],
+  ["respira", "Respira", "Breathe", "Alba Conti", "#58b89a", "#12352f", "s4"], ["domenica", "Domenica", "Sunday", "I Satelliti", "#b85ac4", "#2f1238", "s0"],
+];
+for (const [k, titolo, en, artista, tinta, ombra, tavola] of FINTI) { BRANI["f-" + k] = { titolo, en, artista, tinta, ombra, finto: true }; SCHEMI["f-" + k] = SCHEMI[tavola]; }
 // I dodici colori tra cui si sceglie nell'app.
 const SEMI = ["#7a5af0", "#5c6bc0", "#2196f3", "#00acc1", "#009688", "#43a047", "#9e9d24", "#f9a825", "#f4511e", "#e53935", "#ec407a", "#8d6e63"];
 window.K = { RUOLI, SCHEMI, BRANI, SEMI };

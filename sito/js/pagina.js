@@ -718,7 +718,7 @@ let scorso = -999;
 let alzate = "";
 function scansa() {
   const su = MOTO && W < 900 ? stretta(H - innerHeight, 0, 140) : 0, quanto = su ? `0 ${-su}px` : ""; if (quanto === alzate) return; alzate = quanto;
-  for (const e of $$(".didascalia, .testo-player, .due-forme, .scaletta-lati")) e.style.translate = quanto;
+  for (const e of $$(".didascalia, .testo-player, .due-forme, .scaletta-lati, .passi, .trovato")) e.style.translate = quanto;
 }
 function sveglia() { if (!inCoda) inCoda = requestAnimationFrame(passo); }
 if (fatica) radice.dataset.fatica = fatica;
