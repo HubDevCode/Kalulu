@@ -3,6 +3,7 @@
 # KALULU_KEYSTORE_PASSWORD; altrimenti con una di prova fatta qui, che non va pubblicata.
 # Uso: android/apk.sh [arm64-v8a] [x86_64] [universale]   (senza niente: arm64-v8a, i telefoni veri)
 # Ogni nome è un'APK; «universale» le contiene tutte e due. Kalulu gira solo su queste.
+# CODICE=266 mette quel numero di versione: una prova non deve superare quello della prossima uscita.
 # SENZA_RUST=1 rifà solo l'involucro; PROVA=1 lascia entrare chi cerca i guasti (run-as).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,7 +19,7 @@ for pack in "${packs[@]}"; do
 done
 tools=$ANDROID_HOME/build-tools/36.0.0
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-code=$(git rev-list --count HEAD)
+code=${CODICE:-$(git rev-list --count HEAD)}
 built=${CARGO_TARGET_DIR:-$root/target}
 mkdir -p target/android
 out=$(mktemp -d "$root/target/android/apk.XXXXXX")
