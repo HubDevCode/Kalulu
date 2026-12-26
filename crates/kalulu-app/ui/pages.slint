@@ -431,6 +431,8 @@ component Pill inherits Rectangle {
     in property <bool> selected;
     in property <bool> enabled: true;
     in property <int> place: 1;
+    // Quanto è largo senza scritta.
+    in property <length> slim: self.height;
     callback clicked;
     property <length> round: self.height / 2;
     property <length> left: touch.pressed ? 8px : root.place == 0 || root.place == 3 ? root.round : 8px;
@@ -438,7 +440,7 @@ component Pill inherits Rectangle {
     animate left, right { duration: Theme.quick; easing: ease-out-back; }
     property <color> ink: root.strong ? Theme.on-primary : root.selected ? Theme.on-primary-container : Theme.on-surface;
     height: Look.square ? 44px : 52px;
-    min-width: root.labelled ? row.preferred-width : self.height;
+    min-width: root.labelled ? row.preferred-width : root.slim;
     opacity: root.enabled ? 1 : 0.5;
     border-top-left-radius: root.left; border-bottom-left-radius: root.left;
     border-top-right-radius: root.right; border-bottom-right-radius: root.right;
@@ -468,6 +470,19 @@ export component CollectionPage inherits Rectangle {
     property <bool> playable: Catalog.songs.length > 0;
     property <bool> wide: root.width >= 840px;
     property <bool> pictured: item.song.art != "" || item.song.cover.width > 0 || Catalog.portrait.width > 0;
+    // I tasti stanno sempre tutti nello schermo: se non c'è posto perdono la scritta, prima Salva e poi Play.
+    property <string> save-text: root.artist ? (Catalog.saved ? @tr("Following") : @tr("Follow")) : Catalog.saved ? @tr("Saved") : @tr("Save");
+    property <length> pill: Look.square ? 44px : 52px;
+    property <length> frame: Look.compact ? 54px : 70px;
+    property <int> plain: (Catalog.can-save ? 1 : 0) + (root.width > 340px ? 5 : 4);
+    property <length> room: root.width - 32px - (Look.square ? 16px : 22px);
+    property <length> save-room: save-size.preferred-width + root.frame;
+    property <length> play-room: play-size.preferred-width + root.frame;
+    property <bool> save-named: !root.playable || root.wide || root.room - root.save-room - root.play-room >= (root.plain - 2) * 48px;
+    property <bool> play-named: root.wide || (root.save-named && Catalog.can-save) || root.room - root.play-room >= (root.plain - 1) * 44px;
+    property <length> slim: root.wide ? root.pill : min(root.pill, (root.room - (root.play-named ? root.play-room : 0px) - (root.save-named && Catalog.can-save ? root.save-room : 0px)) / max(1, root.plain - (root.play-named ? 1 : 0) - (root.save-named && Catalog.can-save ? 1 : 0)));
+    save-size := Label { visible: false; text: root.save-text; font-size: 16px; font-weight: 600; }
+    play-size := Label { visible: false; text: @tr("Play"); font-size: 16px; font-weight: 700; }
     // Le misure di Meld. Senza un'immagine non serve tutto quel posto.
     property <length> tall: Look.square ? (root.pictured ? 216px : 170px) + Look.over
         : !root.pictured ? 280px
@@ -513,13 +528,13 @@ export component CollectionPage inherits Rectangle {
                         spacing: Look.square ? 5px : 8px;
                         HorizontalLayout {
                             spacing: 2px;
-                            if Catalog.can-save: Pill { place: root.playable ? 0 : 3; labelled: !Look.compact || root.width > 380px; selected: Catalog.saved; text: root.artist ? (Catalog.saved ? @tr("Following") : @tr("Follow")) : Catalog.saved ? @tr("Saved") : @tr("Save"); icon: Catalog.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/add.svg"); clicked => { Catalog.save(); } }
-                            if root.playable: Pill { place: Catalog.can-save ? 1 : 0; strong: true; labelled: root.width > 330px; enabled: Catalog.songs.length > 0; text: @tr("Play"); icon: @image-url("../assets/icons/play.svg"); clicked => { Catalog.play(0); } }
-                            if root.playable: Pill { place: root.width > 340px ? 1 : 2; labelled: root.wide; enabled: Catalog.songs.length > 0; text: @tr("Shuffle"); icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.shuffle); } }
-                            if root.playable && root.width > 340px: Pill { place: 2; labelled: root.wide; enabled: Catalog.songs.length > 0; text: @tr("Radio"); icon: @image-url("../assets/icons/radio.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.radio); } }
+                            if Catalog.can-save: Pill { place: root.playable ? 0 : 3; labelled: root.save-named; slim: root.slim; selected: Catalog.saved; text: root.save-text; icon: Catalog.saved ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/add.svg"); clicked => { Catalog.save(); } }
+                            if root.playable: Pill { place: Catalog.can-save ? 1 : 0; strong: true; labelled: root.play-named; slim: root.slim; enabled: Catalog.songs.length > 0; text: @tr("Play"); icon: @image-url("../assets/icons/play.svg"); clicked => { Catalog.play(0); } }
+                            if root.playable: Pill { place: root.width > 340px ? 1 : 2; labelled: root.wide; slim: root.slim; enabled: Catalog.songs.length > 0; text: @tr("Shuffle"); icon: @image-url("../assets/icons/shuffle.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.shuffle); } }
+                            if root.playable && root.width > 340px: Pill { place: 2; labelled: root.wide; slim: root.slim; enabled: Catalog.songs.length > 0; text: @tr("Radio"); icon: @image-url("../assets/icons/radio.svg"); clicked => { Nav.subject = root.item; Nav.act(Action.radio); } }
                         }
-                        if root.playable: Pill { place: 3; labelled: false; selected: Lists.opened-kept; enabled: Catalog.songs.length > 0; text: Lists.opened-kept ? @tr("Remove downloads") : @tr("Download"); icon: Lists.opened-kept ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); clicked => { Lists.save-opened(); } }
-                        if root.playable: Pill { place: 3; labelled: false; text: @tr("More"); icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 56px); } }
+                        if root.playable: Pill { place: 3; labelled: false; slim: root.slim; selected: Lists.opened-kept; enabled: Catalog.songs.length > 0; text: Lists.opened-kept ? @tr("Remove downloads") : @tr("Download"); icon: Lists.opened-kept ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); clicked => { Lists.save-opened(); } }
+                        if root.playable: Pill { place: 3; labelled: false; slim: root.slim; text: @tr("More"); icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 56px); } }
                     }
                 }
             }

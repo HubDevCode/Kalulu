@@ -1,7 +1,7 @@
 //! Il coniglio nella ricerca, fotogramma per fotogramma: `target/schermate/ricerca-*.png`. Ascolta, cerca, e
 //! poi trova il brano oppure no; alla fine tutto torna al suo posto.
 
-use kalulu_app::{App, Bench, Catalog, Dialog, Look, Lyrics, Match, Nav, Page, Player, Singers, Song, Verse};
+use kalulu_app::{Accounts, App, Bench, Catalog, Dialog, ImportRow, ImportStep, Imports, Item, Kind, Look, Lyrics, Match, Nav, Page, Player, Singers, Song, Verse};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, Rgb8Pixel};
@@ -116,6 +116,8 @@ fn il_coniglio_nella_ricerca() {
     look.set_rise_fade(false);
     player.set_songs(slint::ModelRc::from([song.clone()]));
     testi(&app, &film);
+    testi_al_passo(&app, &film);
+    tasti(&app, &film, &song);
     artisti(&app, &film, &song);
     nav.set_expanded(false);
 
@@ -127,6 +129,7 @@ fn il_coniglio_nella_ricerca() {
         window.set_size(PhysicalSize::new(width, height));
         nav.invoke_go(Page::Home);
         film.wait(400);
+        importa(&app, &film, name);
         nav.invoke_go(Page::Search);
         film.wait(600);
         film.strip(&format!("{name}-1-fermo"), &[20]);
@@ -211,6 +214,158 @@ fn testi(app: &App, film: &Film) {
     film.save("testi-canzone", &shots);
     nav.set_lyrics(false);
     film.wait(800);
+}
+
+/// Comunque si apra la scheda, il testo sta già dov'è la musica.
+fn testi_al_passo(app: &App, film: &Film) {
+    let (nav, lyrics) = (app.global::<Nav>(), app.global::<Lyrics>());
+    let sing = |line: i32| {
+        lyrics.set_lit(ModelRc::from((0..24).map(|i| i == line).collect::<Vec<_>>().as_slice()));
+        lyrics.set_line(line);
+        lyrics.set_last_lit(line);
+    };
+    let play = |ms: u64| {
+        for _ in 0..ms / 20 {
+            film.wait(20);
+            film.draw();
+        }
+    };
+    let different = |a: &[Rgb8Pixel], b: &[Rgb8Pixel]| a.iter().zip(b).filter(|(a, b)| a.r.abs_diff(b.r).max(a.g.abs_diff(b.g)) > 24).count();
+    // La riga cambia a scheda chiusa: aprendola le altre non devono arrivare in ritardo.
+    sing(3);
+    nav.set_lyrics(true);
+    play(1600);
+    nav.set_lyrics(false);
+    play(600);
+    sing(16);
+    play(1200);
+    nav.set_lyrics(true);
+    play(400);
+    let early = film.draw();
+    play(2000);
+    let late = film.draw();
+    film.save("testi-apertura", &[early.clone(), late.clone()]);
+    let moved = different(&early.2, &late.2);
+    // Scorso col dito e richiuso: riaprendo segue di nuovo la musica.
+    let at = |y: f32| LogicalPosition::new(200.0, y);
+    film.window.dispatch_event(WindowEvent::PointerPressed { position: at(300.0), button: PointerEventButton::Left });
+    for step in 1..=20 {
+        film.window.dispatch_event(WindowEvent::PointerMoved { position: at(300.0 + step as f32 * 15.0) });
+        film.wait(20);
+    }
+    film.window.dispatch_event(WindowEvent::PointerReleased { position: at(600.0), button: PointerEventButton::Left });
+    play(1200);
+    let scrolled = film.draw();
+    nav.set_lyrics(false);
+    play(900);
+    nav.set_lyrics(true);
+    play(2400);
+    let again = film.draw();
+    film.save("testi-riaperti", &[scrolled.clone(), again.clone()]);
+    let (away, back) = (different(&scrolled.2, &late.2), different(&again.2, &late.2));
+    println!("versi: in ritardo {moved}, spostati {away}, riaperti {back}");
+    assert!(away > 2000, "il dito non ha spostato il testo");
+    assert!(back < 200, "riaperta, la scheda non segue la musica: {back}");
+    assert!(moved < 1200, "i versi arrivano dopo la scheda: {moved}");
+    nav.set_lyrics(false);
+    play(800);
+}
+
+/// I tasti di album e playlist, sugli schermi stretti: nessuno esce dal bordo.
+fn tasti(app: &App, film: &Film, song: &Song) {
+    let (nav, catalog) = (app.global::<Nav>(), app.global::<Catalog>());
+    let (page, can, size) = (nav.get_page(), catalog.get_can_save(), film.window.size());
+    nav.set_expanded(false);
+    nav.set_item(Item { kind: Kind::Album, song: Song { title: "Un album dal titolo lungo (Deluxe Edition)".into(), ..song.clone() } });
+    nav.set_page(Page::Collection);
+    for save in [true, false] {
+        catalog.set_can_save(save);
+        for width in [320, 341, 360, 393, 412, 480] {
+            film.window.set_size(PhysicalSize::new(width, 850));
+            film.wait(1200);
+            film.draw();
+            film.save(&format!("tasti-{width}-{save}"), &[film.draw()]);
+            // Toccando vicino al bordo si apre il menu, e il suo tasto comincia abbastanza a sinistra da starci tutto.
+            nav.set_menu(false);
+            for y in (200..700).step_by(12) {
+                let position = LogicalPosition::new(width as f32 - 36.0, y as f32);
+                film.window.dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+                film.window.dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+                film.wait(20);
+                if nav.get_menu() {
+                    break;
+                }
+            }
+            assert!(nav.get_menu(), "a {width} il tasto del menu non si trova");
+            assert!(nav.get_menu_x() + 44.0 <= width as f32 - 8.0, "a {width} il tasto comincia a {}", nav.get_menu_x());
+            nav.set_menu(false);
+            film.wait(600);
+        }
+    }
+    catalog.set_can_save(can);
+    nav.set_page(page);
+    film.window.set_size(size);
+    nav.set_expanded(true);
+    film.wait(1200);
+}
+
+/// L'importazione, un passo dopo l'altro.
+fn importa(app: &App, film: &Film, name: &str) {
+    let (nav, imports, accounts) = (app.global::<Nav>(), app.global::<Imports>(), app.global::<Accounts>());
+    let covers = app.global::<Catalog>().get_songs();
+    let row = |i: usize, title: &str, note: &str, picked: bool, state: i32, progress: f32| ImportRow {
+        song: Song { title: title.into(), artist: note.into(), ..covers.row_data(i % covers.row_count()).unwrap() },
+        picked,
+        state,
+        progress,
+    };
+    let mut shots = Vec::new();
+    let mut shot = || {
+        for _ in 0..30 {
+            film.wait(40);
+            film.draw();
+        }
+        shots.push(film.draw());
+    };
+    let google = accounts.get_google();
+    accounts.set_google("Vera".into());
+    nav.invoke_go(Page::Imports);
+    imports.set_last("Serate and 2 more".into());
+    imports.set_last_note("To check: 7".into());
+    imports.set_step(ImportStep::From);
+    shot();
+    imports.set_step(ImportStep::Link);
+    shot();
+    let picks: Vec<_> = [("Serate", "48 songs"), ("Viaggio", "112 songs"), ("Studio tranquillo", "35 songs"), ("Palestra", "64 songs"), ("Domenica", "21 songs"), ("Un nome di playlist lunghissimo che non ci sta", "9 songs"), ("Estate", "80 songs")]
+        .iter()
+        .enumerate()
+        .map(|(i, (t, n))| row(i, t, n, i % 3 != 2, 0, 0.0))
+        .collect();
+    imports.set_rows(ModelRc::from(picks.as_slice()));
+    imports.set_linked(false);
+    imports.set_picked(5);
+    imports.set_step(ImportStep::Pick);
+    shot();
+    let going = [row(0, "Serate", "48 songs", false, 3, 1.0), row(1, "Viaggio", "40 of 112", false, 2, 0.36), row(2, "Studio tranquillo", "Waiting", false, 1, 0.0), row(3, "Palestra", "Stopped", false, 4, 0.0)];
+    imports.set_rows(ModelRc::from(going.as_slice()));
+    imports.set_step(ImportStep::Run);
+    shot();
+    imports.set_found("153".into());
+    imports.set_total("of 160 songs imported".into());
+    let songs = |n: usize, note: &str| ModelRc::from((0..n).map(|i| Song { artist: note.into(), ..covers.row_data(i % covers.row_count()).unwrap() }).collect::<Vec<_>>().as_slice());
+    imports.set_doubtful(songs(3, "Maybe it's a live version · Marea"));
+    imports.set_missing(songs(2, "Vera Nova"));
+    imports.set_step(ImportStep::Done);
+    shot();
+    imports.set_choosing("Notte sul mare".into());
+    imports.set_wanted("Which one is right? You had: Marea · 3:42".into());
+    imports.set_choices(ModelRc::from([row(0, "Notte sul mare (Live)", "Marea · 4:10", true, 0, 0.0), row(1, "Notte sul mare", "Marea · 3:42", false, 0, 0.0), row(2, "Notte sul mare", "I Satelliti · 3:39", false, 0, 0.0)].as_slice()));
+    nav.set_dialog(Dialog::Choice);
+    shot();
+    nav.set_dialog(Dialog::None);
+    film.wait(600);
+    accounts.set_google(google);
+    film.save(&format!("importa-{name}"), &shots);
 }
 
 /// Gli artisti da scegliere, da due a nove.
