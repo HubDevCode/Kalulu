@@ -74,6 +74,11 @@ pub fn seen(now: bool) {
     with(|e| {
         e.ui(|app| app.global::<Look>().set_asleep(!now));
         e.pace_pulse();
+        // Gli annunci degli altri dispositivi in rete.
+        std::thread::spawn(move || kalulu_phone::ask("listen", if now { "on" } else { "off" }));
+        if now && e.deck.connect.state().enabled {
+            e.deck.connect.search_again();
+        }
         // Quando non si vede Android può chiudere tutto senza dirlo.
         if !now {
             e.saved.borrow_mut().choices.was_playing = e.state.borrow().playing;

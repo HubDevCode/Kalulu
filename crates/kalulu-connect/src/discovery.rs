@@ -6,6 +6,8 @@ use std::net::IpAddr;
 
 const SERVICE: &str = "_metrolist-connect._tcp.local.";
 const MAX_NAME: usize = 48;
+/// `metrolist-connect` supera i 15 caratteri della norma: senza dirlo la libreria non annuncia niente.
+const MAX_SERVICE: u8 = 30;
 
 /// Un dispositivo visto in rete: quello che dice di sé non è ancora verificato.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -83,6 +85,7 @@ impl Discovery {
     ) -> Result<Self, String> {
         let text = |e: mdns_sd::Error| e.to_string();
         let daemon = ServiceDaemon::new().map_err(text)?;
+        daemon.set_service_name_len_max(MAX_SERVICE).map_err(text)?;
         let found = Self {
             daemon: daemon.clone(),
         };
@@ -169,6 +172,29 @@ fn read(service: &ResolvedService) -> Vec<Found> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Due dispositivi sulla stessa rete si vedono davvero.
+    #[test]
+    #[ignore = "usa la rete di casa"]
+    fn due_dispositivi_si_trovano() {
+        let (tell, heard) = std::sync::mpsc::channel();
+        let _one = Discovery::start("prova-uno", "Uno", 4001, |_| {}).unwrap();
+        let look = move |s| {
+            if let Sighting::Found(list) = s {
+                tell.send(list).ok();
+            }
+        };
+        let _two = Discovery::start("prova-due", "Due", 4002, look).unwrap();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        let mut seen = Vec::new();
+        while let Ok(list) = heard.recv_timeout(end.saturating_duration_since(std::time::Instant::now())) {
+            seen.extend(list.into_iter().map(|d| (d.device_id, d.port)));
+            if seen.contains(&("prova-uno".into(), 4001)) {
+                return;
+            }
+        }
+        panic!("visti solo {seen:?}");
+    }
 
     #[test]
     fn legge_quello_che_annuncia_un_dispositivo() {

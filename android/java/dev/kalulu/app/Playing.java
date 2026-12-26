@@ -266,6 +266,7 @@ public final class Playing extends Service {
         audio.abandonAudioFocusRequest(focus);
         awake.release();
         wifi.release();
+        Bridge.playing(this, false);
         session.release();
         super.onDestroy();
     }
@@ -309,6 +310,7 @@ public final class Playing extends Service {
             focused = false;
             audio.abandonAudioFocusRequest(focus);
         }
+        Bridge.playing(this, playing);
         if (playing) {
             awake.acquire();
             wifi.acquire();

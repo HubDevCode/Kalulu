@@ -46,11 +46,40 @@ final class Bridge {
         }
     }
 
+    private static android.net.wifi.WifiManager.MulticastLock ears;
+    private static volatile boolean looked;
+    private static volatile boolean playing;
+
+    static void playing(Context context, boolean now) {
+        if (playing != now) {
+            playing = now;
+            listen(context);
+        }
+    }
+
+    /** Android butta via gli annunci degli altri dispositivi in rete se non li si chiede: si ascoltano finché
+     *  si guarda Kalulu o suona, sempre costerebbe batteria. */
+    private static synchronized void listen(Context context) {
+        if (ears == null) {
+            ears = context.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class).createMulticastLock("kalulu:dispositivi");
+            ears.setReferenceCounted(false);
+        }
+        if (looked || playing) {
+            ears.acquire();
+        } else if (ears.isHeld()) {
+            ears.release();
+        }
+    }
+
     /** Ciò che si può chiedere anche a finestra chiusa. */
     static String answer(Context context, String what, String text) throws Exception {
         switch (what) {
             case "language":
                 return java.util.Locale.getDefault().toLanguageTag();
+            case "listen":
+                looked = text.equals("on");
+                listen(context);
+                return "ok";
             case "model":
                 return Build.MODEL;
             case "agent":
