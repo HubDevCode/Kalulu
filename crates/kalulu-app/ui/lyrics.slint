@@ -468,6 +468,18 @@ export component LyricsView inherits Rectangle {
     out property <length> spot: root.first-lit + page.content-y + (root.tight ? 2px : 12px);
     property <length> first-lit;
     in property <float> landed: 1;
+    // Finché la scheda non è arrivata le righe stanno già al loro posto, senza rincorrerlo.
+    property <bool> settled: root.landed >= 1;
+    // Richiusa la scheda, o cambiato brano, il testo torna a seguire la musica.
+    changed settled => { if !root.settled && root.free { root.resume(); } }
+    property <string> song: Player.songs[Player.current].id;
+    changed song => {
+        if root.free {
+            root.free = false;
+            page.content-y = -root.target;
+            root.follow();
+        }
+    }
     // Di quanto è spostato tutto il testo mentre la riga cantata ci arriva: le altre le stanno attorno.
     in property <length> drift;
     // Prima della prima parola si torna in cima.
@@ -507,7 +519,7 @@ export component LyricsView inherits Rectangle {
             page.content-y = -to;
             root.began = Clock.ms;
             // Nelle tre righe il rimbalzo non si vede.
-            root.moving = !root.brief;
+            root.moving = !root.brief && root.settled;
         }
     }
     function resume() {
@@ -565,7 +577,7 @@ export component LyricsView inherits Rectangle {
                 // Dove deve stare la riga, e dove si vede mentre ci arriva.
                 property <length> goal: self.y - root.target;
                 property <length> seen: self.goal;
-                animate seen { delay: row.wait; duration: 450ms; easing: cubic-bezier(0.41, 0, 0.12, 0.99); }
+                animate seen { delay: root.settled ? row.wait : 0ms; duration: root.settled ? 450ms : 0ms; easing: cubic-bezier(0.41, 0, 0.12, 0.99); }
                 property <length> shift: Lyrics.synced ? self.seen - self.goal - (root.moving ? root.bounce(self.wait) : 0px) : 0px;
                 // Sopra e sotto il testo svanisce.
                 property <length> at: self.y + page.content-y + self.shift;
