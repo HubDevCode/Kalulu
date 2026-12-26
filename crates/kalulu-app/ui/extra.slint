@@ -183,7 +183,7 @@ export component DevicesDialog inherits VerticalLayout {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                Button { text: one.waiting ? @tr("Cancel") : @tr("Decline"); icon: @image-url("../assets/icons/close.svg"); clicked => { Devices.answer(one.id, false); } }
+                Button { text: one.waiting ? @tr("Cancel") : @tr("Decline"); ink: Theme.on-tertiary-container; icon: @image-url("../assets/icons/close.svg"); clicked => { Devices.answer(one.id, false); } }
                 if !one.waiting: Button { text: @tr("It matches"); tonal: true; icon: @image-url("../assets/icons/check.svg"); clicked => { Devices.answer(one.id, true); } }
             }
         }

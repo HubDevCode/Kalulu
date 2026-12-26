@@ -97,7 +97,7 @@ export component Button inherits Rectangle {
     border-radius: touch.pressed ? 8px : self.height / 2;
     animate border-radius { duration: Theme.quick; easing: ease-out-back; }
     background: root.tonal ? Theme.secondary-container : transparent;
-    property <color> ink: root.tonal ? Theme.on-secondary-container : Theme.on-surface;
+    in property <color> ink: root.tonal ? Theme.on-secondary-container : Theme.on-surface;
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;

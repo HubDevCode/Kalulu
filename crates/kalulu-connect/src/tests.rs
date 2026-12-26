@@ -210,7 +210,8 @@ fn col_telefono() {
     let mut last = String::new();
     while start.elapsed() < Duration::from_secs(50) {
         let s = a.connect.state();
-        let now = format!("{:?} codici {:?} fallito {}", s.peers.iter().map(|p| (&p.name, p.state)).collect::<Vec<_>>(), s.requests.iter().map(|r| (&r.code, r.needs_answer)).collect::<Vec<_>>(), s.direct_failed);
+        let deck = a.now();
+        let now = format!("suona «{}» {} {:?} codici {:?} fallito {}", song_of(&deck), deck.playing, s.peers.iter().map(|p| (&p.name, p.state)).collect::<Vec<_>>(), s.requests.iter().map(|r| (&r.code, r.needs_answer)).collect::<Vec<_>>(), s.direct_failed);
         if now != last {
             println!("{:.1}s {now}", start.elapsed().as_secs_f32());
             last = now;
