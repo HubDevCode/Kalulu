@@ -2,7 +2,6 @@
 
 use crate::crypto::{self, Key};
 use crate::discovery::DeviceKind;
-use crate::link::Account;
 use crate::net;
 use serde::{Deserialize, Serialize};
 #[cfg(unix)]
@@ -28,8 +27,6 @@ pub struct Paired {
     pub name: String,
     pub model: String,
     kind: String,
-    account: String,
-    anonymous: bool,
     secret: String,
     uses: u64,
 }
@@ -43,16 +40,6 @@ impl std::fmt::Debug for Paired {
 impl Paired {
     pub fn kind(&self) -> DeviceKind {
         DeviceKind::from_name(&self.kind)
-    }
-
-    fn belongs(&self, id: &str, account: &Account) -> bool {
-        self.id == id && self.is_of(account)
-    }
-
-    fn is_of(&self, account: &Account) -> bool {
-        *account != Account::Unresolved
-            && self.anonymous == (*account == Account::Anonymous)
-            && self.account == account.fingerprint()
     }
 
     fn key(&self) -> Option<Key> {
@@ -91,6 +78,11 @@ impl Store {
         let mut saved: Saved = read
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        // Una volta un dispositivo poteva esserci due volte, una per account: vale l'ultimo abbinamento.
+        let mut seen = std::collections::HashSet::new();
+        saved.pairs.reverse();
+        saved.pairs.retain(|p| seen.insert(p.id.clone()));
+        saved.pairs.reverse();
         if !net::is_device_id(&saved.id) {
             let id = crypto::encode(&crypto::random::<9>());
             saved.id = id.replace('/', "-").replace('+', "_");
@@ -105,19 +97,14 @@ impl Store {
         write_secret(&self.path, &serde_json::to_vec(&self.saved)?)
     }
 
-    pub fn secret(&self, id: &str, account: &Account) -> Option<Key> {
-        let pair = self.saved.pairs.iter().find(|p| p.belongs(id, account))?;
+    pub fn secret(&self, id: &str) -> Option<Key> {
+        let pair = self.saved.pairs.iter().find(|p| p.id == id)?;
         pair.key()
     }
 
-    /// I dispositivi abbinati con questo account, da quello più usato.
-    pub fn paired(&self, account: &Account) -> Vec<&Paired> {
-        let mut list: Vec<&Paired> = self
-            .saved
-            .pairs
-            .iter()
-            .filter(|p| p.is_of(account))
-            .collect();
+    /// I dispositivi abbinati, da quello più usato.
+    pub fn paired(&self) -> Vec<&Paired> {
+        let mut list: Vec<&Paired> = self.saved.pairs.iter().collect();
         list.sort_by_key(|p| std::cmp::Reverse(p.uses));
         list
     }
@@ -126,17 +113,14 @@ impl Store {
         &mut self,
         id: &str,
         name: &str,
-        account: &Account,
         secret: &Key,
     ) -> std::io::Result<()> {
         let old = self.saved.pairs.clone();
-        let known = old.iter().find(|p| p.belongs(id, account)).cloned();
-        self.saved.pairs.retain(|p| !p.belongs(id, account));
+        let known = old.iter().find(|p| p.id == id).cloned();
+        self.saved.pairs.retain(|p| p.id != id);
         self.saved.pairs.push(Paired {
             id: id.into(),
             name: name.into(),
-            account: account.fingerprint(),
-            anonymous: *account == Account::Anonymous,
             secret: crypto::encode(secret),
             ..known.unwrap_or_default()
         });
@@ -144,9 +128,9 @@ impl Store {
     }
 
     /// Dimentica un dispositivo; con `secret` solo se è ancora quello.
-    pub fn forget(&mut self, id: &str, account: &Account, secret: Option<&Key>) {
+    pub fn forget(&mut self, id: &str, secret: Option<&Key>) {
         self.saved.pairs.retain(|p| {
-            !p.belongs(id, account) || secret.is_some_and(|s| p.key().as_ref() != Some(s))
+            p.id != id || secret.is_some_and(|s| p.key().as_ref() != Some(s))
         });
         self.write().ok();
     }
@@ -155,12 +139,11 @@ impl Store {
     pub fn describe(
         &mut self,
         id: &str,
-        account: &Account,
         name: &str,
         model: &str,
         kind: DeviceKind,
     ) {
-        let Some(pair) = self.saved.pairs.iter_mut().find(|p| p.belongs(id, account)) else {
+        let Some(pair) = self.saved.pairs.iter_mut().find(|p| p.id == id) else {
             return;
         };
         let kind = kind.or(pair.kind()).name();
@@ -170,8 +153,8 @@ impl Store {
         }
     }
 
-    pub fn used(&mut self, id: &str, account: &Account) {
-        if let Some(pair) = self.saved.pairs.iter_mut().find(|p| p.belongs(id, account)) {
+    pub fn used(&mut self, id: &str) {
+        if let Some(pair) = self.saved.pairs.iter_mut().find(|p| p.id == id) {
             pair.uses += 1;
             self.write().ok();
         }
@@ -183,15 +166,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ricorda_i_dispositivi_di_ogni_account() {
+    fn ricorda_i_dispositivi() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("dentro/connect.json");
         let mut s = Store::open(path.clone());
-        let (nobody, anna) = (Account::Anonymous, Account::Known("anna".into()));
-        s.pair("uno", "Telefono", &nobody, &[1; 32]).unwrap();
-        s.pair("uno", "Telefono", &anna, &[2; 32]).unwrap();
-        s.pair("due", "Tablet", &anna, &[3; 32]).unwrap();
-        s.used("due", &anna);
+        s.pair("uno", "Telefono", &[1; 32]).unwrap();
+        s.pair("uno", "Telefono", &[2; 32]).unwrap();
+        s.pair("due", "Tablet", &[3; 32]).unwrap();
+        s.used("due");
         let id = s.saved.id.clone();
         #[cfg(unix)]
         {
@@ -204,21 +186,28 @@ mod tests {
 
         let mut s = Store::open(path);
         assert_eq!(s.saved.id, id);
-        assert_eq!(s.secret("uno", &nobody), Some([1; 32]));
-        assert_eq!(s.secret("uno", &anna), Some([2; 32]));
-        assert_eq!(s.secret("uno", &Account::Unresolved), None);
-        let names = |s: &Store| {
-            s.paired(&anna)
-                .iter()
-                .map(|p| p.name.clone())
-                .collect::<Vec<_>>()
-        };
+        assert_eq!(s.secret("uno"), Some([2; 32]));
+        let names = |s: &Store| s.paired().iter().map(|p| p.name.clone()).collect::<Vec<_>>();
         assert_eq!(names(&s), ["Tablet", "Telefono"]);
-        s.describe("uno", &anna, "Pixel", "P9", DeviceKind::Phone);
-        s.forget("uno", &anna, Some(&[9; 32]));
+        s.describe("uno", "Pixel", "P9", DeviceKind::Phone);
+        s.forget("uno", Some(&[9; 32]));
         assert_eq!(names(&s), ["Tablet", "Pixel"]);
-        s.forget("uno", &anna, None);
+        s.forget("uno", None);
         assert_eq!(names(&s), ["Tablet"]);
-        assert!(s.secret("uno", &nobody).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn i_file_vecchi_tengono_un_abbinamento_per_dispositivo() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("connect.json");
+        let pair = |n: u8, account: &str| {
+            let secret = crypto::encode(&[n; 32]);
+            format!(r#"{{"id":"uno","name":"Tel","kind":"phone","account":"{account}","anonymous":false,"secret":"{secret}","uses":1}}"#)
+        };
+        let text = format!(r#"{{"enabled":true,"id":"io","pairs":[{},{}]}}"#, pair(1, "a"), pair(2, "b"));
+        std::fs::write(&path, text).unwrap();
+        let s = Store::open(path);
+        assert_eq!((s.paired().len(), s.secret("uno")), (1, Some([2; 32])));
     }
 }

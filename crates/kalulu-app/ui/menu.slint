@@ -411,9 +411,14 @@ export component Toast inherits Rectangle {
     changed turn => { away.running = false; away.running = true; }
     away := Timer { interval: 5s; running: false; triggered => { self.running = false; Nav.toast = ""; } }
     // Largo quanto serve sul computer, quasi tutto lo schermo sul telefono; se il testo è lungo va a capo.
-    property <length> key: Nav.toast-action == "" ? 0px : button.preferred-width + 20px;
+    property <length> key: Nav.toast-action == "" ? 0px : action.preferred-width + 52px;
+    // Quanto posto prende: chi sta in basso a destra si alza.
+    property <length> room: root.open ? plate.height + 10px : 0px;
+    changed room => { Nav.lifted = root.room; }
     measure := Text { visible: false; text: words.text; font-size: 14px; font-weight: 600; }
-    Rectangle {
+    // Misurata a parte: una scritta che si può accorciare direbbe che le bastano i puntini.
+    action := Text { visible: false; text: Nav.toast-action; font-size: 14px; font-weight: 700; }
+    plate := Rectangle {
         x: (root.width - self.width) / 2;
         y: root.height - self.height + (1 - root.shown) * 40px;
         width: Look.compact ? root.width - 24px : min(root.width - 24px, measure.preferred-width + 50px + root.key);
@@ -435,11 +440,10 @@ export component Toast inherits Rectangle {
         button := Rectangle {
             visible: Nav.toast-action != "";
             x: parent.width - self.width - 8px;
-            width: self.preferred-width; height: 36px;
-            preferred-width: name.preferred-width + 32px;
+            width: action.preferred-width + 32px; height: 36px;
             border-radius: 18px;
             background: Theme.primary-container;
-            name := Label { width: 100%; horizontal-alignment: center; text: Nav.toast-action; font-weight: 700; color: Theme.on-primary-container; }
+            Label { width: 100%; horizontal-alignment: center; text: Nav.toast-action; font-weight: 700; color: Theme.on-primary-container; }
             TouchArea { clicked => { Nav.undo(); Nav.toast = ""; } }
         }
     }

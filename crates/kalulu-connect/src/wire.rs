@@ -67,6 +67,9 @@ pub struct Identity {
     pub has_pair: bool,
     #[serde(default)]
     pub supports_code_pairing: bool,
+    /// Accetta anche chi usa un altro account: a garantire è il codice confrontato sui due schermi.
+    #[serde(default)]
+    pub any_account: bool,
 }
 
 /// Richiesta, conferma, salvataggio e ritorno hanno tutti la stessa forma.

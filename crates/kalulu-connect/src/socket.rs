@@ -15,6 +15,8 @@ use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error, Message, WebSocket};
 
 const CONNECT: Duration = Duration::from_secs(10);
+/// Nella rete di casa chi c'è risponde subito; gli altri indirizzi aspettano.
+const REACH: Duration = Duration::from_secs(4);
 const WRITE: Duration = Duration::from_secs(5);
 /// Quanto si aspetta che l'altro legga l'ultimo messaggio.
 const GOODBYE: Duration = Duration::from_millis(500);
@@ -57,7 +59,7 @@ pub fn dial(id: u64, host: &str, port: u16, core: Sender<Msg>) {
     let host = host.to_owned();
     start(id, core, move || {
         let ip = net::host(&host, true).ok_or(io::ErrorKind::InvalidInput)?;
-        let stream = TcpStream::connect_timeout(&address(ip, &host, port), CONNECT)?;
+        let stream = TcpStream::connect_timeout(&address(ip, &host, port), REACH)?;
         prepare(&stream)?;
         let host = match ip {
             IpAddr::V4(ip) => ip.to_string(),

@@ -293,6 +293,8 @@ export global Nav {
     // Avviso in basso, con un tasto se si può tornare indietro.
     in-out property <string> toast;
     in property <string> toast-action;
+    // Quanto è alto l'avviso in basso, finché si vede.
+    in-out property <length> lifted;
     in property <int> toasts;
     callback undo();
     in-out property <bool> lyrics;

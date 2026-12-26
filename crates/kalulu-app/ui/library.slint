@@ -270,7 +270,9 @@ export component LibraryPage inherits Rectangle {
     }
     // Una playlist nuova, vuota.
     if !root.songs && Library.filter != 1 && Library.filter != 2 && Library.filter != 3: Rectangle {
-        x: root.width - self.width - 16px; y: root.height - self.height - 16px - Look.under;
+        x: root.width - self.width - 16px; y: root.height - self.height - 16px - Look.under - Nav.lifted;
+        // L'avviso non gli passa sopra.
+        animate y { duration: 260ms; easing: ease-out-back; }
         width: Look.square ? 52px : words.preferred-width; height: Look.square ? 52px : 56px;
         border-radius: fab.pressed ? 28px : 16px;
         animate border-radius { duration: Theme.quick; easing: ease-out-back; }

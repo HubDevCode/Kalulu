@@ -123,6 +123,8 @@ struct Conn {
     handle: Option<Handle>,
     outbox: VecDeque<SyncMessage>,
     sending: bool,
+    /// Gli indirizzi dello stesso dispositivo che non hanno risposto.
+    tried: Vec<(String, u16)>,
 }
 
 impl Conn {
@@ -257,7 +259,7 @@ impl Core {
     }
 
     fn is_paired(&self, id: &str) -> bool {
-        self.store.secret(id, &self.account).is_some()
+        self.store.secret(id).is_some()
     }
 
     // ---- Accendere e spegnere ----
@@ -341,14 +343,19 @@ impl Core {
         if account == self.account {
             return;
         }
-        self.remote.stop();
-        self.deliver();
-        for id in self.conns.keys().copied().collect::<Vec<_>>() {
+        // Solo Meld e le versioni vecchie si collegano fra account uguali: gli altri restano.
+        let strict = |c: &Conn| !c.link.as_ref().is_some_and(Link::any_account);
+        let ending: Vec<u64> = self.conns.iter().filter(|(_, c)| strict(c)).map(|(id, _)| *id).collect();
+        if ending.iter().any(|id| self.conns[id].is_connected()) {
+            self.remote.stop();
+            self.deliver();
+        }
+        for id in ending {
             self.close(id, true, false);
         }
         self.account = account;
         self.retry.clear();
-        for peer in self.peers.values_mut() {
+        for peer in self.peers.values_mut().filter(|p| !p.state.is_live()) {
             peer.state = PeerState::Found;
         }
         self.update_default();
@@ -410,7 +417,7 @@ impl Core {
         if !paired && !self.peers.contains_key(&id) && strangers.count() >= MAX_FOUND {
             return;
         }
-        let known = self.store.paired(&self.account);
+        let known = self.store.paired();
         let known = known.into_iter().find(|p| p.id == id).cloned();
         self.endpoints.found(device.clone());
         let best = self.endpoints.first(&id).cloned().unwrap_or(device.clone());
@@ -529,6 +536,7 @@ impl Core {
             handle: None,
             outbox: VecDeque::new(),
             sending: false,
+            tried: Vec::new(),
         };
         self.last_id += 1;
         socket::dial(self.last_id, &conn.host, conn.port, self.jobs.clone());
@@ -553,6 +561,7 @@ impl Core {
             handle: None,
             outbox: VecDeque::new(),
             sending: false,
+            tried: Vec::new(),
         };
         self.conns.insert(self.last_id, conn);
         socket::accept(self.last_id, stream, self.jobs.clone());
@@ -563,6 +572,15 @@ impl Core {
             return;
         };
         let Ok(handle) = result else {
+            // Un dispositivo ha più indirizzi e non tutti si raggiungono: si prova il prossimo.
+            conn.tried.push((conn.host.clone(), conn.port));
+            if !conn.direct {
+                self.endpoints.failed(&conn.key, &conn.host, conn.port);
+                if let Some(next) = self.endpoints.first(&conn.key).filter(|n| !conn.tried.contains(&(n.host.clone(), n.port))) {
+                    (conn.host, conn.port, conn.service) = (next.host.clone(), next.port, next.service.clone());
+                    return socket::dial(id, &conn.host, conn.port, self.jobs.clone());
+                }
+            }
             return self.close(id, false, false);
         };
         let expected = (!conn.incoming && !conn.direct).then(|| conn.key.clone());
@@ -582,12 +600,12 @@ impl Core {
     }
 
     fn text(&mut self, id: u64, text: &str) {
-        let (store, account) = (&self.store, &self.account);
+        let store = &self.store;
         let Some(conn) = self.conns.get_mut(&id) else {
             return;
         };
         let Some(link) = &mut conn.link else { return };
-        let steps = link.receive(text, |peer| store.secret(peer, account));
+        let steps = link.receive(text, |peer| store.secret(peer));
         conn.flush();
         match steps {
             Ok(steps) => self.follow(id, steps),
@@ -615,7 +633,7 @@ impl Core {
                 }
                 Step::Save(secret) => {
                     let name = self.name_of(&peer);
-                    let saved = self.store.pair(&peer, &name, &self.account, &secret);
+                    let saved = self.store.pair(&peer, &name, &secret);
                     let Some(link) = self.conns.get_mut(&id).and_then(|c| c.link.as_mut()) else {
                         return;
                     };
@@ -691,7 +709,7 @@ impl Core {
         if entry.host.is_empty() {
             (entry.host, entry.port) = (conn.host.clone(), conn.port);
         }
-        let saved = self.store.secret(peer, &self.account);
+        let saved = self.store.secret(peer);
         entry.paired = saved.is_some();
         if let Some(link) = &mut conn.link {
             link.identify(saved);
@@ -766,7 +784,7 @@ impl Core {
         let model = net::clean_name(&info.model);
         let kind = DeviceKind::from_name(&info.device_type);
         self.store
-            .describe(peer, &self.account, &name, &model, kind);
+            .describe(peer, &name, &model, kind);
         if let Some(entry) = self.peers.get_mut(peer) {
             (entry.name, entry.model) = (name, model);
             entry.kind = kind.or(entry.kind);
@@ -800,7 +818,7 @@ impl Core {
     }
 
     pub fn forget(&mut self, device: &str) {
-        self.store.forget(device, &self.account, None);
+        self.store.forget(device, None);
         let ids: Vec<u64> = self
             .conns
             .iter()
@@ -839,7 +857,7 @@ impl Core {
         }
         let peer = conn.peer().unwrap_or(&conn.key).to_owned();
         if let Some(secret) = conn.link.as_ref().and_then(Link::unconfirmed) {
-            self.store.forget(&peer, &self.account, Some(&secret));
+            self.store.forget(&peer, Some(&secret));
         }
         if peer.is_empty() || self.conns.values().any(|c| c.key == peer) {
             return;
@@ -872,6 +890,9 @@ impl Core {
         if !keep {
             entry.state = if intentional {
                 PeerState::Found
+            } else if !connected && conn.may_pair && !conn.incoming {
+                // L'ha chiesto qualcuno con un tocco: deve vedere che non è andata.
+                PeerState::Failed
             } else {
                 PeerState::Disconnected
             };
@@ -967,7 +988,7 @@ impl Core {
         let state = |id: &str| self.peers.get(id).map(|p| p.state);
         let missing: HashSet<String> = self
             .store
-            .paired(&self.account)
+            .paired()
             .iter()
             .filter(|p| state(&p.id) != Some(PeerState::Connected))
             .map(|p| p.id.clone())
@@ -991,7 +1012,7 @@ impl Core {
             .filter(|p| {
                 let idle = matches!(
                     p.state,
-                    PeerState::Found | PeerState::Disconnected | PeerState::Failed
+                    PeerState::Found | PeerState::Disconnected | PeerState::Failed | PeerState::UnknownAccount
                 );
                 let turn = self.store.saved.id < p.id || self.now - p.since >= YIELD;
                 idle && p.paired && p.port != 0 && turn && self.retry.is_due(&p.id, self.now)
@@ -1013,7 +1034,7 @@ impl Core {
             .filter(|d| *d != self.store.saved.id)
             .collect();
         for device in members.difference(&self.members) {
-            self.store.used(device, &self.account);
+            self.store.used(device);
         }
         self.members = members;
     }
@@ -1051,7 +1072,7 @@ impl Core {
             requests: self.requests.clone(),
             paired: self
                 .store
-                .paired(&self.account)
+                .paired()
                 .into_iter()
                 .map(|p| PairedDevice {
                     id: p.id.clone(),

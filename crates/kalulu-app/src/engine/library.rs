@@ -536,7 +536,7 @@ impl Engine {
         self.saved.borrow_mut().library.hidden.insert(key.clone());
         self.save_settings();
         self.show_cells();
-        self.toast_with(tr("Hidden from your library"), tr("Cancel"), move |e| {
+        self.toast_with(tr("Hidden from your library"), tr("Undo"), move |e| {
             e.saved.borrow_mut().library.hidden.remove(&key);
             e.save_settings();
             e.show_cells();

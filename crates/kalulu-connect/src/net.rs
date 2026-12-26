@@ -89,10 +89,17 @@ pub fn addresses() -> Vec<IpAddr> {
     list
 }
 
-/// Le reti finte di macchine virtuali e VPN non portano a nessun telefono.
+/// Vero se l'indirizzo è nella stessa rete di uno di questo dispositivo: gli altri difficilmente si raggiungono.
+pub fn is_near(host: &str, own: &[IpAddr]) -> bool {
+    let Ok(IpAddr::V4(ip)) = host.parse() else { return false };
+    own.iter().any(|o| matches!(o, IpAddr::V4(o) if o.octets()[..3] == ip.octets()[..3]))
+}
+
+/// Le reti finte di macchine virtuali e VPN e quella della SIM non portano a nessun telefono.
 pub fn is_lan_interface(name: &str) -> bool {
-    const VIRTUAL: [&str; 9] = [
+    const VIRTUAL: [&str; 15] = [
         "br-", "docker", "veth", "tun", "tap", "ppp", "vpn", "wg", "virbr",
+        "ccmni", "rmnet", "v4-", "clat", "pdp", "wwan",
     ];
     let name = name.to_lowercase();
     !VIRTUAL.iter().any(|v| name.starts_with(v))
@@ -319,6 +326,9 @@ mod tests {
         assert!(is_allowed_client("::ffff:192.168.1.2".parse().unwrap()));
         assert!(!is_allowed_client("::ffff:8.8.8.8".parse().unwrap()));
         assert!(!is_lan_interface("docker0") && is_lan_interface("wlan0"));
+        assert!(!is_lan_interface("ccmni0") && !is_lan_interface("rmnet_data2"));
+        let own = ["192.168.1.11".parse().unwrap()];
+        assert!(is_near("192.168.1.3", &own) && !is_near("10.126.29.105", &own) && !is_near("fe80::1%2", &own));
     }
 
     #[test]

@@ -154,7 +154,8 @@ fn read(service: &ResolvedService) -> Vec<Found> {
         .map(address)
         .filter(|h| net::host(h, false).is_some())
         .collect();
-    hosts.sort_by_key(|h| h.contains(':'));
+    let own = net::addresses();
+    hosts.sort_by_key(|h| (h.contains(':'), !net::is_near(h, &own)));
     if !net::is_device_id(id) || service.get_port() == 0 {
         return Vec::new();
     }

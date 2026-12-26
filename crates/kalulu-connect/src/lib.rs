@@ -82,7 +82,7 @@ impl Connect {
         self.act(move |c| c.set_name(&name));
     }
 
-    /// Ci si abbina solo con lo stesso account: cambiandolo i collegamenti si chiudono.
+    /// Fra due Kalulu l'account non conta; con Meld deve essere lo stesso e cambiandolo ci si scollega.
     pub fn set_account(&self, account: Account) {
         self.act(move |c| c.set_account(account));
     }

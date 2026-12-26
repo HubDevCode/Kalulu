@@ -1049,7 +1049,7 @@ msgid "Hidden from your library"
 msgstr "Nascosto dalla libreria"
 
 #: crates/kalulu-app/src/engine/library.rs
-msgid "Cancel"
+msgid "Undo"
 msgstr "Annulla"
 
 #: crates/kalulu-app/src/engine/library.rs
@@ -7135,6 +7135,10 @@ msgstr "Indirizzo del server (facoltativo)"
 #: crates/kalulu-app/ui/accounts.slint
 msgid "Create an account"
 msgstr "Crea un account"
+
+#: crates/kalulu-app/ui/accounts.slint
+msgid "Cancel"
+msgstr "Annulla"
 
 #: crates/kalulu-app/ui/accounts.slint
 msgid "Connect"

@@ -24,7 +24,7 @@ pub(super) fn connect(app: &App) {
                 return;
             }
             let removed = e.player.remove(vec![at.max(0) as usize]);
-            e.toast_with(tr("Removed from the queue"), tr("Cancel"), move |e| {
+            e.toast_with(tr("Removed from the queue"), tr("Undo"), move |e| {
                 if let Ok(removal) = removed.recv_timeout(Duration::from_secs(1)) {
                     e.player.restore(removal);
                 }
@@ -284,7 +284,7 @@ impl Engine {
                 let Some(song) = song else { return };
                 log("dislike", self.votes.set_disliked(&song, true));
                 self.blocks_changed();
-                self.toast_with(tr("I won't recommend it again"), tr("Cancel"), move |e| {
+                self.toast_with(tr("I won't recommend it again"), tr("Undo"), move |e| {
                     log("dislike", e.votes.set_disliked(&song, false));
                     e.blocks_changed();
                 });
@@ -299,7 +299,7 @@ impl Engine {
                 let Some((id, name)) = artist else { return };
                 log("artist", filter::block_artist(&self.data, &Hidden { id: id.clone(), name: name.clone(), ..Default::default() }));
                 self.blocks_changed();
-                self.toast_with(&trf!("I won't recommend {name} again", name = name), tr("Cancel"), move |e| {
+                self.toast_with(&trf!("I won't recommend {name} again", name = name), tr("Undo"), move |e| {
                     log("artist", filter::unblock_artist(&e.data, &id));
                     e.blocks_changed();
                 });
@@ -424,7 +424,7 @@ impl Engine {
 
     /// Un avviso con cui tornare indietro.
     fn toast_undo(&self, text: &str, undo: Change) {
-        self.toast_with(text, tr("Cancel"), move |e| {
+        self.toast_with(text, tr("Undo"), move |e| {
             e.edit_playlists(move |p| p.undo(&undo), |e, ()| e.reopen());
         });
     }
@@ -474,7 +474,7 @@ impl Engine {
             move |p| p.delete(&id),
             |e, ()| match kept {
                 // Da YouTube non si torna indietro.
-                Some(kept) if kept.remote_id.is_none() => e.toast_with(tr("Playlist deleted"), tr("Cancel"), move |e| {
+                Some(kept) if kept.remote_id.is_none() => e.toast_with(tr("Playlist deleted"), tr("Undo"), move |e| {
                     log("playlist", e.data.put_playlist(&kept, Some(&songs)));
                     e.playlists_changed();
                 }),

@@ -1,5 +1,6 @@
 //! Due dispositivi veri che si parlano, solo dentro a questo computer.
 
+use crate::discovery::Found;
 use crate::*;
 use std::time::Instant;
 
@@ -165,28 +166,60 @@ fn dire_di_no_non_salva_niente() {
 }
 
 #[test]
-fn account_diversi_non_si_abbinano() {
+fn account_diversi_si_abbinano_col_codice() {
     let known = |id: &str| Account::Known(id.into());
-    let pairs = [
+    for (left, right) in [
         (known("anna"), known("luca")),
         (known("anna"), Account::Anonymous),
-        (known("anna"), Account::Unresolved),
-    ];
-    for (left, right) in pairs {
+        (Account::Unresolved, Account::Anonymous),
+    ] {
         let (a, b) = (device(left), device(right));
-        a.dial(&b);
-        a.wait("rifiutato", |s| s.direct_failed);
-        assert!(a.connect.state().requests.is_empty() && b.connect.state().requests.is_empty());
+        pair(&a, &b);
+        // Entrare con un account non deve staccare né far dimenticare niente.
+        b.connect.set_account(known("sara"));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(a.is_linked() && b.is_linked() && b.connect.state().paired.len() == 1);
     }
-    let (a, b) = (device(known("anna")), device(known("anna")));
-    pair(&a, &b);
-    // Cambiando account ci si scollega e gli abbinamenti dell'altro non si vedono.
-    b.connect.set_account(known("luca"));
-    until("scollegati", || {
-        !a.is_linked() && b.connect.state().paired.is_empty()
-    });
-    b.connect.set_account(known("anna"));
-    b.wait("ritrovato", |s| s.paired.len() == 1);
+}
+
+/// Un indirizzo morto davanti a quello buono, come quello della SIM.
+#[test]
+fn se_un_indirizzo_non_risponde_prova_gli_altri() {
+    let (a, b) = (device(Account::Anonymous), device(Account::Anonymous));
+    let found = |host: &str, port| Found { service: "s".into(), device_id: b.id(), name: "B".into(), host: host.into(), port, ..Default::default() };
+    let list = [found("127.0.0.1", 1), found("127.0.0.1", b.connect.state().port)];
+    a.connect.act(move |core| list.into_iter().for_each(|f| core.found(f)));
+    a.wait("trovato", |s| s.peers.len() == 1);
+    a.connect.pair(&b.id());
+    a.wait("codice", |s| !s.requests.is_empty());
+    // Se non risponde nessuno, si vede.
+    let c = device(Account::Anonymous);
+    let dead = Found { device_id: "morto".into(), host: "127.0.0.1".into(), port: 1, service: "m".into(), ..Default::default() };
+    c.connect.act(move |core| core.found(dead));
+    c.connect.pair("morto");
+    c.wait("non risponde", |s| s.peers.iter().any(|p| p.state == PeerState::Failed));
+}
+
+/// Prova a mano col telefono vero: `KALULU_TELEFONO=192.168.1.3:41879 cargo test -p kalulu-connect col_telefono -- --ignored --nocapture`
+#[test]
+#[ignore = "serve un telefono acceso"]
+fn col_telefono() {
+    let a = device(Account::Known("prova".into()));
+    assert!(a.connect.connect_to(&std::env::var("KALULU_TELEFONO").unwrap()));
+    let start = Instant::now();
+    let mut last = String::new();
+    while start.elapsed() < Duration::from_secs(50) {
+        let s = a.connect.state();
+        let now = format!("{:?} codici {:?} fallito {}", s.peers.iter().map(|p| (&p.name, p.state)).collect::<Vec<_>>(), s.requests.iter().map(|r| (&r.code, r.needs_answer)).collect::<Vec<_>>(), s.direct_failed);
+        if now != last {
+            println!("{:.1}s {now}", start.elapsed().as_secs_f32());
+            last = now;
+        }
+        if let Some(r) = s.requests.iter().find(|r| r.needs_answer) {
+            a.connect.answer(r.id, true);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 #[test]

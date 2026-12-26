@@ -130,6 +130,7 @@ fn il_coniglio_nella_ricerca() {
         nav.invoke_go(Page::Home);
         film.wait(400);
         importa(&app, &film, name);
+        avviso(&app, &film, name);
         nav.invoke_go(Page::Search);
         film.wait(600);
         film.strip(&format!("{name}-1-fermo"), &[20]);
@@ -307,6 +308,30 @@ fn tasti(app: &App, film: &Film, song: &Song) {
     film.window.set_size(size);
     nav.set_expanded(true);
     film.wait(1200);
+}
+
+/// L'avviso in basso: il tasto si legge intero e il pulsante della libreria si alza.
+fn avviso(app: &App, film: &Film, name: &str) {
+    let nav = app.global::<Nav>();
+    let (toast, action) = (nav.get_toast(), nav.get_toast_action());
+    nav.invoke_go(Page::Library);
+    let mut shots = Vec::new();
+    for (text, key) in [("", ""), ("Playlist deleted", "Undo"), ("Non consiglierò più un artista dal nome lunghissimo che va a capo", "Annulla"), ("Copiato", "")] {
+        nav.set_toast_action(key.into());
+        nav.set_toast(text.into());
+        nav.set_toasts(nav.get_toasts() + 1);
+        for _ in 0..20 {
+            film.wait(40);
+            film.draw();
+        }
+        let up = nav.get_lifted();
+        assert!(if text.is_empty() { up == 0.0 } else { up >= 62.0 }, "«{text}» alza di {up}");
+        shots.push(film.draw());
+    }
+    film.save(&format!("avviso-{name}"), &shots);
+    nav.set_toast(toast);
+    nav.set_toast_action(action);
+    film.wait(600);
 }
 
 /// L'importazione, un passo dopo l'altro.

@@ -204,6 +204,11 @@ impl Link {
         link
     }
 
+    /// Vero se cambiando account il collegamento resta buono.
+    pub fn any_account(&self) -> bool {
+        self.remote.as_ref().is_some_and(|r| r.any_account)
+    }
+
     fn role(&self) -> Role {
         self.material.role
     }
@@ -419,6 +424,7 @@ impl Link {
             resolved: self.account != Account::Unresolved,
             has_pair: saved.is_some(),
             supports_code_pairing: true,
+            any_account: true,
         };
         let local = self.local.clone();
         self.send(kind::IDENTITY, &local);
@@ -496,7 +502,10 @@ impl Link {
 
     fn on_identity(&mut self, peer: Identity) -> Steps {
         check(self.remote.is_none(), tr("repeated identity"))?;
-        let refusal = if !self.local.resolved || !peer.resolved {
+        // Fra due Kalulu l'account non conta; Meld e le versioni vecchie vogliono lo stesso.
+        let refusal = if peer.any_account && peer.supports_code_pairing {
+            None
+        } else if !self.local.resolved || !peer.resolved {
             Some(Refusal::UnknownAccount)
         } else {
             // Le versioni di Meld senza codice provavano l'account con i cookie: qui non si accettano.
