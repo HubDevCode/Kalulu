@@ -165,7 +165,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 
 **Looks**
 - Material You from the cover's colours, or a colour of your own; light, dark and pure black
-- Three mini players, a choice of icons, and a first-run setup that previews your choices
+- Three mini players, a choice of icons, and a first-run setup that previews your choices, then a short video tour
 
 <img src="docs/immagini/impostazioni.webp" alt="Appearance settings">
 
@@ -280,7 +280,7 @@ On its own, the APK is signed with a throwaway test key. The real one is passed 
 GitHub does it all, with `.github/workflows/pacchetti.yml`:
 
 1. update `version` in `Cargo.toml` and write what's new in `docs/versioni/<version>.md`: it's what the app shows after the update;
-2. push a tag with the same number, such as `v3.1.0`;
+2. push a tag with the same number, such as `v3.2.0`;
 3. GitHub builds and signs the packages and prepares a **draft** release;
 4. try the files and publish it: the website turns its download buttons on by itself.
 
