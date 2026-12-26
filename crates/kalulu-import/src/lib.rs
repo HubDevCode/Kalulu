@@ -10,7 +10,8 @@ mod text;
 pub mod web;
 
 pub use export::{Format, export};
-pub use importer::{Destination, Finder, Importer, Outcome, Progress, Status};
+pub use importer::{Check, Destination, Finder, Importer, Job, Origin, Outcome, Progress, Report, Status, Step};
+pub use matching::Doubt;
 pub use text::{Columns, Csv, decode, parse, prepare_file, video_id};
 pub use web::{Provider, load as load_link, provider_of};
 
@@ -20,7 +21,8 @@ use std::path::PathBuf;
 pub const MAX_TRACKS: usize = 100_000;
 
 /// Un brano come lo dice la fonte.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Track {
     pub title: String,
     /// Più artisti separati da ", ".
@@ -57,6 +59,8 @@ pub struct Source {
     pub provider: Option<Provider>,
     /// Una tabella di cui chi ascolta deve confermare le colonne: poi `csv.tracks(…)`.
     pub csv: Option<Csv>,
+    /// Dove rileggerla per aggiungere i brani nuovi: un link, o il codice di Spotify.
+    pub origin: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -69,6 +73,8 @@ pub enum Error {
     NothingRecognized,
     #[error("{}", tr("none of these songs were found on YouTube Music"))]
     NothingFound,
+    #[error("{}", tr("this album isn't on YouTube Music"))]
+    NoAlbum,
     #[error("{}", tr("YouTube Music search isn't working: try again later"))]
     SearchFailed,
     #[error("{}", tr("the service didn't return the whole playlist"))]

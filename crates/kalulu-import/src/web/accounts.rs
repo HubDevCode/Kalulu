@@ -296,6 +296,7 @@ impl Login {
             cover: playlist.cover.clone(),
             provider: Some(self.provider()),
             csv: None,
+            origin: None,
         })
     }
 }

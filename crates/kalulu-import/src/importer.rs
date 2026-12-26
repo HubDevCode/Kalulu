@@ -3,12 +3,14 @@
 use crate::web::{Http, Loading, Provider, Web, provider_of};
 use crate::{Error, MAX_TRACKS, Source, Track, decode, load_link, matching, parse, prepare_file};
 use kalulu_core::{Duplicates, PlaylistError, Playlists, Votes};
-use kalulu_data::{Data, Playlist};
+use kalulu_data::{Data, Playlist, SavedItem};
 use kalulu_files::LocalFiles;
 use kalulu_youtube::YouTube;
-use kalulu_youtube::pages::{Filter, Item, Song};
+use kalulu_youtube::pages::{Album, Filter, Item, Song};
+use matching::Doubt;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,6 +18,14 @@ use std::time::Duration;
 
 /// I brani già riconosciuti: importando di nuovo la stessa playlist non si cercano più.
 const FOUND: &str = "brani importati";
+/// Quelli scelti da chi ascolta, che valgono più di ogni ricerca.
+const CHOSEN: &str = "brani scelti";
+/// Da dove viene ogni playlist importata.
+const ORIGINS: &str = "origine playlist";
+/// L'ultimo resoconto, che si può riaprire.
+const REPORTS: &str = "resoconto importazione";
+/// Quanti brani si propongono al posto di uno dubbio.
+const CANDIDATES: usize = 12;
 const WORKERS: usize = 4;
 const TRIES: u32 = 3;
 
@@ -23,6 +33,9 @@ const TRIES: u32 = 3;
 pub trait Finder: Send + Sync {
     fn search(&self, query: &str) -> Result<Vec<Song>, String>;
     fn song(&self, id: &str) -> Result<Option<Song>, String>;
+    fn albums(&self, _query: &str) -> Result<Vec<Album>, String> {
+        Ok(Vec::new())
+    }
     /// Quelli che esistono, in qualunque ordine.
     fn songs(&self, ids: &[&str]) -> Result<Vec<Song>, String> {
         let found: Result<Vec<_>, _> = ids.iter().map(|id| self.song(id)).collect();
@@ -38,6 +51,9 @@ impl<T: Finder + ?Sized> Finder for Arc<T> {
     }
     fn song(&self, id: &str) -> Result<Option<Song>, String> {
         (**self).song(id)
+    }
+    fn albums(&self, query: &str) -> Result<Vec<Album>, String> {
+        (**self).albums(query)
     }
     fn songs(&self, ids: &[&str]) -> Result<Vec<Song>, String> {
         (**self).songs(ids)
@@ -62,6 +78,16 @@ impl Finder for YouTube {
         let songs = Finder::songs(self, &[id])?;
         Ok(songs.into_iter().find(|s| s.id == id))
     }
+    fn albums(&self, query: &str) -> Result<Vec<Album>, String> {
+        let found = self
+            .search_only(query, Filter::Albums)
+            .map_err(|e| e.to_string())?;
+        let albums = found.items.into_iter().filter_map(|i| match i {
+            Item::Album(a) => Some(a),
+            _ => None,
+        });
+        Ok(albums.collect())
+    }
     fn songs(&self, ids: &[&str]) -> Result<Vec<Song>, String> {
         YouTube::songs(self, ids).map_err(|e| e.to_string())
     }
@@ -83,6 +109,18 @@ pub enum Destination {
     Existing(String),
     /// I brani che piacciono.
     Liked,
+    /// Un album resta un album: si salva quello di YouTube Music.
+    Album,
+}
+
+/// Un brano importato che forse non è quello giusto.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Check {
+    pub track: Track,
+    pub song: Song,
+    pub doubt: Doubt,
+    /// Prima dell'importazione non era tra quelli che piacciono.
+    pub fresh: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -94,6 +132,86 @@ pub struct Outcome {
     pub added: usize,
     /// Quelli che su YouTube Music non ci sono.
     pub missing: Vec<Track>,
+    /// Quelli importati lo stesso, ma da controllare.
+    pub doubtful: Vec<Check>,
+}
+
+/// Da leggere al suo turno: di una playlist scelta da un elenco si sa solo come si chiama.
+pub struct Job {
+    pub title: String,
+    pub cover: Option<String>,
+    /// Quanti brani dovrebbe avere.
+    pub total: usize,
+    pub destination: Destination,
+    pub load: Box<dyn FnOnce() -> Result<Source, Error> + Send>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Step {
+    Waiting,
+    Running,
+    Done,
+    Failed(String),
+    Stopped,
+}
+
+/// A che punto è, o come è andata, ognuna delle playlist importate insieme.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Report {
+    pub title: String,
+    pub cover: Option<String>,
+    /// Il nome del servizio da cui viene.
+    pub provider: Option<String>,
+    pub playlist: Option<String>,
+    pub liked: bool,
+    pub album: bool,
+    /// Si stavano aggiungendo i brani nuovi a una playlist che c'era già.
+    pub update: bool,
+    pub step: Step,
+    pub done: usize,
+    pub total: usize,
+    pub added: usize,
+    pub missing: Vec<Track>,
+    pub doubtful: Vec<Check>,
+}
+
+impl Report {
+    fn of(job: &Job) -> Self {
+        Self {
+            title: job.title.clone(),
+            cover: job.cover.clone(),
+            provider: None,
+            playlist: None,
+            liked: job.destination == Destination::Liked,
+            album: job.destination == Destination::Album,
+            update: matches!(job.destination, Destination::Existing(_)),
+            step: Step::Waiting,
+            done: 0,
+            total: job.total,
+            added: 0,
+            missing: Vec::new(),
+            doubtful: Vec::new(),
+        }
+    }
+
+    /// Quanti brani sono arrivati, compresi quelli che c'erano già.
+    pub fn found(&self) -> usize {
+        if self.step == Step::Done { self.total.saturating_sub(self.missing.len()) } else { 0 }
+    }
+}
+
+/// Da dove viene una playlist, e quali suoi brani sono già arrivati: quelli tolti a mano non tornano.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Origin {
+    pub from: String,
+    pub provider: Option<String>,
+    pub seen: Vec<u64>,
+}
+
+struct Match {
+    song: Song,
+    doubt: Option<Doubt>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -144,6 +262,7 @@ struct Inner {
     /// I brani delle playlist di YouTube lette da poco.
     known: Mutex<HashMap<String, Song>>,
     status: Mutex<Option<Status>>,
+    reports: Mutex<Vec<Report>>,
     stop: AtomicBool,
     changed: Box<dyn Fn() + Send + Sync>,
 }
@@ -162,7 +281,7 @@ fn youtube_list(input: &str) -> Option<String> {
     valid.then(|| id.strip_prefix("VL").unwrap_or(id).into())
 }
 
-fn key(track: &Track, provider: Provider) -> String {
+fn key(track: &Track, provider: &str) -> String {
     let lower = |t: &str| t.trim().to_lowercase();
     let reference = track.reference.as_deref().unwrap_or_default();
     let parts = [
@@ -171,7 +290,13 @@ fn key(track: &Track, provider: Provider) -> String {
         &lower(&track.album),
         reference,
     ];
-    format!("{}\n{}", provider.name(), parts.join("\n"))
+    format!("{provider}\n{}", parts.join("\n"))
+}
+
+/// Un numero che resta lo stesso da una versione all'altra dell'app (FNV-1a).
+fn mark(track: &Track) -> u64 {
+    let text = key(track, "") + track.video_id.as_deref().unwrap_or_default();
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 impl Importer {
@@ -204,6 +329,13 @@ impl Importer {
         votes: Votes,
         changed: Box<dyn Fn() + Send + Sync>,
     ) -> Self {
+        let mut reports: Vec<Report> = data.get(REPORTS, "").ok().flatten().unwrap_or_default();
+        for report in &mut reports {
+            // L'app si è chiusa mentre importava.
+            if matches!(report.step, Step::Waiting | Step::Running) {
+                report.step = Step::Stopped;
+            }
+        }
         Self(Arc::new(Inner {
             web,
             finder,
@@ -213,6 +345,7 @@ impl Importer {
             votes,
             known: Mutex::default(),
             status: Mutex::default(),
+            reports: Mutex::new(reports),
             stop: AtomicBool::new(false),
             changed,
         }))
@@ -232,7 +365,8 @@ impl Importer {
 
     /// Trova i brani su YouTube Music senza salvarli. Aspetta la rete.
     pub fn resolve(&self, tracks: &[Track]) -> Result<Vec<Option<Song>>, Error> {
-        self.find_all(tracks, None)
+        let found = self.find_all(tracks, None)?;
+        Ok(found.into_iter().map(|m| m.filter(|m| m.doubt.is_none()).map(|m| m.song)).collect())
     }
 
     /// Un link, il codice di una playlist o un elenco incollato. Aspetta la rete.
@@ -259,6 +393,7 @@ impl Importer {
                     cover,
                     tracks: tracks.collect(),
                     provider: Some(Provider::YouTube),
+                    origin: Some(input.into()),
                     csv: None,
                 };
                 self.0
@@ -268,7 +403,8 @@ impl Importer {
                     .extend(songs.into_iter().map(|s| (s.id.clone(), s)));
                 Ok(source)
             }
-            Some(_) => load_link(&*self.0.web, input, country, loading),
+            Some(_) => load_link(&*self.0.web, input, country, loading)
+                .map(|source| Source { origin: Some(input.into()), ..source }),
             None => {
                 let tracks = parse(input, &|_| None)?;
                 if tracks.is_empty() {
@@ -314,20 +450,43 @@ impl Importer {
         self.0.stop.store(true, Ordering::Relaxed);
     }
 
-    /// Importa in un altro thread. Falso se un'altra importazione è in corso.
-    pub fn start(&self, source: Source, name: &str, destination: Destination) -> bool {
-        self.start_all(
-            vec![Source {
-                title: name.into(),
-                ..source
-            }],
-            destination,
-        )
+    /// Le importazioni chieste insieme, anche quando sono finite.
+    pub fn reports(&self) -> Vec<Report> {
+        self.0.reports.lock().unwrap().clone()
     }
 
-    /// Più playlist una dopo l'altra, ognuna col suo nome.
-    pub fn start_all(&self, sources: Vec<Source>, destination: Destination) -> bool {
-        let Some(first) = sources.first() else {
+    /// Dimentica l'ultimo resoconto.
+    pub fn forget(&self) {
+        if !self.status().is_some_and(|s| s.is_running()) {
+            self.0.reports.lock().unwrap().clear();
+            self.keep();
+        }
+    }
+
+    fn keep(&self) {
+        let reports = self.reports();
+        self.0.data.put(REPORTS, "", &reports).ok();
+    }
+
+    /// Importa in un altro thread. Falso se un'altra importazione è in corso.
+    pub fn start(&self, source: Source, name: &str, destination: Destination) -> bool {
+        let source = Source {
+            title: name.into(),
+            ..source
+        };
+        self.start_all(vec![Job {
+            title: name.into(),
+            cover: source.cover.clone(),
+            total: source.tracks.len(),
+            destination,
+            load: Box::new(|| Ok(source)),
+        }])
+    }
+
+    /// Più playlist una dopo l'altra: una che non va non ferma le altre.
+    pub fn start_all(&self, jobs: Vec<Job>) -> bool {
+        let count = jobs.len();
+        let Some(first) = jobs.first() else {
             return false;
         };
         {
@@ -336,31 +495,155 @@ impl Importer {
                 return false;
             }
             self.0.stop.store(false, Ordering::Relaxed);
-            *status = Some(first_status(first, (1, sources.len())));
+            *status = Some(first_status(&first.title, first.total, (1, count)));
+            *self.0.reports.lock().unwrap() = jobs.iter().map(Report::of).collect();
         }
         (self.0.changed)();
         let this = self.clone();
         std::thread::spawn(move || {
-            let count = sources.len();
-            for (i, source) in sources.iter().enumerate() {
-                *this.0.status.lock().unwrap() = Some(first_status(source, (i + 1, count)));
-                let result = this.run(source, &destination);
+            let mut last = None;
+            for (i, job) in jobs.into_iter().enumerate() {
+                *this.0.status.lock().unwrap() = Some(first_status(&job.title, job.total, (i + 1, count)));
+                this.report(i, |r| r.step = Step::Running);
+                (this.0.changed)();
+                let title = job.title;
+                let result = (job.load)().and_then(|source| {
+                    if this.stopped() {
+                        return Err(Error::Cancelled);
+                    }
+                    // Il nome lo decide chi importa.
+                    let source = Source { title, ..source };
+                    if let Some(status) = this.0.status.lock().unwrap().as_mut() {
+                        status.provider = source.provider;
+                    }
+                    this.report(i, |r| r.provider = source.provider.map(|p| p.name().into()));
+                    this.run(&source, &job.destination)
+                });
                 let stopped = result == Err(Error::Cancelled);
-                // Con più playlist lo stato finale è quello dell'ultima.
-                this.step(match result {
+                this.report(i, |r| match &result {
+                    Ok(outcome) => {
+                        r.step = Step::Done;
+                        r.playlist = outcome.playlist.clone();
+                        (r.total, r.added) = (outcome.total, outcome.added);
+                        (r.missing, r.doubtful) = (outcome.missing.clone(), outcome.doubtful.clone());
+                    }
+                    Err(Error::Cancelled) => r.step = Step::Stopped,
+                    Err(why) => r.step = Step::Failed(why.to_string()),
+                });
+                if stopped {
+                    this.0.reports.lock().unwrap().iter_mut().filter(|r| r.step == Step::Waiting).for_each(|r| r.step = Step::Stopped);
+                }
+                this.keep();
+                last = Some(match result {
                     Ok(outcome) => Progress::Done(outcome),
                     Err(e) => Progress::Failed(e),
                 });
                 if stopped {
                     break;
                 }
+                (this.0.changed)();
+            }
+            // Finché ce n'è un'altra da fare non si dice che è finita.
+            if let Some(last) = last {
+                this.step(last);
             }
         });
         true
     }
 
+    fn report(&self, at: usize, change: impl FnOnce(&mut Report)) {
+        if let Some(report) = self.0.reports.lock().unwrap().get_mut(at) {
+            change(report);
+        }
+    }
+
+    /// Da dove viene una playlist importata, se la si può rileggere.
+    pub fn origin(&self, playlist: &str) -> Option<Origin> {
+        self.0.data.get(ORIGINS, playlist).ok().flatten()
+    }
+
+    /// Che cosa potrebbe essere un brano, il più probabile per primo. Aspetta la rete.
+    pub fn candidates(&self, track: &Track, provider: Option<&str>) -> Result<Vec<Song>, Error> {
+        let provider = (provider == Some(Provider::Spotify.name())).then_some(Provider::Spotify);
+        let mut all: Vec<Song> = Vec::new();
+        for query in matching::queries(track, provider) {
+            for song in self.search(&query)? {
+                if !all.iter().any(|s| s.id == song.id) {
+                    all.push(song);
+                }
+            }
+        }
+        let first = matching::best(track, &all).or_else(|| matching::near(track, &all).map(|n| n.0));
+        if let Some(at) = first.and_then(|f| all.iter().position(|s| s.id == f.id)) {
+            all[..=at].rotate_right(1);
+        }
+        all.truncate(CANDIDATES);
+        Ok(all)
+    }
+
+    /// I brani che si trovano scrivendo altre parole. Aspetta la rete.
+    pub fn search(&self, query: &str) -> Result<Vec<Song>, Error> {
+        self.0.finder.search(query).map_err(|_| Error::SearchFailed)
+    }
+
+    /// Mette il brano scelto al posto di quello dubbio, o tra quelli non trovati. Aspetta la rete.
+    pub fn choose(&self, report: usize, track: &Track, song: &Song) -> Result<(), Error> {
+        let save = |e: PlaylistError| Error::Save(e.to_string());
+        let wrong = |e: kalulu_data::Error| Error::Save(e.to_string());
+        let inner = &self.0;
+        let Some(of) = self.reports().get(report).cloned() else {
+            return Ok(());
+        };
+        let old = of.doubtful.iter().find(|c| c.track == *track).cloned();
+        let same = old.as_ref().is_some_and(|c| c.song.id == song.id);
+        if !same && of.liked {
+            inner.votes.set_liked(song, true).map_err(|e| Error::Save(e.to_string()))?;
+            if let Some(old) = old.as_ref().filter(|c| c.fresh) {
+                inner.votes.set_liked(&old.song, false).map_err(|e| Error::Save(e.to_string()))?;
+            }
+        } else if !same && let Some(playlist) = &of.playlist {
+            let at = |id: &str| {
+                let entries = inner.data.playlist_songs(playlist).map_err(wrong)?;
+                Ok::<_, Error>(entries.iter().position(|e| e.song.id == id).map(|i| (i, entries[i].entry, entries.len())))
+            };
+            let place = old.as_ref().map(|c| at(&c.song.id)).transpose()?.flatten();
+            inner.playlists.add(playlist, std::slice::from_ref(song), Duplicates::Add, |_, _| true).map_err(save)?;
+            if let Some((index, entry, count)) = place {
+                // Prende il posto di quello sbagliato.
+                inner.playlists.move_song(playlist, count, index).map_err(save)?;
+                inner.playlists.remove(playlist, &[entry]).map_err(save)?;
+            }
+        }
+        if let Some(provider) = &of.provider {
+            inner.data.put(CHOSEN, &key(track, provider), song).ok();
+        }
+        if let Some(playlist) = &of.playlist {
+            self.see(playlist, [mark(track)]);
+        }
+        self.report(report, |r| {
+            r.doubtful.retain(|c| c.track != *track);
+            r.missing.retain(|t| t != track);
+        });
+        self.keep();
+        (inner.changed)();
+        Ok(())
+    }
+
+    fn see(&self, playlist: &str, marks: impl IntoIterator<Item = u64>) {
+        if let Some(mut origin) = self.origin(playlist) {
+            let known: HashSet<u64> = origin.seen.iter().copied().collect();
+            origin.seen.extend(marks.into_iter().filter(|m| !known.contains(m)));
+            self.0.data.put(ORIGINS, playlist, &origin).ok();
+        }
+    }
+
     fn step(&self, progress: Progress) {
         if let Some(status) = self.0.status.lock().unwrap().as_mut() {
+            let at = status.index.0 - 1;
+            if let Progress::Matching { done, total, .. } | Progress::Saving { done, total } = &progress {
+                let (done, total) = (*done, *total);
+                self.report(at, |r| (r.done, r.total) = (r.done.max(done), r.total.max(total)));
+            }
             status.progress = progress;
         }
         (self.0.changed)();
@@ -376,7 +659,7 @@ impl Importer {
             Some(csv) if source.tracks.is_empty() => csv.tracks(&csv.guess(), &|_| None)?,
             _ => Vec::new(),
         };
-        let tracks = if from_csv.is_empty() {
+        let mut tracks = if from_csv.is_empty() {
             &source.tracks
         } else {
             &from_csv
@@ -387,6 +670,27 @@ impl Importer {
         if tracks.len() > MAX_TRACKS {
             return Err(Error::TooMany);
         }
+        if *destination == Destination::Album {
+            return self.save_album(source);
+        }
+        // Una playlist già importata riceve solo i brani arrivati dopo.
+        let fresh: Vec<Track>;
+        if let Destination::Existing(id) = destination
+            && let Some(origin) = self.origin(id)
+        {
+            let seen: HashSet<u64> = origin.seen.into_iter().collect();
+            fresh = tracks.iter().filter(|t| !seen.contains(&mark(t))).cloned().collect();
+            tracks = &fresh;
+            if tracks.is_empty() {
+                return Ok(Outcome {
+                    playlist: Some(id.clone()),
+                    total: 0,
+                    added: 0,
+                    missing: Vec::new(),
+                    doubtful: Vec::new(),
+                });
+            }
+        }
         let found = self.find_all(tracks, source.provider)?;
         let missing: Vec<Track> = tracks
             .iter()
@@ -394,8 +698,15 @@ impl Importer {
             .filter(|(_, s)| s.is_none())
             .map(|(t, _)| t.clone())
             .collect();
+        let marks: Vec<u64> = tracks.iter().zip(&found).filter(|(_, s)| s.is_some()).map(|(t, _)| mark(t)).collect();
+        let mut doubtful = Vec::new();
         let mut renamed = Vec::new();
-        for (track, song) in tracks.iter().zip(&found) {
+        for (track, found) in tracks.iter().zip(&found) {
+            let song = found.as_ref().map(|m| &m.song);
+            if let Some(Match { song, doubt: Some(doubt) }) = found {
+                let fresh = !inner.data.is_liked(&song.id).unwrap_or(false);
+                doubtful.push(Check { track: track.clone(), song: song.clone(), doubt: *doubt, fresh });
+            }
             let (Some(song), Some(title)) = (song, &track.custom_title) else {
                 continue;
             };
@@ -405,7 +716,7 @@ impl Importer {
                 renamed.push((song.id.clone(), title.clone()));
             }
         }
-        let songs: Vec<Song> = found.into_iter().flatten().collect();
+        let songs: Vec<Song> = found.into_iter().flatten().map(|m| m.song).collect();
         if songs.is_empty() {
             return Err(Error::NothingFound);
         }
@@ -418,6 +729,7 @@ impl Importer {
             total: tracks.len(),
             added: 0,
             missing,
+            doubtful,
         };
         let save = |e: PlaylistError| match e {
             PlaylistError::LocalSong => Error::LocalFiles,
@@ -442,6 +754,14 @@ impl Importer {
                         .create(&source.title, &[], on_youtube)
                         .map_err(save)?;
                     self.describe_source(&new.playlist, source);
+                    if let Some(from) = &source.origin {
+                        let origin = Origin {
+                            from: from.clone(),
+                            provider: source.provider.map(|p| p.name().into()),
+                            seen: Vec::new(),
+                        };
+                        inner.data.put(ORIGINS, &new.playlist, &origin).ok();
+                    }
                     new.playlist
                 }
             };
@@ -456,6 +776,9 @@ impl Importer {
                 .add(&id, &songs, Duplicates::Add, progress)
                 .map_err(save)?;
             outcome.added = added.entries.len();
+            if !self.stopped() {
+                self.see(&id, marks);
+            }
             outcome.playlist = Some(id);
         }
         for (id, title) in renamed {
@@ -466,6 +789,26 @@ impl Importer {
         } else {
             Ok(outcome)
         }
+    }
+
+    /// Salva l'album di YouTube Music.
+    fn save_album(&self, source: &Source) -> Result<Outcome, Error> {
+        let mut wanted = Track::of(&source.title, source.tracks.first().map_or("", |t| &t.artist));
+        let query = format!("{} {}", wanted.title, wanted.artist);
+        let found = self.0.finder.albums(query.trim()).map_err(|_| Error::SearchFailed)?;
+        // Nelle raccolte ogni brano ha il suo artista: basta il titolo.
+        if source.tracks.iter().any(|t| t.artist != wanted.artist) && matching::album(&wanted, &found).is_none() {
+            wanted.artist.clear();
+        }
+        let album = matching::album(&wanted, &found).ok_or(Error::NoAlbum)?;
+        self.0.data.save(&SavedItem::Album(album.clone())).map_err(|e| Error::Save(e.to_string()))?;
+        Ok(Outcome {
+            playlist: None,
+            total: source.tracks.len(),
+            added: source.tracks.len(),
+            missing: Vec::new(),
+            doubtful: Vec::new(),
+        })
     }
 
     fn describe_source(&self, id: &str, source: &Source) {
@@ -503,9 +846,9 @@ impl Importer {
         &self,
         tracks: &[Track],
         provider: Option<Provider>,
-    ) -> Result<Vec<Option<Song>>, Error> {
+    ) -> Result<Vec<Option<Match>>, Error> {
         let (next, done) = (AtomicUsize::new(0), AtomicUsize::new(0));
-        let found = Mutex::new(vec![None; tracks.len()]);
+        let found = Mutex::new(tracks.iter().map(|_| None).collect::<Vec<_>>());
         let failure = Mutex::new(None);
         std::thread::scope(|scope| {
             for _ in 0..WORKERS.min(tracks.len()) {
@@ -536,66 +879,80 @@ impl Importer {
         }
     }
 
-    fn find(&self, track: &Track, provider: Option<Provider>) -> Result<Option<Song>, Error> {
+    fn find(&self, track: &Track, provider: Option<Provider>) -> Result<Option<Match>, Error> {
         let inner = &self.0;
+        let sure = |song: Song| Some(Match { song, doubt: None });
         if let Some(file) = &track.file {
-            return inner
-                .files
-                .song_at(file)
-                .map_err(|e| Error::Save(e.to_string()));
+            let song = inner.files.song_at(file);
+            return Ok(song.map_err(|e| Error::Save(e.to_string()))?.and_then(sure));
         }
         if let Some(id) = &track.video_id
             && let Some(song) = inner.known.lock().unwrap().get(id)
         {
-            return Ok(Some(song.clone()));
+            return Ok(sure(song.clone()));
         }
-        let key = provider
-            .filter(|_| track.video_id.is_none())
-            .map(|p| key(track, p));
+        let chosen = provider.map(|p| key(track, p.name()));
+        if let Some(key) = &chosen
+            && let Ok(Some(song)) = inner.data.get::<Song>(CHOSEN, key)
+        {
+            return Ok(sure(song));
+        }
+        let key = chosen.filter(|_| track.video_id.is_none());
         if let Some(key) = &key
             && let Ok(Some(song)) = inner.data.get::<Song>(FOUND, key)
-            && matching::best(track, std::slice::from_ref(&song)).is_some()
+            && let Some(found) = weigh(track, std::slice::from_ref(&song))
         {
-            return Ok(Some(song));
+            return Ok(Some(found));
         }
         let mut attempt = 0;
-        let song = loop {
+        let found = loop {
             attempt += 1;
             match self.look_up(track, provider) {
-                Ok(song) => break song,
+                Ok(found) => break found,
                 Err(_) if attempt < TRIES && !self.stopped() => {
                     std::thread::sleep(Duration::from_millis(500) * attempt);
                 }
                 Err(_) => return Err(Error::SearchFailed),
             }
         };
-        if let (Some(key), Some(song)) = (&key, &song) {
-            inner.data.put(FOUND, key, &json!(song)).ok();
+        if let (Some(key), Some(found)) = (&key, &found) {
+            inner.data.put(FOUND, key, &json!(found.song)).ok();
         }
-        Ok(song)
+        Ok(found)
     }
 
-    fn look_up(&self, track: &Track, provider: Option<Provider>) -> Result<Option<Song>, String> {
+    fn look_up(&self, track: &Track, provider: Option<Provider>) -> Result<Option<Match>, String> {
         let finder = &self.0.finder;
         if let Some(id) = &track.video_id
             && let Some(song) = finder.song(id)?
         {
-            return Ok(Some(song));
+            return Ok(Some(Match { song, doubt: None }));
         }
+        let mut all = Vec::new();
         for query in matching::queries(track, provider) {
-            if let Some(song) = matching::best(track, &finder.search(&query)?) {
-                return Ok(Some(song.clone()));
+            let songs = finder.search(&query)?;
+            if let Some(song) = matching::best(track, &songs) {
+                return Ok(Some(Match { song: song.clone(), doubt: None }));
             }
+            all.extend(songs);
         }
-        Ok(None)
+        Ok(weigh(track, &all))
     }
 }
 
-fn first_status(source: &Source, index: (usize, usize)) -> Status {
-    let total = source.tracks.len();
+/// Quello giusto, o il più vicino con il suo dubbio.
+fn weigh(track: &Track, songs: &[Song]) -> Option<Match> {
+    if let Some(song) = matching::best(track, songs) {
+        return Some(Match { song: song.clone(), doubt: None });
+    }
+    let (song, doubt) = matching::near(track, songs)?;
+    Some(Match { song: song.clone(), doubt: Some(doubt) })
+}
+
+fn first_status(title: &str, total: usize, index: (usize, usize)) -> Status {
     Status {
-        title: source.title.clone(),
-        provider: source.provider,
+        title: title.into(),
+        provider: None,
         index,
         progress: Progress::Matching {
             done: 0,
@@ -657,7 +1014,12 @@ mod tests {
             if self.broken.load(Ordering::Relaxed) {
                 return Err("giù".into());
             }
-            Ok(query.strip_suffix(" Mina").map(song).into_iter().collect())
+            let known = query.strip_suffix(" Mina").map(|t| if t == "Dubbio" { song("Dubbio (Live)") } else { song(t) });
+            Ok(known.into_iter().collect())
+        }
+        fn albums(&self, _: &str) -> Result<Vec<Album>, String> {
+            let artists = song("").artists;
+            Ok(vec![Album { id: "MPRE1".into(), title: "Disco".into(), artists, ..Default::default() }])
         }
         fn song(&self, id: &str) -> Result<Option<Song>, String> {
             Ok((id == "abcdefghijk").then(|| song("Abcdefghijk")))
@@ -778,6 +1140,91 @@ mod tests {
             importer.read("https://youtu.be/abcdefghijk", "it", &mut |_, _| true),
             Err(Error::BadLink)
         );
+    }
+
+    fn job(title: &str, destination: Destination, load: impl FnOnce() -> Result<Source, Error> + Send + 'static) -> Job {
+        Job { title: title.into(), cover: None, total: 0, destination, load: Box::new(load) }
+    }
+
+    fn list(text: &str) -> Source {
+        Source {
+            tracks: parse(text, &|_| None).unwrap(),
+            provider: Some(Provider::Deezer),
+            origin: Some("https://deezer.com/playlist/1".into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn una_che_non_va_non_ferma_le_altre() {
+        let (importer, _, data) = scene();
+        let jobs = vec![
+            job("A", Destination::NewLocal, || Ok(list("Mina - Uno\nBattisti - Due"))),
+            job("B", Destination::NewLocal, || Err(Error::NotFound)),
+            job("Disco", Destination::Album, || Ok(list("Mina - Uno\nMina - Due"))),
+            job("Mancante", Destination::Album, || Ok(list("Mina - Uno"))),
+            job("Piacciono", Destination::Liked, || Ok(list("Mina - Tre"))),
+        ];
+        assert!(importer.start_all(jobs));
+        assert!(!importer.start_all(vec![job("X", Destination::NewLocal, || Err(Error::Empty))]));
+        wait(&importer);
+        let all = importer.reports();
+        let steps: Vec<_> = all.iter().map(|r| (r.step == Step::Done, r.found(), r.missing.len())).collect();
+        assert_eq!(steps, [(true, 1, 1), (false, 0, 0), (true, 2, 0), (false, 0, 0), (true, 1, 0)]);
+        assert_eq!(data.saved_albums(true).unwrap().len(), 1);
+        assert!(data.is_liked("tre").unwrap());
+        // Il resoconto si ritrova anche dopo aver chiuso l'app.
+        assert_eq!(data.get::<Vec<Report>>(REPORTS, "").unwrap().unwrap(), all);
+        importer.forget();
+        assert!(importer.reports().is_empty());
+    }
+
+    #[test]
+    fn fermata_a_meta() {
+        let (importer, _, data) = scene();
+        let stop = importer.clone();
+        let jobs = vec![
+            job("A", Destination::NewLocal, || Ok(list("Mina - Uno"))),
+            job("B", Destination::NewLocal, move || {
+                stop.cancel();
+                Ok(list("Mina - Due"))
+            }),
+            job("C", Destination::NewLocal, || Ok(list("Mina - Tre"))),
+        ];
+        importer.start_all(jobs);
+        assert_eq!(wait(&importer), Progress::Failed(Error::Cancelled));
+        let steps: Vec<_> = importer.reports().into_iter().map(|r| r.step).collect();
+        assert_eq!(steps, [Step::Done, Step::Stopped, Step::Stopped]);
+        assert_eq!(data.playlists(true).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn un_brano_dubbio_si_cambia_e_l_aggiornamento_non_ripete() {
+        let (importer, _, data) = scene();
+        let first = "Mina - Uno\nMina - Dubbio\nBattisti - Due\nMina - Tre";
+        importer.start(list(first), "Estate", Destination::NewLocal);
+        let Progress::Done(outcome) = wait(&importer) else { panic!() };
+        let id = outcome.playlist.unwrap();
+        let ids = || data.playlist_songs(&id).unwrap().into_iter().map(|e| e.song.id).collect::<Vec<_>>();
+        assert_eq!(ids(), ["uno", "dubbio (live)", "tre"]);
+        let check = &importer.reports()[0].doubtful[0];
+        assert_eq!((check.doubt, check.fresh), (Doubt::Live, true));
+        // Quello scelto prende il posto dell'altro, e quello non trovato si aggiunge in fondo.
+        importer.choose(0, &check.track, &song("Giusto")).unwrap();
+        importer.choose(0, &importer.reports()[0].missing[0], &song("Due")).unwrap();
+        assert_eq!(ids(), ["uno", "giusto", "tre", "due"]);
+        let report = &importer.reports()[0];
+        assert_eq!((report.found(), report.missing.len(), report.doubtful.len()), (4, 0, 0));
+        // Chi ascolta ne toglie uno; poi la playlist d'origine cresce, e si aggiorna due volte.
+        let entry = data.playlist_songs(&id).unwrap()[0].entry;
+        data.remove_from_playlist(&id, &[entry]).unwrap();
+        assert_eq!(importer.origin(&id).unwrap().from, "https://deezer.com/playlist/1");
+        for added in [1, 0] {
+            importer.start(list(&format!("{first}\nMina - Nuovo")), "Estate", Destination::Existing(id.clone()));
+            let Progress::Done(again) = wait(&importer) else { panic!() };
+            assert_eq!((again.added, again.total), (added, added));
+            assert_eq!(ids(), ["giusto", "tre", "due", "nuovo"]);
+        }
     }
 
     #[test]
