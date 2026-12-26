@@ -1,0 +1,96 @@
+// Gli artisti del brano in ascolto: si toccano sotto al titolo. Uno solo apre la sua pagina, di più si scelgono qui.
+import { Theme, Look, Song, Wave } from "theme.slint";
+import { Player } from "state.slint";
+import { Icon, Label } from "widgets.slint";
+
+// Una fila di artisti.
+export struct Bench { people: [Song] }
+
+export global Singers {
+    in property <[Bench]> benches;
+    // Quanti ce ne sono nella fila più piena.
+    in property <int> widest: 2;
+    // Si può toccare: c'è almeno un artista.
+    in property <bool> some: true;
+    callback ask();
+    callback open(string);
+}
+
+// Il nome sotto al titolo.
+export component SingerLine inherits Rectangle {
+    in property <string> text: Player.note != "" ? Player.note : Player.song.artist;
+    in property <length> size: 16px;
+    property <bool> live: Singers.some && Player.note == "" && Player.songs.length > 0;
+    height: words.preferred-height;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.live { Singers.ask(); } }
+    // Lo sfondo del tocco è largo quanto il nome.
+    if tap.pressed || tap.has-hover: Rectangle { x: -8px; width: min(root.width, words.preferred-width) + 16px; y: -4px; height: root.height + 8px; border-radius: self.height / 2; background: Theme.primary.with-alpha(tap.pressed ? 18% : 9%); }
+    words := Label { width: 100%; text: root.text; font-size: root.size; color: Theme.primary; }
+    tap := TouchArea { x: -8px; y: -8px; width: min(root.width, words.preferred-width) + 16px; height: root.height + 16px; enabled: root.live; mouse-cursor: pointer; clicked => { Singers.ask(); } }
+}
+
+// Il ritratto nella forma di Material 3 dell'artista, con la cornice attorno e il nome sotto.
+component Portrait inherits VerticalLayout {
+    in property <Song> who;
+    in property <length> side;
+    in property <duration> wait;
+    callback clicked;
+    // Compaiono uno dopo l'altro.
+    property <bool> up;
+    Timer { interval: 10ms + root.wait; running: !root.up; triggered => { root.up = true; } }
+    property <float> grown: root.up ? 1 : 0;
+    animate grown { duration: 420ms; easing: ease-out-back; }
+    width: root.side;
+    spacing: 8px;
+    alignment: start;
+    frame := Rectangle {
+        width: root.side; height: root.side;
+        accessible-role: button;
+        accessible-label: who.title;
+        accessible-action-default => { root.clicked(); }
+        property <float> press: tap.pressed ? 0.93 : tap.has-hover ? 1.03 : 1;
+        animate press { duration: 180ms; easing: ease-out-back; }
+        property <length> big: root.side * (0.55 + 0.45 * root.grown) * self.press;
+        Path {
+            width: frame.big; height: frame.big;
+            viewbox-width: 100; viewbox-height: 100;
+            commands: Wave.outline(who.id);
+            fill: Theme.primary;
+        }
+        Path {
+            width: frame.big - 6px; height: self.width;
+            viewbox-width: 100; viewbox-height: 100;
+            commands: Wave.outline(who.id);
+            fill: Theme.container-high;
+        }
+        Path {
+            width: frame.big - 14px; height: self.width;
+            viewbox-width: 100; viewbox-height: 100;
+            commands: Wave.outline(who.id);
+            fill: @linear-gradient(145deg, who.tint 0%, who.shade 100%);
+        }
+        if who.cover.width == 0: Icon { width: frame.big * 36%; height: self.width; source: @image-url("../assets/icons/mic.svg"); tint: white.with-alpha(75%); }
+        if who.cover.width > 0: Image { width: frame.big - 14px; height: self.width; source: Wave.portrait(who.cover, who.id); }
+        tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+    Text { text: who.title; font-size: 14px; font-weight: 600; color: Theme.on-surface; horizontal-alignment: center; wrap: word-wrap; overflow: elide; max-height: 38px; opacity: clamp(root.grown, 0, 1); }
+}
+
+export component SingersDialog inherits VerticalLayout {
+    in property <length> wide;
+    property <length> gap: 16px;
+    // In due stanno più larghi; in tre si stringono finché ci stanno.
+    property <length> side: min(Look.square ? 92px : Singers.widest > 2 ? 116px : 136px, (root.wide - root.gap * (Singers.widest - 1)) / Singers.widest);
+    spacing: 18px;
+    padding-bottom: 8px;
+    for bench[row] in Singers.benches: HorizontalLayout {
+        alignment: center;
+        spacing: root.gap;
+        for who[i] in bench.people: Portrait { who: who; side: root.side; wait: (row * 2 + i) * 55ms; clicked => { Singers.open(who.id); } }
+    }
+}

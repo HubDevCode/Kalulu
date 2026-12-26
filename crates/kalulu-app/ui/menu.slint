@@ -1,3 +1,4 @@
+import { SingersDialog } from "singers.slint";
 import { Update, UpdateDialog, NewsDialog } from "update.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, Kind } from "theme.slint";
@@ -375,7 +376,7 @@ export component Dialogs inherits Rectangle {
             if Nav.dialog != Dialog.sleep: HorizontalLayout {
                 Heading {
                     horizontal-stretch: 1;
-                    text: Nav.dialog == Dialog.tempo ? @tr("Speed and pitch")
+                    text: Nav.dialog == Dialog.artists ? @tr("Artists") : Nav.dialog == Dialog.tempo ? @tr("Speed and pitch")
                         : Nav.dialog == Dialog.playlist ? @tr("Add to a playlist") : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? @tr("Rename artist") : @tr("Rename playlist"))
                         : Nav.dialog == Dialog.spotify ? @tr("Connect Spotify") : Nav.dialog == Dialog.google ? @tr("Connect YouTube Music") : Nav.dialog == Dialog.netease ? @tr("Connect NetEase Cloud Music") : Nav.dialog == Dialog.qqmusic ? @tr("Connect QQ Music")
                         : Nav.dialog == Dialog.lastfm ? @tr("Connect Last.fm") : Nav.dialog == Dialog.listenbrainz ? @tr("Connect ListenBrainz") : Nav.dialog == Dialog.sonosphere ? @tr("Connect Sonosphere") : Nav.dialog == Dialog.account ? @tr("Account") : Nav.dialog == Dialog.nickname ? @tr("Username") : Nav.dialog == Dialog.guest ? "Listen Together" : Nav.dialog == Dialog.token ? @tr("Access token") : Nav.dialog == Dialog.channels ? @tr("Switch YouTube channel") : Nav.dialog == Dialog.teal ? @tr("Connect teal.fm")
@@ -385,6 +386,7 @@ export component Dialogs inherits Rectangle {
                 IconButton { label: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
             if root.sharing: ShareCard { room: root.height - (Look.square ? 104px : 170px); words: Nav.dialog == Dialog.verses; }
+            if Nav.dialog == Dialog.artists: SingersDialog { wide: card.width - (Look.square ? 32px : 48px); }
             if Nav.dialog == Dialog.gift: GiftDialog { }
             if Nav.dialog == Dialog.import: ImportDialog { done => { root.close(); } }
             if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }

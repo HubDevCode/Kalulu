@@ -464,7 +464,16 @@ export component LyricsView inherits Rectangle {
     in property <bool> brief;
     // Non c'è altro testo sopra: chi lo contiene può farsi trascinare giù.
     out property <bool> at-top: page.content-y > -1px;
-    property <length> text-size: Lyrics.size * 1px * root.size;
+    // Dove si vede la riga cantata, per chi ce la porta da fuori; e quanto se ne deve vedere intanto.
+    out property <length> spot: root.first-lit + page.content-y + (root.tight ? 2px : 12px);
+    property <length> first-lit;
+    in property <float> landed: 1;
+    // Di quanto è spostato tutto il testo mentre la riga cantata ci arriva: le altre le stanno attorno.
+    in property <length> drift;
+    // Prima della prima parola si torna in cima.
+    property <bool> waiting: Lyrics.line < 0;
+    changed waiting => { if root.waiting && !root.free && Lyrics.synced { root.go(0px); } }
+    out property <length> text-size: Lyrics.size * 1px * root.size;
     property <length> middle: self.height / 2;
     property <length> top;
     property <length> bottom;
@@ -475,12 +484,19 @@ export component LyricsView inherits Rectangle {
     property <bool> moving;
     property <int> began;
     property <bool> down: true;
-    property <length> fade-top: min(130px, self.height / 4);
-    property <length> fade-bottom: min(160px, self.height / 4);
+    // Il testo comincia in cima e finisce in fondo: solo in mezzo la riga cantata sta al centro. Ai due capi
+    // non c'è altro da scorrere, quindi il bordo non sfuma.
+    property <length> gone: root.brief ? 1000px : max(0px, -page.content-y);
+    property <length> ahead: root.brief ? 1000px : max(0px, page.content-height - root.height + page.content-y);
+    animate gone, ahead { duration: 500ms; easing: ease-out; }
+    property <length> fade-top: clamp(root.gone, 1px, min(130px, self.height / 4));
+    property <length> fade-bottom: clamp(root.ahead, 1px, min(160px, self.height / 4));
+    property <length> end: root.brief ? 1000000px : max(0px, page.content-height - root.height);
+    changed end => { root.follow(); }
     function follow() {
         if !root.free && Lyrics.synced && Lyrics.line >= 0 {
             // Se le righe accese non ci stanno tutte vince la prima.
-            root.go(max(0px, (root.bottom - root.top < root.height * 70% ? (root.top + root.bottom) / 2 : root.top + root.height * 35%) - root.middle));
+            root.go(clamp((root.bottom - root.top < root.height * 70% ? (root.top + root.bottom) / 2 : root.top + root.height * 35%) - root.middle, 0px, root.end));
         }
     }
     function go(to: length) {
@@ -511,7 +527,7 @@ export component LyricsView inherits Rectangle {
     Timer { interval: 1700ms; running: root.moving; triggered => { root.moving = false; } }
     if Lyrics.searching && Lyrics.verses.length == 0: VerticalLayout {
         padding: 12px;
-        padding-top: root.middle - root.text-size * 0.65;
+        padding-top: root.brief ? root.middle - root.text-size * 0.65 : 24px;
         spacing: root.text-size * 0.7;
         alignment: start;
         for part[i] in [0.72, 0.54, 0.86, 0.62, 0.78, 0.46, 0.68, 0.58]: Rectangle {
@@ -531,7 +547,7 @@ export component LyricsView inherits Rectangle {
         Muted { text: Lyrics.note; font-size: 15px; horizontal-alignment: center; }
     }
     page := Flickable {
-        x: 0; y: 0;
+        x: 0; y: root.drift;
         width: root.width;
         height: root.height;
         content-width: self.width;
@@ -540,8 +556,8 @@ export component LyricsView inherits Rectangle {
         flicked => { root.free = Lyrics.synced; }
         lines := VerticalLayout {
             width: page.width;
-            padding-top: Lyrics.synced ? root.middle : 24px;
-            padding-bottom: Lyrics.synced ? root.middle : 24px;
+            padding-top: Lyrics.synced && root.brief ? root.middle : 12px;
+            padding-bottom: Lyrics.synced && root.brief ? root.middle : 24px;
             alignment: start;
             for verse[i] in Lyrics.verses: row := Rectangle {
                 property <int> steps: !Lyrics.synced || Lyrics.line < 0 ? 0 : clamp(root.down ? i - max(0, Lyrics.line - (Look.compact ? 2 : 4)) : Lyrics.line + (Look.compact ? 2 : 4) - i, 0, 12);
@@ -554,6 +570,7 @@ export component LyricsView inherits Rectangle {
                 // Sopra e sotto il testo svanisce.
                 property <length> at: self.y + page.content-y + self.shift;
                 function publish() {
+                    if i == max(0, Lyrics.line) { root.first-lit = self.y; }
                     if i == Lyrics.line { root.top = self.y; }
                     if i == max(Lyrics.line, Lyrics.last-lit) { root.bottom = self.y + self.height - (root.tight ? 2px : 16px); }
                     if i == Lyrics.line || i == Lyrics.last-lit { root.follow(); }
@@ -578,7 +595,7 @@ export component LyricsView inherits Rectangle {
                     size: root.text-size;
                     tight: root.tight;
                     brief: root.brief;
-                    fade: row.fade;
+                    fade: row.fade * (i == max(0, Lyrics.line) ? root.landed : 1);
                     following: !root.free;
                     wait: row.wait;
                 }

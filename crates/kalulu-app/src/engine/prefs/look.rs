@@ -191,6 +191,7 @@ impl Engine {
             ]),
             group(tr("Progress bar"), vec![
                 Row::choice("slider", tr("Slider style"), "", &[tr("Wavy"), tr("Straight")], i32::from(!saved.wavy), |s, i| s.wavy = i == 0),
+                Row::toggle("rise-fade", tr("Fade the color while the player opens"), tr("The mini player's color slowly blends into the player's as it rises"), c.rise_fade, |s, on| s.choices.rise_fade = on),
                 Row::slider("thickness", tr("Slider thickness"), "", c.thickness, 4.0, (2.0, 10.0, 1.0), format!("{:.0}", c.thickness), |s, v| s.choices.thickness = v),
             ]),
         ]);

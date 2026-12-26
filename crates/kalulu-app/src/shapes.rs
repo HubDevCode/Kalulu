@@ -143,12 +143,21 @@ thread_local! {
 
 /// La copertina di un artista ritagliata nella sua forma.
 pub fn artist(cover: Image, id: &str) -> Image {
-    let key = (id.to_owned(), cover.size().width);
+    shaped(cover, id, SIDE)
+}
+
+/// La stessa per i ritratti grandi.
+pub fn portrait(cover: Image, id: &str) -> Image {
+    shaped(cover, id, 420)
+}
+
+fn shaped(cover: Image, id: &str, side: u32) -> Image {
+    let key = (id.to_owned(), cover.size().width.min(side));
     if let Some(ready) = CUT.with_borrow(|c| c.get(&key).cloned()) {
         return ready;
     }
     let (shape, turn) = of(id);
-    let Some(ready) = cut(&cover, SIDE, shape, turn) else { return cover };
+    let Some(ready) = cut(&cover, side, shape, turn) else { return cover };
     CUT.with_borrow_mut(|c| {
         if c.len() >= KEPT {
             c.clear();

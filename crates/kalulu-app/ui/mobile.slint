@@ -1,5 +1,6 @@
 import { Devices } from "extra.slint";
 import { Marquee } from "touches.slint";
+import { SingerLine } from "singers.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Brand, Look, CoverStyle, Song, Item, Kind } from "theme.slint";
 import { Player, Nav, Page, Dialog, Lists } from "state.slint";
@@ -217,15 +218,20 @@ export component SungLine inherits Rectangle {
 // Il testo chiuso, in fondo al player: si tira su e diventa la scheda.
 component LyricsStrip inherits Rectangle {
     in property <bool> pulled;
-    property <string> line: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "•  •  •" : Lyrics.verses[max(0, Lyrics.line)].text;
-    background: Theme.secondary-container.with-alpha(Player.canvas-on ? 88% : 100%);
+    // Senza fondo quando sta già sulla scheda che sale.
+    in property <bool> bare;
+    in property <float> clear: 1;
+    out property <string> line: Lyrics.verses.length == 0 ? Lyrics.note : Lyrics.verses[max(0, Lyrics.line)].gap ? "•  •  •" : Lyrics.verses[max(0, Lyrics.line)].text;
+    out property <length> line-y: Look.square ? 14px : Look.lyrics-label ? 44px : 24px;
+    out property <length> line-size: Look.square ? 15px : 18px;
+    background: root.bare ? transparent : Theme.secondary-container.with-alpha(Player.canvas-on ? 88% : 100%);
     clip: true;
-    Rectangle { y: Look.square ? 5px : 8px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(root.pulled ? 80% : 40%); animate width, background { duration: 200ms; easing: ease-out-back; } }
-    if Look.square: Label { x: 14px; y: 14px; width: parent.width - 28px; horizontal-alignment: center; text: root.line == "" ? "Lyrics" : root.line; font-size: 15px; font-weight: 700; color: Theme.on-secondary-container; }
+    if !root.bare: Rectangle { y: Look.square ? 5px : 8px; width: root.pulled ? 52px : 32px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container.with-alpha(root.pulled ? 80% : 40%); animate width, background { duration: 200ms; easing: ease-out-back; } }
     // Allineato come i testi grandi: di solito in mezzo.
     property <TextHorizontalAlignment> side: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right;
-    if !Look.square: Label { x: 24px; y: 20px; width: parent.width - 48px; horizontal-alignment: root.side; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; }
-    if !Look.square: Label { x: 24px; y: 44px; width: parent.width - 48px; horizontal-alignment: root.side; text: root.line; font-size: 18px; font-weight: 700; color: Theme.on-secondary-container; }
+    property <length> edge: Look.square ? 14px : 24px;
+    if !Look.square && Look.lyrics-label: Label { x: 24px; y: 20px; width: parent.width - 48px; horizontal-alignment: root.side; text: "Lyrics"; font-weight: 600; color: Theme.on-secondary-container; opacity: root.clear; }
+    Label { x: root.edge; y: root.line-y; width: parent.width - root.edge * 2; horizontal-alignment: Look.square ? center : root.side; text: root.line == "" && Look.square ? "Lyrics" : root.line; font-size: root.line-size; font-weight: 700; color: Theme.on-secondary-container; opacity: root.clear; }
 }
 
 // Pannello che sale dal basso e segue il dito; si chiude toccando fuori o trascinando giù. Il contenuto
@@ -242,6 +248,16 @@ component Sheet inherits Rectangle {
     callback tool-clicked;
     // Falso quando il contenuto è scorso e trascinarlo giù deve farlo scorrere.
     in property <bool> at-top: true;
+    // Di che colore è da chiusa: salendo sfuma nel suo.
+    in property <color> dye: Theme.container;
+    // La riga che dalla striscia va al suo posto nella scheda: che dice, dove arriva sotto al titolo e quanto è grande.
+    in property <string> traveller;
+    in property <length> travel-to;
+    in property <length> travel-size: 27px;
+    property <bool> travels: root.peek > 0px && root.traveller != "";
+    property <float> way: root.shown * root.shown * (3 - 2 * root.shown);
+    // Quanto manca al suo posto.
+    out property <length> drift: root.travels ? ((Look.square ? 14px : Look.lyrics-label ? 44px : 24px) - root.head - root.travel-to) * (1 - root.way) : 0px;
     // Quanto ne spunta da chiusa, e di quanto la sta tirando su un dito da fuori.
     in property <length> peek;
     in property <bool> lifting;
@@ -262,7 +278,7 @@ component Sheet inherits Rectangle {
         height: root.tall;
         border-top-left-radius: Theme.large;
         border-top-right-radius: Theme.large;
-        background: Theme.container;
+        background: Theme.container.mix(root.dye, clamp(root.shown, 0, 1));
         clip: true;
         swipe := Puller {
             width: 100%; height: 100%;
@@ -282,8 +298,27 @@ component Sheet inherits Rectangle {
                 Rectangle { height: max(Look.bottom, Look.keys); }
             }
         }
-        // Salendo, la striscia sfuma nella scheda.
-        if root.peek > 0px && root.shown < 0.4: LyricsStrip { x: 0; y: 0; width: 100%; height: root.peek; pulled: true; opacity: clamp(1 - root.shown * 3, 0, 1); }
+        // Salendo, le scritte della striscia lasciano il posto a quelle della scheda.
+        if root.peek > 0px && root.shown < 0.4: LyricsStrip { x: 0; y: 0; width: 100%; height: root.peek; bare: true; clear: clamp(1 - root.shown * (root.travels ? 25 : 3), 0, 1); }
+        // La riga cantata non svanisce: cresce e va da sola al suo posto tra le altre.
+        if root.travels && root.shown > 0 && root.shown < 1: Text {
+            property <float> small: (Look.square ? 15px : 18px) / root.travel-size;
+            x: 12px;
+            width: parent.width - 24px;
+            height: self.preferred-height;
+            y: root.head + root.travel-to + root.drift;
+            text: root.traveller;
+            font-size: root.travel-size;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            line-height-factor: Lyrics.spacing / 1.21;
+            wrap: word-wrap;
+            horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right;
+            color: Lyrics.ink.mix(Theme.on-secondary-container, root.way);
+            transform-scale: self.small + (1 - self.small) * root.way;
+            transform-origin: { x: Lyrics.align == 0 ? 0px : Lyrics.align == 1 ? self.width / 2 : self.width, y: 0px };
+            opacity: min(clamp(root.shown * 25, 0, 1), clamp((1 - root.shown) * 33, 0, 1));
+        }
     }
 }
 
@@ -302,7 +337,7 @@ export component MobilePlayer inherits Rectangle {
     // I tasti ai lati della striscia del testo, e dove comincia lei.
     property <length> flank: root.square ? 56px : 10px;
     // La riga del testo finisce a 68: sotto basta il posto della barra di sistema.
-    property <length> strip: root.square ? 42px + Look.bottom : root.wide ? 44px + Look.bottom : max(88px, 68px + Look.bottom);
+    property <length> strip: root.square ? 42px + Look.bottom : root.wide ? 44px + Look.bottom : Look.lyrics-label ? max(88px, 68px + Look.bottom) : max(66px, 54px + Look.bottom);
     // Toccando il Canvas i comandi si chiudono verso il basso e il titolo scende con loro, come in Meld.
     property <float> full: root.bare ? 0 : 1;
     animate full { duration: 420ms; easing: cubic-bezier(0.2, 0, 0, 1); }
@@ -336,11 +371,11 @@ export component MobilePlayer inherits Rectangle {
     idle := Timer { interval: 3s; running: false; triggered => { self.running = false; if root.quiet && !Player.canvas-bare { root.by-itself = true; Player.canvas-bare = true; } } }
     Timer { interval: 600ms; running: root.woke; triggered => { root.woke = false; } }
 
-    // Quanto resta del colore della pastiglia. Aprendolo con un tocco la salita è svelta all'inizio: il colore
-    // ci mette di più; col dito, e chiudendolo, va insieme a lei.
+    // Quanto resta del colore della pastiglia: di suo sparisce nel primo tratto; se lo si sceglie nelle
+    // impostazioni sfuma lungo tutta la salita, e con un tocco, che all'inizio è svelta, ci mette di più.
     property <float> dyed: 1 - clamp((root.shown - 0.06) / 0.84, 0, 1);
-    property <float> veil: root.dyed * root.dyed * (3 - 2 * root.dyed);
-    animate veil { duration: Nav.expanded && !Rise.pulling ? 460ms : 0ms; easing: ease-out; }
+    property <float> veil: Look.rise-fade ? root.dyed * root.dyed * (3 - 2 * root.dyed) : 1 - clamp((root.shown - 0.15) * 4, 0, 1);
+    animate veil { duration: Look.rise-fade && Nav.expanded && !Rise.pulling ? 460ms : 0ms; easing: ease-out; }
     page := Rectangle {
         x: Bars.start * root.left;
         y: root.way * root.left;
@@ -354,7 +389,7 @@ export component MobilePlayer inherits Rectangle {
         // Il player resta grande com'è: è la pastiglia che si apre e lo scopre.
         x: -page.x; y: 0;
         width: root.width; height: root.height;
-        visible: root.shown > 0.06;
+        visible: root.shown > (Look.rise-fade ? 0.06 : 0.15);
         Backdrop { width: 100%; height: 100%; visible: !film.covers; }
         film := CanvasBack { width: 100%; height: 100%; shift: Player.canvas-alone ? slide.shift / max(1px, slide.width) : 0; side: slide.side; moving: Player.canvas-alone && slide.has-other; leaving: slide.leaving; other: slide.other; }
         TouchArea { }
@@ -417,7 +452,7 @@ export component MobilePlayer inherits Rectangle {
                         alignment: center;
                         spacing: 2px;
                         Marquee { text: Player.song.title; size: root.width >= 440px ? 24px : 20px; }
-                        Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 14px; color: Theme.primary; }
+                        SingerLine { size: 14px; }
                     }
                     HorizontalLayout {
                         alignment: start;
@@ -441,7 +476,7 @@ export component MobilePlayer inherits Rectangle {
                         alignment: center;
                         spacing: 4px;
                         Marquee { text: Player.song.title; size: 24px; }
-                        Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 16px; color: Theme.primary; }
+                        SingerLine { size: 16px; }
                     }
                     if !root.bare: VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Share"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: Player.song }); } } }
                     if !root.bare: HorizontalLayout { padding-left: 6px; VerticalLayout { alignment: center; IconButton { filled: true; label: @tr("Like"); selected: Player.liked; icon: Player.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } } } }
@@ -496,9 +531,9 @@ export component MobilePlayer inherits Rectangle {
             TouchArea { enabled: !root.bare; clicked => { Nav.lyrics = true; } }
         }
         }
-        // Il colore della pastiglia sfuma in quello del player lungo tutta la salita, non in un colpo solo.
+        // Il mini player svanisce e sotto compare quello grande.
         if root.veil > 0: Rectangle {
-            background: @linear-gradient(180deg, Mini.fill.with-alpha(root.veil) 0%, Mini.fill.with-alpha(root.veil * root.veil) 100%);
+            background: @linear-gradient(180deg, Mini.fill.with-alpha(root.veil) 0%, Mini.fill.with-alpha(Look.rise-fade ? root.veil * root.veil : root.veil) 100%);
             if root.shown < 0.25: MiniBody {
                 x: 0; y: 0;
                 width: page.width; height: Bars.mini;
@@ -519,7 +554,11 @@ export component MobilePlayer inherits Rectangle {
         tall: root.height - (Look.square ? 6px : 24px) - Look.top;
         open <=> Nav.lyrics;
         at-top: words.at-top;
-        words := LyricsView { vertical-stretch: 1; size: 0.75; }
+        dye: Theme.secondary-container.with-alpha(Player.canvas-on ? 88% : 100%);
+        traveller: Lyrics.verses.length == 0 || Lyrics.verses[max(0, Lyrics.line)].gap ? "" : Lyrics.verses[max(0, Lyrics.line)].text;
+        travel-to: words.spot;
+        travel-size: words.text-size;
+        words := LyricsView { vertical-stretch: 1; size: 0.75; landed: clamp((verses.shown - 0.94) * 33, 0, 1); drift: verses.drift; }
     }
     Sheet {
         width: 100%; height: 100%;

@@ -89,6 +89,8 @@ export global Wave {
     // La copertina ritagliata nella forma dell'artista, e la sua sagoma in 100 unità.
     pure callback artist(cover: image, id: string) -> image;
     pure callback outline(id: string) -> string;
+    // Come `artist`, ma nitida anche grande.
+    pure callback portrait(cover: image, id: string) -> image;
     // La copertina a biscotto che gira attorno all'immagine ferma; gradi.
     pure callback spinning(cover: image, turn: float) -> image;
     // La copertina quadrata con gli angoli già tondi; `round` in parti del lato.
@@ -226,4 +228,8 @@ export global Look {
     in property <bool> line-shown: true;
     in property <bool> line-above;
     in property <bool> hide-controls;
+    // La parola «Lyrics» sopra alla riga in fondo al player.
+    in property <bool> lyrics-label;
+    // Salendo, il player sfuma piano dal colore della pastiglia.
+    in property <bool> rise-fade;
 }

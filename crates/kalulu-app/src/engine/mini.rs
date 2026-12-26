@@ -106,6 +106,7 @@ impl Engine {
     }
 
     pub(super) fn show_follow(&self, app: &App) {
+        self.show_singing(app);
         let artist = self.playing_artist();
         let mini = app.global::<Shown>();
         mini.set_can_follow(artist.is_some());

@@ -23,6 +23,7 @@ import { Refresher, Fresh } from "refresh.slint";
 import { Tilt, CoverZoom } from "tilt.slint";
 import { Cinema, CinemaView, Aside } from "cinema.slint";
 import { Greeting } from "bunny.slint";
+import { Singers, SingerLine, Bench } from "singers.slint";
 import { HomePage } from "home.slint";
 import { NavSections, NavFoot } from "nav.slint";
 import { Spots, Spot, SpotGroup } from "spots.slint";
@@ -40,6 +41,7 @@ import { TogetherPage, Together, Person, Wish } from "together.slint";
 import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton, Art, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, ChipRow } from "widgets.slint";
 
 export { Update }
+export { Singers, Bench }
 export { Clock, Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
 export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, Choice, Loading, MenuEntry, MenuGroup }
@@ -139,7 +141,7 @@ component SidePanel inherits Rectangle {
                 vertical-stretch: 0;
                 alignment: start;
                 Marquee { text: Player.song.title; size: 22px; weight: 600; }
-                Label { text: Player.song.artist; color: Theme.primary; }
+                SingerLine { text: Player.song.artist; size: 14px; }
             }
             if Lyrics.synced && Look.line-shown && !Look.line-above: SungLines { }
             VerticalLayout {
@@ -383,7 +385,7 @@ component FullPlayer inherits Rectangle {
                         horizontal-stretch: 1;
                         Muted { text: Player.note != "" ? Player.note : Player.deck.tempo == "" ? "" : Player.deck.tempo + " · " + Player.deck.key; font-weight: 600; }
                         Marquee { text: song.title; size: 32px; }
-                        Label { text: song.artist; font-size: 18px; color: Theme.primary; }
+                        SingerLine { text: song.artist; size: 18px; }
                     }
                 }
                 Timeline { progress <=> root.progress; seconds: root.seconds; playing: root.playing; }

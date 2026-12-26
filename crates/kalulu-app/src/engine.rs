@@ -20,6 +20,7 @@ mod imports;
 mod library;
 mod lists;
 mod mini;
+mod singers;
 mod motion;
 mod outside;
 mod past;
@@ -789,6 +790,7 @@ fn connect(app: &App) {
     desktop::connect(app);
     devices::connect(app);
     hearing::connect(app);
+    singers::connect(app);
     chosen::connect(app);
     imports::connect(app);
     library::connect(app);
@@ -1513,6 +1515,7 @@ impl Engine {
             self.paint_past(app);
             self.paint_podcasts(app);
             self.paint_matches(app);
+            self.paint_singers();
             self.show_channel_photos();
             let mut item = nav.get_item();
             if self.paint(&mut item.song) {

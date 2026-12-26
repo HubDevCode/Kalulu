@@ -1757,6 +1757,14 @@ msgid "Show the current line above the album cover instead of below"
 msgstr "Mostra il verso attuale sopra la copertina dell'album anziché sotto"
 
 #: crates/kalulu-app/src/engine/prefs/listen.rs
+msgid "\"Lyrics\" label in the player"
+msgstr "Scritta «Lyrics» nel player"
+
+#: crates/kalulu-app/src/engine/prefs/listen.rs
+msgid "Show the word above the line at the bottom of the player"
+msgstr "Mostra la parola sopra alla riga in fondo al player"
+
+#: crates/kalulu-app/src/engine/prefs/listen.rs
 msgid "Hide controls in full screen"
 msgstr "Nascondi controlli a schermo intero"
 
@@ -2515,6 +2523,14 @@ msgstr "Ondulato"
 #: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Straight"
 msgstr "Dritto"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Fade the color while the player opens"
+msgstr "Sfuma il colore mentre il player si apre"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "The mini player's color slowly blends into the player's as it rises"
+msgstr "Il colore del mini player diventa piano piano quello del player mentre sale"
 
 #: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Slider thickness"
@@ -4383,6 +4399,10 @@ msgstr "Il computer non è in rete: salvalo e mandalo al telefono"
 #: crates/kalulu-app/src/engine/share.rs
 msgid "Couldn't start the transfer to your phone: {why}"
 msgstr "Non riesco ad aprire il passaggio al telefono: {why}"
+
+#: crates/kalulu-app/src/engine/singers.rs
+msgid "I can't find this artist's page"
+msgstr "Non trovo la pagina di questo artista"
 
 #: crates/kalulu-app/src/engine/site.rs
 msgid "Sign in to {name}"

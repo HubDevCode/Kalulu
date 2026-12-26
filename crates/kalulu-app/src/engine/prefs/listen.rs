@@ -142,6 +142,7 @@ impl Engine {
                 Row::toggle("auto-scroll", tr("Auto-scroll lyrics"), tr("Scroll synced lyrics automatically during playback"), style.auto_scroll, |s, on| s.style.auto_scroll = on),
                 Row::toggle("line-shown", tr("Current lyrics line"), tr("Show the current lyrics line in the player"), c.line_on_player, |s, on| s.choices.line_on_player = on),
                 Row::toggle("line-above", tr("Lyrics above the cover"), tr("Show the current line above the album cover instead of below"), c.line_above, |s, on| s.choices.line_above = on).when(c.line_on_player),
+                Row::toggle("lyrics-label", tr("\"Lyrics\" label in the player"), tr("Show the word above the line at the bottom of the player"), c.lyrics_label, |s, on| s.choices.lyrics_label = on),
                 Row::toggle("hide-controls", tr("Hide controls in full screen"), tr("Hide the settings button over the lyrics in full screen"), c.hide_controls, |s, on| s.choices.hide_controls = on),
             ]),
             group(tr("Display"), vec![

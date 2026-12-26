@@ -124,8 +124,8 @@ component HearChoice inherits Rectangle {
 export component SearchPage inherits Rectangle {
     property <bool> open <=> Catalog.genres-open;
     init => { root.open = false; Catalog.seeking = false; }
-    // Quanto spunta il pannello dei generi: si vede una fila e mezza di copertine.
-    property <length> peek: Look.square ? 56px : Look.compact ? 56px + 4px + 92px + 12px + 40px : clamp((root.height - Look.under - Look.over) * 34%, 150px, 270px);
+    // Quanto spunta il pannello dei generi: sul telefono si vede mezza fila di copertine, il resto è del coniglio.
+    property <length> peek: Look.square ? 56px : Look.compact ? 56px + 4px + 46px : clamp((root.height - Look.under - Look.over) * 34%, 150px, 270px);
     // Le ricerche di prima si vedono solo toccando il campo, prima di scrivere.
     property <bool> recalling: Catalog.seeking && input.text == "" && !root.open && Catalog.suggestions.length > 0;
     property <length> past: root.recalling ? 44px : 0px;
