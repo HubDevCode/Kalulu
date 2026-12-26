@@ -148,7 +148,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 - Works without signing in to anything
 
 **Import and export**
-- Playlists from Spotify, Apple Music, Deezer, Tidal, Amazon Music, CSV, M3U or plain text
+- Playlists from Spotify, Apple Music, Deezer, Tidal, Amazon Music, CSV, M3U or plain text, with a report of what came in and what to check
 - Libraries and backups from Meld, InnerTune, ViMusic, Kreate, SimpMusic and other apps
 - CSV and M3U export, automatic backups
 
@@ -156,7 +156,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 - Rooms to listen together, with suggestions to approve
 - Music on Google Cast, DLNA, Sonos and FCast, or on another device running Kalulu
 - Discord, Last.fm and ListenBrainz
-- Recognises the song playing around you
+- Recognises the song playing around you, or the one you hum
 
 **On your computer**
 - Tray icon with controls; choose whether closing the window quits or keeps playing
