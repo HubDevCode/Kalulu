@@ -3325,6 +3325,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-ios"
+version = "3.2.0"
+dependencies = [
+ "material-colors",
+]
+
+[[package]]
 name = "kalulu-lang"
 version = "3.2.0"
 

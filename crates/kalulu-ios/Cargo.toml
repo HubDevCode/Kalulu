@@ -1,0 +1,13 @@
+[package]
+name = "kalulu-ios"
+description = "Il ponte tra Rust e l'app per iPhone: per ora colori e disegni, poi il motore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# `lib` serve alle prove, `staticlib` è ciò che Xcode mette nell'app.
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+material-colors = { version = "0.5", features = ["quantize"] }
