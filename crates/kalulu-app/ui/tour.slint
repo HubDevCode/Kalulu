@@ -17,6 +17,9 @@ export global Tour {
     in property <image> odd-soft;
     // Quale dei due si vede: 0 o 1.
     in-out property <float> side;
+    // Dove comincia il testo del passo: in parti della finestra, e del filmato.
+    in-out property <float> top: 0.68;
+    in-out property <float> melt: 0.68;
     // Il primo fotogramma del filmato nuovo deve ancora arrivare.
     in-out property <bool> awaited;
     // Cambia passo, forma della finestra o visibilità: Rust sceglie il filmato.
@@ -102,16 +105,21 @@ export component TourView inherits Rectangle {
     changed tall => { Tour.turned(); }
     property <bool> asleep: Look.asleep;
     changed asleep => { Tour.turned(); }
-    init => { Tour.turned(); keys.focus(); }
+    init => { Tour.melt = root.melt; Tour.turned(); keys.focus(); }
     background: Ink.ground;
 
     if root.side < 1: Film { width: 100%; height: 100%; sharp: Tour.even; soft: Tour.even-soft; }
     if root.side > 0: Film { width: 100%; height: 100%; opacity: root.side; sharp: Tour.odd; soft: Tour.odd-soft; }
-    // Dal filmato al fondo: comincia piano a metà schermo e in fondo è pieno.
+    // Dal filmato al fondo: comincia poco sopra al titolo, così il resto si vede bene.
+    property <length> top: Tour.top * root.height;
+    animate top { duration: 420ms; easing: ease-in-out; }
+    property <length> film: Look.compact ? root.width * 20 / 9 : max(root.height, root.width * 0.625);
+    property <float> melt: Tour.top * root.height / max(1px, root.film);
+    changed melt => { Tour.melt = root.melt; }
     Rectangle {
-        background: Look.compact
-            ? @linear-gradient(180deg, transparent 34%, Ink.ground.with-alpha(35%) 50%, Ink.ground.with-alpha(82%) 66%, Ink.ground 86%)
-            : @linear-gradient(180deg, transparent 42%, Ink.ground.with-alpha(38%) 60%, Ink.ground.with-alpha(84%) 80%, Ink.ground 100%);
+        y: root.top - root.height * 0.13;
+        height: root.height - self.y;
+        background: @linear-gradient(180deg, transparent 0%, Ink.ground.with-alpha(22%) 14%, Ink.ground.with-alpha(62%) 32%, Ink.ground.with-alpha(90%) 56%, Ink.ground 80%);
     }
     if !Look.compact: Rectangle { background: @radial-gradient(circle at 0px root.height, Ink.ground.with-alpha(90%) 0%, transparent 62%); }
 
@@ -140,6 +148,9 @@ export component TourView inherits Rectangle {
         height: self.preferred-height;
         y: buttons.y - self.height - (Look.square || root.low ? 14px : Look.compact ? 28px : 34px);
         spacing: Look.square || root.low ? 6px : 12px;
+        property <float> top: i == Tour.step ? self.y / max(1px, root.height) : -1;
+        changed top => { if self.top > 0 { Tour.top = self.top; } }
+        init => { if self.top > 0 { Tour.top = self.top; } }
         Text {
             text: one.title;
             font-size: Look.square || root.low ? 26px : Look.compact ? 38px : 56px;

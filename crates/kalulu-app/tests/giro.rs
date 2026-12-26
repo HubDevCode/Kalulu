@@ -22,7 +22,7 @@ fn the_tour_follows_the_setup() {
     nav.set_setup(false);
     nav.invoke_setup_done();
     assert!(tour.get_open() && tour.get_steps().row_count() == 4);
-    assert_eq!(saved()["tour_due"], true, "chi chiude adesso non lo ritrova");
+    assert_eq!(saved()["tour_seen"], false, "chi chiude adesso non lo ritrova");
 
     // La schermata nasce al primo disegno.
     stage.shot("giro");
@@ -70,5 +70,5 @@ fn the_tour_follows_the_setup() {
     assert!(tour.get_open() && tour.get_step() == 3);
     tour.invoke_go(1);
     assert!(!tour.get_open());
-    assert_eq!(saved()["tour_due"], false);
+    assert_eq!(saved()["tour_seen"], true);
 }

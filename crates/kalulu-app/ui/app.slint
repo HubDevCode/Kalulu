@@ -667,7 +667,8 @@ export component App inherits Window {
     if root.prefs > 0: PrefsOverlay { shown: root.prefs; width: 100%; y: Look.top; height: root.height - Look.top - max(Look.bottom, Look.keys); }
     if Show.full: StageFull { width: 100%; height: 100%; }
     if !root.compact: PopupMenu { width: 100%; height: 100%; }
-    Dialogs { width: 100%; y: Look.top; height: root.height - Look.top - max(Look.bottom, Look.keys); settings(services) => { Prefs.show(services ? "services" : ""); } }
+    // Le novità di un aggiornamento aspettano la fine del giro.
+    if !Tour.open: Dialogs { width: 100%; y: Look.top; height: root.height - Look.top - max(Look.bottom, Look.keys); settings(services) => { Prefs.show(services ? "services" : ""); } }
     // Sul telefono il sito è una pagina vera di Android, sopra a tutto.
     if !Look.phone: SitePage { width: 100%; height: 100%; }
     if Nav.starting: Greeting { width: 100%; height: 100%; }

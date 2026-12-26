@@ -12,6 +12,12 @@ impl Engine {
         let sheets = app.global::<Look>().get_compact();
         if app.global::<Site>().get_open() {
             app.global::<Site>().invoke_leave();
+        } else if app.global::<crate::Tour>().get_open() {
+            let tour = app.global::<crate::Tour>();
+            if tour.get_step() == 0 {
+                return false;
+            }
+            tour.set_step(tour.get_step() - 1);
         } else if nav.get_dialog() != Dialog::None {
             nav.set_dialog(Dialog::None);
         } else if app.global::<crate::Show>().get_full() {
@@ -25,12 +31,6 @@ impl Engine {
         } else if recap.get_open() {
             recap.set_open(false);
             recap.invoke_turned();
-        } else if app.global::<crate::Tour>().get_open() {
-            let tour = app.global::<crate::Tour>();
-            if tour.get_step() == 0 {
-                return false;
-            }
-            tour.set_step(tour.get_step() - 1);
         } else if nav.get_setup() {
             if nav.get_setup_step() == 0 {
                 return false;

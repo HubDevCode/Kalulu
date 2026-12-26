@@ -116,8 +116,9 @@ struct Saved {
     canvas_only: bool,
     wavy: bool,
     setup_done: bool,
-    /// Finita la configurazione c'è ancora da vedere il giro: chi chiude a metà lo ritrova.
-    tour_due: bool,
+    /// Il giro è stato visto o saltato, e non si riapre più da solo. Chi aggiorna da una versione che non
+    /// l'aveva non ha questo segno: lo vede una volta. Non dipende dal numero di versione.
+    tour_seen: bool,
     /// Voce e base separate nei mix.
     parts: bool,
     download_likes: bool,
@@ -143,7 +144,7 @@ impl Default for Saved {
             canvas_only: false,
             wavy: true,
             setup_done: false,
-            tour_due: false,
+            tour_seen: false,
             parts: false,
             download_likes: false,
             lyrics: Default::default(),
@@ -930,10 +931,7 @@ fn connect(app: &App) {
     nav.on_settings_changed(|| with(|e| e.settings_changed()));
     nav.on_setup_done(|| {
         with(|e| {
-            {
-                let saved = &mut e.saved.borrow_mut();
-                (saved.setup_done, saved.tour_due) = (true, true);
-            }
+            e.saved.borrow_mut().setup_done = true;
             e.save_settings();
             e.begin_tour();
         })
@@ -1000,7 +998,7 @@ impl Engine {
         app.global::<Player>().set_volume(saved.volume);
         self.apply_library(app);
         nav.set_setup(!saved.setup_done);
-        if saved.setup_done && saved.tour_due {
+        if saved.setup_done && !saved.tour_seen {
             self.begin_tour();
         }
         nav.set_greeting(

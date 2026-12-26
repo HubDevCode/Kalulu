@@ -981,7 +981,9 @@ impl Engine {
                     None => return,
                 };
                 if let Some(saved) = restored.settings.as_deref().and_then(|s| serde_json::from_str::<Saved>(s).ok()) {
-                    e.saved.replace(Saved { setup_done: true, ..saved });
+                    // Una copia vecchia non sa del giro: vale ciò che si è già visto qui.
+                    let tour_seen = saved.tour_seen || e.saved.borrow().tour_seen;
+                    e.saved.replace(Saved { setup_done: true, tour_seen, ..saved });
                     e.ui(|app| e.fill(app));
                     e.use_choices();
                     e.apply_soon(0);

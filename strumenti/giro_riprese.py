@@ -23,7 +23,7 @@ class Set:
         with open(file) as f:
             d = json.load(f)
         d["choices"].update(app_language=lingua, country="US", language="en", report=False, check_updates=False, history_seconds=1)
-        d["vinyl"], d["setup_done"] = False, True
+        d["vinyl"], d["setup_done"], d["tour_seen"] = False, True, True
         with open(file, "w") as f:
             json.dump(d, f)
         self.a = App(casa, "2.5" if forma == "telefono" else "1.5", lingua)

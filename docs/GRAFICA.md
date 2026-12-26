@@ -141,7 +141,7 @@ Benvenuto → lingua e testi → **stile copertina** → riproduzione e **transi
 
 Arrivando nella Home la prima volta, sopra a tutto: quattro filmati dell'app vera che si ripetono, a tutto schermo e sempre più sfocati verso il basso, con titolo e testo in basso a sinistra. Account e servizi, importazione, stili della copertina, copertina da inclinare. Frecce avanti e indietro (o si scorre di lato, o i tasti freccia); all'ultimo passo la freccia diventa «Inizia ad ascoltare». Si rivede da Impostazioni, Aiuto.
 
-- Una serie per il telefono e una per il computer, in inglese e in italiano: la scelgono forma della finestra e lingua. Chi chiude a metà lo ritrova alla prossima apertura; chi aveva già Kalulu non lo vede da solo.
+- Una serie per il telefono e una per il computer, in inglese e in italiano: la scelgono forma della finestra e lingua. Chi chiude a metà lo ritrova alla prossima apertura. Chi aveva già Kalulu lo vede una volta, al primo avvio con una versione che ce l'ha, e poi mai più: conta il segno `tour_seen` nelle impostazioni, non il numero di versione. Le novità dell'aggiornamento si aprono dopo.
 - La sfocatura è una copia piccola del fotogramma, fatta in `engine/tour.rs`: niente effetti sulla scheda grafica.
 - I filmati si rifanno quando cambia l'interfaccia: `strumenti/giro_riprese.py` guida l'app vera, `giro_sito.mjs` riprende la scena dell'importazione dal sito, `giro_montaggio.py` aggiunge inquadrature e tocchi. Escono in `crates/kalulu-app/assets/giro`.
 

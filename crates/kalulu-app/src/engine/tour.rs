@@ -58,7 +58,8 @@ const EVERY: Duration = Duration::from_millis(30);
 const SOFT: u32 = 200;
 
 /// Una copia piccola, trasparente in alto e sempre più sfocata scendendo: ingrandita sopra al filmato lo scioglie.
-fn melt(picture: &SharedPixelBuffer<Rgb8Pixel>) -> SharedPixelBuffer<Rgba8Pixel> {
+/// `text` è dove comincia il testo, in parti del filmato: la sfocatura parte poco sopra.
+fn melt(picture: &SharedPixelBuffer<Rgb8Pixel>, text: f32) -> SharedPixelBuffer<Rgba8Pixel> {
     let (w, h) = (picture.width(), picture.height());
     let (small_w, small_h) = ((w * SOFT / h.max(1)).max(1), SOFT);
     let pixels = picture.as_slice();
@@ -72,8 +73,6 @@ fn melt(picture: &SharedPixelBuffer<Rgb8Pixel>) -> SharedPixelBuffer<Rgba8Pixel>
     });
     let light = image::imageops::fast_blur(&small, 1.6);
     let heavy = image::imageops::fast_blur(&small, 7.0);
-    // Quello del telefono è alto e il testo comincia prima di metà; sul computer c'è meno altezza.
-    let from = if h > w { 0.36 } else { 0.5 };
     let ramp = |at: f32, from: f32, to: f32| {
         let t = ((at - from) / (to - from)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
@@ -82,7 +81,7 @@ fn melt(picture: &SharedPixelBuffer<Rgb8Pixel>) -> SharedPixelBuffer<Rgba8Pixel>
     for (i, p) in out.make_mut_slice().iter_mut().enumerate() {
         let (x, y) = (i as u32 % small_w, i as u32 / small_w);
         let at = y as f32 / small_h as f32;
-        let (much, solid) = (ramp(at, from + 0.05, from + 0.3), ramp(at, from, from + 0.14));
+        let (much, solid) = (ramp(at, text - 0.09, text + 0.12), ramp(at, text - 0.12, text));
         let (a, b) = (light.get_pixel(x, y).0, heavy.get_pixel(x, y).0);
         let mix = |i: usize| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * much) as u8;
         *p = Rgba8Pixel { r: mix(0), g: mix(1), b: mix(2), a: (solid * 255.0) as u8 };
@@ -97,7 +96,7 @@ fn show(app: &App, picture: SharedPixelBuffer<Rgb8Pixel>) {
         tour.set_awaited(false);
         tour.set_side(1.0 - tour.get_side());
     }
-    let soft = Image::from_rgba8(melt(&picture));
+    let soft = Image::from_rgba8(melt(&picture, tour.get_melt()));
     let sharp = Image::from_rgb8(picture);
     if tour.get_side() == 0.0 {
         tour.set_even(sharp);
@@ -142,7 +141,7 @@ pub(super) fn connect(app: &App) {
     tour.on_done(|| {
         with(|e| {
             e.tour.take();
-            e.saved.borrow_mut().tour_due = false;
+            e.saved.borrow_mut().tour_seen = true;
             e.save_settings();
         })
     });
@@ -152,8 +151,11 @@ impl Engine {
     /// Apre il giro dal primo passo.
     pub(super) fn begin_tour(&self) {
         self.ui(|app| {
-            write(app);
             let tour = app.global::<Tour>();
+            if tour.get_open() {
+                return;
+            }
+            write(app);
             tour.set_step(0);
             tour.set_open(true);
         });
@@ -203,11 +205,11 @@ mod tests {
     fn it_melts_downwards() {
         let mut tall = SharedPixelBuffer::<Rgb8Pixel>::new(720, 1600);
         tall.make_mut_slice().fill(Rgb8Pixel { r: 200, g: 40, b: 10 });
-        let soft = melt(&tall);
+        let soft = melt(&tall, 0.68);
         assert_eq!((soft.width(), soft.height()), (90, SOFT));
         let at = |y: u32| soft.as_slice()[(y * soft.width() + 40) as usize];
-        assert_eq!((at(0).a, at(SOFT / 4).a, at(SOFT - 1).a), (0, 0, 255));
-        assert!(at(80).a < at(90).a && at(SOFT - 1).r.abs_diff(200) < 4);
+        assert_eq!((at(0).a, at(SOFT / 2).a, at(SOFT - 1).a), (0, 0, 255));
+        assert!(at(118).a < at(130).a && at(SOFT - 1).r.abs_diff(200) < 4);
     }
 
     #[test]
