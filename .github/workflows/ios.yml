@@ -1,0 +1,50 @@
+name: iPhone
+
+# Costruisce Kalulu per iPhone su un Mac di GitHub e lascia un IPA senza firma tra i file della prova. Per metterlo su
+# un telefono va firmato: con AltStore o Sideloadly e il proprio Apple ID, o con un account da sviluppatore.
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lingue
+        run: python3 strumenti/ios-lingue.py --prova
+      - name: Rust
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --target aarch64-apple-ios
+          rustup default 1.99.1
+      - name: App
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project ios/Kalulu.xcodeproj -scheme Kalulu -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath costruito CODE_SIGNING_ALLOWED=NO build 2>&1 | tee xcode.log | grep -E "error:|warning: unre|BUILD" 
+      - name: IPA
+        run: |
+          mkdir -p ipa/Payload
+          cp -R costruito/Build/Products/Release-iphoneos/Kalulu.app ipa/Payload/
+          cd ipa && zip -qry ../Kalulu-senza-firma.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kalulu-iPhone
+          path: Kalulu-senza-firma.ipa
+          if-no-files-found: error
+      - name: Che cosa è andato storto
+        if: failure()
+        run: grep -E "error:" -A4 xcode.log | head -200 || true

@@ -1,0 +1,269 @@
+# I testi che ha solo Kalulu per iPhone, in italiano
+msgid ""
+msgstr ""
+"Language: it\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "%@ bars"
+msgstr "%@ battute"
+
+msgid "%@ h %@ min"
+msgstr "%@ h %@ min"
+
+msgid "%@ min"
+msgstr "%@ min"
+
+msgid "%@ on this phone"
+msgstr "%@ su questo telefono"
+
+msgid "%@ selected"
+msgstr "%@ scelti"
+
+msgid "Add songs"
+msgstr "Aggiungi brani"
+
+msgid "Add songs from the Files app: they stay on this phone."
+msgstr "Aggiungi brani dall'app File: restano su questo telefono."
+
+msgid "Added to %@"
+msgstr "Aggiunto a %@"
+
+msgid "Added to queue"
+msgstr "Aggiunto alla coda"
+
+msgid "Alba's computer"
+msgstr "Computer di Alba"
+
+msgid "Choose a file"
+msgstr "Scegli un file"
+
+msgid "Clear queue"
+msgstr "Svuota la coda"
+
+msgid "Color %@"
+msgstr "Colore %@"
+
+msgid "Control Kalulu from your other devices"
+msgstr "Comanda Kalulu dagli altri tuoi dispositivi"
+
+msgid "Couldn't change the icon"
+msgstr "Non sono riuscito a cambiare l'icona"
+
+msgid "Crossfade length"
+msgstr "Durata della dissolvenza"
+
+msgid "Drag the points to change the sound"
+msgstr "Trascina i punti per cambiare il suono"
+
+msgid "Ever"
+msgstr "Sempre"
+
+msgid "Favorite hour"
+msgstr "Ora preferita"
+
+msgid "Free and open source. Rust rewrite of Meld"
+msgstr "Libero e open source. Riscrittura in Rust di Meld"
+
+msgid "From a link"
+msgstr "Da un link"
+
+msgid "From a song"
+msgstr "Da un brano"
+
+msgid "From an artist"
+msgstr "Da un artista"
+
+msgid "Gapless albums"
+msgstr "Album senza pause"
+
+msgid "Genres and moods"
+msgstr "Generi e umori"
+
+msgid "Host or join"
+msgstr "Ospita o entra"
+
+msgid "Hour by hour"
+msgstr "Ora per ora"
+
+msgid "I couldn't recognize it"
+msgstr "Non l'ho riconosciuto"
+
+msgid "I'll hum it"
+msgstr "Canticchio io"
+
+msgid "Importing arrives with the engine"
+msgstr "L'importazione arriva col motore"
+
+msgid "In progress"
+msgstr "In corso"
+
+msgid "Kalulu couldn't find the lyrics of this song"
+msgstr "Kalulu non ha trovato il testo di questo brano"
+
+msgid "Kitchen speaker"
+msgstr "Cassa della cucina"
+
+msgid "Living room TV"
+msgstr "TV del salotto"
+
+msgid "Local files arrive with the engine"
+msgstr "I file del telefono arrivano col motore"
+
+msgid "Longest session"
+msgstr "Ascolto più lungo"
+
+msgid "Lyrics provided by %@"
+msgstr "Testo di %@"
+
+msgid "Lyrics tools"
+msgstr "Strumenti del testo"
+
+msgid "More bass"
+msgstr "Più bassi"
+
+msgid "More treble"
+msgstr "Più alti"
+
+msgid "Most played songs"
+msgstr "Brani più ascoltati"
+
+msgid "Nearby"
+msgstr "Qui vicino"
+
+msgid "No lyrics"
+msgstr "Nessun testo"
+
+msgid "No recognized songs yet"
+msgstr "Ancora nessun brano riconosciuto"
+
+msgid "Nothing downloaded yet"
+msgstr "Ancora niente di scaricato"
+
+msgid "On %@"
+msgstr "Su %@"
+
+msgid "Pairing code"
+msgstr "Codice di abbinamento"
+
+msgid "Period"
+msgstr "Periodo"
+
+msgid "Pin to Quick access"
+msgstr "Fissa in Accesso rapido"
+
+msgid "Playlist created"
+msgstr "Playlist creata"
+
+msgid "Plays next"
+msgstr "Suona dopo questo"
+
+msgid "Remove from liked"
+msgstr "Togli dai Mi piace"
+
+msgid "Reverse order"
+msgstr "Inverti l'ordine"
+
+msgid "Search here"
+msgstr "Cerca qui"
+
+msgid "Searching…"
+msgstr "Cerco…"
+
+msgid "See you next year"
+msgstr "Ci vediamo l'anno prossimo"
+
+msgid "Select songs"
+msgstr "Seleziona brani"
+
+msgid "Sign in with your accounts"
+msgstr "Accedi coi tuoi account"
+
+msgid "Signing in arrives with the engine"
+msgstr "L'accesso arriva col motore"
+
+msgid "Song or video"
+msgstr "Brano o video"
+
+msgid "Songs of the same album follow one another without a transition"
+msgstr "I brani dello stesso album si susseguono senza transizione"
+
+msgid "Speaker or headphones"
+msgstr "Altoparlante o cuffie"
+
+msgid "Spotify and YouTube Music"
+msgstr "Spotify e YouTube Music"
+
+msgid "Spotify, Discord, scrobbling and more"
+msgstr "Spotify, Discord, scrobbling e altro"
+
+msgid "Starts from what you listen to and never ends"
+msgstr "Parte da ciò che ascolti e non finisce mai"
+
+msgid "The card that opens Kalulu Wrapped"
+msgstr "Il riquadro che apre Kalulu Wrapped"
+
+msgid "The language and country of titles, recommendations and charts."
+msgstr "La lingua e il paese di titoli, consigli e classifiche."
+
+msgid "The songs the rabbit finds end up here"
+msgstr "I brani che trova il coniglio finiscono qui"
+
+msgid "This arrives with the engine"
+msgstr "Questo arriva col motore"
+
+msgid "This phone"
+msgstr "Questo telefono"
+
+msgid "This removes all history from this phone and can't be undone."
+msgstr "Toglie tutta la cronologia da questo telefono e non si può annullare."
+
+msgid "Time listened"
+msgstr "Tempo di ascolto"
+
+msgid "Try other words"
+msgstr "Prova con altre parole"
+
+msgid "Turn off"
+msgstr "Spegni"
+
+msgid "Unpin from Quick access"
+msgstr "Togli da Accesso rapido"
+
+msgid "What to listen to"
+msgstr "Che cosa ascoltare"
+
+msgid "Year recap on Home"
+msgstr "Riepilogo dell'anno nella Home"
+
+msgid "You listened for"
+msgstr "Hai ascoltato per"
+
+msgid "You won't hear it again"
+msgstr "Non lo sentirai più"
+
+msgid "You'll find the code in the devices window of the other Kalulu"
+msgstr "Il codice è nella finestra dei dispositivi dell'altro Kalulu"
+
+msgid "Your 2026 in music"
+msgstr "Il tuo 2026 in musica"
+
+msgid "Your artists"
+msgstr "I tuoi artisti"
+
+msgid "Your favorite hour"
+msgstr "La tua ora preferita"
+
+msgid "Your files, without an account"
+msgstr "I tuoi file, senza account"
+
+msgid "Your radio"
+msgstr "La tua radio"
+
+msgid "Your shows"
+msgstr "I tuoi programmi"
+
+msgid "Your song of the year"
+msgstr "Il tuo brano dell'anno"
+
+msgid "iOS keeps it in its own Settings"
+msgstr "iOS la tiene nelle sue Impostazioni"
