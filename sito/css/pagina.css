@@ -1,6 +1,8 @@
 /* Kalulu, pagina di presentazione.
    Senza JavaScript o con meno movimento la pagina è ferma e completa; la classe .moto aggiunge lo scorrimento. */
 
+/* Solo i caratteri dei titoli cinesi di classifiche.js: se cambiano i brani, va rifatto. */
+@font-face { font-family: "Noto Sans SC"; src: url("../font/noto-sans-sc.woff2") format("woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+4e00, U+4e07, U+4e0d, U+4e0e, U+4e1e, U+4e4b, U+4e5f, U+4eba, U+4f1e, U+4f60, U+4fca, U+50cf, U+5168, U+516b, U+51bb, U+529b, U+5357, U+5458, U+54ea, U+5723, U+5728, U+5929, U+5955, U+597d, U+59ff, U+5b50, U+5b59, U+5b8f, U+5bbf, U+5c0f, U+5c7f, U+5d69, U+5e74, U+5f20, U+5fd7, U+5fd8, U+5ff5, U+6000, U+604b, U+6101, U+613f, U+6210, U+6211, U+6389, U+654c, U+6587, U+65e5, U+65f6, U+6625, U+674e, U+6768, U+6770, U+6797, U+68a6, U+68a8, U+6a21, U+6c5f, U+6d69, U+6d77, U+6f14, U+718a, U+719f, U+71d5, U+7231, U+7279, U+738b, U+73bb, U+7433, U+7483, U+751f, U+767d, U+7684, U+773c, U+7d27, U+7ed3, U+7f57, U+8363, U+8404, U+8461, U+859b, U+89c1, U+8bb8, U+8bde, U+8c22, U+8c26, U+8c6a, U+8f88, U+8fb0, U+8fc5, U+8fc7, U+90e8, U+9192, U+91d1, U+9519, U+95e8, U+9648, U+96be, U+96e8, U+9a6c, U+9f99, U+ff08, U+ff09; }
 @font-face { font-family: Inter; src: url("../font/inter.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
 @font-face {
   font-family: "Google Sans Flex"; src: url("../font/google-sans-flex.woff2") format("woff2");

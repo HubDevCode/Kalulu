@@ -1,0 +1,70 @@
+/* Le canzoni più famose di ogni servizio, per la Home di «Più servizi»: titolo, artista, copertina e colore medio.
+   Prese dalle classifiche vere il 26 dicembre 2026: NetEase 热歌榜 e QQ Music 巅峰榜·热歌 di quel giorno (saltando i brani che Apple
+   Music non ha), i brani più ascoltati di sempre su Spotify e i video musicali più visti di sempre su YouTube (da kworb.net).
+   Le copertine si caricano da Apple Music mentre si guarda la pagina, come in famosi.js: nel sito non c'è nessuna copia. */
+window.K.CLASSIFICHE = {
+  yt: [
+    ["Despacito", "Luis Fonsi", "Music211/v4/e2/ef/f0/e2eff0bc-c51d-7de5-9280-6891ddcee71b/18UMGIM85289.rgb.jpg", "#c6c0b6"],
+    ["See You Again", "Wiz Khalifa, Charlie Puth", "Music124/v4/e6/8a/68/e68a688e-129e-cb9d-938f-bc3ee37059ae/075679930910.jpg", "#575755"],
+    ["Shape of You", "Ed Sheeran", "Music115/v4/15/e6/e8/15e6e8a4-4190-6a8b-86c3-ab4a51b88288/190295851286.jpg", "#3694b2"],
+    ["Axel F", "Crazy Frog", "Music221/v4/23/c0/4c/23c04c80-7e6e-ad4a-3549-dc373aed8445/4251513964013_3000.jpg", "#db8a31"],
+    ["Gangnam Style", "PSY", "Music115/v4/7c/52/87/7c5287bc-818f-55ed-e607-08b052963632/12UMGIM50914.rgb.jpg", "#6b654d"],
+    ["Uptown Funk", "Mark Ronson, Bruno Mars", "Music115/v4/7e/30/c5/7e30c572-aa47-5f7b-c6fd-42d50cd2c56d/886444959797.jpg", "#9d9f99"],
+    ["Waka Waka", "Shakira", "Music125/v4/ec/15/38/ec1538d9-67b8-e561-6b11-bc5a266cba7c/886444681568.jpg", "#b2817e"],
+    ["Counting Stars", "OneRepublic", "Music126/v4/25/46/a7/2546a71a-b2bb-b4c9-4c52-a4daa3ae23ca/13UMGIM15076.rgb.jpg", "#8f5a64"],
+    ["Sugar", "Maroon 5", "Music122/v4/b7/25/76/b72576f1-072e-3da2-60d5-2724a9bccf4a/14UMGIM31673.rgb.jpg", "#7d6f9a"],
+    ["Roar", "Katy Perry", "Music221/v4/36/21/81/36218129-51b4-df22-cafb-8e9503b53147/13UAAIM70445.rgb.jpg", "#e2d0be"],
+    ["Let Her Go", "Passenger", "Music126/v4/9b/7e/28/9b7e2896-e049-1663-6791-e0111690ffc1/067003051361.png", "#30373a"],
+    ["Sorry", "Justin Bieber", "Music116/v4/75/11/84/751184b0-77df-1eff-bb20-dac03247425d/15UMGIM59808.rgb.jpg", "#4a4a49"],
+  ],
+  sp: [
+    ["Blinding Lights", "The Weeknd", "Music125/v4/6f/bc/e6/6fbce6c4-c38c-72d8-4fd0-66cfff32f679/20UMGIM12176.rgb.jpg", "#413b2e"],
+    ["Sweater Weather", "The Neighbourhood", "Music126/v4/28/71/00/287100fb-5c31-0195-5343-e6b3625886d0/886443969834.jpg", "#737373"],
+    ["Starboy", "The Weeknd, Daft Punk", "Music115/v4/b5/92/bb/b592bb72-52e3-e756-9b26-9f56d08f47ab/16UMGIM67864.rgb.jpg", "#591d26"],
+    ["As It Was", "Harry Styles", "Music126/v4/2a/19/fb/2a19fb85-2f70-9e44-f2a9-82abe679b88e/886449990061.jpg", "#cbb495"],
+    ["One Dance", "Drake", "Music115/v4/f2/0d/8b/f20d8bff-a927-ae98-6784-20a1f51cb23e/16UMGIM27642.rgb.jpg", "#4e585f"],
+    ["Sunflower", "Post Malone, Swae Lee", "Music125/v4/4b/30/2c/4b302cb6-7a14-5464-4e97-0577e9d0be49/18UMGIM82277.rgb.jpg", "#2e2029"],
+    ["Someone You Loved", "Lewis Capaldi", "Music116/v4/92/d7/8f/92d78fb1-df3d-049e-c81d-7022808b151f/19UMGIM02973.rgb.jpg", "#7e0703"],
+    ["Die With A Smile", "Lady Gaga, Bruno Mars", "Music221/v4/11/ae/f2/11aef294-f57c-bab9-c9fc-529162984e62/24UMGIM85348.rgb.jpg", "#2b4b64"],
+    ["Perfect", "Ed Sheeran", "Music115/v4/15/e6/e8/15e6e8a4-4190-6a8b-86c3-ab4a51b88288/190295851286.jpg", "#3694b2"],
+    ["I Wanna Be Yours", "Arctic Monkeys", "Music211/v4/69/9c/b5/699cb5d6-115c-ff73-9d26-e57ea4350d72/887828031795.png", "#202626"],
+    ["BIRDS OF A FEATHER", "Billie Eilish", "Music211/v4/92/9f/69/929f69f1-9977-3a44-d674-11f70c852d1b/24UMGIM36186.rgb.jpg", "#1d2b35"],
+    ["Yellow", "Coldplay", "Music221/v4/f5/93/8c/f5938c49-964c-31d1-4b33-78b634f71fb7/190295978075.jpg", "#251605"],
+  ],
+  ne: [
+    ["伞", "江辰", "Music211/v4/5a/12/9e/5a129e41-9d61-ba00-d9da-2d09c94996fe/25UM1IM05993.rgb.jpg", "#6b6f75"],
+    ["忘不掉的你", "h3R3", "Music221/v4/be/bd/5f/bebd5fe7-fd60-8bca-d5ba-e0cc9f395e01/951232.jpg", "#3e5dac"],
+    ["成全", "江辰", "Music211/v4/e2/23/51/e223511f-53e4-3e7a-5e48-86f72de24841/26UM1IM49171.rgb.jpg", "#5b5f66"],
+    ["海屿你", "马也_Crabbit", "Music116/v4/45/7d/82/457d82fa-8193-6c46-f01f-28d7adf4cd48/150006421.jpg", "#7e706b"],
+    ["愿与愁", "林俊杰", "Music116/v4/81/57/97/81579703-a192-12c6-e09a-3f27d1cde215/4711099723058.jpg", "#6e665e"],
+    ["99", "TizzyT", "Music221/v4/a7/7c/87/a77c87d4-de44-d691-7cf0-f33750a5853c/25UM1IM26102.rgb.jpg", "#744f4b"],
+    ["我不难过", "孙燕姿", "Music124/v4/24/fc/1d/24fc1d3e-b37f-968f-3d21-880edc8f8d79/mzi.ybwydvjn.jpg", "#43362b"],
+    ["圣诞结", "陈奕迅", "Music124/v4/56/e6/66/56e6661d-e570-782f-fbc8-e7b12e38f1a7/EEG3035V1-_-.jpg", "#bfb1a9"],
+    ["恋人", "李荣浩", "Music221/v4/88/a2/4f/88a24f8a-1f32-516e-9268-c0782a54b4cb/196872531909.jpg", "#37272a"],
+    ["玻璃", "Gareth.T", "Music211/v4/1c/1a/be/1c1abe3a-2eb6-216c-9040-797bb98464d1/827568024145.jpg", "#565754"],
+    ["罗生门（Follow）", "梨冻紧, Wiz_H张子豪", "Music116/v4/69/93/c4/6993c425-9006-68c6-1497-01b650aae5c0/luoshengmen.jpg", "#b0a9ab"],
+    ["小熊", "金志文", "Music211/v4/49/0d/87/490d87e6-e325-ff9a-b916-fffc82849f07/6932775097876.jpg", "#a7957d"],
+  ],
+  qq: [
+    ["葡萄成熟时", "陈奕迅", "Music115/v4/62/52/5c/62525cbe-f9cd-90ee-820e-db3f75d29c80/00602498308905.rgb.jpg", "#403f33"],
+    ["白日梦醒", "陈小春", "Music221/v4/23/0c/e4/230ce45f-a1db-96e4-2323-cfa32629cf75/cover.jpg", "#242137"],
+    ["一眼万年", "林俊杰", "Music125/v4/4f/55/6d/4f556da8-f58c-982d-6dd9-3515d33b354f/mzm.awewpcjt.jpg", "#383a36"],
+    ["我好像在哪见过你", "薛之谦", "Music221/v4/b0/09/04/b009043f-f576-54ce-5b1f-d7896d6933c0/9555150772273.jpg", "#6b5286"],
+    ["天龙八部之宿敌", "许嵩", "Music3/v4/6d/cb/97/6dcb973e-2620-4c15-b7f6-ba20c38dbd72/sudi.jpg", "#bab5b5"],
+    ["谢谢一辈子", "成龙", "Music128/v4/76/56/20/765620b0-e208-ab3f-cf08-9616d58937a1/thx.jpg", "#524338"],
+    ["模特", "李荣浩", "Music211/v4/87/b2/89/87b289ae-5728-6133-88a8-2a2658a535aa/196872064728.jpg", "#57595c"],
+    ["我怀念的", "孙燕姿", "Music123/v4/39/8e/7d/398e7d64-1877-03ab-17cb-460943429bc0/825646246939.jpg", "#8c5d3f"],
+    ["雨爱", "杨丞琳", "Music/bc/e0/e5/mzi.mzfgcpgj.jpg", "#8c7260"],
+    ["爱错", "王力宏", "Music115/v4/0b/c3/d5/0bc3d5ef-f472-b059-2871-c9e3d710f7f6/5060581167078_cover.jpg", "#4d5e61"],
+    ["演员", "薛之谦", "Music221/v4/ba/1e/51/ba1e5106-db66-af4a-f704-cb0bfd2b3063/9787798506518.jpg", "#adadad"],
+    ["江南", "林俊杰", "Music49/v4/9b/98/eb/9b98ebae-69b1-8009-678c-65e94124e0a8/dj.cqtiyqmo.jpg", "#d2d3d1"],
+  ],
+};
+// Altre copertine: tre versioni dello stesso brano da scegliere, e un disco per ogni artista senza un brano in famosi.js.
+window.K.DISCHI = {
+  liveaid: ["Music221/v4/62/2e/97/622e97c4-d620-2ae1-2a47-a32e16a01492/602567988847.jpg", "#bc6964"],
+  opera: ["Music211/v4/8b/0a/ea/8b0aea60-6f4a-195b-5958-cdf459c2333b/602527644271.jpg", "#ece7e4"],
+  panic: ["Music115/v4/2f/76/c0/2f76c0c7-5aaf-eb97-2002-f40c9ecde722/075679910486.jpg", "#807768"],
+  girl: ["Music221/v4/76/ff/5e/76ff5ee0-7ab4-2ac2-2598-486a9ccc06e1/886444516877.jpg", "#8d725f"],
+  chic: ["Music118/v4/23/5b/b2/235bb2c3-abaa-22e2-753d-afa8b1806dfe/603497853588.jpg", "#cbbfba"],
+};

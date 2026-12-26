@@ -693,7 +693,7 @@ function scaricamento() {
   async function cerca() {
     stato = "cerca"; dire();
     mio ??= await KALULU.sistema();
-    try { uscita = await KALULU.ultima(); stato = "pronta"; } catch { stato = "rete"; }
+    try { uscita = await KALULU.ultima(); stato = "pronta"; if (KALULU.inArrivo && uscita.numero.localeCompare(KALULU.inArrivo, "en", { numeric: true }) >= 0) radice.classList.remove("in-arrivo"); } catch { stato = "rete"; }
     dire();
   }
   riprova.onclick = async () => { await cerca(); (riprova.hidden && !tasto.hidden ? tasto : riprova).focus(); };
@@ -718,7 +718,7 @@ let scorso = -999;
 let alzate = "";
 function scansa() {
   const su = MOTO && W < 900 ? stretta(H - innerHeight, 0, 140) : 0, quanto = su ? `0 ${-su}px` : ""; if (quanto === alzate) return; alzate = quanto;
-  for (const e of $$(".didascalia, .testo-player, .due-forme, .scaletta-lati")) e.style.translate = quanto;
+  for (const e of $$(".didascalia, .testo-player, .due-forme, .scaletta-lati, .passi, .trovato")) e.style.translate = quanto;
 }
 function sveglia() { if (!inCoda) inCoda = requestAnimationFrame(passo); }
 if (fatica) radice.dataset.fatica = fatica;
