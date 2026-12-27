@@ -3142,6 +3142,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-camera"
+version = "3.2.0"
+dependencies = [
+ "image",
+ "kalulu-phone",
+ "libc",
+]
+
+[[package]]
 name = "kalulu-cast"
 version = "3.2.0"
 dependencies = [

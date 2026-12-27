@@ -1,0 +1,13 @@
+[package]
+name = "kalulu-camera"
+description = "La fotocamera del telefono e la webcam del computer, un'immagine alla volta"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+kalulu-phone = { path = "../kalulu-phone" }
