@@ -27,11 +27,11 @@ Presente in tutta l'app, desktop e mobile. Tre modalità:
 - [x] **Voce e base separate** sul computer: la voce di un brano sulla base dell'altro (vedi "Mix da vero DJ")
 - [x] **Scelta tra più punti e tecniche:** ognuno prende un voto e vince il migliore, solo se è abbastanza alto
 - [x] **Attacco sul drop** e **Mashup**
-- [ ] **Altre tecniche:** loop, rullata, stop del vinile
+- [x] **Altre tecniche:** loop, rullata, stop del vinile, giro all'indietro, porta a tempo e vuoto prima del drop (`console.rs`)
 - [x] **Scelta del prossimo:** ascolta i brani in arrivo e fa passare avanti il più affine per tempo, tonalità ed energia
-- [ ] **Curva della serata:** ordinare tutta la coda
+- [x] **Curva della serata:** ordinare tutta la coda, in salita, a onde, in discesa o solo per affinità (`desk/dj.rs`)
 - [x] **Modifica a mano:** spostare il punto di mix sull'onda, provarlo e salvarlo per quella coppia (vedi sotto)
-- [ ] **Curve disegnate col dito**, punto per punto, oltre a quelle pronte
+- [ ] **Curve disegnate col dito**: punto per punto si scrivono già nei remix e nelle mosse, manca il disegno
 - [ ] **Mix di una playlist intera:** transizioni visibili tra un brano e l'altro e modificabili anche lontano dall'ascolto
 - [ ] **DJ che parla** tra i brani, facoltativo
 - [ ] **Mobile:** stesse funzioni, con le parti pesanti ridotte in base al telefono
@@ -94,3 +94,22 @@ Con le parti separate anche il mix a tempo le usa: una alla volta batteria, bass
 Le parti si separano con [HT-Demucs](https://huggingface.co/StemSplitio/htdemucs-onnx) (MIT, 166 MB, scaricato solo se si accende l'opzione). Si separa solo il pezzo che si mescola: 13 secondi di lavoro per un Drop, 23 per un Mashup lungo, con sei processori e circa 1 GB di memoria finché dura. Finché le parti non sono pronte si suona il mix che ne fa a meno.
 
 Il mix deve sempre poter ripiegare: se manca l'analisi si usa la dissolvenza, se manca l'audio l'attacco diretto. La musica non si ferma mai per colpa del DJ.
+
+## Console e remix
+
+Tutto si comanda da fuori, con gli strumenti `dj` e `remix` dell'API remota. Chi comanda può essere un'AI: scrive un piano
+una volta, e il motore lo esegue da solo sull'istante preciso. Le sue richieste non servono mai mentre la musica va.
+
+- **Console** (`kalulu-dj/src/console.rs`): lavora sul brano che suona da solo. Una mossa comincia su un battito, una battuta,
+  una frase o una battuta precisa. Il giro (`loop`) tiene fermo il brano; rullata, porta, stop e vuoto lo lasciano scorrere
+  sotto, e alla fine è dove sarebbe stato. All'inizio di un passaggio la console rimette tutto a posto e comanda il mixer.
+- **Parti**: quando una mossa le tocca si separa solo il pezzo che serve, al massimo due minuti e mezzo, e si tengono quelle di due brani.
+- **Pilota automatico** (`direct`): sui brani senza mosse scritte fa quello che la loro forma chiede. Filtro e rullata sempre
+  più fitta prima di un momento forte, un vuoto di mezzo battito, la batteria che sparisce a metà di un ritornello lungo.
+- **Controllo di un passaggio** (`review.rs`): lo suona in silenzio e misura vuoti di volume, bassi che si sommano, tempi non
+  allineati, tonalità che stonano e due voci insieme. Dà un voto e dice che cosa cambiare. Non sostituisce l'orecchio.
+- **Remix** (`remix.rs`): uno spartito di pezzi su una griglia di battiti, con ripetizioni, parti scelte, curve punto per punto e
+  mosse. Si suona in memoria, fino a 15 minuti, e si salva in WAV in «Kalulu Remixes» dentro alla cartella della musica.
+
+Provato con `--example remix` su tre coppie di brani veri: riascoltando il risultato il tempo è quello chiesto entro 0,02 bpm,
+il battito resta sicuro al 100% e non ci sono schiocchi. Un minuto di remix senza parti separate si prepara in 0,7 secondi.

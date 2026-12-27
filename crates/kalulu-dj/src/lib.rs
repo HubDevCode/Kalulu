@@ -27,5 +27,5 @@ pub use parts::{PARTS, Part, Parted, Parts};
 pub use plan::{Mode, Pick, Preset, Settings, Style, Transition, plan, plan_edited};
 pub use console::{Console, Cue, Grid, Move, Now as Playhead, Stems, When, direct};
 pub use knobs::{Knob, Levels, Line};
-pub use remix::{Clip, Material, Report, Score, ScoreError, Shelf as RemixShelf, render};
+pub use remix::{Clip, Material, Report, Score, ScoreError, Shelf as RemixShelf, Trick, TrickKind, render};
 pub use review::{Review, review};
