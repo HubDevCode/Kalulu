@@ -18,6 +18,52 @@ pub fn list(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
+const LETTERS: &[u8; 62] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/// Lo stesso codice in due modi: 22 lettere negli indirizzi, 32 cifre esadecimali nelle schede dei brani.
+pub fn gid(id: &str) -> Option<String> {
+    let digit = |c| LETTERS.iter().position(|l| *l == c).map(|d| d as u128);
+    let number = id.bytes().try_fold(0u128, |n, c| n.checked_mul(62)?.checked_add(digit(c)?))?;
+    (id.len() == 22).then(|| format!("{number:032x}"))
+}
+
+fn id_of_gid(gid: &Value) -> Option<String> {
+    let mut number = u128::from_str_radix(gid.as_str()?, 16).ok()?;
+    let mut id = [b'0'; 22];
+    for letter in id.iter_mut().rev() {
+        *letter = LETTERS[(number % 62) as usize];
+        number /= 62;
+    }
+    String::from_utf8(id.into()).ok()
+}
+
+/// La scheda di un brano, come la dà il servizio dei metadati.
+pub fn metadata(v: &Value) -> Option<Track> {
+    let artists = |v: &Value| -> Vec<Artist> {
+        let artist = |a: &Value| Some(Artist { id: id_of_gid(&a["gid"])?, name: text(a, "name")?, image: None });
+        list(v).iter().filter_map(artist).collect()
+    };
+    let album = &v["album"];
+    let images = list(&album["cover_group"]["image"]);
+    let image = images.iter().max_by_key(|i| i["width"].as_u64()).and_then(|i| text(i, "file_id"));
+    Some(Track {
+        id: id_of_gid(&v["gid"])?,
+        name: text(v, "name").filter(|n| !n.is_empty())?,
+        artists: artists(&v["artist"]),
+        album: id_of_gid(&album["gid"]).map(|id| Album {
+            id,
+            name: text(album, "name").unwrap_or_default(),
+            artists: artists(&album["artist"]),
+            image: image.map(|i| format!("https://i.scdn.co/image/{i}")),
+            ..Default::default()
+        }),
+        duration_ms: v["duration"].as_u64().unwrap_or(0),
+        explicit: v["explicit"].as_bool().unwrap_or(false),
+        isrc: list(&v["external_id"]).iter().find(|e| e["type"] == "isrc").and_then(|e| text(e, "id")),
+        playable: None,
+    })
+}
+
 fn id_of(uri: &str) -> String {
     uri.rsplit(':').next().unwrap_or(uri).to_owned()
 }

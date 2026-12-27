@@ -64,6 +64,31 @@ impl std::str::FromStr for Source {
     }
 }
 
+/// Che cosa c'è dietro a un indirizzo di Spotify.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Track(String),
+    List(Source),
+    /// Podcast, persone e tutto ciò che Kalulu non apre.
+    Other,
+}
+
+impl Target {
+    /// Legge `spotify:track:…`. Le playlist possono avere davanti chi le ha fatte.
+    pub fn parse(uri: &str) -> Self {
+        let parts: Vec<&str> = uri.split(':').collect();
+        let id = |id: &str| (id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| id.to_owned());
+        let found = match parts[..] {
+            ["spotify", "track", one] => id(one).map(Target::Track),
+            ["spotify", "album", one] => id(one).map(|id| Target::List(Source::Album(id))),
+            ["spotify", "artist", one] => id(one).map(|id| Target::List(Source::Artist(id))),
+            ["spotify", "playlist", one] | ["spotify", "user", _, "playlist", one] => id(one).map(|id| Target::List(Source::Playlist(id))),
+            _ => None,
+        };
+        found.unwrap_or(Target::Other)
+    }
+}
+
 /// L'intestazione di una lista aperta.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Info {
@@ -210,6 +235,8 @@ pub struct Library(Arc<Inner>);
 
 struct Inner {
     spotify: Spotify,
+    /// Senza account si leggono lo stesso le pagine pubbliche: ci portano i codici a barre.
+    guest: Spotify,
     data: Data,
     resolver: Resolver,
     lists: Mutex<HashMap<String, Arc<dyn Any + Send + Sync>>>,
@@ -237,6 +264,7 @@ impl Library {
         let (edits, queue) = edit::Edits::new();
         let library = Self(Arc::new(Inner {
             spotify,
+            guest: Spotify::anonymous(),
             data,
             resolver,
             lists: Mutex::default(),
@@ -341,6 +369,20 @@ impl Library {
         collection
     }
 
+    /// Per ciò che possono vedere tutti: con l'account se c'è, senza altrimenti.
+    fn public(&self) -> &Spotify {
+        if self.0.spotify.is_logged_in() { &self.0.spotify } else { &self.0.guest }
+    }
+
+    /// A che cosa porta un codice a barre. `None` se Spotify non lo conosce.
+    pub fn scanned(&self, number: u64) -> Result<Option<Target>> {
+        Ok(self.public().scanned(number)?.map(|uri| Target::parse(&uri)))
+    }
+
+    pub fn track(&self, id: &str) -> Result<Track> {
+        self.public().track(id)
+    }
+
     /// La lista, solo se è già stata aperta.
     fn opened(&self, source: &Source) -> Option<Arc<Collection>> {
         self.0
@@ -354,7 +396,10 @@ impl Library {
     }
 
     fn page(&self, source: &Source, offset: u32) -> Result<(Option<Info>, Page<Entry>)> {
-        let spotify = &self.0.spotify;
+        let spotify = match source {
+            Source::Playlist(_) | Source::Album(_) | Source::Artist(_) => self.public(),
+            Source::Liked | Source::Mix(_) => &self.0.spotify,
+        };
         let at = Range {
             offset,
             limit: TRACKS,
@@ -672,5 +717,18 @@ pub(crate) mod tests {
             .map(|p| (p.id.as_str(), p.contains_item.unwrap()))
             .collect();
         assert_eq!(names, [("mia", false), ("condivisa", true)]);
+    }
+
+    #[test]
+    fn where_an_address_leads() {
+        let id = "37i9dQZF1DWZq91oLsHZvy".to_owned();
+        let playlist = Target::List(Source::Playlist(id.clone()));
+        assert_eq!(Target::parse(&format!("spotify:playlist:{id}")), playlist);
+        assert_eq!(Target::parse(&format!("spotify:user:spotify:playlist:{id}")), playlist);
+        assert_eq!(Target::parse(&format!("spotify:track:{id}")), Target::Track(id.clone()));
+        assert_eq!(Target::parse(&format!("spotify:album:{id}")), Target::List(Source::Album(id.clone())));
+        for other in ["spotify:user:spotify", "spotify:track:corto", "spotify:track:../../../../../../etc", "", &format!("spotify:episode:{id}")] {
+            assert_eq!(Target::parse(other), Target::Other, "{other}");
+        }
     }
 }

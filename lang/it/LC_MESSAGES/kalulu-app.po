@@ -1349,6 +1349,10 @@ msgid "I can't listen without the microphone"
 msgstr "Senza il microfono non posso ascoltare"
 
 #: crates/kalulu-app/src/engine/pocket.rs
+msgid "Without the camera you can still choose an image with the code"
+msgstr "Anche senza fotocamera puoi scegliere un'immagine con il codice"
+
+#: crates/kalulu-app/src/engine/pocket.rs
 msgid "I can't see the music on your phone without permission"
 msgstr "Senza permesso non vedo la musica del telefono"
 
@@ -4416,6 +4420,30 @@ msgstr "In attesa dell'approvazione dell'host…"
 msgid "Sending the join request…"
 msgstr "Invio della richiesta di partecipazione…"
 
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "Choose an image"
+msgstr "Scegli un'immagine"
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "There's no Spotify code in this image, or it's too small to read"
+msgstr "In questa immagine non c'è un codice di Spotify, o è troppo piccolo per leggerlo"
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "Couldn't open the camera. You can choose an image with the code."
+msgstr "Non riesco ad aprire la fotocamera. Puoi scegliere un'immagine con il codice."
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "This code doesn't lead to music: Kalulu opens songs, albums, artists and playlists"
+msgstr "Questo codice non porta a della musica: Kalulu apre brani, album, artisti e playlist"
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "Spotify doesn't know this code. Try again with better light."
+msgstr "Spotify non conosce questo codice. Riprova con più luce."
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "Opening the code…"
+msgstr "Apro il codice…"
+
 #: crates/kalulu-app/src/engine/share.rs
 msgid "Image copied"
 msgstr "Immagine copiata"
@@ -6129,6 +6157,10 @@ msgid "Classic"
 msgstr "Classica"
 
 #: crates/kalulu-spotify/src/api.rs
+msgid "{what}: unreadable answer"
+msgstr "{what}: risposta illeggibile"
+
+#: crates/kalulu-spotify/src/api.rs
 msgid "the created playlist has no code"
 msgstr "la playlist creata non ha un codice"
 
@@ -6143,10 +6175,6 @@ msgstr "{operation}: nessun codice noto è accettato"
 #: crates/kalulu-spotify/src/api.rs
 msgid "{what}: error {status}"
 msgstr "{what}: errore {status}"
-
-#: crates/kalulu-spotify/src/api.rs
-msgid "{what}: unreadable answer"
-msgstr "{what}: risposta illeggibile"
 
 #: crates/kalulu-spotify/src/auth.rs
 msgid "the token returned error {status}"
@@ -7521,6 +7549,10 @@ msgid "Search in Kalulu"
 msgstr "Cerca in Kalulu"
 
 #: crates/kalulu-app/ui/heard.slint
+msgid "Scan another"
+msgstr "Inquadra un altro"
+
+#: crates/kalulu-app/ui/heard.slint
 msgid "Listen again"
 msgstr "Ascolta di nuovo"
 
@@ -8137,6 +8169,10 @@ msgid "Songs, albums, artists"
 msgstr "Brani, album, artisti"
 
 #: crates/kalulu-app/ui/pages.slint
+msgid "Scan a Spotify code"
+msgstr "Inquadra un codice di Spotify"
+
+#: crates/kalulu-app/ui/pages.slint
 msgid "Sort: "
 msgstr "Ordina: "
 
@@ -8547,6 +8583,26 @@ msgstr "Nessuna impostazione trovata"
 #: crates/kalulu-app/ui/prefs.slint
 msgid "Results"
 msgstr "Risultati"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "Flashlight"
+msgstr "Torcia"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "Recognize by listening"
+msgstr "Riconosci ascoltando"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "No code read"
+msgstr "Nessun codice letto"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "Point the camera at a Spotify code"
+msgstr "Punta la fotocamera su un codice di Spotify"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "The bars next to the Spotify logo. Any angle works."
+msgstr "Le barre accanto al logo di Spotify, da qualsiasi angolo."
 
 #: crates/kalulu-app/ui/settings.slint
 msgid "One song after another, no gaps"

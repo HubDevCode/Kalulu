@@ -1,57 +1,14 @@
 import { Strip } from "carousel.slint";
 import { SkeletonRows, SkeletonShelf, Confetti } from "touches.slint";
 import { Match, MatchPage, MatchHistory } from "heard.slint";
+import { Stave } from "stave.slint";
+import { Scan, ScanPage } from "scan.slint";
 import { BunnyButton } from "bunny.slint";
 import { Puller } from "pull.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song, Item, Kind, Wave } from "theme.slint";
 import { Player, Catalog, Nav, Page, Lists, Imports, Dialog, Action } from "state.slint";
 import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, PlayButton, Art, ArtistArt, Vinyl, SongRow, Card, Panel, ButtonGroup, Shelf, ChipRow, Field } from "widgets.slint";
-
-// Lo spartito dei concept, appena visibile dietro alla ricerca. Con `on` prende vita: le righe ondeggiano e
-// le note ci corrono sopra, finché non si ferma dolcemente.
-export component Stave inherits Rectangle {
-    in property <bool> on;
-    in property <float> loudness;
-    property <float> flow: root.on ? 1 : 0;
-    animate flow { duration: 900ms; easing: ease-in-out; }
-    property <float> loud: root.loudness;
-    animate loud { duration: 180ms; easing: ease-out; }
-    property <float> time;
-    // Quanta strada hanno fatto le note, in larghezze: ferme restano dove sono.
-    property <float> gone;
-    property <duration> last;
-    clip: true;
-    Timer {
-        interval: 16ms; running: root.visible && root.flow > 0;
-        triggered => {
-            if animation-tick() - root.last < 200ms {
-                root.time = root.time > 1000 ? 0 : root.time + (animation-tick() - root.last) / 1s;
-                root.gone = mod(root.gone + (animation-tick() - root.last) / 1s * 0.17 * root.flow, 1.2);
-            }
-            root.last = animation-tick();
-        }
-    }
-    Path {
-        width: 100%; height: 100%;
-        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
-        commands: Wave.stave(root.width / 1px, root.height / 1px, root.time, root.flow, root.loud);
-        stroke: Theme.on-surface.mix(Theme.primary, 1 - root.flow).with-alpha(7% + 17% * root.flow);
-        stroke-width: 1px + 0.4px * root.flow;
-    }
-    // Le ultime ci sono solo mentre scorre.
-    for note in [{ x: 0.18, up: -0.02 }, { x: 0.40, up: -0.045 }, { x: 0.62, up: 0.01 }, { x: 0.86, up: -0.03 }, { x: 0.03, up: 0.015 }, { x: 0.29, up: 0.02 }, { x: 0.51, up: -0.05 }, { x: 0.74, up: 0.025 }, { x: 0.99, up: 0 }]: Icon {
-        property <bool> guest: note.x == 0.03 || note.x == 0.29 || note.x == 0.51 || note.x == 0.74 || note.x == 0.99;
-        property <float> at: mod(note.x + 1.3 - root.gone, 1.2) - 0.1;
-        visible: !self.guest || root.flow > 0;
-        x: root.width * self.at - self.width / 2;
-        y: root.height * (Wave.stave-at(self.at, root.time, root.flow, root.loud) + note.up) - self.height / 2 - 14px * root.loud * root.flow * abs(sin((root.time * 420 + note.x * 700) * 1deg));
-        width: 34px; height: 34px;
-        source: @image-url("../assets/icons/note.svg");
-        tint: Theme.on-surface.mix(Theme.primary, 1 - root.flow).with-alpha((self.guest ? 0% : 9%) + (self.guest ? 46% : 37%) * root.flow);
-        transform-rotation: 13deg * root.flow * sin((root.time * 190 + note.x * 900) * 1deg);
-    }
-}
 
 // Che cosa non va, con un tasto per riprovare.
 export component Problem inherits Panel {
@@ -123,7 +80,7 @@ component HearChoice inherits Rectangle {
 
 export component SearchPage inherits Rectangle {
     property <bool> open <=> Catalog.genres-open;
-    init => { root.open = false; Catalog.seeking = false; }
+    init => { root.open = false; Catalog.seeking = false; if Scan.open { Scan.leave(); } }
     // Quanto spunta il pannello dei generi: sul telefono si vede mezza fila di copertine, il resto è del coniglio.
     property <length> peek: Look.square ? 56px : Look.compact ? 56px + 4px + 46px : clamp((root.height - Look.under - Look.over) * 34%, 150px, 270px);
     // Le ricerche di prima si vedono solo toccando il campo, prima di scrivere.
@@ -299,6 +256,9 @@ export component SearchPage inherits Rectangle {
         picked(i) => { input.text = Catalog.suggestions[i]; Catalog.search(input.text); }
     }
 
+    // Sotto al campo di ricerca: toccandolo si torna a cercare.
+    if Scan.open: ScanPage { width: 100%; height: 100%; top: root.top; }
+
     // Campo di ricerca di Material 3.
     Rectangle {
         x: Look.square ? 8px : Look.compact ? 16px : 28px;
@@ -313,7 +273,7 @@ export component SearchPage inherits Rectangle {
         input := TextInput {
             text <=> Catalog.typed;
             x: 54px;
-            width: parent.width - 108px;
+            width: parent.width - (self.text == "" ? 148px : 108px);
             vertical-alignment: center;
             single-line: true;
             font-size: 16px;
@@ -323,7 +283,7 @@ export component SearchPage inherits Rectangle {
             accessible-role: text-input;
             accessible-label: @tr("Search");
             edited => { Catalog.search(self.text); }
-            changed has-focus => { Catalog.seeking = self.has-focus; }
+            changed has-focus => { Catalog.seeking = self.has-focus; if self.has-focus && Scan.open { Scan.leave(); } }
             // Con la tastiera vera si comincia a scrivere da qualunque pagina: la prima lettera è già qui. Prima il cursore, poi la tastiera: Android tiene quello che trova.
             init => { if Catalog.typing { Catalog.typing = false; self.set-selection-offsets(9999, 9999); self.focus(); } }
             // Invio sul telefono: la tastiera lascia posto ai risultati.
@@ -332,7 +292,14 @@ export component SearchPage inherits Rectangle {
         // Anche Indietro e un tocco fuori lasciano il campo.
         property <bool> seeking: Catalog.seeking;
         changed seeking => { if !self.seeking && input.has-focus { input.clear-focus(); } }
-        if input.text == "": Muted { x: 54px; width: parent.width - 108px; font-size: 16px; text: @tr("Songs, albums, artists"); }
+        if input.text == "": Muted { x: 54px; width: parent.width - 148px; font-size: 16px; text: @tr("Songs, albums, artists"); }
+        if input.text == "": IconButton {
+            x: parent.width - self.width - 46px;
+            label: Scan.open ? @tr("Close") : @tr("Scan a Spotify code");
+            selected: Scan.open;
+            icon: @image-url("../assets/icons/camera.svg");
+            clicked => { if Scan.open { Scan.leave(); } else { Catalog.seeking = false; root.open = false; Scan.start(); } }
+        }
         IconButton {
             x: parent.width - self.width - 6px;
             label: input.text != "" ? @tr("Clear") : @tr("Recognized songs");

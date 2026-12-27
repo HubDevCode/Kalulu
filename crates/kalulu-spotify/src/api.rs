@@ -15,6 +15,8 @@ use std::time::Duration;
 
 const PATHFINDER: &str = "https://api-partner.spotify.com/pathfinder/v2/query";
 const PLAYLISTS: &str = "https://spclient.wg.spotify.com/playlist/v2";
+const SCANNED: &str = "https://spclient.wg.spotify.com/scannable-id/id";
+const METADATA: &str = "https://spclient.wg.spotify.com/metadata/4";
 const MUSIC_HUB: &str = "spotify:page:0JQ5DAqbMKFSi39LMRT0Cy";
 const ALBUM_PAGE: u32 = 50;
 const MAX_WAIT_MS: i64 = 5_000;
@@ -213,6 +215,31 @@ impl Spotify {
         });
         self.query("searchDesktop", variables, |d| {
             parse::search(d, at.offset, at.limit)
+        })
+    }
+
+    /// A che cosa porta un codice a barre di Spotify, come `spotify:track:…`. `None` se quel codice non esiste.
+    pub fn scanned(&self, number: u64) -> Result<Option<String>> {
+        let response = self.look(format!("{SCANNED}/{number}?format=json"))?;
+        if response.status == 404 {
+            return Ok(None);
+        }
+        Ok(parse::text(&read("scannable-id", &response)?, "target"))
+    }
+
+    /// La scheda di un brano. Va bene anche senza account.
+    pub fn track(&self, id: &str) -> Result<Track> {
+        let changed = || Error::Changed(trf!("{what}: unreadable answer", what = "metadata"));
+        let gid = parse::gid(id).ok_or_else(changed)?;
+        let response = self.look(format!("{METADATA}/track/{gid}?market=from_token"))?;
+        parse::metadata(&read("metadata", &response)?).ok_or_else(changed)
+    }
+
+    fn look(&self, url: String) -> Result<Response> {
+        self.execute(true, MAX_WAIT_MS, |tokens| Request {
+            url: url.clone(),
+            headers: headers(tokens, true, "application/json"),
+            body: None,
         })
     }
 
@@ -863,5 +890,22 @@ pub(crate) mod tests {
         s.logout();
         assert_eq!(s.profile(), Err(Error::NotLoggedIn));
         assert!(script.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn from_a_scanned_code_to_its_song() {
+        let song = r#"{"gid":"330cc1d7632c48fab3153aef35334cf9","name":"These Are the Days","album":{"gid":"72fa81c0bc4e455b82adb0dbc2104397",
+            "name":"Joker Presents","cover_group":{"image":[{"file_id":"piccola","width":64},{"file_id":"grande","width":640}]}},
+            "artist":[{"gid":"db92184c2bb84ecbb52f687220c273c6","name":"Zak Abel"}],"duration":205714,
+            "external_id":[{"type":"isrc","id":"GBAHS1400503"}]}"#;
+        let (s, script) = spotify(vec![ok(r#"{"target":"spotify:track:1ykrctzPhcSS9GS3aHdtMt"}"#), status(404, ""), ok(song)]);
+        assert_eq!(s.scanned(26560102031).unwrap().as_deref(), Some("spotify:track:1ykrctzPhcSS9GS3aHdtMt"));
+        assert_eq!(s.scanned(1), Ok(None));
+        let track = s.track("1ykrctzPhcSS9GS3aHdtMt").unwrap();
+        assert_eq!((track.id.as_str(), track.name.as_str(), track.duration_ms), ("1ykrctzPhcSS9GS3aHdtMt", "These Are the Days", 205714));
+        assert_eq!((track.artists[0].id.as_str(), track.isrc.as_deref()), ("6Gk5hoM7eW8NSCYhICMDHw", Some("GBAHS1400503")));
+        assert_eq!(track.album.unwrap().image.as_deref(), Some("https://i.scdn.co/image/grande"));
+        assert!(script.seen.lock().unwrap()[2].0.contains("/track/330cc1d7632c48fab3153aef35334cf9?"));
+        assert!(s.track("corto").is_err());
     }
 }

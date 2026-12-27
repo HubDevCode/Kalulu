@@ -18,8 +18,9 @@ pub(super) fn connect(app: &App) {
     let found = app.global::<Match>();
     found.on_again(|| {
         with(|e| {
+            let scanned = e.app.upgrade().is_some_and(|app| app.global::<Match>().get_scanned());
             e.close_match();
-            e.recognize();
+            if scanned { e.scan() } else { e.recognize() }
         })
     });
     found.on_close(|| with(|e| e.close_match()));
@@ -284,7 +285,7 @@ impl Engine {
         Some(hummed.unwrap_or(found))
     }
 
-    fn show_match(&self, found: Recognized, resolving: bool) {
+    pub(super) fn show_match(&self, found: Recognized, resolving: bool) {
         let id = found.video_id.clone().filter(|_| !resolving).unwrap_or_default();
         if let Some(url) = &found.cover {
             self.covers.borrow_mut().ask(url, SMALL, true);
@@ -326,6 +327,8 @@ impl Engine {
             page.set_past(false);
         } else if page.get_state() > 0 {
             page.invoke_leave();
+        } else if app.global::<Scan>().get_open() {
+            self.stop_scan();
         } else if self.hearing.borrow().is_some() {
             self.recognize();
         } else if !catalog.get_typed().is_empty() {
@@ -348,6 +351,7 @@ impl Engine {
         self.ui(|app| {
             let page = app.global::<Match>();
             page.set_state(0);
+            page.set_scanned(false);
             page.set_leaving(false);
             page.set_retry(false);
         });

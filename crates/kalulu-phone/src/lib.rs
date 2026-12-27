@@ -5,8 +5,9 @@
 // Lo usa una macro di `jni`.
 #![allow(deprecated)]
 
-use jni::objects::{JClass, JClassLoader, JObject, JString, LoaderContext};
+use jni::objects::{JByteBuffer, JClass, JClassLoader, JObject, JString, LoaderContext};
 use jni::refs::Global;
+use jni::sys::jint;
 use jni::{Env, JavaVM, bind_java_type};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -25,6 +26,10 @@ bind_java_type! {
         pub static fn tell {
             sig = (what: JString, text: JString) -> (),
             fn = told,
+        },
+        pub static fn frame {
+            sig = (y: JByteBuffer, u: JByteBuffer, v: JByteBuffer, width: jint, height: jint, row: jint, chroma_row: jint, chroma_step: jint, turn: jint) -> (),
+            fn = framed,
         },
     },
 }
@@ -89,5 +94,48 @@ fn told<'local>(env: &mut Env<'local>, _: JClass<'local>, what: JString<'local>,
     if let Some(listener) = listener {
         listener(&text);
     }
+    Ok(())
+}
+
+/// Un'immagine della fotocamera, com'è uscita dal sensore: luce e due colori, e di quanti gradi va girata.
+/// Vale solo finché dura la chiamata.
+pub struct Frame<'a> {
+    pub y: &'a [u8],
+    pub u: &'a [u8],
+    pub v: &'a [u8],
+    pub width: usize,
+    pub height: usize,
+    pub row: usize,
+    pub chroma_row: usize,
+    pub chroma_step: usize,
+    pub turn: i32,
+    /// È la fotocamera davanti.
+    pub mirror: bool,
+}
+
+type Watcher = Box<dyn Fn(Frame) + Send + Sync>;
+static WATCHER: Mutex<Option<Arc<Watcher>>> = Mutex::new(None);
+
+/// Chi guarda dalla fotocamera: uno solo, o nessuno.
+pub fn watch(watcher: Option<Watcher>) {
+    *WATCHER.lock().unwrap() = watcher.map(Arc::new);
+}
+
+/// `turn` negativo vuol dire fotocamera davanti: di quanto, lo dice `-turn - 1`.
+#[allow(clippy::too_many_arguments)]
+fn framed<'local>(env: &mut Env<'local>, _: JClass<'local>, y: JByteBuffer<'local>, u: JByteBuffer<'local>, v: JByteBuffer<'local>, width: jint, height: jint, row: jint, chroma_row: jint, chroma_step: jint, turn: jint) -> jni::errors::Result<()> {
+    let Some(watcher) = WATCHER.lock().unwrap().clone() else { return Ok(()) };
+    let bytes = |buffer: &JByteBuffer<'local>| -> jni::errors::Result<&[u8]> {
+        // SAFETY: è memoria dell'immagine, che Java chiude solo dopo questa chiamata.
+        Ok(unsafe { std::slice::from_raw_parts(env.get_direct_buffer_address(buffer)?, env.get_direct_buffer_capacity(buffer)?) })
+    };
+    let size = |n: jint| usize::try_from(n).unwrap_or_default();
+    watcher(Frame {
+        y: bytes(&y)?, u: bytes(&u)?, v: bytes(&v)?,
+        width: size(width), height: size(height),
+        row: size(row), chroma_row: size(chroma_row), chroma_step: size(chroma_step),
+        turn: if turn < 0 { -turn - 1 } else { turn },
+        mirror: turn < 0,
+    });
     Ok(())
 }

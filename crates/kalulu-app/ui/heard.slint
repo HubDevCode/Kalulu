@@ -19,6 +19,8 @@ export global Match {
     callback pick(int);
     // Lo sta ancora cercando su YouTube Music.
     in property <bool> resolving;
+    // Viene da un codice inquadrato, non da ciò che si è sentito.
+    in property <bool> scanned;
     in property <bool> playable;
     in property <bool> liked;
     // La pagina si sta abbassando; `retry` se poi si riascolta subito.
@@ -209,7 +211,7 @@ export component MatchPage inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 2px;
-                        Action { horizontal-stretch: 1; first: true; labelled: true; text: @tr("Listen again"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.listen-again(); } }
+                        Action { horizontal-stretch: 1; first: true; labelled: true; text: Match.scanned ? @tr("Scan another") : @tr("Listen again"); icon: Match.scanned ? @image-url("../assets/icons/camera.svg") : @image-url("../assets/icons/mic.svg"); clicked => { Match.listen-again(); } }
                         Action { width: 64px; last: true; text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.leave(); } }
                     }
                 }

@@ -230,6 +230,17 @@ fn schermate() {
     found.set_message("Impossibile identificare questo brano.".into());
     shot("cerca-non-trovato");
     found.set_state(0);
+    let scan = app.global::<kalulu_app::Scan>();
+    scan.set_open(true);
+    scan.set_live(true);
+    scan.set_has_torch(true);
+    shot("cerca-codice");
+    scan.set_live(false);
+    scan.set_phase(2);
+    scan.set_message("Spotify doesn't know this code. Try again with better light.".into());
+    shot("cerca-codice-errore");
+    scan.set_phase(0);
+    scan.set_open(false);
     for (name, phase, loud) in [("ascolta", 1, 0.7), ("riconosce", 2, 0.0)] {
         app.global::<Catalog>().set_hearing(phase);
         app.global::<Catalog>().set_loudness(loud);

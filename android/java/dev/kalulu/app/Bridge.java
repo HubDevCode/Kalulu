@@ -20,6 +20,9 @@ final class Bridge {
 
     static native void tell(String what, String text);
 
+    /** Un'immagine della fotocamera. Con quella davanti `turn` è negativo: -1 meno i gradi. */
+    static native void frame(java.nio.ByteBuffer y, java.nio.ByteBuffer u, java.nio.ByteBuffer v, int width, int height, int row, int chromaRow, int chromaStep, int turn);
+
     /** Prima che Rust sia pronto le notizie si tengono da parte. */
     static void say(String what, String text) {
         synchronized (waiting) {

@@ -157,6 +157,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 - Music on Google Cast, DLNA, Sonos and FCast, or on another device running Kalulu
 - Discord, Last.fm and ListenBrainz
 - Recognises the song playing around you, or the one you hum
+- Scans Spotify codes, the bars next to the logo, with the camera or from a picture: no Spotify account needed
 
 **On your computer**
 - Tray icon with controls; choose whether closing the window quits or keeps playing

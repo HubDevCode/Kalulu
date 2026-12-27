@@ -30,7 +30,7 @@ import org.json.JSONObject;
 
 /** La finestra di Kalulu: la disegna Rust, qui c'è ciò che solo Java sa chiedere ad Android. */
 public final class Main extends NativeActivity {
-    private static final String[] PERMISSIONS = {"microphone", "notifications", "music"};
+    private static final String[] PERMISSIONS = {"microphone", "notifications", "music", "camera"};
 
     @Override
     protected void onCreate(Bundle state) {
@@ -131,6 +131,7 @@ public final class Main extends NativeActivity {
         if (lean != null) {
             lean.listen(false);
         }
+        Eye.close();
         Site.close();
         Page.close();
         // La finestra se ne va, la musica no: quando fermarsi lo decide `Playing`.
@@ -145,6 +146,7 @@ public final class Main extends NativeActivity {
         Manifest.permission.RECORD_AUDIO,
         Build.VERSION.SDK_INT >= 33 ? "android.permission.POST_NOTIFICATIONS" : "",
         Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_AUDIO" : Manifest.permission.READ_EXTERNAL_STORAGE,
+        Manifest.permission.CAMERA,
     };
 
     /** Dalla notifica di una versione nuova. */
@@ -270,6 +272,15 @@ public final class Main extends NativeActivity {
                 runOnUiThread(() -> Site.open(this, site));
                 return "ok";
             }
+            case "eye-open":
+                Eye.open(this);
+                return "ok";
+            case "eye-torch":
+                Eye.torch(!text.isEmpty());
+                return "ok";
+            case "eye-close":
+                Eye.close();
+                return "ok";
             case "site-close":
                 runOnUiThread(Site::close);
                 return "ok";

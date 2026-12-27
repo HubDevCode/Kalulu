@@ -1,0 +1,121 @@
+import { Theme, Look } from "theme.slint";
+import { Stave } from "stave.slint";
+import { LoadingShape } from "shapes.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button } from "widgets.slint";
+
+// Il lettore dei codici a barre di Spotify.
+export global Scan {
+    in-out property <bool> open;
+    // 0 si inquadra, 1 si cerca a che cosa porta, 2 non è andata: lo dice `message`.
+    in property <int> phase;
+    in property <string> message;
+    // Ciò che vede la fotocamera, finché è accesa; trovato il codice resta l'ultima immagine.
+    in property <image> picture;
+    in property <bool> live;
+    in property <bool> has-torch;
+    in-out property <bool> torch;
+    callback start();
+    callback choose();
+    callback light(bool);
+    callback listen();
+    callback closed();
+    public function leave() { root.open = false; root.closed(); }
+}
+
+// Il riquadro del concept: gli angoli tondi, e sotto le barrette che si muovono mentre cerca.
+component Finder inherits Rectangle {
+    in property <length> tail;
+    property <float> time;
+    Timer { interval: 33ms; running: Scan.live || Scan.phase == 1; triggered => { root.time = root.time > 100000 ? 0 : root.time + 33; } }
+    property <color> edge: Scan.phase == 1 ? Theme.primary : Scan.phase == 2 ? Theme.outline-variant : Theme.on-surface;
+    animate edge { duration: Theme.quick; }
+    for i in 11: Rectangle {
+        property <int> off: abs(i - 5);
+        property <float> beat: Scan.live || Scan.phase == 1 ? 0.5 + 0.5 * sin((root.time * (Scan.phase == 1 ? 0.5 : 0.18) + i * 67) * 1deg) : 0.6;
+        x: root.width / 2 + (i - 5) * 9px - self.width / 2;
+        y: root.height + 5px;
+        width: 4px;
+        height: 4px + (root.tail - 5px - 4px) * (1 - self.off / 6.5) * (0.45 + 0.55 * self.beat);
+        border-radius: 2px;
+        background: root.edge;
+    }
+    Rectangle {
+        border-radius: Theme.large;
+        background: Theme.container-high;
+        clip: true;
+        if Scan.picture.width > 0: Image { width: 100%; height: 100%; source: Scan.picture; image-fit: cover; opacity: Scan.phase == 0 ? 1 : 0.4; animate opacity { duration: Theme.quick; } }
+        if Scan.phase == 1 || (Scan.phase == 0 && !Scan.live): LoadingShape { width: 56px; }
+        if Scan.phase == 2 && Scan.picture.width == 0: Icon { width: 40px; height: 40px; source: @image-url("../assets/icons/camera.svg"); tint: Theme.on-surface-variant; }
+    }
+    Rectangle { border-radius: Theme.large; border-width: 3px; border-color: root.edge; }
+    if Scan.has-torch && Scan.live: IconButton {
+        x: root.width - self.width - 12px; y: 12px;
+        filled: true;
+        selected: Scan.torch;
+        label: @tr("Flashlight");
+        icon: @image-url("../assets/icons/flash.svg");
+        clicked => { Scan.torch = !Scan.torch; Scan.light(Scan.torch); }
+    }
+}
+
+component Ways inherits VerticalLayout {
+    in property <bool> beside;
+    spacing: 8px;
+    alignment: center;
+    HorizontalLayout {
+        alignment: root.beside ? start : center;
+        spacing: 8px;
+        if Scan.phase == 2: Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/camera.svg"); clicked => { Scan.start(); } }
+        Button { text: @tr("Choose an image"); tonal: Scan.phase != 2; enabled: Scan.phase != 1; icon: @image-url("../assets/icons/image.svg"); clicked => { Scan.choose(); } }
+    }
+    HorizontalLayout {
+        alignment: root.beside ? start : center;
+        Button { text: @tr("Recognize by listening"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Scan.leave(); Scan.listen(); } }
+    }
+}
+
+export component ScanPage inherits Rectangle {
+    // Dove finisce il campo di ricerca.
+    in property <length> top;
+    property <string> title: Scan.phase == 1 ? @tr("Looking for it…") : Scan.phase == 2 ? @tr("No code read") : @tr("Point the camera at a Spotify code");
+    property <string> note: Scan.phase == 2 ? Scan.message : Scan.phase == 0 ? @tr("The bars next to the Spotify logo. Any angle works.") : "";
+    property <length> room: root.height - root.top - Look.under;
+    property <length> tail: Look.square ? 18px : 34px;
+    // Ciò che sta sopra e sotto al riquadro.
+    property <length> above: 96px;
+    property <length> below: root.tail + 116px;
+    background: Theme.surface;
+    // Dietro non si tocca niente.
+    TouchArea { }
+    Stave { on: Scan.live || Scan.phase == 1; loudness: Scan.phase == 1 ? 0.5 : 0; }
+
+    if !Look.square: Rectangle {
+        property <length> tall: clamp(root.room - root.above - root.below, 120px, 420px);
+        property <length> wide: Look.compact ? min(root.width - 64px, self.tall * 0.82) : min(root.width - 64px, self.tall * 1.33);
+        property <length> start: root.top + max(0px, (root.room - root.above - self.tall - root.below) / 2);
+        VerticalLayout {
+            x: 24px; width: root.width - 48px;
+            y: parent.start; height: root.above - 12px;
+            alignment: end;
+            spacing: 4px;
+            Heading { text: root.title; horizontal-alignment: center; wrap: word-wrap; }
+            if root.note != "": Muted { text: root.note; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        Finder { x: (root.width - self.width) / 2; y: parent.start + root.above; width: parent.wide; height: parent.tall; tail: root.tail; }
+        Ways { x: 0px; width: root.width; y: parent.start + root.above + parent.tall + root.tail + 12px; height: 92px; }
+    }
+    // Dove c'è poca altezza il riquadro sta di fianco alle parole.
+    if Look.square: Rectangle {
+        property <length> side: min(root.width * 44%, root.room - root.tail - 12px);
+        Finder { x: 16px; y: root.top + (root.room - root.tail - self.height) / 2; width: parent.side; height: self.width; tail: root.tail; }
+        VerticalLayout {
+            x: 16px + parent.side + 20px; width: root.width - self.x - 12px;
+            y: root.top; height: root.room;
+            alignment: center;
+            spacing: 8px;
+            Heading { text: root.title; font-size: 16px; wrap: word-wrap; }
+            if root.note != "": Muted { text: root.note; font-size: 12px; wrap: word-wrap; }
+            Ways { beside: true; }
+        }
+    }
+}

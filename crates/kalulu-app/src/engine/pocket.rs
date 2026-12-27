@@ -46,6 +46,8 @@ pub(super) fn connect(app: &App) {
         on_screen(move |e| match news.as_str() {
             "microphone:ok" => e.recognize(),
             "microphone:no" => e.toast(tr("I can't listen without the microphone")),
+            "camera:ok" => e.scan(),
+            "camera:no" => e.scan_failed(tr("Without the camera you can still choose an image with the code")),
             "music:ok" => e.reopen_local(),
             "music:no" => e.toast(tr("I can't see the music on your phone without permission")),
             _ => {}
@@ -74,6 +76,7 @@ pub fn seen(now: bool) {
     with(|e| {
         e.ui(|app| app.global::<Look>().set_asleep(!now));
         e.pace_pulse();
+        e.scan_seen(now);
         // Gli annunci degli altri dispositivi in rete.
         std::thread::spawn(move || kalulu_phone::ask("listen", if now { "on" } else { "off" }));
         if now && e.deck.connect.state().enabled {

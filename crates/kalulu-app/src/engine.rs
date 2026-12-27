@@ -16,6 +16,7 @@ mod updating;
 mod genres;
 mod gift;
 mod hearing;
+mod scanning;
 mod imports;
 mod library;
 mod lists;
@@ -275,6 +276,9 @@ pub struct Engine {
     together: kalulu_together::Together,
     recognizer: Arc<kalulu_services::Recognizer>,
     hearing: RefCell<Option<Arc<AtomicBool>>>,
+    /// La fotocamera che cerca un codice, e quante volte si è cominciato a leggerne uno.
+    scanner: RefCell<Option<scanning::Scanner>>,
+    reading: Cell<u64>,
     /// Il brano riconosciuto, finché lo si guarda.
     matched: RefCell<Option<kalulu_services::Recognized>>,
     /// I brani che somigliano a ciò che si è canticchiato, con la percentuale.
@@ -634,6 +638,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         together,
         recognizer: Arc::new(kalulu_services::Recognizer::new(youtube.clone(), data.clone())),
         hearing: Default::default(),
+        scanner: Default::default(),
+        reading: Default::default(),
         hummed: Default::default(),
         matched: Default::default(),
         access,
@@ -799,6 +805,7 @@ fn connect(app: &App) {
     desktop::connect(app);
     devices::connect(app);
     hearing::connect(app);
+    scanning::connect(app);
     singers::connect(app);
     chosen::connect(app);
     imports::connect(app);
