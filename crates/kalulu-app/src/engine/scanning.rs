@@ -202,7 +202,17 @@ impl Engine {
             let scan = app.global::<Scan>();
             scan.set_open(false);
             scan.set_live(false);
-            scan.set_picture(Default::default());
+        });
+        // L'ultima immagine resta mentre il riquadro torna coniglio.
+        Timer::single_shot(Duration::from_millis(900), || {
+            with(|e| {
+                e.ui(|app| {
+                    let scan = app.global::<Scan>();
+                    if !scan.get_open() {
+                        scan.set_picture(Default::default());
+                    }
+                })
+            })
         });
     }
 
@@ -295,7 +305,7 @@ impl Engine {
                 let same = e.matched.borrow().as_ref().is_some_and(|m| m.track_id == found.track_id);
                 if same {
                     // Con durata, album e artisti veri, come quelli canticchiati.
-                    e.hummed.replace(song.map(|s| (s, 100)).into_iter().collect());
+                    e.hummed.replace(song.map(|s| (s, None)).into_iter().collect());
                     e.show_match(found, false);
                 }
             },

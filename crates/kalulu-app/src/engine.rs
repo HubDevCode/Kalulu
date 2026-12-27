@@ -282,7 +282,7 @@ pub struct Engine {
     /// Il brano riconosciuto, finché lo si guarda.
     matched: RefCell<Option<kalulu_services::Recognized>>,
     /// I brani che somigliano a ciò che si è canticchiato, con la percentuale.
-    hummed: RefCell<Vec<(yt::Song, u8)>>,
+    hummed: RefCell<Vec<hearing::Guess>>,
     access: Access,
     /// I brani scelti nella lista aperta.
     chosen: RefCell<HashSet<String>>,

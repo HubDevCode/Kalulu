@@ -274,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn a_recording_known_by_the_other_service_ends_it_too() {
+    fn a_recording_known_by_the_other_service_is_trusted_too() {
         let (heard, secs, _) = run(|_| Ok(None), hummed(6, Ok(vec![hit("a", None)])), None);
         assert_eq!(heard, Some(Heard::Tune(vec![hit("a", None)])));
         assert!((12.0..14.0).contains(&secs), "{secs}");

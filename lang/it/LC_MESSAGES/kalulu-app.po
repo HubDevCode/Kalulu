@@ -873,16 +873,16 @@ msgid "Couldn't listen: check the microphone"
 msgstr "Non riesco ad ascoltare: controlla il microfono"
 
 #: crates/kalulu-app/src/engine/hearing.rs
+msgid "I don't know this one. Move closer to the music, or hum the best known part."
+msgstr "Questa non la conosco. Avvicinati alla musica, o canticchia il pezzo più famoso."
+
+#: crates/kalulu-app/src/engine/hearing.rs
 msgid "Couldn't identify this song. Try again with a clearer part or a higher volume."
 msgstr "Impossibile identificare questo brano. Riprova con una parte più chiara o a volume più alto."
 
 #: crates/kalulu-app/src/engine/hearing.rs
 msgid "Couldn't reach the recognition service. Check your connection and try again."
 msgstr "Impossibile raggiungere il servizio di riconoscimento. Controlla la connessione e riprova."
-
-#: crates/kalulu-app/src/engine/hearing.rs
-msgid "I don't know this tune. Hum the best known part, close to the microphone."
-msgstr "Non conosco questo motivo. Canticchia la parte più famosa, vicino al microfono."
 
 #: crates/kalulu-app/src/engine/imports.rs
 msgid "Open a playlist"
@@ -7525,6 +7525,14 @@ msgid "No match"
 msgstr "Nessuna corrispondenza"
 
 #: crates/kalulu-app/ui/heard.slint
+msgid "It could be one of these"
+msgstr "Potrebbe essere una di queste"
+
+#: crates/kalulu-app/ui/heard.slint
+msgid "I'm not sure. Tap the one you had in mind."
+msgstr "Non ne sono sicuro. Tocca quella che avevi in mente."
+
+#: crates/kalulu-app/ui/heard.slint
 msgid "Match found"
 msgstr "Corrispondenza trovata"
 
@@ -8125,14 +8133,6 @@ msgid "Choose the menu items"
 msgstr "Scegli le voci del menu"
 
 #: crates/kalulu-app/ui/pages.slint
-msgid "Music around"
-msgstr "Musica attorno"
-
-#: crates/kalulu-app/ui/pages.slint
-msgid "Humming"
-msgstr "Canticchio io"
-
-#: crates/kalulu-app/ui/pages.slint
 msgid "Microphone"
 msgstr "Microfono"
 
@@ -8141,8 +8141,8 @@ msgid "From the computer"
 msgstr "Dal computer"
 
 #: crates/kalulu-app/ui/pages.slint
-msgid "Hum the song…"
-msgstr "Canticchia il brano…"
+msgid "Spotify code"
+msgstr "Codice Spotify"
 
 #: crates/kalulu-app/ui/pages.slint
 msgid "Listening…"
@@ -8153,12 +8153,12 @@ msgid "Looking for it…"
 msgstr "Lo sto cercando…"
 
 #: crates/kalulu-app/ui/pages.slint
-msgid "Tap and hum a song"
-msgstr "Tocca e canticchia un brano"
-
-#: crates/kalulu-app/ui/pages.slint
 msgid "Tap to recognize a song"
 msgstr "Tocca per riconoscere un brano"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Tap, then play or hum a song"
+msgstr "Tocca e fammi sentire una canzone"
 
 #: crates/kalulu-app/ui/pages.slint
 msgid "Browse genres"
@@ -8167,10 +8167,6 @@ msgstr "Sfoglia i generi"
 #: crates/kalulu-app/ui/pages.slint
 msgid "Songs, albums, artists"
 msgstr "Brani, album, artisti"
-
-#: crates/kalulu-app/ui/pages.slint
-msgid "Scan a Spotify code"
-msgstr "Inquadra un codice di Spotify"
 
 #: crates/kalulu-app/ui/pages.slint
 msgid "Sort: "
@@ -8595,6 +8591,10 @@ msgstr "Ascolta la musica"
 #: crates/kalulu-app/ui/scan.slint
 msgid "No code read"
 msgstr "Nessun codice letto"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "Scan a Spotify code"
+msgstr "Inquadra un codice di Spotify"
 
 #: crates/kalulu-app/ui/scan.slint
 msgid "The bars next to the logo, at any angle"

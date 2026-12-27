@@ -50,32 +50,17 @@ component GenreTile inherits Rectangle {
     if tap.pressed: Rectangle { background: #ffffff20; }
 }
 
-// Che cosa ascolta il coniglio. Android non lascia ascoltare le altre app: sul telefono c'è solo il microfono.
-component HearFrom inherits HorizontalLayout {
+// Sotto al coniglio: il lettore dei codici di Spotify e, sul computer, che cosa si ascolta. Android non lascia
+// ascoltare le altre app: sul telefono c'è solo il microfono.
+component Beside inherits HorizontalLayout {
     alignment: center;
-    if Look.phone: ButtonGroup { options: [@tr("Music around"), @tr("Humming")]; selected: Catalog.humming ? 1 : 0; picked(i) => { Catalog.humming = i == 1; } }
-    if !Look.phone: ButtonGroup {
-        options: [@tr("Microphone"), @tr("From the computer"), @tr("Humming")];
-        selected: Catalog.humming ? 2 : Catalog.hear-computer ? 1 : 0;
-        picked(i) => { Catalog.humming = i == 2; Catalog.hear-computer = i == 1; }
+    spacing: 12px;
+    if !Look.phone && !Look.square: ButtonGroup {
+        options: [@tr("Microphone"), @tr("From the computer")];
+        selected: Catalog.hear-computer ? 1 : 0;
+        picked(i) => { Catalog.hear-computer = i == 1; }
     }
-}
-
-// La stessa scelta in colonna, dove c'è poco posto.
-component HearChoice inherits Rectangle {
-    in property <string> text;
-    in property <bool> on;
-    in property <bool> first;
-    callback clicked;
-    height: 36px;
-    border-top-left-radius: root.on || root.first ? 18px : 8px; border-top-right-radius: self.border-top-left-radius;
-    border-bottom-left-radius: root.on || !root.first ? 18px : 8px; border-bottom-right-radius: self.border-bottom-left-radius;
-    background: (root.on ? Theme.primary : Theme.container-high).mix(Theme.on-surface, tap.pressed ? 88% : 100%);
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-action-default => { root.clicked(); }
-    Label { width: root.width - 8px; text: root.text; font-size: 13px; font-weight: 600; horizontal-alignment: center; color: root.on ? Theme.on-primary : Theme.on-surface; }
-    tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Button { text: @tr("Spotify code"); tonal: true; icon: @image-url("../assets/icons/camera.svg"); clicked => { Scan.start(); } }
 }
 
 export component SearchPage inherits Rectangle {
@@ -92,7 +77,7 @@ export component SearchPage inherits Rectangle {
     property <length> resting: root.height - Look.under - root.peek;
     property <length> trip: max(1px, root.resting - root.top);
     property <int> columns: max(2, floor(root.width / 210px));
-    property <string> asks: Catalog.hearing == 1 ? (Catalog.humming ? @tr("Hum the song…") : @tr("Listening…")) : Catalog.hearing == 2 ? @tr("Looking for it…") : Catalog.humming ? @tr("Tap and hum a song") : @tr("Tap to recognize a song");
+    property <string> asks: Catalog.hearing == 1 ? @tr("Listening…") : Catalog.hearing == 2 ? @tr("Looking for it…") : Catalog.hear-computer ? @tr("Tap to recognize a song") : @tr("Tap, then play or hum a song");
     background: Theme.surface;
 
     // Mentre ascolta e cerca la pagina si libera: il campo sale, i generi scendono e il coniglio va in mezzo.
@@ -101,6 +86,11 @@ export component SearchPage inherits Rectangle {
     property <float> calm: root.away ? 1 : 0;
     animate calm { duration: 700ms; easing: cubic-bezier(0.3, 0, 0, 1); }
     changed away => { if root.away { Catalog.seeking = false; root.open = false; } }
+    // Il coniglio diventa il riquadro della fotocamera, e torna coniglio quando si chiude.
+    property <float> lens: Scan.open ? 1 : 0;
+    animate lens { duration: 620ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    // Ciò che gli sta attorno sparisce subito e torna per ultimo.
+    property <float> around: 1 - min(1, root.lens * 3);
     property <length> space: root.trip - root.past;
     property <length> middle: root.top + root.past + root.space / 2;
     property <length> free-top: 8px + Look.over;
@@ -119,7 +109,8 @@ export component SearchPage inherits Rectangle {
     // Il coniglio riconosce il brano che si sente attorno. Dove c'è poca altezza da fermo non ha scritte e la
     // scelta gli sta accanto, non sotto.
     bunny := BunnyButton {
-        visible: Match.state == 0 || Match.leaving;
+        visible: (Match.state == 0 || Match.leaving) && root.lens < 1;
+        opacity: root.around;
         size: root.size;
         x: root.bunny-x - self.width / 2;
         y: root.bunny-y - self.height / 2;
@@ -132,23 +123,21 @@ export component SearchPage inherits Rectangle {
         font-size: Look.square ? 16px : 22px;
         horizontal-alignment: center;
         visible: bunny.visible;
-        opacity: Look.square ? root.calm : 1;
+        opacity: root.around * (Look.square ? root.calm : 1);
     }
-    if !Look.square && root.calm < 1: HearFrom {
+    if !Look.square && root.calm < 1: Beside {
         width: 100%;
         y: root.rest-y + root.small * 0.7 + 24px + 90px * root.calm;
         height: 40px;
-        opacity: 1 - min(1, root.calm * 1.6);
+        opacity: root.around * (1 - min(1, root.calm * 1.6));
     }
-    if Look.square && root.calm < 1: Rectangle {
+    if Look.square && root.calm < 1: Beside {
         property <length> beside: 32px + root.small * 1.5;
         x: self.beside + (root.width - self.beside) * root.calm;
-        y: root.middle - 38px;
+        y: root.middle - 20px;
         width: root.width - self.beside - 16px;
-        height: 76px;
-        opacity: 1 - root.calm;
-        HearChoice { y: 0px; text: @tr("Music around"); on: !Catalog.humming; first: true; clicked => { Catalog.humming = false; } }
-        HearChoice { y: 40px; text: @tr("Humming"); on: Catalog.humming; clicked => { Catalog.humming = true; } }
+        height: 40px;
+        opacity: root.around * (1 - root.calm);
     }
 
     // Generi: un pannello che si trascina col dito, su per vederli tutti e giù per tornare al coniglio.
@@ -157,8 +146,8 @@ export component SearchPage inherits Rectangle {
         property <float> up: self.pulled ? clamp((root.open ? 1 : 0) - drag.by-y / root.trip, 0, 1) : root.open ? 1 : 0;
         animate up { duration: self.pulled ? 0ms : 400ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
         x: Look.compact ? 0px : 28px;
-        y: root.resting - root.trip * self.up + (root.height - root.resting + 8px) * root.calm;
-        visible: root.calm < 1;
+        y: root.resting - root.trip * self.up + (root.height - root.resting + 8px) * max(root.calm, root.lens);
+        visible: root.calm < 1 && root.lens < 1;
         width: root.width - self.x * 2;
         height: root.height - root.top;
         border-top-left-radius: Theme.large;
@@ -257,7 +246,11 @@ export component SearchPage inherits Rectangle {
     }
 
     // Sotto al campo di ricerca: toccandolo si torna a cercare.
-    if Scan.open: ScanPage { width: 100%; height: 100%; top: root.top; }
+    if Scan.open || root.lens > 0: ScanPage {
+        width: 100%; height: 100%; top: root.top;
+        lens: root.lens;
+        from-x: root.bunny-x; from-y: root.bunny-y; from-size: root.size; from-time: bunny.time;
+    }
 
     // Campo di ricerca di Material 3.
     Rectangle {
@@ -273,7 +266,7 @@ export component SearchPage inherits Rectangle {
         input := TextInput {
             text <=> Catalog.typed;
             x: 54px;
-            width: parent.width - (self.text == "" ? 148px : 108px);
+            width: parent.width - 108px;
             vertical-alignment: center;
             single-line: true;
             font-size: 16px;
@@ -292,14 +285,7 @@ export component SearchPage inherits Rectangle {
         // Anche Indietro e un tocco fuori lasciano il campo.
         property <bool> seeking: Catalog.seeking;
         changed seeking => { if !self.seeking && input.has-focus { input.clear-focus(); } }
-        if input.text == "": Muted { x: 54px; width: parent.width - 148px; font-size: 16px; text: @tr("Songs, albums, artists"); }
-        if input.text == "": IconButton {
-            x: parent.width - self.width - 46px;
-            label: Scan.open ? @tr("Close") : @tr("Scan a Spotify code");
-            selected: Scan.open;
-            icon: @image-url("../assets/icons/camera.svg");
-            clicked => { if Scan.open { Scan.leave(); } else { Catalog.seeking = false; root.open = false; Scan.start(); } }
-        }
+        if input.text == "": Muted { x: 54px; width: parent.width - 108px; font-size: 16px; text: @tr("Songs, albums, artists"); }
         IconButton {
             x: parent.width - self.width - 6px;
             label: input.text != "" ? @tr("Clear") : @tr("Recognized songs");

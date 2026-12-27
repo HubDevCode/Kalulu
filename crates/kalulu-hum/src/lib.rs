@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn legge_i_brani_con_la_percentuale() {
-        let hit = Hit { id: "abc".into(), title: "Bella ciao".into(), artist: "Milva".into(), album: "La filanda".into(), sure: 30 };
+        let hit = Hit { id: "abc".into(), title: "Bella ciao".into(), artist: "Milva".into(), album: "La filanda".into(), sure: Some(30) };
         assert_eq!(hits(&reply()), [hit]);
     }
 

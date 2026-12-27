@@ -3108,6 +3108,7 @@ dependencies = [
  "kalulu-data",
  "kalulu-desktop",
  "kalulu-dj",
+ "kalulu-ear",
  "kalulu-files",
  "kalulu-home",
  "kalulu-hum",

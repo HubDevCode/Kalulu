@@ -1,6 +1,7 @@
 import { Theme, Look } from "theme.slint";
 import { Stave } from "stave.slint";
 import { LoadingShape } from "shapes.slint";
+import { Bunny } from "bunny.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button } from "widgets.slint";
 
 // Il lettore dei codici a barre di Spotify.
@@ -22,9 +23,15 @@ export global Scan {
     public function leave() { root.open = false; root.closed(); }
 }
 
-// Il riquadro del concept: gli angoli tondi, e sotto le barrette che si muovono mentre cerca.
+// Il riquadro del concept: gli angoli tondi, e sotto le barrette che si muovono mentre cerca. Nasce dal
+// cerchio del coniglio: con `lens` da 0 a 1 si allarga, gli angoli si stringono e lui lascia il posto all'immagine.
 component Finder inherits Rectangle {
     in property <length> tail;
+    in property <float> lens: 1;
+    in property <length> from-size;
+    in property <float> from-time;
+    property <length> corner: root.from-size / 2 + (Theme.large - root.from-size / 2) * root.lens;
+    property <float> shown: clamp((root.lens - 0.35) / 0.4, 0, 1);
     property <float> time;
     Timer { interval: 33ms; running: Scan.live || Scan.phase == 1; triggered => { root.time = root.time > 100000 ? 0 : root.time + 33; } }
     property <color> edge: Scan.phase == 1 ? Theme.primary : Scan.phase == 2 ? Theme.outline-variant : Theme.on-surface;
@@ -38,16 +45,34 @@ component Finder inherits Rectangle {
         height: 4px + (root.tail - 5px - 4px) * (1 - self.off / 6.5) * (0.45 + 0.55 * self.beat);
         border-radius: 2px;
         background: root.edge;
+        opacity: root.shown;
     }
     Rectangle {
-        border-radius: Theme.large;
-        background: Theme.container-high;
+        border-radius: root.corner;
+        background: Theme.container-high.mix(Theme.primary-container, root.lens);
         clip: true;
+        if root.lens < 0.6: Bunny {
+            width: root.from-size * 80% * (1 + 0.2 * root.lens);
+            init => { self.time = root.from-time; }
+            ink: Theme.on-primary-container;
+            opacity: 1 - min(1, root.lens * 1.8);
+        }
+        Rectangle {
+        opacity: root.shown;
         if Scan.picture.width > 0: Image { width: 100%; height: 100%; source: Scan.picture; image-fit: cover; opacity: Scan.phase == 0 ? 1 : 0.4; animate opacity { duration: Theme.quick; } }
         if Scan.phase == 1 || (Scan.phase == 0 && !Scan.live): LoadingShape { width: 56px; }
         if Scan.phase == 2 && Scan.picture.width == 0: Icon { width: 40px; height: 40px; source: @image-url("../assets/icons/camera.svg"); tint: Theme.on-surface-variant; }
+        }
     }
-    Rectangle { border-radius: Theme.large; border-width: 3px; border-color: root.edge; }
+    Rectangle { border-radius: root.corner; border-width: 3px * root.shown; border-color: root.edge; opacity: root.shown; }
+    IconButton {
+        x: 12px; y: 12px;
+        filled: true;
+        opacity: root.shown;
+        label: @tr("Close");
+        icon: @image-url("../assets/icons/close.svg");
+        clicked => { Scan.leave(); }
+    }
     if Scan.has-torch && Scan.live: IconButton {
         x: root.width - self.width - 12px; y: 12px;
         filled: true;
@@ -82,6 +107,12 @@ component Ways inherits VerticalLayout {
 export component ScanPage inherits Rectangle {
     // Dove finisce il campo di ricerca.
     in property <length> top;
+    // Da 0, il coniglio, a 1, la fotocamera; e dove sta il coniglio.
+    in property <float> lens: 1;
+    in property <length> from-x;
+    in property <length> from-y;
+    in property <length> from-size;
+    in property <float> from-time;
     property <string> title: Scan.phase == 1 ? @tr("Looking for it…") : Scan.phase == 2 ? @tr("No code read") : @tr("Scan a Spotify code");
     property <string> note: Scan.phase == 2 ? Scan.message : Scan.phase == 0 ? @tr("The bars next to the logo, at any angle") : "";
     property <length> room: root.height - root.top - Look.under;
@@ -89,38 +120,51 @@ export component ScanPage inherits Rectangle {
     // Ciò che sta sopra e sotto al riquadro.
     property <length> above: 96px;
     property <length> below: root.tail + 116px;
-    background: Theme.surface;
+    // Dove c'è poca altezza il riquadro sta di fianco alle parole, e quadrato.
+    property <length> tall: Look.square ? min(root.width * 44%, root.room - root.tail - 12px) : clamp(root.room - root.above - root.below, 120px, 420px);
+    property <length> wide: Look.square ? root.tall : Look.compact ? min(root.width - 64px, max(root.tall * 0.82, 260px)) : min(root.width - 64px, root.tall * 1.33);
+    property <length> start: root.top + max(0px, (root.room - root.above - root.tall - root.below) / 2);
+    property <length> to-x: Look.square ? 16px + root.wide / 2 : root.width / 2;
+    property <length> to-y: (Look.square ? root.top + (root.room - root.tail) / 2 : root.start + root.above + root.tall / 2);
+    // Le parole arrivano quando il riquadro è quasi al suo posto, e se ne vanno per prime.
+    property <float> told: clamp((root.lens - 0.55) / 0.4, 0, 1);
     // Dietro non si tocca niente.
     TouchArea { }
-    Stave { on: Scan.live || Scan.phase == 1; loudness: Scan.phase == 1 ? 0.5 : 0; }
-
+    Rectangle {
+        background: Theme.surface;
+        opacity: min(1, root.lens * 2);
+        Stave { on: Scan.live || Scan.phase == 1; loudness: Scan.phase == 1 ? 0.5 : 0; }
+    }
     if !Look.square: Rectangle {
-        property <length> tall: clamp(root.room - root.above - root.below, 120px, 420px);
-        property <length> wide: Look.compact ? min(root.width - 64px, max(self.tall * 0.82, 260px)) : min(root.width - 64px, self.tall * 1.33);
-        property <length> start: root.top + max(0px, (root.room - root.above - self.tall - root.below) / 2);
+        opacity: root.told;
         VerticalLayout {
             x: 24px; width: root.width - 48px;
-            y: parent.start; height: root.above - 12px;
+            y: root.start - 16px * (1 - root.told); height: root.above - 12px;
             alignment: end;
             spacing: 4px;
             Heading { text: root.title; horizontal-alignment: center; wrap: word-wrap; }
             if root.note != "": Muted { text: root.note; horizontal-alignment: center; wrap: word-wrap; }
         }
-        Finder { x: (root.width - self.width) / 2; y: parent.start + root.above; width: parent.wide; height: parent.tall; tail: root.tail; }
-        Ways { x: 0px; width: root.width; y: parent.start + root.above + parent.tall + root.tail + 12px; height: 92px; }
+        Ways { x: 0px; width: root.width; y: root.start + root.above + root.tall + root.tail + 12px + 24px * (1 - root.told); height: 92px; }
     }
-    // Dove c'è poca altezza il riquadro sta di fianco alle parole.
-    if Look.square: Rectangle {
-        property <length> side: min(root.width * 44%, root.room - root.tail - 12px);
-        Finder { x: 16px; y: root.top + (root.room - root.tail - self.height) / 2; width: parent.side; height: self.width; tail: root.tail; }
-        VerticalLayout {
-            x: 16px + parent.side + 20px; width: root.width - self.x - 12px;
-            y: root.top; height: root.room;
-            alignment: center;
-            spacing: 8px;
-            Heading { text: root.title; font-size: 16px; wrap: word-wrap; }
-            if root.note != "": Muted { text: root.note; font-size: 12px; wrap: word-wrap; }
-            Ways { beside: true; }
-        }
+    if Look.square: VerticalLayout {
+        opacity: root.told;
+        x: 16px + root.wide + 20px + 24px * (1 - root.told); width: root.width - 16px - root.wide - 32px;
+        y: root.top; height: root.room;
+        alignment: center;
+        spacing: 8px;
+        Heading { text: root.title; font-size: 16px; wrap: word-wrap; }
+        if root.note != "": Muted { text: root.note; font-size: 12px; wrap: word-wrap; }
+        Ways { beside: true; }
+    }
+    Finder {
+        width: root.from-size + (root.wide - root.from-size) * root.lens;
+        height: root.from-size + (root.tall - root.from-size) * root.lens;
+        x: root.from-x + (root.to-x - root.from-x) * root.lens - self.width / 2;
+        y: root.from-y + (root.to-y - root.from-y) * root.lens - self.height / 2;
+        tail: root.tail;
+        lens: root.lens;
+        from-size: root.from-size;
+        from-time: root.from-time;
     }
 }

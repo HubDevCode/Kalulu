@@ -438,8 +438,6 @@ fn schermate() {
     nav.invoke_go(Page::Search);
     let catalog = app.global::<Catalog>();
     look.set_phone(true);
-    catalog.set_humming(true);
-    shot("mobile-canticchia");
     catalog.set_hearing(1);
     catalog.set_loudness(0.7);
     shot("mobile-canticchia-ascolta");
@@ -471,7 +469,6 @@ fn schermate() {
     shot("canticchia-trovato");
     found.set_state(0);
     shot("canticchia");
-    catalog.set_humming(false);
     nav.invoke_go(Page::Home);
     window.set_size(PhysicalSize::new(412, 2000));
     shot("mobile-home-intera");

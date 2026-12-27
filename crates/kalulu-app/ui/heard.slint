@@ -16,6 +16,8 @@ export global Match {
     // Canticchiando: quanto somiglia, come «34%», e gli altri brani possibili con la loro percentuale in `length`.
     in property <string> sure;
     in property <[Song]> others;
+    // Nessuno è abbastanza sicuro: sono tutti in `others`, e si sceglie.
+    in property <bool> unsure;
     callback pick(int);
     // Lo sta ancora cercando su YouTube Music.
     in property <bool> resolving;
@@ -71,6 +73,22 @@ component Action inherits Rectangle {
         if root.labelled: Label { text: root.text; font-size: 15px; font-weight: 600; color: root.ink; }
     }
     tap := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// I brani possibili, ognuno con quanto somiglia.
+component Guesses inherits VerticalLayout {
+    callback picked(int);
+    spacing: 3px;
+    for one[i] in Match.others: SongRow {
+        song: one;
+        timed: true;
+        more: true;
+        first: i == 0;
+        last: i == Match.others.length - 1;
+        current: one.id == Player.song.id;
+        clicked => { root.picked(i); }
+        menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: one }, x, y); }
+    }
 }
 
 // La forma su cui sta il coniglio si allarga dal centro fino a coprire la pagina e diventa del suo colore.
@@ -177,7 +195,12 @@ export component MatchPage inherits Rectangle {
                 x: (parent.width - self.width) / 2;
                 width: min(parent.width - 32px, 460px);
                 alignment: start;
-                HorizontalLayout {
+                if Match.unsure: VerticalLayout {
+                    spacing: 6px;
+                    Heading { text: @tr("It could be one of these"); horizontal-alignment: center; wrap: word-wrap; }
+                    Muted { text: @tr("I'm not sure. Tap the one you had in mind."); horizontal-alignment: center; wrap: word-wrap; }
+                }
+                if !Match.unsure: HorizontalLayout {
                     alignment: center;
                     Rectangle {
                         border-radius: 8px;
@@ -190,18 +213,19 @@ export component MatchPage inherits Rectangle {
                         }
                     }
                 }
-                Rectangle { height: 20px; }
-                HorizontalLayout { alignment: center; Art { width: 200px * (0.9 + 0.1 * root.shown); height: self.width; border-radius: 28px; song: Match.song; drop-shadow-blur: 24px; drop-shadow-color: #00000070; } }
-                Rectangle { height: 20px; }
-                Text { text: Match.song.title; font-size: 24px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; color: Theme.on-surface; }
-                Rectangle { height: 4px; }
-                Label { text: Match.song.artist; font-size: 16px; horizontal-alignment: center; color: Theme.on-surface-variant; }
+                if !Match.unsure: Rectangle { height: 20px; }
+                if !Match.unsure: HorizontalLayout { alignment: center; Art { width: 200px * (0.9 + 0.1 * root.shown); height: self.width; border-radius: 28px; song: Match.song; drop-shadow-blur: 24px; drop-shadow-color: #00000070; } }
+                if !Match.unsure: Rectangle { height: 20px; }
+                if !Match.unsure: Text { text: Match.song.title; font-size: 24px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; color: Theme.on-surface; }
+                if !Match.unsure: Rectangle { height: 4px; }
+                if !Match.unsure: Label { text: Match.song.artist; font-size: 16px; horizontal-alignment: center; color: Theme.on-surface-variant; }
                 if Match.album != "": Muted { text: Match.album; horizontal-alignment: center; height: 22px; }
-                if !Match.playable && !Match.resolving: Muted { text: @tr("I can't find this song on YouTube Music"); horizontal-alignment: center; height: 40px; }
+                if !Match.playable && !Match.resolving && !Match.unsure: Muted { text: @tr("I can't find this song on YouTube Music"); horizontal-alignment: center; height: 40px; }
+                if Match.unsure: Guesses { padding-top: 20px; picked(i) => { Match.pick(i); top.content-y = 0px; } }
                 Rectangle { height: 24px; }
                 VerticalLayout {
                     spacing: 8px;
-                    HorizontalLayout {
+                    if !Match.unsure: HorizontalLayout {
                         spacing: 2px;
                         if Match.playable: Action { horizontal-stretch: 1; first: true; strong: true; labelled: true; text: @tr("Play on Kalulu"); icon: @image-url("../assets/icons/play.svg"); clicked => { Match.play(); } }
                         if Match.playable: Action { width: 64px; text: @tr("Like"); strong: Match.liked; icon: Match.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Match.like(); } }
@@ -216,20 +240,11 @@ export component MatchPage inherits Rectangle {
                     }
                 }
                 // Toccandone uno prende il posto di quello grande; tenendolo premuto c'è il menu di sempre.
-                if Match.others.length > 0: VerticalLayout {
+                if Match.others.length > 0 && !Match.unsure: VerticalLayout {
                     padding-top: 28px;
                     spacing: 3px;
                     Label { text: @tr("It could also be"); font-weight: 600; color: Theme.primary; height: 28px; }
-                    for one[i] in Match.others: SongRow {
-                        song: one;
-                        timed: true;
-                        more: true;
-                        first: i == 0;
-                        last: i == Match.others.length - 1;
-                        current: one.id == Player.song.id;
-                        clicked => { Match.pick(i + 1); top.content-y = 0px; }
-                        menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: one }, x, y); }
-                    }
+                    Guesses { picked(i) => { Match.pick(i + 1); top.content-y = 0px; } }
                 }
             }
         }
