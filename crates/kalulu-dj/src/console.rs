@@ -218,6 +218,7 @@ pub struct Console {
     parts: [f32; PARTS],
     jump: Option<u64>,
     last: u64,
+    leaving: bool,
 }
 
 impl Console {
@@ -239,6 +240,7 @@ impl Console {
             parts: [1.0; PARTS],
             jump: None,
             last: 0,
+            leaving: false,
         }
     }
 
@@ -298,6 +300,18 @@ impl Console {
         self.active = None;
         self.slides.clear();
         self.levels = Levels::default();
+    }
+
+    /// Comincia un passaggio a un altro brano: le mosse finiscono e le manopole tornano a posto in un battito.
+    pub fn leave(&mut self, out: &mut [Frame]) {
+        if !self.leaving {
+            self.leaving = true;
+            self.cues.clear();
+            self.active = None;
+            self.start(Move::Reset { beats: 1.0 }, self.last);
+        }
+        self.finish(out, self.last);
+        self.last += out.len() as u64;
     }
 
     /// Dopo un salto le mosse in corso non hanno più senso, quelle davanti sì.

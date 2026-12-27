@@ -42,7 +42,7 @@ pub fn prepare(
     Ok([Arc::new(out), Arc::new(incoming)])
 }
 
-fn piece(
+pub(crate) fn piece(
     splitter: &dyn Splitter,
     opened: &Opened,
     from: f64,
@@ -66,7 +66,7 @@ fn piece(
     ))
 }
 
-fn read(media: Box<dyn Media>, rate: u32, from: f64, length: f64) -> Result<Vec<Frame>, Error> {
+pub(crate) fn read(media: Box<dyn Media>, rate: u32, from: f64, length: f64) -> Result<Vec<Frame>, Error> {
     let mut decoder = Decoder::stereo(media, rate)?;
     if from > 0.0 {
         decoder.seek((from * 1000.0).round() as u64)?;

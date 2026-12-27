@@ -1,5 +1,8 @@
 //! Il player: tiene insieme coda, brani aperti e motore. La grafica usa solo questo.
 
+mod console;
+pub use console::{Booth, Remixing, write_wav};
+
 use kalulu_lang::tr;
 use crate::decoder::RATE;
 use crate::engine::{self, Deck, Engine, Heard, Next};
@@ -268,6 +271,8 @@ struct Shared {
     analyses: Mutex<HashMap<String, Arc<Analysis>>>,
     transition: Mutex<Option<Transition>>,
     dj: Mutex<DjStatus>,
+    /// Lo stato delle parti separate per la console.
+    stems: Mutex<Separation>,
     state: Mutex<Arc<State>>,
     /// Posizione quando il motore non sta suonando il brano attuale.
     resume_ms: AtomicU64,
@@ -377,6 +382,7 @@ impl Player {
             analyses: Mutex::default(),
             transition: Mutex::default(),
             dj: Mutex::default(),
+            stems: Mutex::default(),
             state: Mutex::new(Arc::new(State {
                 volume: 1.0,
                 ..Default::default()
@@ -421,6 +427,7 @@ impl Player {
             sleep: None,
             listening: None,
             speaker_volume: None,
+            booth: console::Desk::default(),
         };
         core.apply(settings);
         let forward = jobs.clone();
@@ -1183,6 +1190,8 @@ struct Core {
     listening: Option<Listening>,
     /// Volume scelto per l'altro apparecchio e ultimo che gli si è chiesto.
     speaker_volume: Option<(f32, f32)>,
+    /// Le mosse preparate per i brani.
+    booth: console::Desk,
 }
 
 impl Core {
@@ -1207,6 +1216,7 @@ impl Core {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             self.tick();
+            self.cue_up();
             self.publish();
         }
     }
@@ -1960,9 +1970,10 @@ impl Core {
         self.shared.engine.set_next(Some(Next {
             deck,
             transition,
-            parts,
+            parts: parts.clone(),
             now: false,
         }));
+        self.booth.next_parts = parts;
         if let Some((key, plan, out, incoming)) = wanted {
             self.start_split(key, after, plan, out, incoming);
         }
@@ -2720,6 +2731,59 @@ mod tests {
             }
         };
         assert!((1500..6000).contains(&heard), "{heard}");
+    }
+
+    #[test]
+    fn la_console_fa_le_mosse_preparate_e_quelle_dal_vivo() {
+        use kalulu_dj::{Cue, Knob, Move, When};
+        let s = scene(quiet());
+        // Il brano finto è a circa 120: un giro di due battiti per venti volte lo tiene fermo parecchio.
+        let hold = Cue { when: When::At(1.5), action: Move::Loop { beats: 2.0, times: 20 } };
+        s.player.set_cues("a9", Some(vec![hold]));
+        s.player.play(songs("a9 b9"), 0, None);
+        s.started();
+        let wait = |what: &str, done: &dyn Fn() -> bool| {
+            let start = Instant::now();
+            while !done() {
+                assert!(start.elapsed() < Duration::from_secs(15), "{what}: {:?}", s.player.booth());
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        wait("il giro", &|| s.player.booth().playhead.busy == Some("loop"));
+        s.player.release_console();
+        wait("il brano libero", &|| s.player.booth().playhead.busy.is_none());
+        s.player.cue(Cue { when: When::Beat, action: Move::Turn { knob: Knob::Filter, to: 0.5, beats: 0.0 } });
+        wait("il filtro", &|| s.player.booth().playhead.levels.get(Knob::Filter) > 0.4);
+        s.player.play_index(1);
+        assert_eq!(s.started(), "b9");
+        wait("le manopole a posto", &|| s.player.booth().playhead.levels == kalulu_dj::Levels::default());
+    }
+
+    #[test]
+    fn la_coda_si_riordina_senza_perdere_niente() {
+        let s = scene(quiet());
+        s.player.play(songs("a9 b9 c9 d9 e9"), 0, None);
+        s.started();
+        let key = |id: &str| s.player.state().queue.entries().iter().find(|e| e.song.id == id).unwrap().key;
+        s.player.arrange(1, vec![key("d9"), 999, key("b9")]);
+        s.player.settle();
+        let ids: Vec<String> = s.player.state().queue.entries().iter().map(|e| e.song.id.clone()).collect();
+        assert_eq!(ids, ["a9", "d9", "b9", "c9", "e9"]);
+    }
+
+    #[test]
+    fn un_remix_si_suona_e_si_salva() {
+        use kalulu_dj::{Clip, Score};
+        let s = scene(quiet());
+        let clip = |song: &str, at: f64| Clip { song: song.into(), at, beats: 8.0, ..Default::default() };
+        let score = Score { name: "prova".into(), bpm: 120.0, songs: [("a".into(), "a9".into()), ("b".into(), "b9".into())].into(), clips: vec![clip("a", 0.0), clip("b", 8.0)], ..Default::default() };
+        let shelf = songs("a9 b9").into_iter().map(|s| (s.id.clone(), s)).collect();
+        let (frames, report) = s.player.render_remix(&score, shelf, &|_| true).unwrap();
+        assert!(report.seconds >= 8.0 && frames.iter().any(|f| f[0].abs() > 0.05), "{report:?}");
+        let parts = Score { clips: vec![Clip { parts: vec![kalulu_dj::Knob::Voice], ..clip("a", 0.0) }], ..score.clone() };
+        let shelf: HashMap<String, Song> = songs("a9 b9").into_iter().map(|s| (s.id.clone(), s)).collect();
+        assert!(s.player.render_remix(&parts, shelf.clone(), &|_| true).unwrap_err().to_string().contains("parts are off"));
+        assert_eq!(s.player.render_remix(&score, shelf, &|_| false).unwrap_err(), kalulu_dj::ScoreError::Cancelled);
     }
 
     #[test]
