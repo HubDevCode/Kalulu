@@ -77,7 +77,8 @@ Stessa finestra e stesso stato del desktop: sotto i 700 px di larghezza l'app pr
 - **In basso:** mini player (trascina su per aprirlo, di lato per cambiare brano) e barra con Home, Cerca, Libreria.
 - **Menu laterale:** le stesse sezioni del desktop. Quali voci ci sono, e fino a tre icone in alto accanto al logo, si sceglie in Impostazioni › Menu laterale e icone in alto, o dalla matita in fondo al menu. La foto apre l'account, da cui si arriva sempre alle impostazioni.
 - **Cerca:** il coniglio grande avvia il riconoscimento dei brani; i generi stanno in un pannello che sale.
-- **Codici di Spotify:** l'icona della fotocamera nel campo Cerca apre il riquadro del concept (barrette sotto, immagine dal telefono, passaggio al coniglio); toccando il campo si torna a cercare.
+- **Codici di Spotify:** il tasto «Codice Spotify» sta sotto al coniglio. Il cerchio del coniglio si allarga e diventa il riquadro del concept (barrette sotto, immagine dal telefono, ritorno al coniglio); chiudendolo torna cerchio, e trovato il codice il coniglio salta fuori col brano. Toccando il campo si torna a cercare.
+- **Riconoscere:** un coniglio solo, senza scelta tra musica e canticchiato (sul computer resta «Dal computer»). Se nessuno è sicuro non c'è un brano in grande ma «Potrebbe essere una di queste», e si tocca quello giusto.
 - **Libreria:** con lo stile vinile i dischi si alternano a destra e a sinistra.
 - **Player:** testi, coda e menu del brano sono pannelli che salgono dal basso.
 
