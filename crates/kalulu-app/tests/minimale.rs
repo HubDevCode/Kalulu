@@ -136,6 +136,8 @@ fn it_turns_off_and_gives_back() {
     stage.rest(500);
     // Il lettore dei codici si apre di colpo e, a parte ciò che vede la fotocamera, sta fermo.
     let scan = app.global::<Scan>();
+    // L'avviso di prima se ne andrebbe in mezzo.
+    nav.set_toast("".into());
     scan.set_live(true);
     scan.set_open(true);
     stage.rest(700);
