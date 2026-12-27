@@ -324,6 +324,16 @@ impl Console {
         self.plan(planned, at);
     }
 
+    /// Dopo un salto chiesto da una mossa: le manopole restano dove sono, e ciò che è già stato fatto non si rifà,
+    /// o un salto indietro si ripeterebbe per sempre.
+    pub fn jumped(&mut self) {
+        self.active = None;
+        for s in std::mem::take(&mut self.slides) {
+            self.levels.set(s.knob, s.to);
+        }
+        self.history.clear();
+    }
+
     /// Non sta facendo niente e non ha niente da fare: chi suona può ignorarla.
     pub fn idle(&self) -> bool {
         self.cues.is_empty() && self.active.is_none() && self.slides.is_empty() && self.levels == Levels::default() && self.wet == 0.0 && self.channel.ringing() == 0
@@ -440,6 +450,10 @@ impl Console {
         self.history.extend_from_slice(out);
         self.play(out);
         self.finish(out, at);
+        if let Some(to) = &mut self.jump {
+            // Questo pezzo si è già sentito: si arriva altrettanto più avanti, e il battito non si sposta.
+            *to += out.len() as u64;
+        }
     }
 
     /// Le parti separate al posto del brano intero, quando una non è al suo posto.
@@ -650,6 +664,7 @@ mod tests {
             song.at += n as u64;
             if let Some(to) = console.take_jump() {
                 song.at = to;
+                console.jumped();
             }
             out.extend(block[..n].iter().map(|f| f[0]));
         }
@@ -690,6 +705,15 @@ mod tests {
         let here = out.iter().position(|v| *v >= 8000.0).expect("non è saltato");
         assert_eq!((out[here - 1] + 1.0) % 500.0, 100.0 % 500.0, "saltato fuori tempo: {}", out[here - 1]);
         assert!(!c.add(&Cue { when: When::At(1.0), action: Move::Reset { beats: 0.0 } }, s.at), "una battuta passata");
+    }
+
+    #[test]
+    fn a_jump_back_happens_once() {
+        let (mut c, mut s) = deck(vec![Cue { when: When::At(3.0), action: Move::Jump { bar: 2 } }, Cue { when: When::At(4.0), action: Move::Cut { beats: 1.0 } }]);
+        let out = run(&mut c, &mut s, 9000);
+        assert_eq!((out[3999], out[4100], out[5999], out[6000]), (3999.0, 2100.0, 3999.0, 4000.0));
+        // Le mosse più avanti ci sono ancora: la quarta battuta adesso è due secondi dopo.
+        assert_eq!((out[8300], out[8600]), (0.0, 6600.0));
     }
 
     #[test]

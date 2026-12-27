@@ -1502,7 +1502,12 @@ impl Engine {
         if self.frozen.get() || self.position().mix.is_some() {
             return;
         }
-        let Some((from, to)) = self.pair() else { return };
+        let Some(pair) = self.pair() else { return };
+        self.keep_edit(pair, edit);
+    }
+
+    /// La transizione voluta fra due brani qualsiasi, anche lontani nella coda; `None` la rende al DJ.
+    fn keep_edit(&self, (from, to): (String, String), edit: Option<Edit>) {
         let key = format!("{from}|{to}");
         self.player.set_edit(&from, &to, edit.clone());
         match edit {

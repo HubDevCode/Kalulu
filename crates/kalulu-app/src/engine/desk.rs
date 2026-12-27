@@ -9,6 +9,7 @@ use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 
 mod around;
 mod choices;
+mod dj;
 mod ears;
 mod explore;
 mod keep;
@@ -16,6 +17,7 @@ mod party;
 mod play;
 mod playlists;
 mod queue;
+mod remix;
 mod shelf;
 mod tones;
 mod verses;
@@ -36,6 +38,8 @@ const TOOLS: &[fn() -> Tool] = &[
     around::tool,
     party::tool,
     ears::tool,
+    dj::tool,
+    remix::tool,
 ];
 
 /// Quanto si aspetta la grafica, e quanto ciò che arriva dalla rete.

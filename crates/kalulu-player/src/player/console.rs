@@ -30,6 +30,8 @@ pub struct Booth {
 pub(super) struct Desk {
     cues: HashMap<String, Vec<Beat>>,
     autopilot: Option<f64>,
+    /// Si è toccata la console dal vivo: da qui in poi le servono i battiti di ogni brano.
+    awake: bool,
     stems: Vec<(String, Stems)>,
     /// Il brano di cui si stanno separando le parti, e il pezzo.
     working: Option<(String, f64, f64)>,
@@ -95,7 +97,12 @@ impl Player {
         if cue.uses_parts() {
             self.prepare_parts();
         }
-        self.shared.engine.cue(cue);
+        self.act(move |c| {
+            // Prima i battiti, poi la mossa: se no partirebbe fuori tempo.
+            c.booth.awake = true;
+            c.cue_up();
+            c.shared.engine.cue(cue);
+        });
     }
 
     /// Rimette tutto com'era, subito.
@@ -298,7 +305,7 @@ impl RemixShelf for Records<'_> {
 impl Core {
     /// Dà alla console le mosse del brano che suona e di quello dopo, quando qualcosa è cambiato.
     pub(super) fn cue_up(&mut self) {
-        if self.booth.cues.is_empty() && self.booth.autopilot.is_none() && self.booth.sent.is_empty() && self.booth.stems.is_empty() {
+        if self.booth.cues.is_empty() && self.booth.autopilot.is_none() && !self.booth.awake && self.booth.sent.is_empty() && self.booth.stems.is_empty() {
             return;
         }
         let slots: Vec<(u64, String, bool)> = [&self.current, &self.next]
@@ -402,10 +409,19 @@ fn span(cues: &[Beat], grid: Grid, duration: f64) -> Option<(f64, f64)> {
 
 /// Salva l'audio come WAV a 16 bit.
 pub fn write_wav(path: &std::path::Path, frames: &[Frame]) -> std::io::Result<()> {
+    let part = path.with_extension("parte");
+    let done = write_part(&part, frames).and_then(|()| std::fs::rename(&part, path));
+    if done.is_err() {
+        // Col disco pieno non deve restare un pezzo a metà.
+        std::fs::remove_file(&part).ok();
+    }
+    done
+}
+
+fn write_part(part: &std::path::Path, frames: &[Frame]) -> std::io::Result<()> {
     use std::io::Write;
     let size = u32::try_from(frames.len() * 4).map_err(std::io::Error::other)?;
-    let part = path.with_extension("parte");
-    let mut out = std::io::BufWriter::new(std::fs::File::create(&part)?);
+    let mut out = std::io::BufWriter::new(std::fs::File::create(part)?);
     out.write_all(b"RIFF")?;
     out.write_all(&(size + 36).to_le_bytes())?;
     out.write_all(b"WAVEfmt ")?;
@@ -423,8 +439,7 @@ pub fn write_wav(path: &std::path::Path, frames: &[Frame]) -> std::io::Result<()
             out.write_all(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())?;
         }
     }
-    out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
-    std::fs::rename(part, path)
+    out.into_inner().map_err(|e| e.into_error())?.sync_all()
 }
 
 #[cfg(test)]

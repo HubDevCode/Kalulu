@@ -721,7 +721,7 @@ impl Worker {
         block[..n].iter_mut().for_each(|f| *f = limit(*f));
         if let Some(to) = self.console.take_jump() {
             deck.track.seek(to * 1000 / u64::from(RATE));
-            self.console.moved(to);
+            self.console.jumped();
         } else if n < most {
             self.advance(deck);
         }
