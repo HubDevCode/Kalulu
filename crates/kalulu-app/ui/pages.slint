@@ -72,6 +72,10 @@ export component SearchPage inherits Rectangle {
     property <bool> recalling: Catalog.seeking && input.text == "" && !root.open && Catalog.suggestions.length > 0;
     property <length> past: root.recalling ? 44px : 0px;
     animate past { duration: 260ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    // Il campo di ricerca sta in mezzo alla pagina, e le pastiglie cominciano sotto di lui.
+    property <length> field: min(root.width - (Look.square ? 16px : Look.compact ? 32px : 56px), 640px);
+    property <length> field-x: (root.width - root.field) / 2;
+    property <length> chips-x: Look.compact ? 16px : root.field-x + 12px;
     // Il campo di ricerca e, quando il pannello è aperto, dove arriva.
     property <length> top: (Look.square ? 62px : 84px) + Look.over;
     property <length> resting: root.height - Look.under - root.peek;
@@ -199,7 +203,7 @@ export component SearchPage inherits Rectangle {
 
     if input.text != "": Rectangle {
         background: Theme.surface;
-        ChipRow { x: 16px; y: root.top; width: root.width - 32px; options: Catalog.kinds; selected: Catalog.kind; picked(i) => { Catalog.kind = i; Catalog.search(input.text); } }
+        ChipRow { x: root.chips-x; y: root.top; width: root.width - self.x - 16px; options: Catalog.kinds; selected: Catalog.kind; picked(i) => { Catalog.kind = i; Catalog.search(input.text); } }
         ScrollView {
             y: root.top + 44px;
             height: root.height - self.y;
@@ -239,7 +243,7 @@ export component SearchPage inherits Rectangle {
     }
 
     if root.recalling: ChipRow {
-        x: 16px; y: root.top - 12px * (1 - self.opacity); width: root.width - 32px;
+        x: root.chips-x; y: root.top - 12px * (1 - self.opacity); width: Look.compact ? root.width - 32px : root.field - 24px;
         opacity: root.past / 44px;
         options: Catalog.suggestions;
         picked(i) => { input.text = Catalog.suggestions[i]; Catalog.search(input.text); }
@@ -255,9 +259,9 @@ export component SearchPage inherits Rectangle {
 
     // Campo di ricerca di Material 3.
     Rectangle {
-        x: Look.square ? 8px : Look.compact ? 16px : 28px;
+        x: root.field-x;
         y: (Look.square ? 7px : 16px) + Look.over - 48px * root.calm;
-        width: min(root.width - self.x * 2, 640px);
+        width: root.field;
         height: Look.square ? 48px : 56px;
         opacity: 1 - min(1, root.calm * 1.5);
         visible: root.calm < 1;
@@ -334,6 +338,8 @@ component Hero inherits Rectangle {
     in property <Song> song;
     // Quanto si è scorso, da 0 a 1.
     in property <float> gone;
+    // Quanto occupano titolo e tasti, in fondo.
+    in property <length> words;
     property <bool> strip: root.width >= 600px;
     property <bool> wide: root.width >= 840px;
     property <image> picture: root.strip ? Catalog.portrait-veil : Catalog.portrait;
@@ -345,10 +351,11 @@ component Hero inherits Rectangle {
         width: 100%; height: root.height;
         opacity: 1 - root.gone * 0.72;
         transform-scale: 1 + root.gone * 0.04;
-        background: @linear-gradient(145deg, song.tint 0%, song.shade 100%);
+        background: Catalog.portrait-drawn ? @linear-gradient(180deg, Theme.surface.mix(song.tint, 45%) 0%, Theme.surface.mix(song.tint, 68%) 45%, Theme.surface.mix(song.tint, 93%) 80%, Theme.surface 100%) : @linear-gradient(145deg, song.tint 0%, song.shade 100%);
         clip: true;
-        if song.cover.width > 0 && Catalog.portrait-haze.width == 0 && !Look.minimal: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; opacity: 0.5; }
-        if Catalog.portrait-haze.width > 0: Image { width: 100%; height: 100%; source: Catalog.portrait-haze; image-fit: cover; }
+        // Dietro a un disegno basta il suo colore: stirato farebbe solo macchie.
+        if song.cover.width > 0 && Catalog.portrait-haze.width == 0 && !Look.minimal && !Catalog.portrait-drawn: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; opacity: 0.5; }
+        if Catalog.portrait-haze.width > 0 && !Catalog.portrait-drawn: Image { width: 100%; height: 100%; source: Catalog.portrait-haze; image-fit: cover; }
         if root.picture.width > 0 && !root.film && !Catalog.portrait-drawn: Image {
             property <float> tall: self.source.height / self.source.width;
             property <float> bias: root.wide ? 0.325 : root.strip ? 0.175 : 0.5;
@@ -362,19 +369,25 @@ component Hero inherits Rectangle {
             y: (root.height - self.height) * self.bias;
             image-fit: cover;
         }
-        if Catalog.portrait-drawn && !root.film: Rectangle {
-            width: min(200px, root.height * 46%); height: self.width;
-            x: (parent.width - self.width) / 2; y: 44px + Look.over;
-            border-radius: 28px;
-            clip: true;
-            Image { width: 100%; height: 100%; source: Catalog.portrait.width > 0 ? Catalog.portrait : song.cover; image-fit: cover; }
-        }
         if root.film: Image { width: 100%; height: 100%; source: Catalog.film; image-fit: cover; }
         if root.film && root.strip: Rectangle { background: @linear-gradient(90deg, Theme.surface.with-alpha(75%) 0%, transparent 10%, transparent 90%, Theme.surface.with-alpha(75%) 100%); }
-        Rectangle {
+        if !Catalog.portrait-drawn || root.film: Rectangle {
             background: !root.strip ? @linear-gradient(180deg, #00000040 0%, transparent 20%, Theme.surface.with-alpha(28%) 56%, Theme.surface.with-alpha(80%) 80%, Theme.surface 100%)
                 : root.wide ? @linear-gradient(180deg, #00000040 0%, transparent 22%, Theme.surface.with-alpha(28%) 60%, Theme.surface.with-alpha(80%) 82%, Theme.surface 100%)
                 : @linear-gradient(180deg, #00000040 0%, transparent 30%, Theme.surface.with-alpha(50%) 60%, Theme.surface.with-alpha(88%) 85%, Theme.surface 100%);
+        }
+        // Un disegno sta sopra alla sfumatura, coi suoi colori, in mezzo fra la cima e il titolo.
+        if Catalog.portrait-drawn && !root.film: Rectangle {
+            property <length> top: Look.over + (Look.square ? 8px : 24px);
+            property <length> room: root.height - root.words - self.top;
+            width: clamp(self.room - (Look.square ? 4px : 20px), 64px, root.wide ? 280px : 240px); height: self.width;
+            x: (parent.width - self.width) / 2; y: self.top + max(0px, (self.room - self.height) / 2);
+            Rectangle { border-radius: self.width * 14%; background: song.shade; drop-shadow-blur: 32px; drop-shadow-offset-y: 10px; drop-shadow-color: #00000066; }
+            Rectangle {
+                border-radius: self.width * 14%;
+                clip: true;
+                Image { width: 100%; height: 100%; source: Catalog.portrait.width > 0 ? Catalog.portrait : song.cover; image-fit: cover; }
+            }
         }
     }
 }
@@ -451,7 +464,7 @@ export component CollectionPage inherits Rectangle {
     // La barra diventa piena quando l'immagine le è passata dietro.
     property <bool> covered: root.scrolled >= root.tall - Look.head - Look.over;
     background: Theme.surface;
-    Hero { x: 0; y: 0; width: root.width; height: root.tall; song: root.item.song; gone: root.gone; }
+    Hero { x: 0; y: 0; width: root.width; height: root.tall; song: root.item.song; gone: root.gone; words: about.preferred-height; }
     scroll := ScrollView {
         content-width: self.visible-width;
         VerticalLayout {
@@ -460,7 +473,7 @@ export component CollectionPage inherits Rectangle {
                 height: root.tall;
                 // Sotto alla testata la pagina comincia sfumata, non con un taglio.
                 Rectangle { y: parent.height - self.height; height: root.wide ? 24px : 18px; background: @linear-gradient(180deg, transparent 0%, Theme.surface 100%); }
-                VerticalLayout {
+                about := VerticalLayout {
                     y: parent.height - self.height - root.gone * 24px;
                     height: self.preferred-height;
                     padding-left: root.wide ? 32px : 16px; padding-right: self.padding-left;
