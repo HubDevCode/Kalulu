@@ -181,7 +181,7 @@ export component Vinyl inherits Rectangle {
     // Un esempio da guardare: gira anche se non suona niente.
     in property <bool> sample;
     property <int> own;
-    Timer { interval: 33ms; running: root.sample && root.visible; triggered => { root.own = mod(root.own + 33, 360000); } }
+    Timer { interval: 33ms; running: root.sample && root.visible && !Look.minimal; triggered => { root.own = mod(root.own + 33, 360000); } }
 
     disc := Rectangle {
         width: min(root.width, root.height);

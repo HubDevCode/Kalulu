@@ -166,6 +166,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 
 **Looks**
 - Material You from the cover's colours, or a colour of your own; light, dark and pure black
+- **Minimal app**: one switch, in setup or in Appearance, turns off animations, effects, videos, visualizer and DJ Mixer to use as little processor and memory as possible
 - Three mini players, a choice of icons, and a first-run setup that previews your choices, then a short video tour
 
 <img src="docs/immagini/impostazioni.webp" alt="Appearance settings">

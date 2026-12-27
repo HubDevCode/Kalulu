@@ -53,6 +53,16 @@ const SCRIPT_LIMIT: Duration = Duration::from_secs(17);
 /// Un token pronto si riusa per questo tempo.
 const KEEP: Duration = Duration::from_secs(600);
 const IDLE: Duration = Duration::from_secs(120);
+static HURRY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Con `true` la pagina si chiude quasi subito: riaprirla costa poco, tenerla aperta parecchia memoria.
+pub fn hurry(on: bool) {
+    HURRY.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn idle() -> Duration {
+    if HURRY.load(std::sync::atomic::Ordering::Relaxed) { IDLE / 6 } else { IDLE }
+}
 
 /// Ciò che ci vuole per aprire una pagina, col nome da cercare per installarlo.
 #[cfg(windows)]
@@ -509,9 +519,10 @@ impl PageTokens {
     fn close_later(&self) {
         let state = self.state.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(IDLE);
+            let idle = idle();
+            std::thread::sleep(idle);
             let mut state = state.lock().unwrap();
-            if state.used.is_some_and(|used| used.elapsed() >= IDLE) {
+            if state.used.is_some_and(|used| used.elapsed() >= idle) {
                 state.minter = None;
             }
         });

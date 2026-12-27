@@ -66,6 +66,11 @@ pub(super) fn explain(phone: &accounts::Phone) {
     ask("icon", &phone.icon);
 }
 
+/// Lo schermo va svelto solo se c'è qualcosa che si muove: a sessanta consuma meno.
+pub(super) fn calm(on: bool) {
+    std::thread::spawn(move || ask("calm", if on { "1" } else { "" }));
+}
+
 /// Un dito sullo schermo.
 pub fn touched() {
     with(|e| e.ui(|app| app.global::<Nav>().set_touches(app.global::<Nav>().get_touches().wrapping_add(1))));

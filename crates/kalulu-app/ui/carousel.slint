@@ -42,6 +42,7 @@ export component SectionTitle inherits HorizontalLayout {
 // dalle prime alle ultime.
 export component Carousel inherits Rectangle {
     in property <[Item]> items;
+    in-out property <float> kept <=> glide.kept;
     // La scheda grande che si vorrebbe; quella vera riempie la riga.
     in property <length> want: Look.square ? 104px : Look.compact ? 128px : 164px;
     property <length> gap: 5px;
@@ -198,6 +199,7 @@ component Pips inherits Rectangle {
 // L'accesso rapido: riquadri con la copertina piena, e un dado che sceglie per te.
 export component SpeedDial inherits Rectangle {
     in property <[Item]> items;
+    in-out property <float> kept <=> glide.kept;
     property <bool> tall: Look.compact;
     property <length> gap: 6px;
     property <int> columns: root.tall ? clamp(floor(root.width / 118px), 3, 6) : ceil((root.items.length + 1) / 3);

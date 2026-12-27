@@ -34,6 +34,10 @@ impl Engine {
             dress(&data, &mut all);
             let shown = all.clone();
             on_screen(move |e| e.ui(|app| app.global::<Catalog>().set_genres(e.items(&shown))));
+            // Sono decine di pagine da aprire: nell'app minimale i generi restano col loro colore.
+            if crate::still() {
+                return;
+            }
             let mut used: HashSet<String> = all.iter().filter_map(|g| g.thumbnail().map(str::to_owned)).collect();
             for genre in &all {
                 let Found::Link(link) = genre else { continue };

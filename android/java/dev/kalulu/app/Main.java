@@ -37,7 +37,7 @@ public final class Main extends NativeActivity {
         Bridge.main = this;
         Bridge.home = getApplicationContext();
         super.onCreate(state);
-        smooth();
+        smooth(false);
         // Kalulu disegna anche dietro alle barre di sistema.
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -55,13 +55,14 @@ public final class Main extends NativeActivity {
         }
     }
 
-    /** Lo schermo va svelto quanto può: senza chiederlo, a chi disegna da sé Android ne dà sessanta. */
-    private void smooth() {
+    /** Lo schermo va svelto quanto può: senza chiederlo, a chi disegna da sé Android ne dà sessanta.
+     *  Nell'app minimale invece bastano quelle. */
+    private void smooth(boolean calm) {
         android.view.Display screen = getWindowManager().getDefaultDisplay();
         android.view.Display.Mode now = screen.getMode();
         android.view.Display.Mode best = now;
         for (android.view.Display.Mode one : screen.getSupportedModes()) {
-            if (one.getPhysicalWidth() == now.getPhysicalWidth() && one.getPhysicalHeight() == now.getPhysicalHeight() && one.getRefreshRate() > best.getRefreshRate()) {
+            if (one.getPhysicalWidth() == now.getPhysicalWidth() && one.getPhysicalHeight() == now.getPhysicalHeight() && (calm ? one.getRefreshRate() < best.getRefreshRate() && one.getRefreshRate() > 59 : one.getRefreshRate() > best.getRefreshRate())) {
                 best = one;
             }
         }
@@ -174,6 +175,9 @@ public final class Main extends NativeActivity {
                 }
                 return answer("share-file", copy.getPath());
             }
+            case "calm":
+                runOnUiThread(() -> smooth(!text.isEmpty()));
+                return "ok";
             case "open":
                 return start(new Intent(Intent.ACTION_VIEW, Uri.parse(text)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             case "share":

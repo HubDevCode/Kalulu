@@ -12,6 +12,8 @@ path = "src/main.rs"
 [dependencies]
 kalulu-lang = { path = "../kalulu-lang" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# L'app minimale ferma le animazioni da lì: è la copia ritoccata in `vendor`.
+i-slint-core = { version = "=1.19.1", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 kalulu-cina = { path = "../kalulu-cina" }
 kalulu-camera = { path = "../kalulu-camera" }

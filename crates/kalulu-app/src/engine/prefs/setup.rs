@@ -16,9 +16,10 @@ const fn step(kind: &'static str, title: &'static str, text: &'static str, rows:
     Step { kind, title, text, rows }
 }
 
-const STEPS: [Step; 12] = [
+const STEPS: [Step; 13] = [
     step("rabbit", mark("Welcome to Kalulu"), mark("A few choices, each with a preview, and you're off. You can change them anytime in settings."), &[]),
     step("language", mark("What music should I show you?"), mark("The language of the app, and the language and country of titles, recommendations and charts."), &["app-language", "content-language", "content-country"]),
+    step("weight", mark("Complete or minimal?"), mark("Choose how much Kalulu asks of your device. You can change it anytime in Appearance."), &["minimal"]),
     step("theme", mark("Pick your colors"), mark("Light or dark, with the colors of the cover you're playing or the one you like best."), &["mode", "material-you", "dynamic", "seed", "palette", "rounder"]),
     step("player", mark("The player's style"), mark("Tap the options and watch it change."), &["backdrop", "slider", "thickness", "square-play", "mono"]),
     step("canvas", mark("Canvas and animated covers"), mark("The clips that move behind the song. They use more data than a still cover."), &["canvas", "canvas-only", "covers"]),
@@ -34,15 +35,18 @@ const STEPS: [Step; 12] = [
 /// Solo da una AppImage che non è ancora al suo posto: senza rispondere non si va avanti.
 const INSTALL: Step = step("install", mark("Install Kalulu"), mark("One click, and Kalulu is on your computer like any other app."), &[]);
 
+/// Nell'app minimale queste cose non ci sono: non si chiedono.
+const HEAVY: [&str; 4] = ["player", "canvas", "visualizer", "mix"];
+
 /// I passi da fare qui.
 fn steps(app: &App) -> impl Iterator<Item = &'static Step> {
     #[cfg(target_os = "linux")]
     let asks = app.global::<Start>().get_install() != 0 || (kalulu_desktop::appimage::file().is_some() && !kalulu_desktop::appimage::is_installed());
     #[cfg(not(target_os = "linux"))]
     let asks = false;
-    let _ = app;
+    let light = app.global::<Look>().get_minimal();
     let (first, rest) = STEPS.split_at(1);
-    first.iter().chain(asks.then_some(&INSTALL)).chain(rest)
+    first.iter().chain(asks.then_some(&INSTALL)).chain(rest).filter(move |s| !light || !HEAVY.contains(&s.kind))
 }
 
 /// Il passo dell'installazione. In [`Start`]: 0 da scegliere, 1 al lavoro, 2 installato, 3 lasciato dov'è, 4 non riuscito.
@@ -76,6 +80,7 @@ pub(super) fn sample(app: &App) {
         let choice = |id: &str, title: &str, options: &[&str], chosen| Row::choice(id, title, "", options, chosen, |_, _| {});
         let rows = match step.kind {
             "language" => vec![choice("app-language", tr("App language"), &["English", "Italiano"], i32::from(!kalulu_lang::is_english())), choice("content-language", tr("Content language"), &[tr("Italian"); 20], 9)],
+            "weight" => vec![Row::toggle("minimal", tr("Minimal app"), "", false, |_, _| {})],
             "theme" => vec![choice("mode", tr("Theme mode"), &[tr("Automatic"), tr("Light"), tr("Dark"), tr("Pure black")], 2)],
             "player" => vec![choice("backdrop", tr("Background"), &[tr("Gradient"), tr("Blurred cover"), tr("Liquid"), tr("Solid color")], 2), choice("slider", tr("Slider style"), &[tr("Wavy"), tr("Straight")], 0)],
             "canvas" => vec![Row::toggle("canvas", "Canvas", tr("The song's clip instead of the background"), true, |_, _| {}), Row::toggle("canvas-only", tr("Canvas only"), "", false, |_, _| {})],

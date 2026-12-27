@@ -25,8 +25,14 @@ const VEIL: f32 = 0.12;
 /// Lato dell'immagine sfocata.
 const HAZE: u32 = 72;
 const WORKERS: usize = if cfg!(target_os = "android") { 3 } else { 6 };
+/// Nell'app minimale: meno fili, meno immagini in memoria e più piccole.
+const WORKERS_LIGHT: usize = 2;
+const MEMORY_LIGHT: usize = 150;
+const LARGE_LIGHT: u32 = 420;
+const HERO_LIGHT: u32 = 720;
 /// Quante ne arrivano sullo schermo in una volta.
 const AT_ONCE: usize = 6;
+const AT_ONCE_LIGHT: usize = 16;
 const MAX_BYTES: u64 = 10 << 20;
 const MEMORY_LIMIT: usize = 400;
 /// Le copertine che stanno dentro al programma, come `interna:radio`.
@@ -86,8 +92,47 @@ pub struct Covers {
     dir: PathBuf,
     queue: Arc<(Mutex<Queue>, Condvar)>,
     ready: HashMap<Key, Cover>,
+    /// In che ordine sono arrivate: a memoria piena se ne va la più vecchia.
+    order: VecDeque<Key>,
     /// Chieste, e quelle che non esistono: non si richiedono.
     asked: HashSet<Key>,
+    /// Vedi [`Covers::hold`].
+    held: bool,
+}
+
+/// I colori già trovati, tenuti sul disco accanto alle copertine: sceglierli costa dieci volte leggere l'immagine.
+struct Tints {
+    file: PathBuf,
+    known: Mutex<HashMap<u64, [u8; 3]>>,
+}
+
+impl Tints {
+    const ROW: usize = 11;
+
+    fn open(dir: &Path) -> Self {
+        // Quelli dell'app minimale sono scelti con meno cura: non si mescolano.
+        let file = dir.join(if crate::still() { "colori-minimale" } else { "colori" });
+        let rows = std::fs::read(&file).unwrap_or_default();
+        let known = rows.chunks_exact(Self::ROW).map(|r| (u64::from_le_bytes(r[..8].try_into().unwrap()), [r[8], r[9], r[10]])).collect();
+        Self { file, known: Mutex::new(known) }
+    }
+
+    /// Il colore di questa copertina, da `find` solo la prima volta.
+    fn of(&self, key: u64, find: impl FnOnce() -> Rgb) -> Rgb {
+        if let Some([r, g, b]) = self.known.lock().unwrap().get(&key).copied() {
+            return Rgb::new(r, g, b);
+        }
+        let tint = find();
+        let color = [tint.red, tint.green, tint.blue];
+        let mut known = self.known.lock().unwrap();
+        if known.insert(key, color).is_none()
+            && let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&self.file)
+        {
+            use std::io::Write;
+            file.write_all(&[&key.to_le_bytes()[..], &color].concat()).ok();
+        }
+        tint
+    }
 }
 
 impl Covers {
@@ -99,8 +144,9 @@ impl Covers {
             ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build(),
         );
         std::fs::create_dir_all(&dir).ok();
-        for _ in 0..WORKERS {
-            let (queue, notify, agent, dir) = (queue.clone(), notify.clone(), agent.clone(), dir.clone());
+        let tints = Arc::new(Tints::open(&dir));
+        for _ in 0..if crate::still() { WORKERS_LIGHT } else { WORKERS } {
+            let (queue, notify, agent, dir, tints) = (queue.clone(), notify.clone(), agent.clone(), dir.clone(), tints.clone());
             std::thread::spawn(move || {
                 #[cfg(target_os = "android")]
                 crate::phone::step_aside();
@@ -109,7 +155,7 @@ impl Covers {
                         let mut q = queue.1.wait_while(queue.0.lock().unwrap(), |q| q.todo.is_empty()).unwrap();
                         q.todo.pop_front().unwrap()
                     };
-                    let loaded = load(&agent, &dir, key);
+                    let loaded = load(&agent, &dir, Some(&tints), key);
                     let mut q = queue.0.lock().unwrap();
                     q.done.push(loaded);
                     // Se ce n'erano già altre, l'avviso è ancora in viaggio.
@@ -120,7 +166,7 @@ impl Covers {
                 }
             });
         }
-        Self { dir, queue, ready: HashMap::new(), asked: HashSet::new() }
+        Self { dir, queue, ready: HashMap::new(), order: VecDeque::new(), asked: HashSet::new(), held: false }
     }
 
     pub fn folder(&self) -> PathBuf {
@@ -139,6 +185,9 @@ impl Covers {
 
     /// Chiede una copertina, se non c'è già. Quelle urgenti passano davanti.
     pub fn ask(&mut self, url: &str, side: u32, urgent: bool) {
+        if self.held {
+            return;
+        }
         let key = (url.to_owned(), side);
         if !(url.starts_with("https://") || url.starts_with(BUILT_IN) || url.starts_with(MOSAIC) || local(url).is_some()) || self.ready.contains_key(&key) || !self.asked.insert(key.clone()) {
             return;
@@ -148,10 +197,21 @@ impl Covers {
         self.queue.1.notify_one();
     }
 
+    /// Finché è vero non si chiede niente: per preparare righe che forse sono già sullo schermo.
+    pub fn hold(&mut self, on: bool) {
+        self.held = on;
+    }
+
     /// Dimentica le testate: pesano molto e se ne guarda una alla volta.
     pub fn forget_heroes(&mut self) {
         self.ready.retain(|key, _| key.1 != HERO);
         self.asked.retain(|key| key.1 != HERO);
+    }
+
+    /// Dimentica tutte quelle grandi: cambiando peso all'app si rifanno alla misura nuova.
+    pub fn forget_large(&mut self) {
+        self.ready.retain(|key, _| key.1 < LARGE);
+        self.asked.retain(|key| key.1 < LARGE);
     }
 
     /// Prende quelle arrivate, poche alla volta: metterne tante sullo schermo insieme si sente mentre si
@@ -159,15 +219,9 @@ impl Covers {
     pub fn collect(&mut self) -> (bool, bool) {
         let (done, more) = {
             let mut q = self.queue.0.lock().unwrap();
-            let some = q.done.len().min(AT_ONCE);
+            let some = q.done.len().min(if crate::still() { AT_ONCE_LIGHT } else { AT_ONCE });
             (q.done.drain(..some).collect::<Vec<_>>(), !q.done.is_empty())
         };
-        // Chi è sullo schermo tiene la sua copia: qui si può ricominciare da capo.
-        if self.ready.len() + done.len() > MEMORY_LIMIT {
-            for key in self.ready.drain().map(|(key, _)| key) {
-                self.asked.remove(&key);
-            }
-        }
         let mut any = false;
         for l in done {
             if let Some(pixels) = l.pixels {
@@ -179,32 +233,47 @@ impl Covers {
                     tint: Color::from_rgb_u8(l.tint.red, l.tint.green, l.tint.blue),
                     shade: Color::from_rgb_u8(l.tint.red / 4, l.tint.green / 4, l.tint.blue / 4),
                 };
+                self.order.push_back(l.key.clone());
                 self.ready.insert(l.key, cover);
                 any = true;
             }
         }
+        // Chi è sullo schermo tiene la sua copia. Le ultime arrivate restano: qualcuno le sta per prendere.
+        self.keep(if crate::still() { MEMORY_LIGHT } else { MEMORY_LIMIT });
         (any, more)
+    }
+
+    /// Ne tiene al massimo `most`, le più nuove.
+    pub fn keep(&mut self, most: usize) {
+        while self.ready.len() > most
+            && let Some(key) = self.order.pop_front()
+        {
+            // Una richiesta di nuovo ha il suo posto più avanti.
+            if !self.order.contains(&key) && self.ready.remove(&key).is_some() {
+                self.asked.remove(&key);
+            }
+        }
     }
 }
 
 /// Una copertina grande, subito: da chiamare fuori dal thread della grafica.
 pub fn picture(dir: &Path, url: &str) -> Option<(image::RgbImage, [u8; 3])> {
     let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build().into();
-    let found = load(&agent, dir, (url.into(), LARGE));
+    let found = load(&agent, dir, None, (url.into(), LARGE));
     let pixels = found.pixels?;
     let raw = pixels.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
     let image = image::RgbImage::from_raw(pixels.width(), pixels.height(), raw)?;
     Some((image, [found.tint.red, found.tint.green, found.tint.blue]))
 }
 
-fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
+fn load(agent: &ureq::Agent, dir: &Path, tints: Option<&Tints>, key: Key) -> Loaded {
     if let Some(urls) = key.0.strip_prefix(MOSAIC) {
         let part = if key.1 >= LARGE { LARGE } else { key.1 };
         let mut whole = image::RgbImage::new(part, part);
         let mut any = false;
         for (i, url) in urls.lines().take(4).enumerate() {
             // Alla misura delle liste: di solito è già sul disco.
-            let one = load(agent, dir, (url.into(), if key.1 >= LARGE { LARGE } else { SMALL }));
+            let one = load(agent, dir, tints, (url.into(), if key.1 >= LARGE { LARGE } else { SMALL }));
             let Some(p) = one.pixels else { continue };
             let raw = p.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
             let Some(one) = image::RgbImage::from_raw(p.width(), p.height(), raw) else { continue };
@@ -215,10 +284,10 @@ fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
         if !any {
             return Loaded { key, pixels: None, haze: None, veil: None, tint: Rgb::new(0, 0, 0) };
         }
-        return finish(key, image::DynamicImage::ImageRgb8(whole));
+        return finish(tints, key, image::DynamicImage::ImageRgb8(whole));
     }
     if let Some(picture) = built_in(&key.0).and_then(|b| image::load_from_memory(b).ok()) {
-        return finish(key, picture);
+        return finish(tints, key, picture);
     }
     let mut hasher = DefaultHasher::new();
     key.hash(&mut hasher);
@@ -243,24 +312,35 @@ fn load(agent: &ureq::Agent, dir: &Path, key: Key) -> Loaded {
     if let (true, Some(data)) = (fresh, &data) {
         std::fs::write(&file, data).ok();
     }
-    finish(key, picture)
+    finish(tints, key, picture)
 }
 
 /// Dall'immagine letta a quella pronta per lo schermo.
-fn finish(key: Key, picture: image::DynamicImage) -> Loaded {
+fn finish(tints: Option<&Tints>, key: Key, picture: image::DynamicImage) -> Loaded {
+    let light = crate::still();
+    let hero = if light { HERO_LIGHT } else { HERO };
     let ready = if key.1 == HERO {
         let widest = (picture.height() as f32 * WIDEST) as u32;
         let spare = picture.width().saturating_sub(widest);
         let cut = picture.crop_imm(spare / 2, 0, picture.width() - spare, picture.height());
         // Quelle piccole le ingrandisce lo schermo.
-        if cut.width() > HERO { cut.resize(HERO, HERO, image::imageops::FilterType::Triangle) } else { cut }
+        if cut.width() > hero { cut.resize(hero, hero, image::imageops::FilterType::Triangle) } else { cut }
     } else {
-        picture.resize_to_fill(key.1, key.1, image::imageops::FilterType::Triangle)
+        let side = if light { key.1.min(LARGE_LIGHT) } else { key.1 };
+        picture.resize_to_fill(side, side, image::imageops::FilterType::Triangle)
     };
     let ready = ready.into_rgb8();
-    let tint = main_color(&ready);
+    let find = || main_color(&ready, light);
+    let tint = match tints {
+        Some(tints) => {
+            let mut hasher = DefaultHasher::new();
+            key.hash(&mut hasher);
+            tints.of(hasher.finish(), find)
+        }
+        None => find(),
+    };
     let pixels = SharedPixelBuffer::clone_from_slice(ready.as_raw(), ready.width(), ready.height());
-    let haze = (key.1 >= LARGE).then(|| {
+    let haze = (key.1 >= LARGE && !light).then(|| {
         let soft = image::imageops::blur(&image::imageops::thumbnail(&ready, HAZE, HAZE), HAZE as f32 / 12.0);
         SharedPixelBuffer::clone_from_slice(soft.as_raw(), HAZE, HAZE)
     });
@@ -299,10 +379,12 @@ fn local(url: &str) -> Option<&Path> {
 }
 
 /// Il colore da cui nasce il tema, scelto come fa Android: il più adatto, non il più diffuso.
-fn main_color(picture: &image::RgbImage) -> Rgb {
-    let small = image::imageops::thumbnail(picture, 64, 64);
+/// `quick` guarda meno punti e meno colori: quasi sempre è lo stesso, e costa un decimo.
+fn main_color(picture: &image::RgbImage, quick: bool) -> Rgb {
+    let (side, colors) = if quick { (32, 48) } else { (64, 128) };
+    let small = image::imageops::thumbnail(picture, side, side);
     let pixels: Vec<Rgb> = small.pixels().map(|p| Rgb::new(p[0], p[1], p[2])).collect();
-    let found = QuantizerCelebi::quantize(&pixels, 128).color_to_count;
+    let found = QuantizerCelebi::quantize(&pixels, colors).color_to_count;
     let common = found.iter().max_by_key(|(_, n)| **n).map(|(c, _)| *c);
     Score::score(&found, Some(1), common, None).first().copied().unwrap_or(Rgb::new(122, 90, 240))
 }
@@ -376,7 +458,7 @@ mod tests {
             .collect();
         assert_eq!(mosaic(urls[..3].to_vec()).as_deref(), Some(urls[0].as_str()));
         let agent = ureq::Agent::config_builder().build().into();
-        let pixels = load(&agent, &dir, (mosaic(urls).unwrap(), SMALL)).pixels.unwrap();
+        let pixels = load(&agent, &dir, None, (mosaic(urls).unwrap(), SMALL)).pixels.unwrap();
         let at = |x: usize, y: usize| pixels.as_slice()[y * SMALL as usize + x];
         assert!(at(20, 20).r > 200 && at(200, 20).g > 200 && at(20, 200).b > 200 && at(200, 200).r > 200);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -395,8 +477,39 @@ mod tests {
         let picture = image::RgbImage::from_fn(64, 64, |x, _| {
             image::Rgb(if x < 44 { [40, 40, 40] } else { [210, 40, 60] })
         });
-        let c = main_color(&picture);
-        assert!(c.red > 150 && c.green < 90, "{c:?}");
+        for quick in [false, true] {
+            let c = main_color(&picture, quick);
+            assert!(c.red > 150 && c.green < 90, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn a_color_is_looked_for_once() {
+        let dir = std::env::temp_dir().join(format!("kalulu-colori-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let color = |c: Rgb| [c.red, c.green, c.blue];
+        let tints = Tints::open(&dir);
+        assert_eq!(color(tints.of(7, || Rgb::new(1, 2, 3))), [1, 2, 3]);
+        assert_eq!(color(tints.of(7, || unreachable!())), [1, 2, 3]);
+        // E nemmeno alla prossima apertura.
+        assert_eq!(color(Tints::open(&dir).of(7, || unreachable!())), [1, 2, 3]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn full_memory_lets_go_of_the_oldest() {
+        let dir = std::env::temp_dir().join(format!("kalulu-memoria-{}", std::process::id()));
+        let mut covers = Covers::new(dir.clone(), || {});
+        let key = |i: usize| (format!("https://prova/{i}"), SMALL);
+        for i in 0..MEMORY_LIMIT + 10 {
+            covers.asked.insert(key(i));
+            let pixels = Some(SharedPixelBuffer::new(1, 1));
+            covers.queue.0.lock().unwrap().done.push(Loaded { key: key(i), pixels, haze: None, veil: None, tint: Rgb::new(0, 0, 0) });
+            covers.collect();
+        }
+        let has = |i: usize| (covers.get(&key(i).0, SMALL).is_some(), covers.asked.contains(&key(i)));
+        assert_eq!((covers.ready.len(), has(9), has(10), has(MEMORY_LIMIT + 9)), (MEMORY_LIMIT, (false, false), (true, true), (true, true)));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

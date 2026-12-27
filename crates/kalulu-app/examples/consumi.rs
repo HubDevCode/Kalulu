@@ -211,6 +211,12 @@ fn obey(app: &App, line: &str) {
         "grande" => nav.set_expanded(on),
         "testo" => nav.set_lyrics(on),
         "solo" => nav.set_alone(on),
+        "minimale" => {
+            let prefs = app.global::<Prefs>();
+            prefs.invoke_show("appearance".into());
+            prefs.invoke_toggled("minimal".into(), on);
+            prefs.invoke_close();
+        }
         "vinile" => look.set_cover(if on { CoverStyle::Vinyl } else { CoverStyle::Rounded }),
         "canvas" => {
             if player.get_canvas_wanted() != on {
@@ -274,7 +280,8 @@ fn obey(app: &App, line: &str) {
         _ => eprintln!("non capisco: {line}"),
     }
     let size = window.size();
-    let [asked, spare, big] = sampler::heap();
+    // Contarla costa: scorrendo falserebbe la misura.
+    let [asked, spare, big] = if order == "scorri" { [0; 3] } else { sampler::heap() };
     println!(
         "{}",
         [

@@ -232,7 +232,7 @@ fn every_setting_does_what_it_says() {
     stage.shot("impostazioni-senza-icona");
     prefs.invoke_close();
     app.global::<Nav>().set_setup(true);
-    app.global::<Nav>().set_setup_step(9);
+    app.global::<Nav>().set_setup_step(10);
     prefs.invoke_toggled("tray".into(), false);
     stage.rest(1500);
     stage.shot("impostazioni-abitudini");

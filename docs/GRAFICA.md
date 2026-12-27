@@ -137,7 +137,9 @@ Il codice di Meld decide i casi particolari: doppioni, sezioni nascoste, riordin
 
 ## Configurazione iniziale
 
-Benvenuto → lingua e testi → **stile copertina** → riproduzione e **transizioni** → account (facoltativi) → fine.
+Benvenuto → lingua e testi → **completa o minimale** → **stile copertina** → riproduzione e **transizioni** → account (facoltativi) → fine.
+
+Con l'app minimale i passi su player, Canvas, visualizer e transizioni non ci sono.
 
 ## Il giro
 
@@ -169,3 +171,54 @@ Schermo a 165 Hz, percentuale di un core su venti, prima → dopo:
 | Player grande, solo vinile | 43 | 8 |
 | Equalizzatore | 44 | 27 |
 | Visualizer a tutto schermo | 104 | 37 |
+
+### L'app minimale
+
+Un interruttore in Aspetto, e un passo della configurazione iniziale. Le scelte salvate non si toccano: `Saved::used` in
+`engine/minimal.rs` dice quali valgono intanto, e chi applica una scelta legge da lì. Spento, torna tutto com'era.
+
+- **Slint**: ogni `animate` arriva subito in fondo e le ombre non si disegnano (`animations::still`, nella copia in
+  `vendor`). Un `Timer` o un `animation-tick()` nuovo va fermato con `Look.minimal`.
+- **Spenti**: vinile, onda, sfondi sfocati, copertina che si inclina e sensori, Canvas, copertine animate, videoclip,
+  immagini degli artisti, visualizer e analisi del suono, parole una a una, saluto iniziale, giro, immagini dei generi.
+- **DJ Mixer**: diventa una dissolvenza, e le sue voci non si vedono. Scaricare e analizzare i brani dopo è ciò che pesa di più in ascolto.
+- **Più lenti**: l'orologio della musica batte una volta al secondo, quattro se si legge un testo; su
+  Android lo schermo resta a sessanta.
+- **Restano**: lo scorrimento delle righe, che continua con lo slancio del dito, e il coniglio di Cerca, che respira e
+  ascoltando alza le orecchie senza ballare.
+- **Codici di Spotify**: si leggono come nell'app completa; barrette e spartito stanno fermi, il coniglio lascia il posto
+  alla fotocamera senza passaggio, e l'immagine si aggiorna una dozzina di volte al secondo.
+- **Home**: una riga già sullo schermo non richiede le sue copertine quando ne arrivano altre sotto, e il colore di
+  ogni copertina si cerca una volta sola (`colori` accanto alle immagini, valgono anche per l'app completa). Ferma da
+  quindici secondi, smonta le righe a più di 900 px dallo schermo con le loro copertine; tornano avvicinandosi. Mai
+  mentre si scorre: rifarle costa più di quanto si risparmia.
+- **Memoria**: copertine più piccole e meno in memoria, 32 MB invece di 256 per la scheda grafica, cinque righe di home
+  all'avvio, e ogni minuto si restituisce quella libera.
+
+Si misura con `consumi.py completa minimale completa_telefono minimale_telefono`. Percentuale di un core e memoria (PSS)
+su un portatile, con le scelte di partenza; il telefono è la finestra stretta:
+
+| | Completa | Minimale |
+|---|---|---|
+| Home ferma | 4%, 298 MB | 0%, 242 MB |
+| Home in ascolto | 43-83%, 396 MB | 2%, 291 MB |
+| Player aperto | 23%, 412 MB | 2%, 292 MB |
+| Telefono, home in ascolto | 50-77%, 383 MB | 1%, 278 MB |
+| Telefono, player aperto | 12%, 395 MB | 1,5%, 279 MB |
+
+Nell'emulatore Android, player aperto: 14% e 240 MB la completa, 1,3% e 170 MB la minimale.
+
+Scorrere la home più in fretta che si può (`scorri_minimale`, `scorri_minimale_telefono`, circa un minuto l'una), con
+una quarantina di righe caricate:
+
+| Minimale, computer | Prima | Dopo |
+|---|---|---|
+| Processore scorrendo righe già viste | 143% | 30-40% |
+| Memoria dopo, a home ferma (RSS) | 390 MB | 264 MB |
+
+Nell'app completa (`scorri_completa`, due giri) le copertine rifatte facevano salire il processore a 123-128% in un
+passaggio per giro; ora ogni passaggio su righe già viste sta tra 52 e 60%. La memoria cambia poco.
+
+La finestra stretta del telefono sta sul 10%, con meno righe caricate.
+
+In ascolto la completa sta anche preparando i passaggi del DJ: finiti quelli, resta il ritmo del player aperto.

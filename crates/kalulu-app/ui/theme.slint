@@ -172,6 +172,8 @@ export struct DeckInfo {
 export enum CoverStyle { rounded, vinyl }
 
 export global Look {
+    // L'app minimale: niente gira da solo. Le animazioni le ferma già Slint, qui si fermano i timer.
+    in property <bool> minimal;
     // Finestra stretta, da telefono.
     in-out property <bool> compact;
     // Schermo piccolo e quasi quadrato, di solito con la tastiera vera sotto: poca altezza, quindi le voci

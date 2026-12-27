@@ -175,7 +175,8 @@ impl<T: InterpolatedPropertyValue + Clone> PropertyValueAnimationData<T> {
     pub fn compute_interpolated_value(&mut self) -> (T, bool) {
         // If animation is disabled, immediately return the target value
         let to_value = self.to_value.clone().expect("The animation should have a to_value");
-        if !self.details.enabled {
+        // Kalulu: or if nothing at all has to move.
+        if !self.details.enabled || crate::animations::still() {
             return (self.apply_map(to_value), true);
         }
 

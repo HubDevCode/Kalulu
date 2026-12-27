@@ -129,6 +129,7 @@ impl Engine {
         let densities: Vec<&str> = densities.iter().map(String::as_str).collect();
         #[cfg_attr(target_os = "android", allow(unused_mut))]
         let mut appearance = page("appearance", tr("Appearance"), "", vec![
+            group("", vec![Row::switch("minimal", tr("Minimal app"), tr("No animations, effects, videos, visualizer or DJ Mixer: Kalulu uses as little processor and memory as it can. Your other choices come back when you turn it off"), c.minimal, |e, on| e.switch_minimal(on))]),
             group(tr("Theme"), theme),
             group(tr("Miscellaneous"), vec![Row::toggle(
                 "long-titles",
@@ -171,7 +172,7 @@ impl Engine {
         ]);
 
         #[cfg(not(target_os = "android"))]
-        appearance.groups.insert(1, self.corner_rows());
+        appearance.groups.insert(2, self.corner_rows());
 
         let style = page("player-style", tr("Player style"), "appearance", vec![
             group(tr("Layout"), vec![

@@ -128,6 +128,9 @@ pub(super) fn connect(app: &App) {
 impl Engine {
     /// Il visualizer prende tutto lo schermo e poi rimette la finestra com'era.
     pub(super) fn set_show(&self, on: bool) {
+        if on && self.minimal() {
+            return self.tell_minimal();
+        }
         self.ui(|app| {
             let show = app.global::<Show>();
             if show.get_full() == on {

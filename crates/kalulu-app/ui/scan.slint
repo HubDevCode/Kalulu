@@ -34,7 +34,7 @@ component Finder inherits Rectangle {
     property <length> corner: root.from-size / 2 + (Theme.large - root.from-size / 2) * root.lens;
     property <float> shown: clamp((root.lens - 0.35) / 0.4, 0, 1);
     property <float> time;
-    Timer { interval: 33ms; running: Scan.live || Scan.phase == 1; triggered => { root.time = root.time > 100000 ? 0 : root.time + 33; } }
+    Timer { interval: 33ms; running: (Scan.live || Scan.phase == 1) && !Look.minimal; triggered => { root.time = root.time > 100000 ? 0 : root.time + 33; } }
     property <color> edge: Scan.phase == 1 ? Theme.primary : Scan.phase == 2 ? Theme.outline-variant : Theme.on-surface;
     animate edge { duration: Theme.quick; }
     for i in 11: Rectangle {

@@ -1,5 +1,5 @@
 // Piccoli movimenti: titoli che scorrono, attese, coriandoli.
-import { Clock, Theme } from "theme.slint";
+import { Clock, Theme, Look } from "theme.slint";
 import { Player } from "state.slint";
 import { Label } from "widgets.slint";
 
@@ -48,7 +48,7 @@ export component Marquee inherits Rectangle {
     }
     Timer {
         interval: 33ms;
-        running: root.long && root.trips < root.laps && !Player.playing;
+        running: root.long && root.trips < root.laps && !Player.playing && !Look.minimal;
         triggered => { root.step(); }
     }
     // Solo per misurarlo.
@@ -76,7 +76,7 @@ component Glint inherits Rectangle {
 export component SkeletonRows inherits VerticalLayout {
     in property <int> count: 6;
     property <float> at;
-    Timer { interval: 40ms; running: true; triggered => { root.at = root.at >= 1 ? 0 : root.at + 0.03; } }
+    Timer { interval: 40ms; running: !Look.minimal; triggered => { root.at = root.at >= 1 ? 0 : root.at + 0.03; } }
     for i in root.count: HorizontalLayout {
         height: 64px;
         padding: 6px;
@@ -96,7 +96,7 @@ export component SkeletonShelf inherits VerticalLayout {
     in property <length> side: 160px;
     property <float> at;
     spacing: 16px;
-    Timer { interval: 40ms; running: true; triggered => { root.at = root.at >= 1 ? 0 : root.at + 0.03; } }
+    Timer { interval: 40ms; running: !Look.minimal; triggered => { root.at = root.at >= 1 ? 0 : root.at + 0.03; } }
     HorizontalLayout { alignment: start; Glint { width: 210px; height: 22px; border-radius: 11px; at: root.at; } }
     Rectangle {
         height: root.side + 40px;

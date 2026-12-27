@@ -576,7 +576,7 @@ fn schermate() {
     player.set_canvas(Default::default());
     nav.set_lyrics(false);
     nav.set_setup(true);
-    nav.set_setup_step(3);
+    nav.set_setup_step(4);
     shot("mobile-configurazione");
     nav.set_setup(false);
     // Lo schermo più piccolo da reggere.

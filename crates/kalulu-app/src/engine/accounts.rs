@@ -168,6 +168,8 @@ pub(super) struct Choices {
     pub auto_backup: i32,
 
     // Aspetto
+    /// Niente di ciò che pesa: che cosa si spegne lo dice `minimal.rs`.
+    pub minimal: bool,
     /// 0 come il sistema, 1 chiaro, 2 scuro, 3 nero puro.
     pub mode: i32,
     pub matugen: bool,
@@ -302,6 +304,7 @@ impl Default for Choices {
             hide_searches: false,
             report: true,
             auto_backup: 0,
+            minimal: false,
             mode: 2,
             matugen: false,
             material_you: true,
@@ -521,7 +524,7 @@ pub(super) fn connect(app: &App) {
 
 impl Engine {
     pub(super) fn fill_options(&self, app: &App) {
-        let saved = self.saved.borrow();
+        let saved = self.used();
         let c = &saved.choices;
         let look = app.global::<Look>();
         look.set_backdrop(c.backdrop);
@@ -552,7 +555,6 @@ impl Engine {
             recolor(app, app.global::<Player>().get_song().tint);
         }
         self.set_density(app, c.density);
-        drop(saved);
         self.show_accounts();
     }
 
@@ -592,7 +594,7 @@ impl Engine {
         self.likes.set_options(c.likes());
         self.listening.set_options(c.listening(self.access.scrobble()));
         self.covers.borrow().set_limit(u64::from(c.image_cache) << 20);
-        self.visuals.set_settings(saved.motion.clone());
+        self.visuals.set_settings(self.used().motion);
         if self.youtube.locale() != c.locale() {
             self.youtube.set_locale(c.locale());
         }

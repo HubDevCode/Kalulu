@@ -289,7 +289,7 @@ component PlayerKeys inherits VerticalLayout {
         IconButton { filled: true; label: @tr("Start radio"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/radio.svg"); clicked => { Player.radio(root.song); } }
         IconButton { filled: true; label: @tr("Like"); selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
         IconButton { filled: true; label: @tr("Share"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: root.song }); } }
-        IconButton { filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
+        if !Look.minimal: IconButton { filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
         if !root.narrow: PaneKeys { tools(x, y) => { root.tools(x, y); } }
     }
     if root.narrow: HorizontalLayout {
@@ -362,7 +362,7 @@ component FullPlayer inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: Devices.elsewhere == "" ? @tr("Devices") : @tr("Music is playing on ") + Devices.elsewhere; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
             IconButton { filled: true; label: Sound.sleep-left == "" ? @tr("Sleep timer") : @tr("Music stops in ") + Sound.sleep-left; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
-            IconButton { filled: true; label: @tr("Full-screen visualizer"); icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Show.set-full(true); } }
+            if !Look.minimal: IconButton { filled: true; label: @tr("Full-screen visualizer"); icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Show.set-full(true); } }
             IconButton { filled: true; label: Nav.full ? @tr("Exit full screen") : @tr("Full screen"); icon: Nav.full ? @image-url("../assets/icons/fullscreen-exit.svg") : @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.set-full(!Nav.full); } }
         }
         HorizontalLayout {
@@ -543,8 +543,8 @@ export component App inherits Window {
     property <bool> sees-lyrics: !Look.asleep && root.watches-lyrics;
     property <bool> watches-lyrics: Show.full ? false : root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue || Nav.alone : root.side-panel;
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
-    property <bool> sees-sound: !Look.asleep && Nav.page == Page.equalizer;
-    property <bool> sees-show: !Look.asleep && (Show.full || (Nav.setup && Start.kind == "visualizer") || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open));
+    property <bool> sees-sound: !Look.asleep && !Look.minimal && Nav.page == Page.equalizer;
+    property <bool> sees-show: !Look.asleep && !Look.minimal && (Show.full || (Nav.setup && Start.kind == "visualizer") || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open));
     changed sees-show => { Show.watched = root.sees-show; Nav.watching(); }
     property <bool> show-full: Show.full;
     changed show-full => { Nav.watching(); }

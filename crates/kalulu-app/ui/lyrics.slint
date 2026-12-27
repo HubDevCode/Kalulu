@@ -301,7 +301,7 @@ export component WordsSample inherits Rectangle {
     ];
     property <int> now;
     property <length> size: Look.compact ? 25px : 30px;
-    Timer { interval: 33ms; running: root.visible; triggered => { root.now = root.now >= 5200 ? 0 : root.now + 33; } }
+    Timer { interval: 33ms; running: root.visible && Lyrics.effect != 4; triggered => { root.now = root.now >= 5200 ? 0 : root.now + 33; } }
     VerticalLayout {
         alignment: center;
         spacing: 8px;
@@ -548,7 +548,7 @@ export component LyricsView inherits Rectangle {
                 x: Lyrics.align == 0 ? 0px : Lyrics.align == 1 ? (parent.width - self.width) / 2 : parent.width - self.width;
                 width: parent.width * part;
                 border-radius: self.height / 2;
-                background: Lyrics.ink.with-alpha((i == 0 ? 34% : 16%) * (0.75 + 0.25 * sin(animation-tick() / 1200ms * 360deg - i * 40deg)));
+                background: Lyrics.ink.with-alpha((i == 0 ? 34% : 16%) * (0.75 + 0.25 * (Look.minimal ? 1 : sin(animation-tick() / 1200ms * 360deg - i * 40deg))));
             }
         }
     }
@@ -677,7 +677,7 @@ export component LyricsTools inherits VerticalLayout {
             IconButton { filled: true; label: @tr("Later"); icon: @image-url("../assets/icons/add.svg"); clicked => { Lyrics.shift(250); } }
         }
     }
-    VerticalLayout {
+    if !Look.minimal: VerticalLayout {
         spacing: 8px;
         Muted { text: @tr("Word animation"); font-weight: 600; }
         Flickable {

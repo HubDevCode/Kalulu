@@ -390,6 +390,119 @@ def animazioni():
     a.chiudi()
 
 
+def peso(leggera, stretta):
+    """Le stesse schermate con l'app intera e con quella minimale. Le altre scelte sono quelle di partenza, DJ compreso."""
+    a = pronta()
+    a.di(f"minimale {leggera}")
+    # Come la trova chi l'ha già scelta: riaperta da capo.
+    time.sleep(1)
+    casa = a.casa
+    a.chiudi(tieni=True)
+    a = pronta(casa=casa)
+    a.nuova = True
+    if stretta:
+        a.di("massima 0")
+        a.di("misura 360 780")
+    nome = ("minimale" if leggera else "completa") + (", telefono" if stretta else ", computer")
+    a.misura(nome + ": home ferma", riposo=6)
+    a.suona(1, "daft punk get lucky")
+    a.aspetta("testo", lambda s: s["testo"].startswith("true"), 40)
+    a.di("pagina 0")
+    a.di("salta 0.25")
+    a.misura(nome + ": home in ascolto", riposo=8)
+    a.di("grande 1")
+    a.misura(nome + ": player aperto", riposo=4)
+    if not stretta:
+        a.di("nascondi")
+        a.misura(nome + ": finestra nascosta", riposo=4)
+    a.chiudi()
+
+
+@prova
+def completa():
+    peso(0, False)
+
+
+@prova
+def minimale():
+    peso(1, False)
+
+
+@prova
+def completa_telefono():
+    peso(0, True)
+
+
+@prova
+def minimale_telefono():
+    peso(1, True)
+
+
+def scorri_forte(a, nome, secondi=10, salto=240):
+    """La home su e giù più in fretta che si può, come con la rotella lanciata: conta i cicli, la percentuale inganna."""
+    x, y = (180, 500) if "telefono" in nome else (900, 700)
+    prima, da, foto = tempi(a.pid), time.time(), int(a.di("stato")["immagini"])
+    cicli = Cicli(a.pid)
+    c0, g0, passi, verso = cicli(), scheda(a.pid), 0, -1
+    while time.time() - da < secondi:
+        a.di(f"scorri {x} {y} {verso * salto}")
+        passi += 1
+        if passi % 60 == 0:
+            verso = -verso
+        time.sleep(0.008)
+    dt, dopo, c1, g1 = time.time() - da, tempi(a.pid), cicli(), scheda(a.pid)
+    cicli.chiudi()
+    fps = (int(a.di("stato")["immagini"]) - foto) / dt
+    fili = collections.Counter()
+    for t, (n, v) in dopo[1].items():
+        fili["grafica" if t == a.pid else n] += v - prima[1].get(t, (n, 0))[1]
+    m = memoria(a.pid)
+    print(f"{nome:<44} RSS {m['Rss']:.0f} PSS {m['Pss']:.0f} (picco {m['picco']:.0f}, scheda {tessere(a.pid):.0f})  CPU {100 * (dopo[0] - prima[0]) / dt:.1f} GHz {(c1 - c0) / dt:.3f} GPU {(g1 - g0) / 1e7 / dt:.1f} img/s {fps:.0f}  "
+          f"{ {n: round(100 * v / dt, 1) for n, v in fili.most_common(6) if v / dt > 0.004} }", flush=True)
+
+
+def scorrimento(leggera, stretta):
+    a = pronta()
+    a.di(f"minimale {leggera}")
+    time.sleep(1)
+    casa = a.casa
+    a.chiudi(tieni=True)
+    a = pronta(casa=casa)
+    a.nuova = True
+    if stretta:
+        a.di("massima 0")
+        a.di("misura 360 780")
+    nome = ("minimale" if leggera else "completa") + (", telefono" if stretta else ", computer")
+    time.sleep(4)
+    scorri_forte(a, nome + ": scorrere, prima volta")
+    print("  righe:", a.di("stato")["righe"], flush=True)
+    time.sleep(2)
+    if os.environ.get("PROFILO"):
+        a.di("campiona")
+    scorri_forte(a, nome + ": scorrere, già vista", 8)
+    if os.environ.get("PROFILO"):
+        a.di(f"campionato {LAVORO}/scorri-{leggera}-{int(stretta)}.campioni")
+    # Dopo quindici secondi le righe lontane si smontano.
+    a.misura(nome + ": home ferma, dopo", 3, riposo=17)
+    scorri_forte(a, nome + ": scorrere, dopo la sosta", 8)
+    a.chiudi()
+
+
+@prova
+def scorri_minimale():
+    scorrimento(1, False)
+
+
+@prova
+def scorri_completa():
+    scorrimento(0, False)
+
+
+@prova
+def scorri_minimale_telefono():
+    scorrimento(1, True)
+
+
 @prova
 def telefono():
     """La finestra stretta, come su un telefono."""

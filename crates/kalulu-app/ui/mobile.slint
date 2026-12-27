@@ -80,7 +80,7 @@ export component Rail inherits Rectangle {
             RailItem { text: @tr("Home"); icon: @image-url("../assets/icons/home.svg"); selected: Nav.page == Page.home; clicked => { Nav.go(Page.home); } }
             RailItem { text: @tr("Search"); icon: @image-url("../assets/icons/search.svg"); selected: Nav.page == Page.search; clicked => { Nav.go(Page.search); } }
             RailItem { text: @tr("Library"); icon: @image-url("../assets/icons/library.svg"); selected: Nav.page == Page.library; clicked => { Nav.go(Page.library); } }
-            RailItem { text: "DJ"; icon: @image-url("../assets/icons/dj.svg"); selected: Nav.page == Page.dj; clicked => { Nav.go(Page.dj); } }
+            if !Look.minimal: RailItem { text: "DJ"; icon: @image-url("../assets/icons/dj.svg"); selected: Nav.page == Page.dj; clicked => { Nav.go(Page.dj); } }
         }
     }
 }
@@ -497,7 +497,8 @@ export component MobilePlayer inherits Rectangle {
                 Transport { size: root.square ? 56px : root.wide ? 60px : 76px; side: root.square ? 46px : root.wide ? 48px : 56px; playing: Player.playing; skip(n) => { Player.skip(n); } }
                 if !root.square: HorizontalLayout {
                     alignment: space-between;
-                    Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
+                    if !Look.minimal: Button { text: "DJ"; tonal: true; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
+                    if Look.minimal: Rectangle { width: 0px; }
                     HorizontalLayout {
                         spacing: 6px;
                         if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: @tr("Devices"); selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
@@ -518,7 +519,7 @@ export component MobilePlayer inherits Rectangle {
             border-top-right-radius: Theme.large;
             visible: verses.shown == 0 && root.full > 0;
         }
-        if root.square && root.full > 0: IconButton { x: 10px; y: parent.height - root.strip * root.full; opacity: root.full; filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
+        if root.square && root.full > 0 && !Look.minimal: IconButton { x: 10px; y: parent.height - root.strip * root.full; opacity: root.full; filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { Nav.go(Page.dj); } }
         if root.square && root.full > 0: IconButton { x: parent.width - 50px; y: parent.height - root.strip * root.full; opacity: root.full; filled: true; label: @tr("Queue"); icon: @image-url("../assets/icons/queue.svg"); clicked => { Nav.queue = true; } }
         pull := Puller {
             x: root.square ? root.flank : 0px;

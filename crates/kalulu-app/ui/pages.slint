@@ -347,7 +347,7 @@ component Hero inherits Rectangle {
         transform-scale: 1 + root.gone * 0.04;
         background: @linear-gradient(145deg, song.tint 0%, song.shade 100%);
         clip: true;
-        if song.cover.width > 0 && Catalog.portrait-haze.width == 0: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; opacity: 0.5; }
+        if song.cover.width > 0 && Catalog.portrait-haze.width == 0 && !Look.minimal: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; opacity: 0.5; }
         if Catalog.portrait-haze.width > 0: Image { width: 100%; height: 100%; source: Catalog.portrait-haze; image-fit: cover; }
         if root.picture.width > 0 && !root.film && !Catalog.portrait-drawn: Image {
             property <float> tall: self.source.height / self.source.width;

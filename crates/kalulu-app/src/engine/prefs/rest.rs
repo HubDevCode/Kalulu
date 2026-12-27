@@ -257,7 +257,7 @@ impl Engine {
             group(tr("Animated covers and videos"), vec![
                 limit_row("film-cache", tr("Maximum size"), films, 1, space.films, |e, mb| {
                     e.saved.borrow_mut().motion.disk_bytes = u64::from(mb) << 20;
-                    e.visuals.set_settings(e.saved.borrow().motion.clone());
+                    e.visuals.set_settings(e.used().motion);
                     e.save_settings();
                     e.show_cache();
                 }),

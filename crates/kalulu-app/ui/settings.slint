@@ -99,7 +99,8 @@ export component TransitionChoice inherits VerticalLayout {
         spacing: Look.compact ? 8px : 12px;
         ModeCard { title: @tr("None"); text: root.about[0]; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
         ModeCard { title: @tr("Crossfade"); text: root.about[1]; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
-        ModeCard { title: "DJ Mixer"; text: root.about[2]; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
+        // Per preparare i passaggi il DJ scarica e analizza i brani.
+        if !Look.minimal: ModeCard { title: "DJ Mixer"; text: root.about[2]; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
     }
     if Look.compact: Muted { horizontal-alignment: center; wrap: word-wrap; text: root.about[Mix.mode == Transition.none ? 0 : Mix.mode == Transition.crossfade ? 1 : 2]; }
 }
@@ -202,7 +203,7 @@ export component MixBasics inherits VerticalLayout {
     SwitchRow { title: @tr("Fade when skipping too"); text: @tr("From any point in the song, instead of cutting off"); on <=> Mix.skip-fade; toggled => { Nav.settings-changed(); } }
     if Mix.skip-fade: SliderRow { title: @tr("Length when skipping"); text: @tr("How long the two songs overlap"); shown: round(1 + Mix.skip-length * 14) + " s"; value <=> Mix.skip-length; edited => { Nav.settings-changed(); } }
     if Mix.skip-fade: SliderRow { title: @tr("Only after listening for a while"); text: Mix.skip-wait == 0 ? @tr("Always fades, even if the song has just started") : @tr("If you've heard less of the song than this, skipping is instant"); shown: Mix.skip-wait + " s"; value <=> Mix.skip-after; edited => { Nav.settings-changed(); } }
-    SwitchRow { title: @tr("Skip silence"); text: @tr("Removes the gap at the start and end of songs"); on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
+    if !Look.minimal: SwitchRow { title: @tr("Skip silence"); text: @tr("Removes the gap at the start and end of songs"); on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: @tr("Match the volume"); text: @tr("The incoming song plays as loud as the outgoing one"); on <=> Mix.loudness; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: @tr("Albums without mixing"); text: @tr("Songs from the same album run together like on the record"); on <=> Mix.gapless; toggled => { Nav.settings-changed(); } }
 }

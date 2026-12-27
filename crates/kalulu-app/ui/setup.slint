@@ -175,7 +175,7 @@ component LongChoice inherits VerticalLayout {
 // Gli sfondi del player disegnati coi colori di adesso: si somigliano a quelli veri anche senza un brano.
 component BackdropSample inherits Rectangle {
     in property <int> kind;
-    property <float> turn: root.kind == 2 ? mod(animation-tick() / 12s, 1) : 0;
+    property <float> turn: root.kind == 2 && !Look.minimal ? mod(animation-tick() / 12s, 1) : 0;
     clip: true;
     background: root.kind == 3 ? Theme.surface : @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
     if root.kind == 1 || root.kind == 2: Rectangle {
@@ -197,7 +197,7 @@ component PlayerSample inherits Rectangle {
     in property <bool> canvas;
     in property <bool> alone;
     property <color> ink: Look.mono ? Theme.on-surface : Theme.primary;
-    property <float> beat: Look.wavy || root.canvas ? mod(animation-tick() / 1000ms, 3600) : 0;
+    property <float> beat: !Look.minimal && (Look.wavy || root.canvas) ? mod(animation-tick() / 1000ms, 3600) : 0;
     width: 178px; height: 262px;
     border-radius: 26px;
     clip: true;
@@ -290,6 +290,36 @@ component ThemeSample inherits Rectangle {
     }
 }
 
+// Le due app tra cui scegliere, una sopra all'altra: di quella minimale si dice che cosa manca.
+component WeightCard inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> minimal;
+    property <bool> on: Look.minimal == root.minimal;
+    property <color> ink: root.on ? Theme.on-secondary-container : Theme.on-surface;
+    border-radius: 24px;
+    background: (root.on ? Theme.secondary-container : Theme.container-high).mix(root.ink, tap.pressed ? 88% : tap.has-hover ? 94% : 100%);
+    border-width: root.on ? 2px : 0px;
+    border-color: Theme.primary;
+    accessible-role: radio-button;
+    accessible-label: root.title;
+    accessible-checked: root.on;
+    accessible-action-default => { tap.clicked(); }
+    tap := TouchArea { clicked => { if !root.on { Prefs.toggled("minimal", root.minimal); } } }
+    HorizontalLayout {
+        padding: 18px;
+        spacing: 16px;
+        VerticalLayout { alignment: center; Icon { width: 28px; height: 28px; source: root.icon; tint: root.ink; } }
+        VerticalLayout {
+            horizontal-stretch: 1; alignment: center; spacing: 4px;
+            Label { text: root.title; font-size: 18px; font-weight: 700; color: root.ink; }
+            Muted { text: root.text; font-size: 14px; wrap: word-wrap; color: root.on ? root.ink : Theme.on-surface-variant; }
+        }
+        VerticalLayout { alignment: center; Rectangle { width: 24px; if root.on: Icon { source: @image-url("../assets/icons/check.svg"); tint: root.ink; } } }
+    }
+}
+
 component StepPage inherits Rectangle {
     in property <SetupStep> step;
     in property <Song> song;
@@ -335,7 +365,9 @@ component StepPage inherits Rectangle {
                 if root.kind == "mix" && Mix.mode == Transition.crossfade: CrossfadeLength { }
                 if root.kind == "mix" && Mix.mode == Transition.dj: StyleChoice { }
                 if root.kind == "accounts": AccountList { all: false; }
-                for row in root.step.rows: VerticalLayout {
+                if root.kind == "weight": WeightCard { title: @tr("Complete"); text: @tr("Animations, vinyl, Canvas, music videos, visualizer and DJ Mixer: everything Kalulu can do."); icon: @image-url("../assets/icons/visualizer.svg"); }
+                if root.kind == "weight": WeightCard { minimal: true; title: @tr("Minimal"); text: @tr("Same music, nothing that moves: no animations, effects, videos, visualizer or DJ Mixer. It uses much less processor, memory and battery, and suits older devices."); icon: @image-url("../assets/icons/speed.svg"); }
+                for row in root.kind == "weight" ? [] : root.step.rows: VerticalLayout {
                     if row.kind == SettingKind.choice && row.options.length > 12: LongChoice { setting: row; }
                     if row.kind == SettingKind.choice && row.options.length <= 12: Chips { setting: row; }
                     if row.kind != SettingKind.choice: SettingRow { setting: row; first: true; last: true; }

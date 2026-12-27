@@ -1188,6 +1188,10 @@ msgstr "Scarichi tolti"
 msgid "Finding the songs and downloading them"
 msgstr "Cerco i brani e li scarico"
 
+#: crates/kalulu-app/src/engine/minimal.rs
+msgid "It's off in the minimal app: turn that off in Appearance"
+msgstr "Nell'app minimale è spento: la si toglie da Aspetto"
+
 #: crates/kalulu-app/src/engine/motion.rs
 msgid "not downloaded"
 msgstr "non scaricato"
@@ -2379,6 +2383,14 @@ msgstr "Sistema"
 #: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Appearance"
 msgstr "Aspetto"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Minimal app"
+msgstr "App minimale"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "No animations, effects, videos, visualizer or DJ Mixer: Kalulu uses as little processor and memory as it can. Your other choices come back when you turn it off"
+msgstr "Niente animazioni, effetti, video, visualizer e DJ Mixer: Kalulu usa meno processore e memoria che può. Spegnendola tornano le tue scelte di prima"
 
 #: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Theme"
@@ -4023,6 +4035,14 @@ msgstr "Che musica ti mostro?"
 #: crates/kalulu-app/src/engine/prefs/setup.rs
 msgid "The language of the app, and the language and country of titles, recommendations and charts."
 msgstr "Lingua e paese di titoli, consigli e classifiche. I menu di Kalulu per ora sono solo in italiano."
+
+#: crates/kalulu-app/src/engine/prefs/setup.rs
+msgid "Complete or minimal?"
+msgstr "Completa o minimale?"
+
+#: crates/kalulu-app/src/engine/prefs/setup.rs
+msgid "Choose how much Kalulu asks of your device. You can change it anytime in Appearance."
+msgstr "Scegli quanto Kalulu chiede al tuo dispositivo. Puoi cambiare idea quando vuoi, in Aspetto."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
 msgid "Pick your colors"
@@ -8819,6 +8839,18 @@ msgstr "Il tuo artista"
 #: crates/kalulu-app/ui/setup.slint
 msgid "This is how Kalulu looks"
 msgstr "Così si vede Kalulu"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Complete"
+msgstr "Completa"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Animations, vinyl, Canvas, music videos, visualizer and DJ Mixer: everything Kalulu can do."
+msgstr "Animazioni, vinile, Canvas, videoclip, visualizer e DJ Mixer: tutto quello che Kalulu sa fare."
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Same music, nothing that moves: no animations, effects, videos, visualizer or DJ Mixer. It uses much less processor, memory and battery, and suits older devices."
+msgstr "La stessa musica, niente che si muove: senza animazioni, effetti, video, visualizer e DJ Mixer. Usa molto meno processore, memoria e batteria, ed è adatta ai dispositivi più vecchi."
 
 #: crates/kalulu-app/ui/setup.slint
 msgid "Skip"

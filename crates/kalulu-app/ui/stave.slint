@@ -1,4 +1,4 @@
-import { Theme, Wave } from "theme.slint";
+import { Theme, Look, Wave } from "theme.slint";
 import { Icon } from "widgets.slint";
 
 // Lo spartito dei concept, appena visibile dietro alla ricerca. Con `on` prende vita: le righe ondeggiano e
@@ -16,7 +16,7 @@ export component Stave inherits Rectangle {
     property <duration> last;
     clip: true;
     Timer {
-        interval: 16ms; running: root.visible && root.flow > 0;
+        interval: 16ms; running: root.visible && root.flow > 0 && !Look.minimal;
         triggered => {
             if animation-tick() - root.last < 200ms {
                 root.time = root.time > 1000 ? 0 : root.time + (animation-tick() - root.last) / 1s;

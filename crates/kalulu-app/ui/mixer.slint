@@ -248,7 +248,7 @@ export component MixEditor inherits Panel {
     changed moves => {
         root.lane = -1;
         root.since = animation-tick();
-        root.moving = true;
+        root.moving = !Look.minimal;
     }
     Timer {
         interval: 550ms;

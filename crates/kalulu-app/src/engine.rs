@@ -21,6 +21,7 @@ mod imports;
 mod library;
 mod lists;
 mod mini;
+mod minimal;
 mod singers;
 mod motion;
 mod outside;
@@ -93,6 +94,11 @@ const TOP_DAYS: i64 = 365;
 const DAY_MS: i64 = 86_400_000;
 /// Righe della home caricate da YouTube.
 const HOME_ROWS: usize = 12;
+/// Le stesse due cose nell'app minimale: il resto arriva scorrendo.
+const AHEAD_LIGHT: usize = 8;
+const HOME_ROWS_LIGHT: usize = 5;
+const COVERS_AT_REST: usize = 40;
+const COVERS_WAIT: Duration = Duration::from_millis(120);
 const PRESETS: [Preset; 6] =
     [Preset::Smooth, Preset::BeatMatch, Preset::LongMix, Preset::QuickMix, Preset::Club, Preset::Manual];
 
@@ -328,6 +334,8 @@ pub struct Engine {
     /// Le righe della home e la loro impronta, per cambiare solo quelle nuove.
     home_rows: Rc<VecModel<HomeShelf>>,
     home_prints: RefCell<Vec<String>>,
+    /// Le righe della home smontate perché lontane, nell'app minimale.
+    home_far: RefCell<HashSet<usize>>,
     /// Gli ascolti letti dalla cronologia.
     heard: RefCell<past::Heard>,
     /// Quanto occupano scarichi e copie, contato l'ultima volta.
@@ -471,7 +479,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     };
     let progress = data.clone();
     library.set_resume(Box::new(move |song| podcasts::resume(&progress, song)));
-    let player = sound::Player::new(library.clone(), output, saved.player.clone());
+    let player = sound::Player::new(library.clone(), output, saved.used().player);
     player.set_volume(saved.volume);
     let events = player.subscribe();
     #[cfg(not(target_os = "android"))]
@@ -576,6 +584,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         clients,
     );
 
+    minimal::settle(saved.choices.minimal);
     let engine = Rc::new(Engine {
         deck: Deck::new(player.clone(), connect_to),
         caster: kalulu_cast::Caster::new(player.clone(), kalulu_cast::DEFAULT_PORT),
@@ -660,7 +669,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         settings_file,
         session_file,
         saved: RefCell::new(saved),
-        covers: RefCell::new(Covers::new(cache.join("copertine"), || on_screen(|e| e.covers_arrived()))),
+        covers: RefCell::new(Covers::new(cache.join("copertine"), || on_screen(|e| e.covers_ready()))),
         known: Default::default(),
         opened: Default::default(),
         state: Default::default(),
@@ -683,6 +692,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         trail: Default::default(),
         home_rows: Default::default(),
         home_prints: Default::default(),
+        home_far: Default::default(),
         heard: Default::default(),
         space: Default::default(),
         density: Cell::new(1.0),
@@ -700,6 +710,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     {
         pocket::connect(app);
         pocket::explain(&engine.saved.borrow().choices.phone);
+        if engine.minimal() {
+            pocket::calm(true);
+        }
         pocket::follow(engine.player.clone(), engine.data.clone());
     }
     #[cfg(not(target_os = "android"))]
@@ -743,7 +756,10 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.search("");
     engine.show_setup();
     engine.show_podcasts();
-    std::thread::spawn(kalulu_share::families);
+    // Serve solo a condividere: nell'app minimale si aspetta di averne bisogno.
+    if !crate::still() {
+        std::thread::spawn(kalulu_share::families);
+    }
     engine.show_downloads();
     engine.sync_votes();
     engine.find_photo();
@@ -913,6 +929,8 @@ fn connect(app: &App) {
     catalog.on_search_podcasts(|text| with(|e| e.search_podcasts(text.trim())));
     catalog.on_shelf_action(|key| with(|e| e.shelf_action(&key)));
     catalog.on_load_more_home(|| with(|e| e.load_more_home()));
+    catalog.on_shelf_near(|at, near| with(|e| e.shelf_near(at as usize, near)));
+    catalog.on_home_rested(|| with(|e| e.home_rested()));
     catalog.on_surprise(|| {
         with(|e| match e.home.surprise() {
             Some(song) => e.deck.play_radio(song),
@@ -940,7 +958,9 @@ fn connect(app: &App) {
         with(|e| {
             e.saved.borrow_mut().setup_done = true;
             e.save_settings();
-            e.begin_tour();
+            if !e.minimal() {
+                e.begin_tour();
+            }
         })
     });
     nav.on_show_artist(|song| {
@@ -979,8 +999,32 @@ impl Engine {
 
     /// Mette nell'interfaccia le impostazioni salvate.
     fn fill(&self, app: &App) {
-        let saved = self.saved.borrow().clone();
-        let (look, mix, nav) = (app.global::<Look>(), app.global::<Mix>(), app.global::<Nav>());
+        let (saved, nav) = (self.saved.borrow().clone(), app.global::<Nav>());
+        self.fill_player(app);
+        app.global::<Player>().set_volume(saved.volume);
+        self.apply_library(app);
+        nav.set_setup(!saved.setup_done);
+        if saved.setup_done && !saved.tour_seen && !saved.choices.minimal {
+            self.begin_tour();
+        }
+        nav.set_greeting(
+            match chrono::Local::now().hour() {
+                5..=12 => tr("Good morning"),
+                13..=17 => tr("Good afternoon"),
+                _ => tr("Good evening"),
+            }
+            .into(),
+        );
+        self.fill_words(app);
+        self.fill_options(app);
+        self.show_tone();
+    }
+
+    /// Com'è il player e come si passa da un brano all'altro.
+    fn fill_player(&self, app: &App) {
+        let saved = self.used();
+        let (look, mix) = (app.global::<Look>(), app.global::<Mix>());
+        look.set_minimal(saved.choices.minimal);
         let transition = &saved.player.transition;
         look.set_canvas_only(saved.canvas_only);
         look.set_cover(if saved.vinyl { CoverStyle::Vinyl } else { CoverStyle::Rounded });
@@ -1002,23 +1046,6 @@ impl Engine {
         mix.set_gapless(saved.player.gapless_albums);
         mix.set_parts(saved.parts);
         show_tuning(&mix, transition);
-        app.global::<Player>().set_volume(saved.volume);
-        self.apply_library(app);
-        nav.set_setup(!saved.setup_done);
-        if saved.setup_done && !saved.tour_seen {
-            self.begin_tour();
-        }
-        nav.set_greeting(
-            match chrono::Local::now().hour() {
-                5..=12 => tr("Good morning"),
-                13..=17 => tr("Good afternoon"),
-                _ => tr("Good evening"),
-            }
-            .into(),
-        );
-        self.fill_words(app);
-        self.fill_options(app);
-        self.show_tone();
     }
 
     /// Ritrova la coda dell'ultima volta e, se si vuole, la fa ripartire.
@@ -1046,18 +1073,24 @@ impl Engine {
             timer.start(TimerMode::Repeated, Duration::from_millis(ms), move || with(job));
             self.timers.borrow_mut().push(timer);
         };
+        let light = self.minimal();
         // Mentre suona ci pensa l'orologio della musica.
-        every(200, |e| {
+        every(if light { 1000 } else { 200 }, |e| {
             if !e.beating() {
                 e.show_position();
             }
         });
-        every(300, |e| {
+        every(if light { 1500 } else { 300 }, |e| {
             e.show_devices();
             e.rest_portrait();
         });
         // Il controllo da solo si fa al massimo una volta all'ora: qui si guarda se è il momento.
-        every(60_000, |e| e.look_for_updates());
+        every(60_000, |e| {
+            e.look_for_updates();
+            if e.minimal() {
+                minimal::give_back();
+            }
+        });
         every(15_000, |e| {
             e.watch_window();
             if e.state.borrow().playing {
@@ -1070,19 +1103,26 @@ impl Engine {
         self.ui(|app| {
             let (look, mix) = (app.global::<Look>(), app.global::<Mix>());
             let mut saved = self.saved.borrow_mut();
-            saved.vinyl = look.get_cover() == CoverStyle::Vinyl;
-            saved.canvas_only = look.get_canvas_only();
+            // Ciò che l'app minimale tiene spento non è una scelta: quella di prima resta.
+            let minimal = saved.choices.minimal;
+            if !minimal {
+                saved.vinyl = look.get_cover() == CoverStyle::Vinyl;
+                saved.canvas_only = look.get_canvas_only();
+            }
             let transition = &mut saved.player.transition;
             transition.mode = match mix.get_mode() {
                 Transition::None => Mode::Off,
+                Transition::Crossfade if minimal && transition.mode == Mode::Dj => Mode::Dj,
                 Transition::Crossfade => Mode::Crossfade,
                 Transition::Dj => Mode::Dj,
             };
-            transition.skip_silence = mix.get_skip_silence();
+            if !minimal {
+                transition.skip_silence = mix.get_skip_silence();
+                transition.pick = PICKS[(mix.get_pick().max(0) as usize).min(PICKS.len() - 1)];
+            }
             transition.loudness_match = mix.get_loudness();
             transition.mix_outros = mix.get_outros();
             transition.mid = mix.get_mid();
-            transition.pick = PICKS[(mix.get_pick().max(0) as usize).min(PICKS.len() - 1)];
             let preset = PRESETS[(mix.get_preset().max(0) as usize).min(PRESETS.len() - 1)];
             if preset != transition.preset {
                 transition.apply_preset(preset);
@@ -1106,7 +1146,7 @@ impl Engine {
     fn apply_soon(&self, ms: u64) {
         self.settings_timer.start(TimerMode::SingleShot, Duration::from_millis(ms), || {
             with(|e| {
-                e.player.set_settings(e.saved.borrow().player.clone());
+                e.player.set_settings(e.used().player);
                 e.save_settings();
             })
         });
@@ -1125,6 +1165,12 @@ impl Engine {
     fn switch_parts(&self) {
         let Some(app) = self.app.upgrade() else { return };
         let mix = app.global::<Mix>();
+        if self.minimal() {
+            if let Some(stop) = self.fetching.take() {
+                stop.store(true, Relaxed);
+            }
+            return self.player.set_splitter(None);
+        }
         let on = mix.get_parts();
         self.saved.borrow_mut().parts = on;
         self.save_settings();
@@ -1230,7 +1276,7 @@ impl Engine {
             let ui = app.global::<Player>();
             if !Arc::ptr_eq(&old.queue, &state.queue) {
                 let entries = state.queue.entries();
-                for e in entries.iter().skip(current).take(AHEAD) {
+                for e in entries.iter().skip(current).take(if crate::still() { AHEAD_LIGHT } else { AHEAD }) {
                     self.ask(&e.song);
                 }
                 ui.set_songs(list(entries.iter().map(|e| self.song(&e.song)).collect()));
@@ -1503,11 +1549,20 @@ impl Engine {
         }
     }
 
+    /// Ognuna fa ridisegnare la pagina: nell'app minimale se ne aspettano altre, e si mettono insieme.
+    fn covers_ready(&self) {
+        if crate::still() {
+            Timer::single_shot(COVERS_WAIT, || with(|e| e.covers_arrived()));
+        } else {
+            self.covers_arrived();
+        }
+    }
+
     /// Mette al loro posto le copertine appena arrivate.
     fn covers_arrived(&self) {
         let (any, more) = self.covers.borrow_mut().collect();
         if more {
-            Timer::single_shot(Duration::from_millis(50), || with(|e| e.covers_arrived()));
+            Timer::single_shot(if crate::still() { COVERS_WAIT } else { Duration::from_millis(50) }, || with(|e| e.covers_arrived()));
         }
         if !any {
             return;
@@ -1518,7 +1573,11 @@ impl Engine {
             for model in [player.get_songs(), catalog.get_songs(), lists.get_ready(), app.global::<Library>().get_songs(), app.global::<Recap>().get_covers()] {
                 repaint(&model, |song| self.paint(song));
             }
-            let rows = catalog.get_shelves().iter().map(|r| r.items).chain(catalog.get_related().iter().map(|r| r.items)).collect::<Vec<_>>();
+            let far = self.home_far.borrow();
+            let shelves = catalog.get_shelves();
+            let near = shelves.iter().enumerate().filter(|(i, _)| !far.contains(i)).map(|(_, r)| r.items);
+            let related = catalog.get_related();
+            let rows = near.chain(related.iter().map(|r| r.items)).collect::<Vec<_>>();
             repaint(&lists.get_loading(), |one| self.paint(&mut one.song));
             for model in [stats.get_songs(), stats.get_artists(), stats.get_albums()] {
                 repaint(&model, |one| self.paint(&mut one.song));
@@ -1658,7 +1717,8 @@ impl Engine {
         work(
             move || {
                 home.load(refresh)?;
-                while home.view().shelves.len() < HOME_ROWS && home.view().more {
+                let rows = if crate::still() { HOME_ROWS_LIGHT } else { HOME_ROWS };
+                while home.view().shelves.len() < rows && home.view().more {
                     home.load_more()?;
                 }
                 Ok(())
@@ -1673,6 +1733,8 @@ impl Engine {
 
     fn show_home(&self) {
         let view = self.home.view();
+        // Si passa di qui a ogni riga che arriva: le copertine si chiedono solo per le righe cambiate.
+        self.covers.borrow_mut().hold(true);
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
             let china = self.china_shelves();
@@ -1700,14 +1762,19 @@ impl Engine {
                 let ids: Vec<String> = row.items.iter().map(|i| i.song.id.to_string()).collect();
                 format!("{}|{}|{}|{}", row.key, row.title, row.action, ids.join(","))
             };
+            self.covers.borrow_mut().hold(false);
             let old = std::mem::take(&mut *self.home_prints.borrow_mut());
             for (i, row) in rows.into_iter().enumerate() {
                 let new = print(&row);
-                if old.get(i) == Some(&new) {
-                } else if i < self.home_rows.row_count() {
-                    self.home_rows.set_row_data(i, row);
-                } else {
-                    self.home_rows.push(row);
+                if old.get(i) != Some(&new) {
+                    if i >= self.home_rows.row_count() {
+                        self.home_far.borrow_mut().remove(&i);
+                    }
+                    // Quelle smontate le chiedono tornando vicine.
+                    if !self.home_far.borrow().contains(&i) {
+                        self.want(&row);
+                    }
+                    if i < self.home_rows.row_count() { self.home_rows.set_row_data(i, row) } else { self.home_rows.push(row) }
                 }
                 self.home_prints.borrow_mut().push(new);
             }
@@ -1715,6 +1782,43 @@ impl Engine {
                 self.home_rows.remove(self.home_rows.row_count() - 1);
             }
         });
+        self.covers.borrow_mut().hold(false);
+    }
+
+    /// Nell'app minimale una riga smontata lascia anche le sue copertine, e le riprende quando torna vicina.
+    fn shelf_near(&self, at: usize, near: bool) {
+        let Some(row) = self.home_rows.row_data(at) else { return };
+        if near {
+            self.home_far.borrow_mut().remove(&at);
+            repaint(&row.items, |item| self.paint(&mut item.song));
+            self.want(&row);
+        } else {
+            self.home_far.borrow_mut().insert(at);
+            repaint(&row.items, |item| {
+                let had = item.song.cover.size().width > 0 && !item.song.art.is_empty();
+                if had {
+                    item.song.cover = Default::default();
+                }
+                had
+            });
+        }
+    }
+
+    /// Le righe lontane stanno per smontarsi: poi si restituisce la memoria.
+    fn home_rested(&self) {
+        self.covers.borrow_mut().keep(COVERS_AT_REST);
+        // La scheda grafica lascia le immagini tolte solo disegnando ancora, dopo un po'.
+        for wait in [500, 2000, 3500] {
+            Timer::single_shot(Duration::from_millis(wait), || with(|e| e.ui(|app| app.window().request_redraw())));
+        }
+        Timer::single_shot(Duration::from_secs(1), || minimal::give_back());
+    }
+
+    /// Chiede le copertine che mancano a una riga della home.
+    fn want(&self, row: &HomeShelf) {
+        let mut covers = self.covers.borrow_mut();
+        let all = row.items.iter().map(|i| i.song).chain(row.pictured.then(|| row.thumb.clone()));
+        all.filter(|s| s.cover.size().width == 0).for_each(|s| covers.ask(&s.art, SMALL, false));
     }
 
     fn home_shelf(&self, shelf: &kalulu_home::Shelf) -> HomeShelf {

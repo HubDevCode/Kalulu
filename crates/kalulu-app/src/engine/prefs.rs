@@ -25,14 +25,14 @@ pub(super) enum Value {
 type Act = Box<dyn Fn(&Rc<Engine>, Value)>;
 
 pub(super) struct Row {
-    data: Setting,
+    pub(super) data: Setting,
     act: Act,
 }
 
 pub(super) struct Group {
     title: &'static str,
     note: &'static str,
-    rows: Vec<Row>,
+    pub(super) rows: Vec<Row>,
 }
 
 pub(super) struct Page {
@@ -40,7 +40,7 @@ pub(super) struct Page {
     title: &'static str,
     /// Da dove ci si arriva; vuoto se sta nell'elenco.
     parent: &'static str,
-    groups: Vec<Group>,
+    pub(super) groups: Vec<Group>,
 }
 
 /// L'elenco a sinistra: titolo, pagine con icona e sottotitolo.
@@ -298,6 +298,9 @@ impl Engine {
         all.extend(self.service_pages());
         if cfg!(target_os = "android") {
             all.iter_mut().for_each(for_phone);
+        }
+        if self.minimal() {
+            minimal::quiet(&mut all);
         }
         all
     }

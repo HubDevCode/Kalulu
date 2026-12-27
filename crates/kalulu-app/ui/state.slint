@@ -176,6 +176,9 @@ export global Catalog {
     // C'è altro da caricare in fondo.
     in property <bool> more-home;
     callback load-more-home();
+    // Una riga della home torna vicina allo schermo, o si è smontata perché lontana.
+    callback shelf-near(int, bool);
+    callback home-rested();
     callback shelf-action(string);
     // Il dado dell'accesso rapido.
     callback surprise();

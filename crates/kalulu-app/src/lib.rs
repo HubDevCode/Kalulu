@@ -27,6 +27,9 @@ mod visualizer;
 
 use slint::{Color, ComponentHandle, Model};
 
+/// L'app minimale: niente si muove e ciò che pesa è spento. Lo dice anche a Slint, che è chi muove le cose.
+pub(crate) use i_slint_core::animations::still;
+
 fn blank() -> Result<App, slint::PlatformError> {
     let app = App::new()?;
     // Senza una scelta Slint prenderebbe la lingua del sistema, e metà dei testi non sarebbe in inglese.
@@ -120,7 +123,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let app = open()?;
-    app.global::<Nav>().set_starting(true);
+    app.global::<Nav>().set_starting(!still());
     if let Some(instance) = instance {
         instance.listen(engine::called);
     }

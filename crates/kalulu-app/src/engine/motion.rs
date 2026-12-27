@@ -192,6 +192,10 @@ pub(super) fn connect(app: &App) {
     let motion = app.global::<Motion>();
     motion.on_changed_options(|| {
         with(|e| {
+            // Quelli di adesso sono spenti per forza: non sono una scelta.
+            if e.minimal() {
+                return;
+            }
             e.ui(|app| {
                 let motion = app.global::<Motion>();
                 let settings = &mut e.saved.borrow_mut().motion;
@@ -308,12 +312,15 @@ fn follow(clip: &Clip, map: &[Segment], height: u32, beat: &Beat, stop: &Arc<Ato
 impl Engine {
     /// Dalla copertina al videoclip e ritorno. Vale anche per i brani dopo, finché non si torna indietro.
     pub(super) fn set_video(&self, on: bool) {
-        self.watching.set(on && self.saved.borrow().motion.videos);
+        self.watching.set(on && self.used().motion.videos);
         self.show_video(true);
         self.show_motion();
     }
 
     fn toggle_canvas(self: &Rc<Self>) {
+        if self.minimal() {
+            return self.tell_minimal();
+        }
         let on = !self.saved.borrow().motion.canvas;
         self.asked_canvas.set(on);
         self.film(|f| {
@@ -331,7 +338,7 @@ impl Engine {
         let Some(app) = self.app.upgrade() else { return };
         let player = app.global::<Player>();
         let song = state.song.clone().filter(|s| !kalulu_youtube::elsewhere::is_unknown(&s.id) && !s.is_podcast());
-        player.set_has_video(song.is_some() && self.saved.borrow().motion.videos);
+        player.set_has_video(song.is_some() && self.used().motion.videos);
         let wanted = song.filter(|_| self.watching.get());
         let id = wanted.as_ref().map(|s| s.id.clone()).unwrap_or_default();
         if *self.watched.borrow() == id {
@@ -393,7 +400,7 @@ impl Engine {
     }
 
     pub(super) fn fill_motion(&self, app: &App) {
-        let (motion, saved) = (app.global::<Motion>(), self.saved.borrow().motion.clone());
+        let (motion, saved) = (app.global::<Motion>(), self.used().motion);
         motion.set_covers(saved.covers);
         motion.set_videos(saved.canvas);
         app.global::<Player>().set_canvas_wanted(saved.canvas);
@@ -497,7 +504,7 @@ impl Engine {
             catalog.set_portrait_drawn(false);
             catalog.set_film(Default::default());
         });
-        let wanted: Settings = self.saved.borrow().motion.clone();
+        let wanted: Settings = self.used().motion;
         let Some(name) = name.filter(|_| wanted.artist_images || wanted.artist_videos) else { return };
         let (visuals, name) = (self.visuals.clone(), name.to_owned());
         work(move || visuals.artist(&name).ok().flatten(), move |e, art| {

@@ -14,6 +14,8 @@ use std::sync::mpsc::{Receiver, sync_channel};
 const CERTAIN: f32 = 0.5;
 /// Le foto si rimpiccioliscono fin qui: una più grande non si legge meglio.
 const LARGEST: u32 = 2400;
+/// Fra un'immagine mostrata e l'altra, nell'app minimale.
+const SHOT_WAIT: Duration = Duration::from_millis(80);
 
 /// La fotocamera accesa. Senza più questo si spegne.
 pub(super) struct Scanner {
@@ -172,7 +174,12 @@ impl Engine {
                     let picture = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&colour, width as u32, height as u32);
                     let busy = busy.clone();
                     on_screen(move |e| {
-                        busy.store(false, Relaxed);
+                        // Ogni immagine ridisegna la pagina: nell'app minimale se ne mostrano meno, e se ne leggono altrettante.
+                        if crate::still() {
+                            Timer::single_shot(SHOT_WAIT, move || busy.store(false, Relaxed));
+                        } else {
+                            busy.store(false, Relaxed);
+                        }
                         if !ended.load(Relaxed) {
                             e.show_shot(picture);
                         }
