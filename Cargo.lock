@@ -3182,6 +3182,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-codes"
+version = "3.2.0"
+dependencies = [
+ "image",
+]
+
+[[package]]
 name = "kalulu-connect"
 version = "3.2.0"
 dependencies = [

@@ -1,0 +1,9 @@
+[package]
+name = "kalulu-codes"
+description = "Legge i codici a barre di Spotify da un'immagine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
