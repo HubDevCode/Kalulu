@@ -1,6 +1,6 @@
-/* Le scene delle funzioni nuove: il testo che sale, la cartolina, il canticchio, l'importazione, i servizi, i dispositivi vicini.
+/* Le scene delle funzioni nuove: il testo che sale, la cartolina, l'importazione, i servizi, i dispositivi vicini.
    Il motore, i colori e le misure sono di pagina.js; forme e coniglio di forme.js; i brani sono veri: famosi.js, classifiche.js, e La donna è mobile di dati.js.
-   L'etichetta «In arrivo» si spegne da config.js. Senza movimento ogni scena mostra il suo momento finale, ferma. */
+   La ricerca e l'app minimale stanno in comica.js. L'etichetta «In arrivo» si spegne da config.js. Senza movimento ogni scena mostra il suo momento finale, ferma. */
 (() => {
 const { K } = window, { pagina, T } = K, { brani, tavole } = pagina;
 const { sin, cos, abs, min, max, round, floor, exp, hypot, PI } = Math, TAU = PI * 2;
@@ -155,132 +155,6 @@ function cartolina() {
   });
 }
 
-/* ---------- 3. Canticchia ---------- */
-const legge = (d) => d.split(/\s+/).map((w) => (isNaN(w) ? w : +w));
-/** Il coniglio investigatore dell'app (src/sleuth.rs): cappello, lente, e le orecchie giù quando non trova niente. */
-const investigatore = (() => {
-  const P = Object.fromEntries(Object.entries({
-    orecchio: "M 287 275 L 279 200 Q 252 110 208 89 C 186 79 178 92 179 122 C 181 180 206 240 246 300", fascia: "M 287 275 Q 330 260 373 275", arco: "M 190 312 C 205 225 270 203 330 203 C 390 203 455 225 470 312",
-    cuffia: "M 206 309 L 192 309 Q 163 311 161 342 L 161 376 Q 163 407 192 410 L 208 410", cuscino: "M 198 320 Q 202 304 216 304 Q 232 306 234 318 Q 217 345 213 385 L 214 412 L 198 412 Z", viso: "M 246 300 Q 212 345 207 405 C 200 452 226 484 262 497",
-    spalla: "M 238 492 Q 206 522 195 575", naso: "M 309 407 Q 330 401 351 407 Q 354 414 346 421 L 330 435 L 314 421 Q 306 414 309 407 Z", cupola: "M 226 262 C 226 176 280 134 330 134 C 380 134 434 176 434 262 Q 330 226 226 262 Z",
-    falda: "M 206 268 Q 330 206 454 268 Q 462 288 440 290 Q 330 250 220 290 Q 198 288 206 268 Z", lembo: "M 242 216 Q 270 176 316 150", fiocco: "M 330 136 Q 292 96 282 120 Q 280 144 330 136", cucitura: "M 330 160 L 330 222",
-    labbro: "M 330 432 L 330 446", sorriso: "M 300 452 Q 330 466 360 454", broncio: "M 292 472 Q 330 436 368 472", domanda: "M -26 -30 C -26 -66 28 -66 28 -30 C 28 -6 0 -8 0 18",
-  }).map(([k, d]) => [k, legge(d)]));
-  const gobba = (t, a, b) => { const p = tra(t, a, b); return 4 * p * (1 - p); }, gira = (x, y, cx, cy, an, k = 1) => { const s = sin(an), c = cos(an), dx = (x - cx) * k, dy = (y - cy) * k; return [cx + dx * c - dy * s, cy + dx * s + dy * c]; };
-  return (c, cx, cy, lato, t, tratto, fondo) => {
-    const cercando = parte(t, 0.7, 1.2) - parte(t, 4.6, 5.1), triste = parte(t, 5.1, 5.9), lat = sin(max(t - 1, 0) * TAU / 2.6), guarda = lat * (3 - lat * lat) / 2 * cercando, no = sin(max(t - 5.9, 0) * TAU / 2.5) * triste, sospiro = sin(t * TAU / 5) * triste;
-    const verso = guarda + 0.85 * no, giu = 12 * triste + 5 * sospiro - 5 * abs(sin(t * 4.8)) * cercando, storto = 0.05 * guarda + 0.035 * no, orecchie = 0.12 * gobba(t, 0.4, 0.62) - triste * (1.5 + 0.05 * sospiro), cade = 1 - stretta(t / 0.42) ** 2;
-    const alza = parte(t, 0.55, 1) * (1 - triste), vetro = parte(t, 0.5, 0.85) * (1 - parte(t, 5, 5.45)), occhi = 1 - 0.9 * gobba(t % 2.6, 0.9, 1.06), lx = lerp(478, 330 + 108 * guarda, alza), ly = lerp(530, 372 + 8 * sin(t * 3.1), alza);
-    const corpo = (x, y) => gira(x, y + giu, 330, 575, storto), muso = (x, y) => corpo(x + 27 * verso, y + 6 * triste), nuca = (x, y) => corpo(x - 7 * verso, y), specchio = (f) => (x, y) => f(660 - x, y);
-    const orecchio = (x, y) => gira(x, y, 262, 285, orecchie * stretta((290 - y) / 200) ** 0.7), cappello = (x, y) => { const p = gira(x, y, 330, 262, 0.5 * cade), q = nuca(p[0] + 14 * verso, p[1]); return [q[0], q[1] - 330 * cade]; };
-    const via = (pezzi, dove) => { const p = new Path2D(); for (const f of pezzi) { const [forma, mossa] = f; let i = 0; while (i < forma.length) { const o = forma[i++], v = []; while (typeof forma[i] === "number") v.push(...mossa(forma[i++], forma[i++])); o === "M" ? p.moveTo(...v) : o === "L" ? p.lineTo(...v) : o === "Q" ? p.quadraticCurveTo(...v) : o === "C" ? p.bezierCurveTo(...v) : p.closePath(); } } c[dove](p); };
-    const ovale = (x, y, w, h, dove) => { c.beginPath(); c.ellipse(x, y, max(w, 0.1), max(h, 0.1), 0, 0, TAU); c[dove](); };
-    c.save(); c.translate(cx - lato / 2, cy - lato / 2); c.scale(lato / 560, lato / 560); c.translate(-50, -50); c.lineWidth = 17; c.lineCap = c.lineJoin = "round"; c.strokeStyle = c.fillStyle = tratto;
-    const O = (x, y) => nuca(...orecchio(x, y)), Od = (x, y) => { const p = orecchio(x, y); return nuca(660 - p[0], p[1]); }, fermo = (x, y) => [x, y];
-    via([[P.orecchio, O], [P.orecchio, Od], [P.fascia, nuca], [P.arco, nuca], [P.cuffia, nuca], [P.cuffia, specchio(nuca)], [P.viso, nuca], [P.viso, specchio(nuca)], [P.spalla, fermo], [P.spalla, specchio(fermo)], [P.labbro, muso], [P.sorriso.map((v, i) => (typeof v === "number" ? lerp(v, P.broncio[i], triste) : v)), muso]], "stroke");
-    for (const s of [-1, 1]) { const su = 10 * (0.5 + 0.5 * s * verso) * (1 - triste); c.beginPath(); c.moveTo(...muso(330 + s * 74, 342 - su + 14 * triste)); c.lineTo(...muso(330 + s * 34, 338 - su - 8 * triste)); c.stroke(); }
-    via([[P.cuscino, nuca], [P.cuscino, specchio(nuca)], [P.naso, muso]], "fill"); for (const x of [279, 381]) ovale(...muso(x + 7 * verso, 382 + 7 * triste), 10, (15 - 4 * triste) * occhi, "fill");
-    if (t > 0) { c.fillStyle = fondo; via([[P.cupola, cappello], [P.falda, cappello]], "fill"); via([[P.cupola, cappello], [P.falda, cappello], [P.cucitura, cappello], [P.lembo, cappello], [P.lembo, specchio(cappello)], [P.fiocco, cappello], [P.fiocco, specchio(cappello)]], "stroke"); }
-    if (vetro > 0.05) {
-      const an = 1 - 0.22 * verso, lungo = (d) => [lx + cos(an) * d * vetro, ly + sin(an) * d * vetro], zampa = lungo(146), gomito = [(440 + zampa[0]) / 2 + 34 * vetro, max(566, zampa[1]) + 26 * vetro];
-      // Il braccio: due contorni uno sull'altro, quello largo del tratto e quello stretto del fondo.
-      for (const [col, w] of [[tratto, 66 * vetro + 17], [fondo, 66 * vetro - 17]]) { c.strokeStyle = col; c.lineWidth = max(w, 1); c.beginPath(); c.moveTo(440, 566); c.quadraticCurveTo(...gomito, ...zampa); c.stroke(); }
-      c.strokeStyle = tratto; c.lineWidth = 17; c.fillStyle = fondo; ovale(lx, ly, 66 * vetro, 66 * vetro, "fill"); ovale(lx, ly, 66 * vetro, 66 * vetro, "stroke"); c.beginPath(); c.moveTo(...lungo(74)); c.lineTo(...lungo(116)); c.stroke();
-      c.beginPath(); c.arc(lx, ly, 42 * vetro, PI * 1.08, PI * 1.38); c.stroke(); c.fillStyle = tratto; if (alza > 0.5) ovale(lx + 10 * verso, ly + 6, 19 * vetro, 28 * vetro * occhi, "fill");
-    }
-    for (const s of [-1, 1]) { const g = parte(verso * s, 0.55, 0.95) * (1 - triste); if (g > 0.05) { c.fillStyle = c.strokeStyle = tratto; via([[P.domanda, (x, y) => [330 + s * 232 + x * g, 168 + y * g]]], "stroke"); ovale(330 + s * 232, 168 + 50 * g, 11 * g, 11 * g, "fill"); } }
-    c.restore();
-  };
-})();
-function canticchia() {
-  const atto = $(".atto-canticchia"), tela = $(".spartito", atto), c = tela.getContext("2d"), pannello = $(".trovato", atto), passi = $$(".passi li", atto), t0 = pagina.tappe.find((x) => x.el === atto);
-  const TROVATI = [["takeonme", 92], ["blinding", 71], ["sweet", 64], ["africa", 58]], N = 180;
-  let z = null, dpr = 1, scelto = 0, era = 0, cambio = -9, perso = 0, ripreso = -9, adesso = 0, R = 90, rc = 80, yc = 0, tocco = { x: 0, y: 0, v: 0 }, ultimo = 0, orologio = 0, resa = false;
-  const ruolo = (n) => tavole[t0.ora || t0.brano][chiaro() ? 1 : 0][K.RUOLI.indexOf(n)];
-  t0.ora = "takeonme";
-  function scrivi() {
-    const [k, quanto] = TROVATI[scelto], prova = crea("button", "tasto tenue piccolo", icona(resa ? "microfono" : "cerca"), crea("span", "", T(resa ? "t.riprova" : "t.niente")));
-    prova.onclick = () => { resa = !resa; if (resa) perso = adesso; else ripreso = adesso; scrivi(); $("button.piccolo", pannello).focus({ preventScroll: true }); pagina.misura(); };
-    if (resa) return pannello.replaceChildren(crea("p", "t-quale", crea("b", "", T("t.perso")), crea("span", "", T("t.persop"))), prova);
-    const altri = TROVATI.map((x, i) => i).filter((i) => i !== scelto).map((i) => {
-      const [a, q] = TROVATI[i], b = crea("button", "t-altro", vesti(crea("i"), a), crea("b", "", nome(a)), crea("small", "", `${q}%`)); b.setAttribute("aria-label", `${nome(a)}, ${brani[a].artista}, ${T("t.simile", { n: q })}`);
-      b.onclick = () => { era = scelto; scelto = i; cambio = adesso; t0.ora = a; scrivi(); $(".t-altro", pannello).focus({ preventScroll: true }); pagina.rifai(); }; return b;
-    });
-    pannello.replaceChildren(crea("p", "t-quale", crea("em", "", T("t.simile", { n: quanto })), crea("b", "", nome(k)), crea("span", "", brani[k].artista)), crea("div", "t-altri", crea("small", "", T("t.altri")), crea("div", "", ...altri)), prova);
-  }
-  alCambio(scrivi);
-  /** Il motivo: sale e scende come una voce che canticchia. `s` da 0 a 1. */
-  const NOTE = [0, 0.5, 0.25, 0.9, 0.55, -0.1, 0.35, -0.65, -0.3, 0.15, -0.8, -0.35, 0.2, 0];
-  const motivo = (s) => { const q = stretta(s) * (NOTE.length - 1), i = min(floor(q), NOTE.length - 2); return lerp(NOTE[i], NOTE[i + 1], dolce(q - i)); };
-  function misura() {
-    if (MOTO) z = spazio(atto); else { const w = tela.clientWidth; z = { W: w, H: 330, largo: false, cx: w / 2, cy: 165, w, h: 310 }; }
-    dpr = min(devicePixelRatio || 1, pagina.fatica() > 1 ? 1 : 1.5); tela.width = round(z.W * dpr); tela.height = round(z.H * dpr);
-    R = min(z.w * 0.2, z.h * 0.27, 170);
-    const sotto = MOTO ? pannello.offsetHeight + 18 : 0; rc = min((z.h - sotto) / 2.12, z.largo ? 150 : 110); yc = z.cy - (rc * 2 + sotto) / 2 + rc;
-    if (MOTO) { pannello.style.left = `${z.cx}px`; pannello.style.top = `${yc + rc + 18}px`; }
-  }
-  function disegna(u, t) {
-    if (u > 0.2) TROVATI.forEach(([k]) => K.figura(k));
-    const forte = 0.5 + 0.35 * sin(t * 5.3) * sin(t * 2.1) + 0.15 * sin(t * 11), sente = pieno(u, 0.45, 0.8, 1.75, 2.1), k = tra(u, 1.8, 2.5), svela = parte(u, 2.4, 2.75), quadra = parte(u, 2.55, 2.95), riga = ruolo("on-surface-variant"), primo = ruolo("primary");
-    const passo = z.largo ? 24 : 17, sx = z.largo ? z.W * 0.3 : 0, amp = 9 + (16 + 22 * forte) * sente, volte = z.largo ? 2.1 : 1.3;
-    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, z.W, z.H);
-    const quota = (x, i) => {
-      const q = (x - sx) / (z.W - sx), base = z.cy + (i - 2) * passo * (1 + 0.3 * sin(q * 5 + t * 1.3) * (0.4 + sente)) + sin(q * TAU * volte - t * (0.7 + 1.1 * sente)) * amp + sin(q * TAU * volte * 2.1 - t * 2.2) * amp * 0.35;
-      return base + (tocco.y - base) * 0.62 * tocco.v * exp(-(((x - tocco.x) / 95) ** 2)) * exp(-(((tocco.y - base) / 130) ** 2));
-    };
-    // Lo spartito: cinque righe che sfumano verso il testo.
-    const sfuma = c.createLinearGradient(sx, 0, z.W, 0), vela = 1 - 0.55 * parte(u, 2.4, 2.9); for (const [d, a] of [[0, 0], [z.largo ? 0.28 : 0.1, 0.42], [0.9, 0.42], [1, 0]]) sfuma.addColorStop(d, K.scritta(riga, a * vela));
-    c.strokeStyle = sfuma; c.lineWidth = 1.6; c.lineJoin = c.lineCap = "round";
-    for (let i = 0; i < 5; i++) { c.beginPath(); for (let x = sx; x <= z.W + 12; x += 12) x === sx ? c.moveTo(x, quota(x, i)) : c.lineTo(x, quota(x, i)); c.stroke(); }
-    // Le note viaggiano sulle righe, più in fretta quando qualcuno canticchia.
-    for (let i = 0; i < 9; i++) {
-      const q = ((i / 9 + orologio * 0.05) % 1 + 1) % 1, x = sx + (z.W - sx) * q, y = quota(x, i * 2 % 5), g = passo * 0.42, a = min(tra(q, 0.12, 0.3), 1 - tra(q, 0.88, 0.99)) * (0.35 + 0.4 * sente) * vela;
-      c.fillStyle = c.strokeStyle = K.scritta(riga, a); c.save(); c.translate(x, y - sente * abs(sin(t * 4 + i)) * 9); c.rotate(-0.35); c.beginPath(); c.ellipse(0, 0, g, g * 0.74, 0, 0, TAU); c.fill(); c.rotate(0.35); c.lineWidth = 2.4; c.beginPath(); c.moveTo(g * 0.86, -g * 0.2); c.lineTo(g * 0.86, -g * 3.6); c.quadraticCurveTo(g * 1.1, -g * 2.6, g * 2, -g * 2.3); c.stroke(); c.restore();
-    }
-    // Il motivo: si scrive da sinistra a destra, poi i due capi si cercano e diventa il contorno della copertina.
-    const scritto = parte(u, 0.7, 1.7), dritto = lerp(1, 0, k), scossa = resa ? parte(adesso, perso, perso + 0.35) : 1 - parte(adesso, ripreso, ripreso + 0.4);
-    const F = K.FORME.nove, Q = K.riquadro(0.94, 0.94, 0.26), raggio = (a) => rc * lerp(lerp(F(a + t * 0.12 * (1 - quadra)), Q(a), quadra), F(a - t * 0.4), scossa);
-    const x0 = z.largo ? z.W * 0.42 : 16, x1 = z.W - (z.largo ? 50 : 16), alta = z.largo ? 74 : 46;
-    if (scritto > 0 && svela < 1) {
-      c.strokeStyle = K.scritta(primo, 1 - svela * 0.999); c.lineWidth = lerp(z.largo ? 7 : 5, 4, k); c.beginPath();
-      for (let i = 0; i <= N; i++) {
-        const s = i / N; if (s > scritto) break;
-        const q = dolce(stretta(k * 1.3 - abs(s - 0.5) * 0.6)), an = PI + s * TAU + (1 - q) * 0.6, r = raggio(PI + s * TAU), px = lerp(lerp(x0, x1, s), z.cx + cos(an) * r, q), py = lerp(quota(lerp(x0, x1, s), 2) - motivo(s) * alta * dritto, yc + sin(an) * r, q); i ? c.lineTo(px, py) : c.moveTo(px, py);
-      }
-      c.stroke();
-    }
-    // Il coniglio nella forma che cambia; quando ha capito salta e lascia il posto al motivo.
-    const via = parte(u, 1.85, 2.2), salto = sin(tra(u, 1.7, 2.1) * PI), m = K.carica(t * 1000 * (0.45 + 0.35 * sente)), qui = R * (1 - via) * (1 + 0.05 * sente * forte);
-    if (qui > R * 0.06) {
-      for (let i = 1; i < 4 && sente; i++) { const g = (t * 0.55 + i / 3) % 1; c.strokeStyle = K.scritta(primo, (1 - g) * 0.4 * sente * (1 - via)); c.lineWidth = 2; c.beginPath(); K.traccia(c, m.raggi.map((v) => v * qui * (1.12 + g * 0.8)), z.cx, z.cy, m.giro); c.stroke(); }
-      c.fillStyle = K.scritta(primo); c.beginPath(); K.traccia(c, m.raggi.map((v) => v * qui * 1.12), z.cx, z.cy - salto * R * 0.5, m.giro); c.fill();
-      K.disegnaConiglio(c, z.cx, z.cy - salto * R * 0.75, qui * 1.5, K.scritta(ruolo("on-primary")), t, sente * (1 - via) * 0.75, forte * sente, u > 1.72 ? "lingua" : "");
-    }
-    if (svela > 0) {
-      const cresce = 0.86 + 0.14 * molla(tra(u, 2.4, 2.8)), p = new Path2D(), n = 120; for (let i = 0; i < n; i++) { const a = i / n * TAU, r = raggio(a) * cresce, x = z.cx + cos(a) * r, y = yc + sin(a) * r; i ? p.lineTo(x, y) : p.moveTo(x, y); } p.closePath();
-      c.save(); c.globalAlpha = svela; c.clip(p);
-      const lato = rc * 2.3, copre = (k2) => c.drawImage(K.figura(k2) || disegno(k2), z.cx - lato / 2, yc - lato / 2, lato, lato), q = parte(adesso, cambio, cambio + 0.45);
-      if (q < 1) { copre(TROVATI[era][0]); c.beginPath(); c.arc(z.cx, yc + rc * (1 - q), q * rc * 2.8, 0, TAU); c.clip(); } copre(TROVATI[scelto][0]);
-      if (scossa > 0) { c.globalAlpha = scossa; c.fillStyle = K.scritta(primo); c.fillRect(z.cx - lato, yc - lato, lato * 2, lato * 2); }
-      c.restore();
-      if (scossa > 0.5) investigatore(c, z.cx, yc + rc * 0.1, rc * 1.42, MOTO ? adesso - perso : 2.05, K.scritta(ruolo("on-primary")), K.scritta(primo));
-      // Trovato: le note schizzano via.
-      const f = tra(u, 2.45, 3); if (f > 0 && f < 1) for (let i = 0; i < 7; i++) { const a = -PI / 2 + (i - 3) * 0.52, d = rc * (1.1 + 1.1 * (1 - (1 - f) ** 3)), x = z.cx + cos(a) * d, y = yc + sin(a) * d, g = rc * 0.09 * (1 - f) + 1; c.fillStyle = c.strokeStyle = K.scritta(primo, 1 - f); c.lineWidth = g * 0.45; c.beginPath(); c.ellipse(x, y, g, g * 0.75, -0.3, 0, TAU); c.fill(); c.beginPath(); c.moveTo(x + g * 0.8, y); c.lineTo(x + g * 0.8, y - g * 3.2); c.stroke(); }
-    }
-  }
-  if (!MOTO) { const rifai = () => { misura(); adesso = perso + 1; disegna(3.6, 1.2); }; rifai(); for (const s of [1500, 4000]) setTimeout(rifai, s); addEventListener("resize", rifai); pannello.addEventListener("click", rifai); document.addEventListener("lingua", rifai); new MutationObserver(rifai).observe(radice, { attributes: true, attributeFilter: ["data-tema", "style"] }); return; }
-  const fermo = $(".fermo", atto); for (const f of ["pointermove", "pointerdown"]) fermo.addEventListener(f, (e) => { tocco.x = e.clientX; tocco.y = e.clientY; tocco.v = min(tocco.v + 0.2, 1); }, { passive: true });
-  const FASCE = [[-0.1, 0.2, 0.75, 0.95], [0.95, 1.15, 2.2, 2.4], [2.4, 2.65, 9, 10]];
-  pagina.aggiungi({
-    el: fermo, misura,
-    muovi(u, ms, t) {
-      const dt = min((ms - ultimo) / 1000, 0.05) || 0.016; ultimo = ms; adesso += dt; tocco.v *= exp(-dt * 1.3); if (!quieta()) orologio += dt * (0.5 + 2.2 * pieno(u, 0.45, 0.8, 1.75, 2.1));
-      disegna(u, t); const o = parte(u, 2.65, 3); pannello.style.opacity = o.toFixed(2); pannello.style.transform = `translate(-50%,${((1 - o) * 30).toFixed(1)}px)`; if (pannello.inert !== o < 0.6) pannello.inert = o < 0.6;
-      leggi(passi, FASCE, u); return true;
-    },
-  }, atto);
-}
-
 /* ---------- 4. L'importazione ---------- */
 function importa() {
   const atto = $(".atto-importa"), fonti = $$(".fonti li", atto), prisma = $(".prisma", atto), palco = $(".prisma-palco", atto), aria = $(".volanti", atto), passi = $$(".passi li", atto), LISTE = [["im.l1", 48, "lucky"], ["im.l2", 64, "africa"], ["im.l3", 48, "miles"]], TUTTE = ["rhapsody", "levitating", "dreams", "billie", "despacito", "sun", "apt", "takeonme", "asitwas", "queen", "feelgood", "badguy", "espresso", "sweet", "rolling", "soldi", "vida", "marley", "beggin", "volare", "alors"];
@@ -411,7 +285,7 @@ function dispositivi() {
   });
 }
 
-pagina.novita = {};
-scheda(); cartolina(); canticchia(); importa(); servizi(); dispositivi();
+pagina.novita = { spazio, leggi, vesti };
+scheda(); cartolina(); importa(); servizi(); dispositivi();
 requestAnimationFrame(pagina.misura); document.fonts?.ready.then(() => requestAnimationFrame(pagina.misura));
 })();

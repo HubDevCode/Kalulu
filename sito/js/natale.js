@@ -32,6 +32,8 @@ const cappelloSvg = () => { const g = document.createElementNS(NS, "g"); g.setAt
 $("#coniglio").append(cappelloSvg()); $(".coniglio-grande g").append(cappelloSvg());
 segna();
 const pezzi = CAPPELLO.map(([c, d]) => [c, new Path2D(d)]), coniglioNudo = K.disegnaConiglio;
+/** I pezzi del cappello, se è Natale: li mette anche il coniglio di comica.js. */
+K.cappello = () => (acceso() ? pezzi : null);
 K.disegnaConiglio = (c, x, y, l, colore, t, cerca = 0, forte = 0, faccia = "") => {
   coniglioNudo(c, x, y, l, colore, t, cerca, forte, faccia); if (!acceso()) return;
   // Segue il dondolio della testa, con lo stesso conto di forme.js.
