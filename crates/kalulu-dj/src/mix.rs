@@ -38,7 +38,7 @@ impl Source for VecSource {
 }
 
 /// Ogni quanti istanti si aggiornano volume e filtri.
-const BLOCK: usize = 64;
+pub(crate) const BLOCK: usize = 64;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Filter {
@@ -114,24 +114,24 @@ impl Biquad {
 
 /// Stato di un piatto in un momento della transizione.
 #[derive(Clone, Copy)]
-struct Params {
-    gain: f64,
-    dry: f64,
-    bass_db: f64,
-    mid_db: f64,
-    treble_db: f64,
+pub(crate) struct Params {
+    pub gain: f64,
+    pub dry: f64,
+    pub bass_db: f64,
+    pub mid_db: f64,
+    pub treble_db: f64,
     /// 0 = spento
-    high_pass: f64,
+    pub high_pass: f64,
     /// 0 = spento
-    low_pass: f64,
-    echo_send: f64,
-    echo_feedback: f64,
+    pub low_pass: f64,
+    pub echo_send: f64,
+    pub echo_feedback: f64,
 }
 
-const NEUTRAL: Params =
+pub(crate) const NEUTRAL: Params =
     Params { gain: 1.0, dry: 1.0, bass_db: 0.0, mid_db: 0.0, treble_db: 0.0, high_pass: 0.0, low_pass: 0.0, echo_send: 0.0, echo_feedback: 0.0 };
 
-struct Effects {
+pub(crate) struct Effects {
     sr: f64,
     bass: Biquad,
     mid: Biquad,
@@ -144,13 +144,13 @@ struct Effects {
 }
 
 impl Effects {
-    fn new(sr: f64, beat: f64) -> Self {
+    pub fn new(sr: f64, beat: f64) -> Self {
         // Un'eco di tre quarti di battito cade tra i colpi e suona musicale.
         let delay = vec![[0.0; 2]; (beat * 0.75 * sr) as usize];
         Self { sr, bass: Biquad::default(), mid: Biquad::default(), treble: Biquad::default(), high: Biquad::default(), low: Biquad::default(), delay, pos: 0, params: NEUTRAL }
     }
 
-    fn set(&mut self, p: Params) {
+    pub fn set(&mut self, p: Params) {
         self.params = p;
         self.bass.set((p.bass_db.abs() > 0.05).then_some((Filter::LowShelf(p.bass_db), 180.0)), self.sr);
         self.mid.set((p.mid_db.abs() > 0.05).then_some((Filter::Peak(p.mid_db), 900.0)), self.sr);
@@ -160,7 +160,7 @@ impl Effects {
         self.low.set((!open).then_some((Filter::LowPass, p.low_pass)), self.sr);
     }
 
-    fn process(&mut self, s: Frame) -> [f64; 2] {
+    pub fn process(&mut self, s: Frame) -> [f64; 2] {
         let p = self.params;
         let s = self.treble.process(self.mid.process(self.bass.process(s.map(f64::from))));
         let s = self.low.process(self.high.process(s));

@@ -3,14 +3,20 @@
 //! 1. [`analyze`] ricava tempo, battiti, tonalità, energia, intro e outro di un brano.
 //! 2. [`plan`] decide dove, quanto e con che tecnica passare da un brano all'altro.
 //! 3. [`Mixer`] esegue la transizione campione per campione.
+//! 4. [`Console`] fa le mosse di un DJ sul brano che suona, a tempo: loop, rullate, stop, parti separate.
+//! 5. [`remix`] suona uno spartito intero, con tanti brani e tante linee; [`review`] dice che cosa non torna.
 
 mod analysis;
+mod console;
 mod cues;
 mod edit;
+mod knobs;
 mod limit;
 mod mix;
 mod parts;
 mod plan;
+mod remix;
+mod review;
 mod stretch;
 
 pub use analysis::{ANALYSIS_RATE, Analysis, WAVE_RATE, analyze, camelot_distance};
@@ -19,3 +25,7 @@ pub use edit::{Curves, Edit, Effect, EqCurve, Look, VolumeCurve};
 pub use mix::{Frame, Lane, Mixer, Source, VecSource, automation};
 pub use parts::{PARTS, Part, Parted, Parts};
 pub use plan::{Mode, Pick, Preset, Settings, Style, Transition, plan, plan_edited};
+pub use console::{Console, Cue, Grid, Move, Now as Playhead, Stems, When, direct};
+pub use knobs::{Knob, Levels, Line};
+pub use remix::{Clip, Material, Report, Score, ScoreError, Shelf as RemixShelf, render};
+pub use review::{Review, review};
