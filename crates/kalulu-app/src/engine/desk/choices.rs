@@ -7,7 +7,8 @@ use prefs::{Page as Sheet, Row as Line, Value as Touch};
 /// Le pagine che non si vedono e non si toccano da qui: la porta stessa, i server, gli abbinamenti e i blocchi.
 const CLOSED_PAGES: [&str; 6] = ["s:remote", "s:connect", "s:together-servers", "s:together-blocked", "s:together-log", "s:together-help"];
 /// Le righe che portano dentro a un account, fuori da Kalulu o in una cartella.
-const CLOSED_ROWS: [&str; 6] = ["spotify-", "backup-", "remote-", "folder", "prompt", "discord-u"];
+/// Anche far entrare chiunque in una stanza resta a chi ascolta.
+const CLOSED_ROWS: [&str; 7] = ["spotify-", "backup-", "remote-", "folder", "prompt", "discord-u", "together-joins"];
 /// Dei comandi si offrono solo questi: uno nuovo resta fuori finché non lo si mette qui.
 const PRESSED: [&str; 7] = ["clear-", "forget-lyrics", "covers-back", "library-hidden", "free:", "font:", "discord-again"];
 /// Ridurre questi cancella i file più vecchi.
@@ -244,7 +245,7 @@ mod tests {
         let toggle = |page, id: &str| open(page, &row(SettingKind::Toggle, id));
         assert!(toggle("player", "autoplay") && toggle("s:spotify", "push-likes") && toggle("s:netease", "netease-on"));
         assert!(!toggle("s:remote", "remote-on") && !toggle("altro", "remote-delete") && !toggle("s:connect", "connect-on"));
-        assert!(!toggle("s:scrobble", "on:lastfm:nome"));
+        assert!(!toggle("s:scrobble", "on:lastfm:nome") && !toggle("s:together", "together-joins"));
         let action = |page, id: &str| open(page, &row(SettingKind::Action, id));
         for id in ["spotify-in", "netease-out", "backup-restore", "folder", "font-import", "uninstall-app", "donate", "pair:x", "server:wss://x", "nuova"] {
             assert!(!action("x", id), "{id}");

@@ -105,20 +105,38 @@ impl Operations for Console {
         if !tool.actions.contains(&call.action()) {
             return Err(call.unknown());
         }
-        let mut answer = (tool.run)(&call)?;
-        tidy(&mut answer);
+        // Un errore del sistema può avere dentro il percorso di un file, e quindi il nome di chi usa il computer.
+        let own = [Some(data_folder()), std::env::home_dir()].into_iter().flatten().map(|p| p.to_string_lossy().into_owned()).filter(|p| p.len() > 1);
+        let own: Vec<String> = own.collect();
+        let mut answer = (tool.run)(&call).map_err(|fault| match fault {
+            Fault::Rejected(mut why, details) => {
+                hide(&mut why, &own);
+                Fault::Rejected(why, details)
+            }
+            fault => fault,
+        })?;
+        tidy(&mut answer, &own);
         Ok(answer)
     }
 }
 
-/// Toglie i campi vuoti: chi legge paga ogni parola.
-fn tidy(value: &mut Value) {
+fn hide(text: &mut String, own: &[String]) {
+    for folder in own.iter().filter(|f| !f.is_empty()) {
+        if text.contains(folder.as_str()) {
+            *text = text.replace(folder.as_str(), "~");
+        }
+    }
+}
+
+/// Toglie i campi vuoti, perché chi legge paga ogni parola, e le cartelle di chi usa il computer.
+fn tidy(value: &mut Value, own: &[String]) {
     match value {
         Value::Object(fields) => {
             fields.retain(|_, v| !v.is_null() && v.as_str() != Some(""));
-            fields.values_mut().for_each(tidy);
+            fields.values_mut().for_each(|v| tidy(v, own));
         }
-        Value::Array(all) => all.iter_mut().for_each(tidy),
+        Value::Array(all) => all.iter_mut().for_each(|v| tidy(v, own)),
+        Value::String(text) => hide(text, own),
         _ => {}
     }
 }
@@ -533,7 +551,7 @@ mod tests {
         let all: Vec<u32> = (0..50).collect();
         call(json!({ "limit": 10, "offset": 45 }))(&|c| {
             let mut out = c.slice(&all, 0, |n| json!(n));
-            tidy(&mut out);
+            tidy(&mut out, &[]);
             assert_eq!(out, json!({ "total": 50, "offset": 45, "items": [45, 46, 47, 48, 49] }));
         });
         call(json!({ "limit": 9999, "offset": 1e8 }))(&|c| assert_eq!(c.slice(&all, 0, |n| json!(n))["items"], json!([])));
@@ -542,9 +560,9 @@ mod tests {
 
     #[test]
     fn empty_fields_are_left_out() {
-        let mut out = json!({ "a": null, "b": "", "c": [{ "d": null, "e": 0 }], "f": [] });
-        tidy(&mut out);
-        assert_eq!(out, json!({ "c": [{ "e": 0 }], "f": [] }));
+        let mut out = json!({ "a": null, "b": "", "c": [{ "d": null, "e": 0 }], "f": [], "why": "/casa/ada/x: no" });
+        tidy(&mut out, &["/casa/ada".into()]);
+        assert_eq!(out, json!({ "c": [{ "e": 0 }], "f": [], "why": "~/x: no" }));
     }
 
     #[test]

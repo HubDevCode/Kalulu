@@ -235,8 +235,8 @@ fn an_assistant_runs_the_whole_app() {
     assert_eq!(ai.ok("settings", json!({ "action": "set", "id": "mode", "value": 1 }))["options"][1], ai.ok("settings", json!({ "action": "get", "id": "mode" }))["value"]);
     assert_eq!(ai.ok("settings", json!({ "action": "set", "id": "autoplay", "value": false }))["value"], false);
     assert_eq!(ai.ok("settings", json!({ "action": "set", "id": "vinyl", "value": false }))["value"], false);
-    assert!(ai.ok("settings", json!({ "action": "list", "query": "vinyl" }))["settings"].as_array().unwrap().len() == 1);
-    for id in ["remote-on", "remote-delete", "remote-port", "w:clients", "folder", "backup-restore", "spotify-in", "connect-to", "uninstall-app"] {
+    assert_eq!(ai.ok("settings", json!({ "action": "list", "query": "vinyl" }))["settings"][0]["id"], "vinyl");
+    for id in ["remote-on", "remote-delete", "remote-port", "w:clients", "folder", "backup-restore", "spotify-in", "connect-to", "uninstall-app", "together-joins"] {
         assert!(ai.no("settings", json!({ "action": "set", "id": id, "value": true })).contains("No setting"), "{id}");
     }
     assert!(ai.no("settings", json!({ "action": "set", "id": "clear-history" })).contains("Allow deleting"));
