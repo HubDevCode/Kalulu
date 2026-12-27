@@ -8585,6 +8585,10 @@ msgid "Flashlight"
 msgstr "Torcia"
 
 #: crates/kalulu-app/ui/scan.slint
+msgid "Listen"
+msgstr "Ascolta"
+
+#: crates/kalulu-app/ui/scan.slint
 msgid "Listen instead"
 msgstr "Ascolta la musica"
 
@@ -8823,10 +8827,6 @@ msgstr "Salta"
 #: crates/kalulu-app/ui/setup.slint
 msgid "Start"
 msgstr "Inizia"
-
-#: crates/kalulu-app/ui/setup.slint
-msgid "Listen"
-msgstr "Ascolta"
 
 #: crates/kalulu-app/ui/shapes.slint
 msgid "Loading"

@@ -60,7 +60,7 @@ component Beside inherits HorizontalLayout {
         selected: Catalog.hear-computer ? 1 : 0;
         picked(i) => { Catalog.hear-computer = i == 1; }
     }
-    Button { text: @tr("Spotify code"); tonal: true; icon: @image-url("../assets/icons/camera.svg"); clicked => { Scan.start(); } }
+    Button { text: Look.square ? @tr("Code") : @tr("Spotify code"); tonal: true; icon: @image-url("../assets/icons/camera.svg"); clicked => { Scan.start(); } }
 }
 
 export component SearchPage inherits Rectangle {
@@ -250,6 +250,7 @@ export component SearchPage inherits Rectangle {
         width: 100%; height: 100%; top: root.top;
         lens: root.lens;
         from-x: root.bunny-x; from-y: root.bunny-y; from-size: root.size; from-time: bunny.time;
+        bare: Match.state > 0;
     }
 
     // Campo di ricerca di Material 3.
