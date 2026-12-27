@@ -56,7 +56,8 @@ final class Eye {
         now = null;
         if (eye != null) {
             eye.hand.post(eye::end);
-            eye.thread.quitSafely();
+            // Dopo un attimo: Android avvisa ancora che la fotocamera si è chiusa.
+            eye.hand.postDelayed(eye.thread::quitSafely, 1000);
         }
     }
 

@@ -290,10 +290,15 @@ impl Engine {
         if let Some(url) = &found.cover {
             self.covers.borrow_mut().ask(url, SMALL, true);
         }
-        let song = match song_of(&found).filter(|_| !resolving) {
+        let mut song = match song_of(&found).filter(|_| !resolving) {
             Some(song) => self.song(&self.hummed.borrow().iter().find(|(one, _)| one.id == song.id).map_or(song, |(one, _)| one.clone())),
             None => self.look(&found.track_id, &found.title, found.artist.clone(), found.cover.as_deref()),
         };
+        // Resta la copertina chiesta qui sopra: quella del brano di YouTube Music può essere un'altra.
+        if let Some(url) = found.cover.as_deref().filter(|url| song.art != *url) {
+            (song.art, song.cover) = (url.into(), Default::default());
+            self.paint(&mut song);
+        }
         self.ui(|app| {
             let page = app.global::<Match>();
             page.set_song(song);
