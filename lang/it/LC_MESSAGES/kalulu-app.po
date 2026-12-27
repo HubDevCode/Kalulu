@@ -8589,20 +8589,16 @@ msgid "Flashlight"
 msgstr "Torcia"
 
 #: crates/kalulu-app/ui/scan.slint
-msgid "Recognize by listening"
-msgstr "Riconosci ascoltando"
+msgid "Listen instead"
+msgstr "Ascolta la musica"
 
 #: crates/kalulu-app/ui/scan.slint
 msgid "No code read"
 msgstr "Nessun codice letto"
 
 #: crates/kalulu-app/ui/scan.slint
-msgid "Point the camera at a Spotify code"
-msgstr "Punta la fotocamera su un codice di Spotify"
-
-#: crates/kalulu-app/ui/scan.slint
-msgid "The bars next to the Spotify logo. Any angle works."
-msgstr "Le barre accanto al logo di Spotify, da qualsiasi angolo."
+msgid "The bars next to the logo, at any angle"
+msgstr "Le barre accanto al logo, anche storte"
 
 #: crates/kalulu-app/ui/settings.slint
 msgid "One song after another, no gaps"

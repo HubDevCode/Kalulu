@@ -20,6 +20,19 @@ impl Platform for Headless {
     }
 }
 
+/// Ciò che vedrebbe la fotocamera davanti a un codice di Spotify.
+fn framed_code() -> slint::Image {
+    let bars = kalulu_codes::heights(26560102031);
+    let mut picture = slint::SharedPixelBuffer::<Rgb8Pixel>::new(720, 1280);
+    for (i, pixel) in picture.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = ((i % 720) as f32 / 1.6 - 25.0, (i / 720) as f32 / 1.6 - 350.0);
+        let bar = bars.iter().enumerate().any(|(i, h)| (x - 103.36 - 12.42 * i as f32).abs() < 3.36 && (y - 50.0).abs() < 5.5 + 3.5 * f32::from(*h));
+        let inside = (0.0..400.0).contains(&x) && (0.0..100.0).contains(&y);
+        *pixel = if bar || (inside && (x - 50.0).hypot(y - 50.0) < 30.0) { Rgb8Pixel::new(255, 255, 255) } else if inside { Rgb8Pixel::new(29, 120, 84) } else { Rgb8Pixel::new(90, 84, 110) };
+    }
+    slint::Image::from_rgb8(picture)
+}
+
 #[test]
 fn schermate() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -234,6 +247,7 @@ fn schermate() {
     scan.set_open(true);
     scan.set_live(true);
     scan.set_has_torch(true);
+    scan.set_picture(framed_code());
     shot("cerca-codice");
     scan.set_live(false);
     scan.set_phase(2);
@@ -438,6 +452,20 @@ fn schermate() {
     found.set_others(slint::ModelRc::new(slint::VecModel::from(songs[1..].iter().enumerate().map(near).collect::<Vec<_>>())));
     found.set_state(1);
     shot("mobile-canticchia-trovato");
+    found.set_state(0);
+    scan.set_open(true);
+    scan.set_live(true);
+    for (name, size) in [("mobile", (412, 915)), ("mobile-basso", (360, 640)), ("quadrato", (480, 480))] {
+        window.set_size(PhysicalSize::new(size.0, size.1));
+        shot(&format!("{name}-codice"));
+        scan.set_live(false);
+        scan.set_phase(2);
+        shot(&format!("{name}-codice-errore"));
+        scan.set_live(true);
+        scan.set_phase(0);
+    }
+    scan.set_open(false);
+    scan.set_live(false);
     window.set_size(PhysicalSize::new(1440, 900));
     look.set_phone(false);
     shot("canticchia-trovato");

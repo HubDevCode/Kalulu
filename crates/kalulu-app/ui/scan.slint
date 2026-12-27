@@ -58,27 +58,32 @@ component Finder inherits Rectangle {
     }
 }
 
+component Again inherits Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/camera.svg"); clicked => { Scan.start(); } }
+component Pick inherits Button { text: @tr("Choose an image"); tonal: Scan.phase != 2; enabled: Scan.phase != 1; icon: @image-url("../assets/icons/image.svg"); clicked => { Scan.choose(); } }
+
 component Ways inherits VerticalLayout {
+    // In colonna, dove c'è poco posto.
     in property <bool> beside;
-    spacing: 8px;
+    spacing: root.beside ? 4px : 8px;
     alignment: center;
+    if root.beside && Scan.phase == 2: HorizontalLayout { alignment: start; Again { } }
     HorizontalLayout {
         alignment: root.beside ? start : center;
         spacing: 8px;
-        if Scan.phase == 2: Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/camera.svg"); clicked => { Scan.start(); } }
-        Button { text: @tr("Choose an image"); tonal: Scan.phase != 2; enabled: Scan.phase != 1; icon: @image-url("../assets/icons/image.svg"); clicked => { Scan.choose(); } }
+        if !root.beside && Scan.phase == 2: Again { }
+        Pick { }
     }
     HorizontalLayout {
         alignment: root.beside ? start : center;
-        Button { text: @tr("Recognize by listening"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Scan.leave(); Scan.listen(); } }
+        Button { text: @tr("Listen instead"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Scan.leave(); Scan.listen(); } }
     }
 }
 
 export component ScanPage inherits Rectangle {
     // Dove finisce il campo di ricerca.
     in property <length> top;
-    property <string> title: Scan.phase == 1 ? @tr("Looking for it…") : Scan.phase == 2 ? @tr("No code read") : @tr("Point the camera at a Spotify code");
-    property <string> note: Scan.phase == 2 ? Scan.message : Scan.phase == 0 ? @tr("The bars next to the Spotify logo. Any angle works.") : "";
+    property <string> title: Scan.phase == 1 ? @tr("Looking for it…") : Scan.phase == 2 ? @tr("No code read") : @tr("Scan a Spotify code");
+    property <string> note: Scan.phase == 2 ? Scan.message : Scan.phase == 0 ? @tr("The bars next to the logo, at any angle") : "";
     property <length> room: root.height - root.top - Look.under;
     property <length> tail: Look.square ? 18px : 34px;
     // Ciò che sta sopra e sotto al riquadro.
@@ -91,7 +96,7 @@ export component ScanPage inherits Rectangle {
 
     if !Look.square: Rectangle {
         property <length> tall: clamp(root.room - root.above - root.below, 120px, 420px);
-        property <length> wide: Look.compact ? min(root.width - 64px, self.tall * 0.82) : min(root.width - 64px, self.tall * 1.33);
+        property <length> wide: Look.compact ? min(root.width - 64px, max(self.tall * 0.82, 260px)) : min(root.width - 64px, self.tall * 1.33);
         property <length> start: root.top + max(0px, (root.room - root.above - self.tall - root.below) / 2);
         VerticalLayout {
             x: 24px; width: root.width - 48px;
