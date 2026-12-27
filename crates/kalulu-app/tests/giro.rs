@@ -21,7 +21,7 @@ fn the_tour_follows_the_setup() {
     assert!(nav.get_setup() && !tour.get_open(), "il giro non aspetta la configurazione");
     nav.set_setup(false);
     nav.invoke_setup_done();
-    assert!(tour.get_open() && tour.get_steps().row_count() == 4);
+    assert!(tour.get_open() && tour.get_steps().row_count() == 5);
     assert_eq!(saved()["tour_seen"], false, "chi chiude adesso non lo ritrova");
 
     // La schermata nasce al primo disegno.
@@ -64,10 +64,10 @@ fn the_tour_follows_the_setup() {
     look.set_asleep(false);
     arrives("ripresa");
 
-    for _ in 0..3 {
+    for _ in 0..4 {
         tour.invoke_go(1);
     }
-    assert!(tour.get_open() && tour.get_step() == 3);
+    assert!(tour.get_open() && tour.get_step() == 4);
     tour.invoke_go(1);
     assert!(!tour.get_open());
     assert_eq!(saved()["tour_seen"], true);

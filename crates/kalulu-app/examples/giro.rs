@@ -3,7 +3,7 @@
 
 use kalulu_app::*;
 use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, LogicalSize, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
+use slint::{ComponentHandle, Image, LogicalPosition, LogicalSize, Model, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::process::{Child, Command, Stdio};
@@ -26,6 +26,92 @@ thread_local! {
     static TAKE: RefCell<Option<Take>> = const { RefCell::new(None) };
     static CAMERA: Timer = Timer::default();
     static HAND: Timer = Timer::default();
+    static STAGED: RefCell<Staged> = RefCell::default();
+    static MOVES: Timer = Timer::default();
+    static LOOK_FOR: Timer = Timer::default();
+}
+
+/// Ciò che il coniglio sentirà e la fotocamera vedrà: senza microfono né webcam, e sempre uguale.
+#[derive(Default)]
+struct Staged {
+    /// Il brano ascoltato e quello del codice.
+    songs: [Option<Song>; 2],
+    shots: Vec<Image>,
+}
+
+/// Cerca un brano vero e lo tiene da parte appena ha la copertina.
+fn stage(app: &App, at: usize, words: String) {
+    let catalog = app.global::<Catalog>();
+    catalog.set_kind(1);
+    catalog.invoke_search(words.as_str().into());
+    let weak = app.as_weak();
+    LOOK_FOR.with(|t| t.start(TimerMode::Repeated, Duration::from_millis(100), move || {
+        let Some(app) = weak.upgrade() else { return };
+        let first = words.split(' ').next().unwrap_or_default().to_lowercase();
+        let found = app.global::<Catalog>().get_results().row_data(0).map(|i| i.song);
+        if let Some(song) = found.filter(|s| s.title.to_lowercase().starts_with(&first) && s.cover.size().width > 0) {
+            STAGED.with_borrow_mut(|s| s.songs[at] = Some(song));
+            LOOK_FOR.with(|t| t.stop());
+        }
+    }));
+}
+
+/// La pagina del brano trovato, come la apre il motore.
+fn reveal(app: &App, at: usize) {
+    let page = app.global::<Match>();
+    page.set_song(STAGED.with_borrow(|s| s.songs[at].clone()).expect("prima serve «prepara»"));
+    page.set_album(Default::default());
+    page.set_sure(Default::default());
+    page.set_playable(true);
+    page.set_scanned(at == 1);
+    page.set_state(1);
+}
+
+/// Fa succedere le cose da sole: `step` riceve i secondi passati e dice quando ha finito.
+fn play_out(app: &App, mut step: impl FnMut(&App, f32) -> bool + 'static) {
+    let (weak, from) = (app.as_weak(), Instant::now());
+    MOVES.with(|t| t.start(TimerMode::Repeated, Duration::from_millis(33), move || {
+        let Some(app) = weak.upgrade() else { return };
+        if step(&app, from.elapsed().as_secs_f32()) {
+            MOVES.with(|t| t.stop());
+        }
+    }));
+}
+
+/// Al posto di microfono e fotocamera veri.
+fn pretend(app: &App) {
+    let weak = app.as_weak();
+    app.global::<Catalog>().on_recognize(move || {
+        play_out(&weak.unwrap(), |app, at| {
+            let catalog = app.global::<Catalog>();
+            catalog.set_hearing(if at < 2.6 { 1 } else if at < 3.5 { 2 } else { 0 });
+            catalog.set_loudness(if at < 2.6 { 0.45 + 0.35 * (at * 7.0).sin() * (at * 2.3).cos() } else { 0.0 });
+            if at >= 3.5 {
+                reveal(app, 0);
+            }
+            at >= 3.5
+        });
+    });
+    let weak = app.as_weak();
+    app.global::<Scan>().on_start(move || {
+        let app = weak.unwrap();
+        app.global::<Scan>().set_phase(0);
+        app.global::<Scan>().set_live(true);
+        app.global::<Scan>().set_open(true);
+        play_out(&app, |app, at| {
+            let scan = app.global::<Scan>();
+            if at < 2.4 {
+                STAGED.with_borrow(|s| scan.set_picture(s.shots[(at * 30.0) as usize % s.shots.len()].clone()));
+            } else if at < 3.2 {
+                scan.set_live(false);
+                scan.set_phase(1);
+            } else {
+                scan.set_open(false);
+                reveal(app, 1);
+            }
+            at >= 3.2
+        });
+    });
 }
 
 fn encoder(file: &str, w: u32, h: u32) -> Child {
@@ -125,6 +211,25 @@ fn obey(app: &App, line: &str) {
         }
         "suona" => player.invoke_start(catalog.get_results().row_data(number(0) as usize).expect("nessun risultato")),
         "apri" => nav.invoke_show(catalog.get_results().row_data(number(0) as usize).expect("nessun risultato")),
+        "prepara" => stage(app, number(0) as usize, rest[1..].join(" ")),
+        "inquadra" => {
+            let mut files: Vec<_> = std::fs::read_dir(rest[0]).unwrap().map(|f| f.unwrap().path()).collect();
+            files.sort();
+            let shots = files.iter().map(|f| {
+                let picture = image::open(f).unwrap().into_rgb8();
+                Image::from_rgb8(SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(picture.as_raw(), picture.width(), picture.height()))
+            });
+            STAGED.with_borrow_mut(|s| s.shots = shots.collect());
+        }
+        // Via il brano trovato, e la fotocamera.
+        "chiudi" => {
+            app.global::<Match>().invoke_close();
+            app.global::<Scan>().set_picture(Default::default());
+        }
+        "ricerca" => nav.invoke_go(Page::Search),
+        "scrivi" => catalog.set_typed(rest.join(" ").into()),
+        "raccolta" => app.global::<Spots>().invoke_visit(rest[0].into()),
+        "minimale" => app.global::<Prefs>().invoke_toggled("minimal".into(), on),
         "casa" => nav.invoke_go(Page::Home),
         // Come appena aperto: niente fogli, niente pagine sopra.
         "pulisci" => {
@@ -190,7 +295,7 @@ fn obey(app: &App, line: &str) {
     }
     let results = catalog.get_results();
     println!(
-        "{order}\ttitolo={}\tsuona={}\tnota={}\ta={:.3}\tcanvas={}/{}\tcopertina={}\trighe={}\trisultati={}\tpasso={:?}\tscelti={}\terrore={}",
+        "{order}\ttitolo={}\tsuona={}\tnota={}\ta={:.3}\tcanvas={}/{}\tcopertina={}\trighe={}\trisultati={}\tpasso={:?}\tscelti={}\terrore={}\tpronti={}",
         player.get_song().title,
         player.get_playing() && !player.get_waiting(),
         player.get_note(),
@@ -203,6 +308,7 @@ fn obey(app: &App, line: &str) {
         app.global::<Imports>().get_step(),
         app.global::<Imports>().get_picked(),
         app.global::<Imports>().get_error(),
+        STAGED.with_borrow(|s| s.songs.iter().flatten().count()),
     );
 }
 
@@ -214,6 +320,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = open()?;
     slint::set_xdg_app_id("kalulu-giro")?;
     app.global::<Nav>().set_setup(false);
+    pretend(&app);
     app.global::<Player>().invoke_set_volume(0.0);
     let weak = app.as_weak();
     std::thread::spawn(move || {

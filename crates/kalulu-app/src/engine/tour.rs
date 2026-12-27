@@ -1,4 +1,4 @@
-//! Il giro di Kalulu, finita la prima configurazione: quattro filmati dell'app vera che si ripetono, uno per
+//! Il giro di Kalulu, finita la prima configurazione: cinque filmati dell'app vera che si ripetono, uno per
 //! ogni cosa che altrimenti resterebbe nascosta. Si rivede dalle impostazioni.
 //! I filmati sono in `assets/giro`, ripresi con `strumenti/giro_riprese.py` e montati con `giro_montaggio.py`.
 
@@ -17,17 +17,18 @@ macro_rules! films {
             include_bytes!(concat!("../../assets/giro/", $folder, "/2.mp4")),
             include_bytes!(concat!("../../assets/giro/", $folder, "/3.mp4")),
             include_bytes!(concat!("../../assets/giro/", $folder, "/4.mp4")),
+            include_bytes!(concat!("../../assets/giro/", $folder, "/5.mp4")),
         ]
     };
 }
 
-type Films = [&'static [u8]; 4];
+type Films = [&'static [u8]; 5];
 
 /// Telefono e computer, in inglese e in italiano.
 const FILMS: [(&str, Films); 4] = [("tel-en", films!("tel-en")), ("tel-it", films!("tel-it")), ("pc-en", films!("pc-en")), ("pc-it", films!("pc-it"))];
 
 /// Titolo, e che cosa fare sul telefono e sul computer.
-const STEPS: [(&str, &str, &str); 4] = [
+const STEPS: [(&str, &str, &str); 5] = [
     (
         mark("Your accounts are right here"),
         mark("Open the menu at the top left and tap your picture: sign in, connect Spotify and the other services, or go to settings."),
@@ -37,6 +38,11 @@ const STEPS: [(&str, &str, &str); 4] = [
         mark("Bring your playlists with you"),
         mark("In the library, tap the arrow at the top right. Paste a link, open a file or connect Spotify: Kalulu finds the songs."),
         mark("Open Playlists and albums, then the arrow at the top right. Paste a link, open a file or connect Spotify: Kalulu finds the songs."),
+    ),
+    (
+        mark("Heard it? Seen it? Find it"),
+        mark("In Search, tap the rabbit and let it hear the music, or hum the song. Have a Spotify code? Tap the button below and point the camera at it."),
+        mark("In Search, click the rabbit and let it hear the music, or hum the song. Have a Spotify code? Show it to the webcam or choose an image."),
     ),
     (
         mark("Cover, vinyl or Canvas"),

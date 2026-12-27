@@ -3345,8 +3345,8 @@ msgid "Watch the tour again"
 msgstr "Rivedi il giro"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Four short clips: accounts, importing, covers and Canvas"
-msgstr "Quattro filmati brevi: account, importazione, copertine e Canvas"
+msgid "Five short clips: accounts, importing, search, covers and Canvas"
+msgstr "Cinque filmati brevi: account, importazione, ricerca, copertine e Canvas"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Diagnostics"
@@ -4667,6 +4667,18 @@ msgstr "Nella libreria tocca la freccia in alto a destra. Incolla un link, apri 
 #: crates/kalulu-app/src/engine/tour.rs
 msgid "Open Playlists and albums, then the arrow at the top right. Paste a link, open a file or connect Spotify: Kalulu finds the songs."
 msgstr "Apri Playlist e album, poi la freccia in alto a destra. Incolla un link, apri un file o collega Spotify: i brani li trova Kalulu."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "Heard it? Seen it? Find it"
+msgstr "Sentita o vista, si trova"
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "In Search, tap the rabbit and let it hear the music, or hum the song. Have a Spotify code? Tap the button below and point the camera at it."
+msgstr "In Cerca tocca il coniglio e fagli sentire la musica, o canticchiala. Hai un codice Spotify? Tocca il tasto sotto e inquadralo."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "In Search, click the rabbit and let it hear the music, or hum the song. Have a Spotify code? Show it to the webcam or choose an image."
+msgstr "In Cerca fai clic sul coniglio e fagli sentire la musica, o canticchiala. Hai un codice Spotify? Mostralo alla webcam o scegli un’immagine."
 
 #: crates/kalulu-app/src/engine/tour.rs
 msgid "Cover, vinyl or Canvas"

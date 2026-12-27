@@ -311,7 +311,7 @@ impl Engine {
                     e.close_prefs();
                     e.begin_setup();
                 }),
-                Row::action("tour", tr("Watch the tour again"), tr("Four short clips: accounts, importing, covers and Canvas"), |e| {
+                Row::action("tour", tr("Watch the tour again"), tr("Five short clips: accounts, importing, search, covers and Canvas"), |e| {
                     e.close_prefs();
                     e.begin_tour();
                 }),
