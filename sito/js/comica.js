@@ -114,7 +114,7 @@ const zampetta = (t, f, a = 1) => abs(sin(t * f)) * a;
 
 /* ---------- La ricerca ---------- */
 /** I momenti del copione, in secondi. */
-const Q = { cade: 0.55, tonfo: 1.2, schizza: 1.36, atterra: 1.92, scuote: 2.95, sveglio: 3.95, canta: 4.45, zitto: 7.6, trovato: 8.4, seduto: 9.05, spinge: 10.75, via: 12.3, secondo: 12.2, buca: 13.35, spia: 13.6, esce: 14.95, tasto: 16.95, volta: 17.55, posa: 18.1, scatto: 19.6, rivolta: 20.6, eccolo: 21.7, ferma: 23.6, traballa: 25, paura: 25.45, crolla: 25.95, botta: 26.35, buca2: 26.95, giu: 27.25, tuffa: 27.4, sparito: 28.15, chiude: 28.2, fine: 28.8 };
+const Q = { cade: 0.55, tonfo: 1.2, schizza: 1.36, atterra: 1.92, scuote: 2.95, sveglio: 3.95, canta: 4.45, zitto: 7.6, trovato: 8.4, seduto: 9.05, spinge: 10.75, via: 12.3, secondo: 12.2, buca: 13.35, spia: 13.6, esce: 14.95, tasto: 16.95, volta: 17.55, posa: 18.1, scatto: 19.6, rivolta: 20.6, eccolo: 21.7, ferma: 23.6, traballa: 25, paura: 25.45, crolla: 25.95, botta: 26.35, buca2: 26.95, giu: 27.25, tuffa: 27.68, sparito: 28.15, chiude: 28.2, fine: 28.8 };
 /** Ricominciando, il primo telefono rientra da solo: ci mette questi secondi, prima dello zero. */
 const RIENTRO = 1.2;
 function ricerca() {
@@ -159,18 +159,15 @@ function ricerca() {
     const voltato = via(t, [Q.volta, -19], [Q.volta + 0.62, 140, oltre], [Q.rivolta, 140], [Q.rivolta + 0.7, 341, oltre]);
     return { x: lerp(z.W - z.cx + lb * 1.6, xb, entra), y: suolo - lb * 1.05 - abs(sin(a * PI * 2)) * z.h * 0.12 * (1 - a) - su * z.h * 0.035 - gioia * z.h * 0.06 - (su > 0.9 ? sin(t * 5) * 3 : 0), z: 0, rx: atterra * 7 + premuto * 5, ry: lerp(-400, 0, frena(a)) + voltato, rz: atterra * 6 + scossa * 3.5 + premuto * 2 };
   }
-  /** Il finale: traballa, si appoggia sul coniglio, e quando la terra si apre gli va dietro a testa in giù. */
+  /** Il finale: traballa, si volta verso il coniglio e gli si abbatte addosso piatto, come una tavola che gira sul suo fondo.
+      Quando la terra si apre finisce di stendersi e va giù disteso. `rk` è il ribaltamento, dopo tutti gli altri giri. */
   function finale(t) {
-    const g = PI / 180, sx = xb - lb / 2, spazio2 = max(sx - xc - 96 * kb, lb * 0.12), testa = 668 * kb, tocca = -Math.atan2(spazio2, testa) / g, sicuro = max(tocca, -46);
-    const ondeggia = parte(t, Q.traballa, Q.crolla) * 5.5 * sin((t - Q.traballa) * 13), regge = t > Q.botta ? molla(t - Q.botta, 4, 6) * 5 + sin(t * 52) * 0.8 + 2 * sin(t * 9) : 0;
-    const rz = t < Q.crolla ? ondeggia : via(t, [Q.crolla, 0], [Q.botta, sicuro, cade], [Q.giu, sicuro]) + regge, a = rz * g, perno = rz <= 0 ? -1 : 1;
-    // Gira attorno allo spigolo su cui si appoggia.
-    const px = xb + perno * lb / 2, X = -perno * lb / 2, Y = -lb * 1.05, x = px + X * cos(a) - Y * sin(a), y = suolo + X * sin(a) + Y * cos(a), ry = lerp(-19, 0, parte(t, Q.crolla, Q.botta));
-    if (t < Q.giu) return { x, y, z: 0, rx: 0, ry, rz };
-    const q = tra(t, Q.giu, Q.tuffa + 0.12), v = tra(t, Q.tuffa + 0.02, Q.sparito), alto = suolo - lb * 1.05 - lb * 0.25;
-    return { x: lerp(x, xc, dolce(q)), y: lerp(lerp(y, alto, dolce(q)), suolo + lb * 1.25, cade(v)), z: 0, rx: 0, ry: 0, rz: lerp(sicuro, -180, dolce(q)) + 6 * sin(v * PI) };
+    const g = PI / 180, appoggio = -Math.atan2(xb - xc - lb * 0.05, 610 * kb) / g;
+    const ondeggia = parte(t, Q.traballa, Q.traballa + 0.4) * (1 - parte(t, Q.crolla - 0.1, Q.crolla)) * 5 * sin((t - Q.traballa) * 13), regge = t > Q.botta && t < Q.giu ? molla(t - Q.botta, 4, 6) * 5 + sin(t * 52) * 0.7 + 1.6 * sin(t * 9) : 0;
+    const rk = via(t, [Q.crolla, 0], [Q.botta, appoggio, cade], [Q.giu, appoggio], [Q.tuffa, -90, cade]) + ondeggia + regge, a = rk * g, giu = tra(t, Q.tuffa + 0.04, Q.sparito);
+    return { x: xb + sin(a) * lb * 1.05, y: suolo - cos(a) * lb * 1.05 - lb * 0.04 + cade(giu) * lb * 0.75, z: 0, rx: 0, ry: lerp(-19, -73, parte(t, Q.paura - 0.1, Q.crolla + 0.1)), rz: 0, rk };
   }
-  const posa = (f, p) => { f.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,${p.z.toFixed(1)}px) rotateX(${p.rx.toFixed(2)}deg) rotateY(${p.ry.toFixed(2)}deg) rotateZ(${p.rz.toFixed(2)}deg)`; };
+  const posa = (f, p) => { f.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,${p.z.toFixed(1)}px) rotateZ(${(p.rk || 0).toFixed(2)}deg) rotateX(${p.rx.toFixed(2)}deg) rotateY(${p.ry.toFixed(2)}deg) rotateZ(${p.rz.toFixed(2)}deg)`; };
   const mette = (f, s) => { if (f.stato === s) return false; f.stato = s; f.el.dataset.stato = s; return true; };
   const vedi = (f, si) => { if (f.si !== si) { f.si = si; f.el.style.visibility = si ? "visible" : "hidden"; } };
   const cuffie = () => colore(t0, "primary"), batte = (t) => (t % 2.9 < 0.13 ? 0.1 : 1);
@@ -230,9 +227,9 @@ function ricerca() {
     if (t < Q.eccolo) { const s = t - Q.scatto, colpo = molla(s, 4, 5), p = POSA(Q.scatto), torna = parte(t, Q.rivolta + 0.35, Q.rivolta + 0.75); return { ...casa, ...p, x: x - colpo * 12, sx: 1 + 0.1 * colpo, sy: 1 - 0.1 * colpo, occhi: torna > 0.5 ? "aperti" : s < 0.12 ? "strizzati" : "spirali", bocca: torna > 0.5 ? "sorriso" : "denti", volto: 0.55 + 0.35 * torna, sguardo: [1, 0], capo: 0.08 * sin(t * 4) * (1 - torna), codice: 1, orecchie: [lerp(1.2, 0, torna) + 0.1 * colpo, lerp(1.2, -0.1, torna) - 0.1 * colpo] }; }
     if (t >= Q.paura) {
       if (t > Q.giu + 0.5) return null;
-      const nota2 = parte(t, Q.paura, Q.paura + 0.12), sotto2 = tra(t, Q.botta - 0.03, Q.botta + 0.06), colpo = molla(t - Q.botta, 3.4, 4.5), guarda = parte(t, Q.buca2 + 0.05, Q.buca2 + 0.15), q = tra(t, Q.giu, Q.giu + 0.42), trema = sin(t * 57) * 5 * kb * nota2;
+      const nota2 = parte(t, Q.paura, Q.paura + 0.12), sotto2 = tra(t, Q.botta - 0.03, Q.botta + 0.06), colpo = molla(t - Q.botta, 3.4, 4.5), guarda = parte(t, Q.buca2 + 0.05, Q.buca2 + 0.15), q = tra(t, Q.giu, Q.giu + 0.33), trema = sin(t * 57) * 5 * kb * nota2;
       return { ...casa, k: kb, x: casa.x + trema, y: terra + cade(q) * ALTO * kb * 1.25, buca: t > Q.buca2 ? 2 : 0, sx: 1 + 0.16 * sotto2 * (1 - q) + 0.2 * colpo - 0.16 * q, sy: 1 - 0.14 * sotto2 * (1 - q) - 0.26 * colpo + 0.26 * q, giro: -0.09 * nota2 * (1 - sotto2), volto: lerp(0.35, 0.85, nota2) * (1 - guarda * 0.8), su: lerp(-0.9, 1, guarda), occhi: nota2 > 0.4 ? "terrore" : "aperti", sguardo: [lerp(0.8, 0, guarda), lerp(-0.7, 0.9, guarda)], bocca: nota2 > 0.4 ? "urlo" : "o", apre: 0.5 + 0.5 * max(sotto2, q), orecchie: [lerp(-0.2, 1.05, sotto2) * (1 - q) - 0.35 * q, lerp(-0.2, 1.25, sotto2) * (1 - q) - 0.35 * q], tira: 0.3 * q, testa: 12 * sotto2, berretto: -110 * q, sudore: nota2 * (1 - q),
-        mani: [[lerp(lerp(206, 236, nota2), 214, sotto2), lerp(lerp(676, 478, nota2), 236, sotto2) + 9 * sin(t * 49)], [lerp(lerp(464, 424, nota2), 500, sotto2), lerp(lerp(676, 478, nota2), 250, sotto2) - 9 * sin(t * 49)]] };
+        mani: [[lerp(lerp(206, 236, nota2), 222, sotto2), lerp(lerp(676, 478, nota2), 168, sotto2) + 9 * sin(t * 49)], [lerp(lerp(464, 424, nota2), 520, sotto2), lerp(lerp(676, 478, nota2), 306, sotto2) - 9 * sin(t * 49)]] };
     }
     // È lui: salti di gioia, e poi resta lì a ballare finché il telefono non perde l'equilibrio.
     const s = t - Q.eccolo, gioia = 1 - parte(t, Q.eccolo + 1.1, Q.eccolo + 1.5), salto = abs(sin(s * TAU * 1.05)), balla = sin(t * 5.2);
@@ -256,7 +253,7 @@ function ricerca() {
     if (t > Q.schizza + 0.2 && o && !o.buca) ombra(o.x, terra + 3, 150 * o.k * (1 - stretta((terra - o.y) / z.h * 2)), 22 * o.k, 0.7);
     if (t < Q.tonfo && t > Q.cade - 0.3) { const [x, y, f] = punto(A, 0, -la * 0.16), q = tra(t, Q.cade - 0.3, Q.tonfo); c.fillStyle = `rgba(20,8,24,${0.45 * q})`; c.beginPath(); c.ellipse(x, y, la * f * lerp(0.05, 0.27, q), la * f * lerp(0.02, 0.12, q), -0.1, 0, TAU); c.fill(); }
     // La buca da cui torna.
-    const seconda = t > Q.buca2, buca = seconda ? via(t, [Q.buca2, 0], [Q.buca2 + 0.22, 1, oltre], [Q.chiude, 1], [Q.chiude + 0.2, 0]) : via(t, [Q.buca, 0], [Q.buca + 0.25, 1, oltre], [Q.esce + 0.4, 1], [Q.esce + 0.6, 0]), bx = z.cx + xc, bw = (seconda ? max(178 * kb, lb * 0.66) : 178 * kb) * buca, bh = bw * 0.225;
+    const seconda = t > Q.buca2, buca = seconda ? via(t, [Q.buca2, 0], [Q.buca2 + 0.22, 1, oltre], [Q.chiude, 1], [Q.chiude + 0.2, 0]) : via(t, [Q.buca, 0], [Q.buca + 0.25, 1, oltre], [Q.esce + 0.4, 1], [Q.esce + 0.6, 0]), bx = z.cx + (seconda ? xb - lb * 1.05 : xc), bw = (seconda ? lb * 1.16 : 178 * kb) * buca, bh = bw * (seconda ? 0.17 : 0.225);
     // La seconda volta ci cade anche il telefono: la buca sta sotto di lui, e ciò che passa la terra non si vede più.
     const taglia = seconda && t > Q.giu && t < Q.sparito + 0.05 ? `path("M0 0H${z.W}V${terra.toFixed(1)}H${(bx + bw).toFixed(1)}A${bw.toFixed(1)} ${bh.toFixed(1)} 0 0 1 ${(bx - bw).toFixed(1)} ${terra.toFixed(1)}H0Z")` : "";
     if (palco.taglia !== taglia) { palco.taglia = taglia; palco.style.clipPath = taglia; }
