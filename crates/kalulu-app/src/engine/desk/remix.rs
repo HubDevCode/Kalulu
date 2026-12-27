@@ -192,7 +192,7 @@ fn render(score: Score) -> Outcome {
     Ok(json!({ "rendering": name, "note": "check status every 20 s or so; with parts it can take minutes" }))
 }
 
-fn make(score: &Score, folder: &std::path::Path, player: &Player, data: &Data, youtube: &YouTube) -> Result<Value, String> {
+fn make(score: &Score, folder: &std::path::Path, player: &sound::Player, data: &Data, youtube: &YouTube) -> Result<Value, String> {
     let ids: Vec<&str> = score.songs.values().map(String::as_str).collect();
     let mut songs: HashMap<String, yt::Song> = ids.iter().filter_map(|id| data.song(id).ok().flatten().map(|s| (s.song.id.clone(), s.song))).collect();
     let missing: Vec<&str> = ids.iter().copied().filter(|id| !songs.contains_key(*id)).collect();

@@ -78,7 +78,7 @@ fn name<T: serde::Serialize>(value: &T) -> String {
 }
 
 /// Un nome scritto come viene, senza badare a maiuscole, trattini e spazi.
-fn read<T: serde::de::DeserializeOwned + Copy>(text: &str, all: &[(&str, T)], what: &str) -> Result<T, Fault> {
+fn read<T: Copy>(text: &str, all: &[(&str, T)], what: &str) -> Result<T, Fault> {
     let plain = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
     let wanted = plain(text);
     all.iter().find(|(n, _)| plain(n) == wanted).map(|(_, v)| *v).ok_or_else(|| Fault::rejected(format!("Unknown {what} \"{}\". Use one of: {}.", text.chars().take(30).collect::<String>(), all.iter().map(|a| a.0).collect::<Vec<_>>().join(", "))))
