@@ -352,6 +352,17 @@ fn likeness(song: &Song, found: &Recognized) -> u8 {
     }
 }
 
+/// Lo stesso titolo, senza badare a ospiti, versioni e parentesi.
+pub fn same_title(one: &str, other: &str) -> bool {
+    core(one) == core(other)
+}
+
+/// Lo stesso brano, anche se in un'altra versione.
+pub fn same_song(title: &str, artist: &str, found: &Recognized) -> bool {
+    let artists = vec![kalulu_youtube::pages::ArtistRef { id: None, name: artist.into() }];
+    likeness(&Song { title: title.into(), artists, ..Default::default() }, found) > 0
+}
+
 pub struct Recognizer {
     agent: ureq::Agent,
     youtube: YouTube,

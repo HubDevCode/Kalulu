@@ -1,0 +1,14 @@
+[package]
+name = "kalulu-ear"
+description = "Riconosce un brano dalla registrazione o da chi lo canticchia, con un ascolto solo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kalulu-hum = { path = "../kalulu-hum" }
+kalulu-services = { path = "../kalulu-services" }
+
+[dev-dependencies]
+kalulu-data = { path = "../kalulu-data" }
+kalulu-youtube = { workspace = true }

@@ -35,8 +35,9 @@ pub struct Hit {
     pub title: String,
     pub artist: String,
     pub album: String,
-    /// Quanto somiglia, da 0 a 100, secondo il servizio.
-    pub sure: u8,
+    /// Quanto somiglia, da 0 a 100, secondo il servizio. Niente se non è una somiglianza: ha riconosciuto
+    /// proprio la registrazione.
+    pub sure: Option<u8>,
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -143,8 +144,8 @@ fn hits(reply: &[u8]) -> Vec<Hit> {
     let all = proto::parse(reply).unwrap_or_default().into_iter().filter(|(field, _)| *field == 38);
     all.map(|(_, one)| {
         let text = |field| proto::sub(one, field).map(|t| String::from_utf8_lossy(t).into_owned()).unwrap_or_default();
-        let sure = proto::float(one, 5).unwrap_or(0.0).clamp(0.0, 1.0);
-        Hit { id: text(1), artist: text(2), title: text(3), album: text(4), sure: (sure * 100.0).round() as u8 }
+        let sure = proto::float(one, 5).filter(|s| *s > 0.0).map(|s| (s.min(1.0) * 100.0).round() as u8);
+        Hit { id: text(1), artist: text(2), title: text(3), album: text(4), sure }
     })
     .filter(|hit| !hit.id.is_empty() && !hit.title.is_empty())
     .collect()
@@ -185,6 +186,11 @@ impl Session {
             }
         }
         self.left > 0 && self.work.as_ref().is_some_and(|w| !w.is_finished())
+    }
+
+    /// La risposta è già arrivata: `wait` non fa aspettare.
+    pub fn answered(&self) -> bool {
+        self.work.as_ref().is_some_and(|w| w.is_finished())
     }
 
     /// L'audio è finito: aspetta i brani, dal più probabile. Vuoto se non ne conosce.
