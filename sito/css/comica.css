@@ -38,8 +38,8 @@
 /* Mentre ascolta, sotto al coniglio c'è lo spartito. */
 .g-righe { position: absolute; left: 0; width: 200%; max-width: none; top: 63%; height: 26%; fill: none; stroke: var(--on-surface-variant); stroke-width: 1.4; opacity: 0; transition: opacity .4s; } .g-righe path { vector-effect: non-scaling-stroke; } :is([data-stato="ascolta"], [data-stato="pensa"]) .g-righe { opacity: .75; } .moto:not(.quiete) .vista [data-stato="ascolta"] .g-righe { animation: g-scorre 1.6s infinite linear; } @keyframes g-scorre { to { transform: translateX(-50%); } }
 
-/* Ferma, riprendi, rivedi: l'anello dice a che punto è. */
-.g-tasto { position: relative; display: grid; place-items: center; width: 48px; height: 48px; margin: 16px auto 0; border-radius: 50%; background: color-mix(in srgb, var(--container) 86%, transparent); color: var(--on-surface); } .moto .g-tasto { position: absolute; z-index: 5; margin: 0; } html:not(.moto) .g-tasto { display: none; }
+/* Ferma e riprendi: l'anello dice a che punto è. */
+.g-tasto { position: relative; display: grid; place-items: center; width: 48px; height: 48px; margin: 16px auto 0; border-radius: 50%; background: color-mix(in srgb, var(--container) 86%, transparent); color: var(--on-surface); } .moto .g-tasto { position: absolute; z-index: 5; margin: 0; } html:not(.moto) .g-tasto, .quiete .g-tasto { display: none; }
 .g-tasto > svg { grid-area: 1 / 1; width: 22px; height: 22px; } .g-tasto > .g-anello { width: 48px; height: 48px; fill: none; stroke-width: 3; rotate: -90deg; } .g-anello circle { stroke: var(--outline-variant); } .g-anello .g-giro { stroke: var(--primary); stroke-dasharray: 100; stroke-linecap: round; } .g-tasto:hover { background: var(--secondary-container); color: var(--on-secondary-container); }
 
 /* ---------- L'app minimale ---------- */
