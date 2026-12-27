@@ -366,7 +366,7 @@ impl Engine {
         true
     }
 
-    fn close_match(&self) {
+    pub(super) fn close_match(&self) {
         self.matched.take();
         self.hummed.take();
         self.ui(|app| {

@@ -108,12 +108,12 @@ fn links(text: &str) -> Option<Vec<String>> {
 }
 
 /// Il link di un album: qui resta un album. Quelli di YouTube sono già playlist.
-fn is_album(link: &str) -> bool {
+pub(super) fn is_album(link: &str) -> bool {
     provider_of(link).is_some_and(|p| p != Provider::YouTube) && (link.contains("/album") || link.starts_with("spotify:album:"))
 }
 
 /// Con le colonne già scelte e almeno un brano.
-fn tidy(mut source: Source) -> Result<Source, Refused> {
+pub(super) fn tidy(mut source: Source) -> Result<Source, Refused> {
     if let Some(csv) = source.csv.take() {
         source.tracks = csv.tracks(&csv.guess(), &|_| None)?;
     }

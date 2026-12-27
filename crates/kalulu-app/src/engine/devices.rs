@@ -106,6 +106,17 @@ impl Deck {
         }
     }
 
+    pub fn set_repeat(&self, repeat: Repeat) {
+        let there = match repeat {
+            Repeat::Off => RepeatMode::Off,
+            Repeat::All => RepeatMode::All,
+            Repeat::One => RepeatMode::One,
+        };
+        if !self.send(Command::repeat(there)) {
+            self.player.set_repeat(repeat);
+        }
+    }
+
     pub fn set_volume(&self, volume: f32) {
         if self.remote().is_none() || !self.send(Command::volume(volume)) {
             self.player.set_volume(volume);
@@ -168,7 +179,7 @@ fn as_state(playback: &Playback, live: &sound::State) -> sound::State {
     }
 }
 
-fn protocol(p: Protocol) -> &'static str {
+pub(super) fn protocol(p: Protocol) -> &'static str {
     match p {
         Protocol::GoogleCast => "Google Cast",
         Protocol::Dlna => "DLNA",
@@ -177,7 +188,7 @@ fn protocol(p: Protocol) -> &'static str {
     }
 }
 
-fn trouble(problem: Problem) -> &'static str {
+pub(super) fn trouble(problem: Problem) -> &'static str {
     match problem {
         Problem::NoMusic => tr("Play a song, then choose where to hear it"),
         Problem::InRoom => tr("While listening with others, music only plays from here"),
@@ -299,7 +310,8 @@ impl Engine {
         let Some(app) = self.app.upgrade() else { return };
         // Le TV si cercano solo mentre si guarda l'elenco.
         let watched = app.global::<Nav>().get_dialog() == Dialog::Devices;
-        if !watched && cast.searching {
+        let asked = self.look_around.get().is_some_and(|until| Instant::now() < until);
+        if !watched && !asked && cast.searching {
             self.caster.search(false);
         }
         let seen = (state.clone(), cast.clone());

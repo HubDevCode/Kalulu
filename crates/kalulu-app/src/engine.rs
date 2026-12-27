@@ -9,6 +9,7 @@ mod chosen;
 #[cfg(not(target_os = "android"))]
 mod corner;
 mod covered;
+mod desk;
 mod desktop;
 mod devices;
 mod fresh;
@@ -230,6 +231,8 @@ pub struct Engine {
     portrait: RefCell<Option<String>>,
     artist_reel: RefCell<Option<motion::Reel>>,
     remote: kalulu_remote::Remote,
+    /// Fino a quando cercare TV e casse per un programma che le ha chieste, anche a elenco chiuso.
+    look_around: Cell<Option<Instant>>,
     crashes: kalulu_desktop::Crashes,
     shortcuts: RefCell<kalulu_desktop::Shortcuts>,
     #[cfg(unix)]
@@ -572,7 +575,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     if spotify.is_logged_in() {
         visuals.set_spotify(Some(spotify.clone()));
     }
-    let remote = kalulu_remote::Remote::new(
+    let remote = kalulu_remote::Remote::with_desk(
         kalulu_remote::Parts {
             youtube: youtube.clone(),
             data: data.clone(),
@@ -582,6 +585,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             deck: Box::new(player.clone()),
         },
         clients,
+        Arc::new(desk::Console::new()),
     );
 
     minimal::settle(saved.choices.minimal);
@@ -609,6 +613,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         portrait: Default::default(),
         artist_reel: Default::default(),
         remote,
+        look_around: Default::default(),
         crashes,
         shortcuts: Default::default(),
         #[cfg(unix)]

@@ -69,7 +69,7 @@ pub(super) fn connect(app: &App) {
 }
 
 /// Il codice in una foto o in uno screenshot.
-fn code_in(picture: &image::DynamicImage) -> Option<Code> {
+pub(super) fn code_in(picture: &image::DynamicImage) -> Option<Code> {
     let side = picture.width().max(picture.height());
     // Più piccola le barre si riempiono e il rumore sparisce: spesso si legge dove quella intera no.
     [side.min(LARGEST), 1200, 600].into_iter().filter(|s| *s <= side).find_map(|to| {

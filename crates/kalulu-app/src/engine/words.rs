@@ -167,7 +167,7 @@ impl Engine {
     }
 
     /// L'anticipo del brano più quello di tutti.
-    fn lyrics_offset(&self) -> i64 {
+    pub(super) fn lyrics_offset(&self) -> i64 {
         self.words.offset.get() + i64::from(self.saved.borrow().style.offset)
     }
 

@@ -82,7 +82,7 @@ pub(super) fn connect(app: &App) {
 }
 
 impl Engine {
-    fn tune(&self, change: impl FnOnce(&mut Equalizer)) {
+    pub(super) fn tune(&self, change: impl FnOnce(&mut Equalizer)) {
         change(&mut self.saved.borrow_mut().player.equalizer);
         self.show_tone();
         self.apply_soon(40);
@@ -128,7 +128,7 @@ impl Engine {
         });
     }
 
-    fn sleep(&self, minutes: i32) {
+    pub(super) fn sleep(&self, minutes: i32) {
         let Some(app) = self.app.upgrade() else { return };
         let sound = app.global::<Sound>();
         let until = match minutes {

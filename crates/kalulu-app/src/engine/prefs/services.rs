@@ -154,6 +154,10 @@ impl Engine {
                     None => e.toast(tr("The port must be between 1024 and 65535")),
                 }),
             ]),
+            noted(tr("Permissions"), tr("They apply to every connected program."), vec![
+                Row::switch("remote-delete", tr("Allow deleting"), tr("Playlists, downloads, history and sound profiles. What is deleted can't always be recovered"), s.delete, |e, on| e.outside(|s| s.delete = on)).when(s.enabled),
+                Row::switch("remote-microphone", tr("Allow the microphone"), tr("To recognize the music around you, or what the computer is playing"), s.microphone, |e, on| e.outside(|s| s.microphone = on)).when(s.enabled),
+            ]),
             group(tr("Address"), address),
             noted(tr("Clients"), tr("Every program has its own token, which can be revoked."), vec![Row::widget("w:clients", tr("Clients"), tr("Add and revoke connected programs"))]),
         ])

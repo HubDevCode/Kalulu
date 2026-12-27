@@ -3513,6 +3513,30 @@ msgid "The port must be between 1024 and 65535"
 msgstr "La porta va da 1024 a 65535"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Permissions"
+msgstr "Permessi"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "They apply to every connected program."
+msgstr "Valgono per tutti i programmi collegati."
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Allow deleting"
+msgstr "Consenti di cancellare"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Playlists, downloads, history and sound profiles. What is deleted can't always be recovered"
+msgstr "Playlist, scaricamenti, cronologia e profili del suono. Ciò che si cancella non sempre si può recuperare"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Allow the microphone"
+msgstr "Consenti il microfono"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "To recognize the music around you, or what the computer is playing"
+msgstr "Per riconoscere la musica attorno a te, o quella che suona il computer"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Address"
 msgstr "Indirizzo"
 

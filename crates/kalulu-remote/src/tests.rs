@@ -1,5 +1,5 @@
 use crate::http::Request;
-use crate::service::{Access, Fault, Operation, Operations, handle};
+use crate::service::{Access, handle};
 use crate::*;
 use kalulu_youtube::pages::{ArtistRef, Song};
 use serde_json::{Map, Value, json};
@@ -23,8 +23,15 @@ impl Operations for Fake {
     fn list(&self) -> &[Operation] {
         &self.0
     }
-    fn call(&self, name: &str, arguments: &Map<String, Value>) -> Result<Value, Fault> {
+    fn call(
+        &self,
+        name: &str,
+        arguments: &Map<String, Value>,
+        permits: Permits,
+    ) -> Result<Value, Fault> {
         match name {
+            "erase" => permits.may_delete().map(|()| json!("done")),
+            "listen" => permits.may_hear().map(|()| json!("done")),
             "echo" => Ok(Value::Object(arguments.clone())),
             "reject" => Err(Fault::Rejected(
                 "Not allowed.".into(),
@@ -48,6 +55,7 @@ fn open(mcp: bool) -> Settings {
         port: 0,
         network: false,
         mcp,
+        ..Default::default()
     }
 }
 
@@ -154,7 +162,7 @@ fn gli_altri_dispositivi_vogliono_rete_e_chiave() {
         };
         let access = Access {
             network,
-            mcp: false,
+            ..Default::default()
         };
         handle(&Fake::new(), &clients, access, &mut request).status
     };
@@ -316,6 +324,56 @@ fn si_spegne_e_dice_se_la_porta_e_occupata() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     panic!("risponde ancora");
+}
+
+/// Passare dalla sola macchina alla rete rimette in ascolto la stessa porta.
+#[test]
+fn la_porta_si_ritrova_subito() {
+    let s = scene();
+    for turn in 0..12 {
+        let network = turn % 2 == 0;
+        let to = Settings {
+            port: s.port,
+            network,
+            ..open(false)
+        };
+        let port = s.port;
+        assert_eq!(s.remote.set_settings(to), State::Running { port, network }, "{turn}");
+        assert_eq!(s.post("/api/v1/echo", "{}").0, 200);
+    }
+}
+
+#[test]
+fn un_elenco_solo_da_due_gruppi() {
+    let named = |names: &[&'static str]| -> Arc<dyn Operations> {
+        let operation = |name: &&'static str| Operation {
+            name,
+            description: "",
+            input: json!({ "type": "object" }),
+        };
+        Arc::new(Fake(names.iter().map(operation).collect()))
+    };
+    let joined = Joined::new(vec![named(&["echo"]), named(&["echo", "erase", "listen"])]);
+    let names: Vec<_> = joined.list().iter().map(|o| o.name).collect();
+    assert_eq!(names, ["echo", "erase", "listen"]);
+    let s = start(|path| Remote::with(Arc::new(joined), None, path));
+    assert!(s.call("echo", json!({})).is_ok());
+    let refused = |name| s.call(name, json!({})).unwrap_err()["error"].to_string();
+    assert!(refused("erase").contains("Allow deleting"));
+    assert!(refused("listen").contains("Allow the microphone"));
+    // Un permesso acceso vale subito, senza riaprire la porta.
+    let open = Settings {
+        delete: true,
+        ..open(false)
+    };
+    s.remote.set_settings(open);
+    assert!(s.call("erase", json!({})).is_ok() && s.call("listen", json!({})).is_err());
+}
+
+#[test]
+fn i_permessi_partono_spenti() {
+    let old: Settings = serde_json::from_str(r#"{"enabled":true,"port":9000,"mcp":true}"#).unwrap();
+    assert!(old.enabled && old.mcp && !old.delete && !old.microphone);
 }
 
 /// Conosce i brani di Mina, con il titolo come codice.
