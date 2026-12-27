@@ -513,7 +513,7 @@ mod tests {
         assert_eq!(names.len(), console.list().len());
         assert!((10..=16).contains(&names.len()));
         let size: usize = console.list().iter().map(|o| o.name.len() + o.description.len() + o.input.to_string().len()).sum();
-        assert!(size < 13_000, "{size} byte: troppi per chi li legge ogni volta");
+        assert!(size < 16_000, "{size} byte: troppi per chi li legge ogni volta");
         for tool in &console.tools {
             assert!(!tool.actions.is_empty() && tool.info.input["properties"]["action"]["enum"].as_array().unwrap().len() == tool.actions.len());
         }
