@@ -75,7 +75,7 @@ function attore(c, o) {
   }
   ovale(330, 392, 126, 113, PELO);
   for (const s of [-1, 1]) ovale(...viso(330 + s * 84, 430), 24, 15, "#ffb3b870", 0, false);
-  const arco = percorso(ARCO, lato); c.lineWidth = 38; c.stroke(arco); c.strokeStyle = cuffie; c.lineWidth = 14; c.stroke(arco); c.strokeStyle = TRATTO; c.lineWidth = 15;
+  const arco = percorso(ARCO, lato); c.fillStyle = PELO; c.fill(arco); c.lineWidth = 38; c.stroke(arco); c.strokeStyle = cuffie; c.lineWidth = 14; c.stroke(arco); c.strokeStyle = TRATTO; c.lineWidth = 15;
   for (const s of [-1, 1]) ovale(...lato(330 + s * (134 - 8 * s * volto), 362), 32, 52, cuffie, s * 0.08);
   const occhio = (s) => viso(330 + s * 51, 376), riempi = (forma, f, col = TRATTO) => { c.fillStyle = col; c.fill(percorso(forma, f)); }, linea = (forma, f) => c.stroke(percorso(forma, f));
   if (occhi === "aperti") for (const s of [-1, 1]) { const [ex, ey] = occhio(s), px = ex + sguardo[0] * 9, py = ey + sguardo[1] * 8; ovale(px, py, 14, 20 * max(palpebra, 0.12), TRATTO, 0, false); if (palpebra > 0.5) ovale(px + 4, py - 7, 5, 6, "#fff", 0, false); }
@@ -94,7 +94,7 @@ function attore(c, o) {
   c.lineWidth = 15;
   const berretto = K.cappello?.(); if (berretto) { c.save(); c.translate(-9 * volto, -6 + (o.berretto || 0)); for (const [tinta, p] of berretto) { c.fillStyle = tinta; c.fill(p); } c.restore(); }
   c.restore();
-  if (codice > 0.02) cartello(c, 330, lerp(760, 640, codice), 392 * lerp(0.5, 1, codice));
+  if (codice > 0.02) cartello(c, 330, lerp(780, 702, codice), 400 * lerp(0.5, 1, codice));
   if (davanti) { braccio(-1); braccio(1); }
   c.restore();
 }
@@ -110,22 +110,22 @@ const zampetta = (t, f, a = 1) => abs(sin(t * f)) * a;
 
 /* ---------- La ricerca ---------- */
 /** I momenti del copione, in secondi. */
-const Q = { cade: 0.55, tonfo: 1.2, scuote: 2.35, sveglio: 3.35, canta: 3.85, zitto: 7, trovato: 7.8, seduto: 8.45, spinge: 10.15, via: 11.7, secondo: 11.6, buca: 12.75, spia: 13, esce: 14.35, tasto: 16.35, volta: 16.95, posa: 17.5, scatto: 18.9, rivolta: 19.9, eccolo: 21, fine: 22.6 };
+const Q = { cade: 0.55, tonfo: 1.2, schizza: 1.36, atterra: 1.92, scuote: 2.95, sveglio: 3.95, canta: 4.45, zitto: 7.6, trovato: 8.4, seduto: 9.05, spinge: 10.75, via: 12.3, secondo: 12.2, buca: 13.35, spia: 13.6, esce: 14.95, tasto: 16.95, volta: 17.55, posa: 18.1, scatto: 19.6, rivolta: 20.6, eccolo: 21.7, fine: 23.3 };
 function ricerca() {
   const atto = $(".atto-canticchia"), fermo = $(".fermo", atto), palco = $(".g-palco", atto), tela = $(".g-attore", atto), c = tela.getContext("2d"), sotto = $(".g-ombre", atto), d = sotto.getContext("2d"), passi = $$(".passi li", atto), lampo = $(".g-lampo", atto);
   const tasto = $(".g-tasto", atto), giro = $(".g-giro", tasto), t0 = pagina.tappe.find((x) => x.el === atto), CANTA = "africa", CODICE = "takeonme", PRIMA = "flowers", FUOCO = 1500;
   const tel = $$(".g-tel", atto).map((el) => ({ el, stato: "", foto: $(".g-foto", el), fronte: $(".g-fronte", el) }));
   [[tel[0], CANTA], [tel[1], CODICE]].forEach(([f, k]) => { vesti($(".g-arte", f.el), k); $(".g-titolo", f.el).textContent = brani[k].titolo; $(".g-artista", f.el).textContent = brani[k].artista; });
-  let z = null, dpr = 1, tempo = 0, ultimo = 0, fermato = false, pronto = false, la = 200, lb = 200, xb = 0, xc = 0, suolo = 0, ka = 0.3, kb = 0.3, SUZ = 0;
+  let z = null, dpr = 1, tempo = 0, ultimo = 0, fermato = false, pronto = false, la = 200, lb = 200, xb = 0, xc = 0, xa = 0, xg = 0, suolo = 0, ka = 0.3, kb = 0.3, SUZ = 0;
   function misura() {
     if (MOTO) z = spazio(atto); else { const w = palco.clientWidth; z = { W: w, H: 460, largo: w > 700, cx: w / 2, cy: 230, w, h: 440 }; }
     dpr = min(devicePixelRatio || 1, pagina.fatica() > 1 ? 1 : 1.6); for (const e of [tela, sotto]) { e.width = round(z.W * dpr); e.height = round(z.H * dpr); }
     palco.style.perspective = `${FUOCO}px`; palco.style.perspectiveOrigin = `${z.cx}px ${z.cy}px`;
     la = min(z.w * 0.5, z.h * (z.largo ? 0.5 : 0.46), 320); lb = min(z.h / 2.3, z.w * 0.37, 290); suolo = z.h * 0.47;
     xb = z.w * (z.largo ? 0.2 : 0.235); xc = -z.w * (z.largo ? 0.17 : 0.225);
-    ka = la * 0.8 / ALTO; kb = min(lb * 1.4, z.h * 0.62, z.w * 0.52) / ALTO;
-    // In piedi, col coniglio seduto sopra, il primo telefono deve starci tutto: si allontana quanto serve.
-    SUZ = FUOCO * (1 - la / min(la, z.h / 3.15));
+    ka = min(la * 0.95, z.w * 0.46) / ALTO; kb = min(lb * 1.4, z.h * 0.62, z.w * 0.52) / ALTO;
+    // In piedi il primo telefono deve starci tutto: si allontana quanto serve. Il coniglio sta alla sua sinistra.
+    SUZ = FUOCO * (1 - la / min(la, z.h * 0.88 / 2.1, z.w * 0.4)); xa = z.w * (z.largo ? 0.15 : 0.19); xg = -z.w * (z.largo ? 0.24 : 0.29);
     [la, lb].forEach((l, i) => { const e = tel[i].el; e.style.setProperty("--l", `${round(l)}px`); e.style.left = `${z.cx}px`; e.style.top = `${z.cy}px`; });
     if (MOTO) { tasto.style.left = z.largo ? "" : "var(--lato)"; tasto.style.right = z.largo ? "var(--lato)" : ""; tasto.style.top = `${round(z.largo ? z.cy + z.h / 2 - 56 : z.cy - z.h / 2)}px`; }
     pronto = true;
@@ -140,23 +140,23 @@ function ricerca() {
   function primo(t, e) {
     const botta = molla(t - Q.tonfo, 3.4, 5.5), alzato = via(t, [Q.trovato + 0.05, 0], [Q.seduto - 0.05, 1, oltre]), basso = z.h * (z.largo ? 0.17 : 0.15);
     const rincorsa = via(t, [Q.spinge - 0.45, 0], [Q.spinge, 1]), corre = tra(t, Q.spinge, Q.via) ** 2.1, canta = parte(t, Q.canta, Q.canta + 0.3) * (1 - parte(t, Q.zitto - 0.2, Q.zitto)) * sin(t * 9.2);
-    const x = z.w * 0.07 * rincorsa - (z.cx + la * 2.1) * corre;
+    const x = z.w * 0.07 * rincorsa - (z.cx + xa + la * 2.1) * corre;
     return {
-      x: lerp(z.w * 0.5, 0, e) + x, y: lerp(z.h * 0.95, basso, e) * (1 - alzato) + alzato * z.h * 0.115 + botta * la * 0.12 + canta * 3, z: lerp(-500, 0, e) + SUZ * alzato,
-      rx: lerp(lerp(-20, 57, e), 5, alzato) + botta * 9, ry: lerp(-250, 0, e) + alzato * lerp(-9, 16, rincorsa) - 22 * parte(corre, 0, 0.12), rz: lerp(50, -9, e) * (1 - alzato) + botta * 5 + canta * 0.7 + 9 * rincorsa - 25 * parte(corre, 0, 0.1) + (corre > 0 ? sin(t * 30) * 1.4 : 0),
+      x: lerp(z.w * 0.7, xa, e) + x, y: lerp(z.h * 0.95, basso, e) * (1 - alzato) + alzato * z.h * 0.03 + botta * la * 0.12 + canta * 3, z: lerp(-500, 0, e) + SUZ * alzato,
+      rx: lerp(lerp(-20, 57, e), 5, alzato) + botta * 9, ry: lerp(-250, 0, e) + alzato * lerp(-17, 14, rincorsa) - 24 * parte(corre, 0, 0.12), rz: lerp(70, 11, e) * (1 - alzato) + botta * 5 + canta * 0.7 + 9 * rincorsa - 25 * parte(corre, 0, 0.1) + (corre > 0 ? sin(t * 30) * 1.4 : 0),
     };
   }
   /** Il secondo: arriva girando su sé stesso, poi si volta per scattare e torna a mostrare lo schermo. */
   function altro(t) {
     const a = tra(t, Q.secondo, Q.secondo + 0.95), entra = oltre(a), atterra = molla(t - Q.secondo - 0.8, 2.6, 5), premuto = molla(t - Q.tasto, 5, 8), su = parte(t, Q.volta - 0.1, Q.volta + 0.4) * (1 - parte(t, Q.rivolta + 0.2, Q.rivolta + 0.8)), scossa = molla(t - Q.scatto, 9, 7), gioia = zampetta(t - Q.eccolo, 6.3, exp(-(t - Q.eccolo) * 1.2)) * (t > Q.eccolo);
-    const voltato = via(t, [Q.volta, 0], [Q.volta + 0.62, 1, oltre], [Q.rivolta, 1], [Q.rivolta + 0.7, 2, oltre]);
-    return { x: lerp(z.W - z.cx + lb * 1.6, xb, entra), y: suolo - lb * 1.05 - abs(sin(a * PI * 2)) * z.h * 0.12 * (1 - a) - su * z.h * 0.035 - gioia * z.h * 0.06 - (su > 0.9 ? sin(t * 5) * 3 : 0), z: 0, rx: atterra * 7 + premuto * 5, ry: lerp(400, 0, frena(a)) + 17 + voltato * 180 - (voltato > 0 && voltato < 2 ? 6 * sin(PI * voltato / 2) : 0), rz: atterra * 6 + scossa * 3.5 + premuto * 2 };
+    const voltato = via(t, [Q.volta, -19], [Q.volta + 0.62, 140, oltre], [Q.rivolta, 140], [Q.rivolta + 0.7, 341, oltre]);
+    return { x: lerp(z.W - z.cx + lb * 1.6, xb, entra), y: suolo - lb * 1.05 - abs(sin(a * PI * 2)) * z.h * 0.12 * (1 - a) - su * z.h * 0.035 - gioia * z.h * 0.06 - (su > 0.9 ? sin(t * 5) * 3 : 0), z: 0, rx: atterra * 7 + premuto * 5, ry: lerp(-400, 0, frena(a)) + voltato, rz: atterra * 6 + scossa * 3.5 + premuto * 2 };
   }
   const posa = (f, p) => { f.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,${p.z.toFixed(1)}px) rotateX(${p.rx.toFixed(2)}deg) rotateY(${p.ry.toFixed(2)}deg) rotateZ(${p.rz.toFixed(2)}deg)`; };
   const mette = (f, s) => { if (f.stato === s) return false; f.stato = s; f.el.dataset.stato = s; return true; };
   const vedi = (f, si) => { if (f.si !== si) { f.si = si; f.el.style.visibility = si ? "visible" : "hidden"; } };
   const cuffie = () => colore(t0, "primary"), batte = (t) => (t % 2.9 < 0.13 ? 0.1 : 1);
-  const POSA = (t) => ({ codice: 1, mani: [[122, 664], [538, 664]], bocca: "denti", occhi: "felici", capo: 0.1 * sin(t * 2.2) - 0.1, orecchie: [0.1, 0.42] });
+  const POSA = (t) => ({ codice: 1, mani: [[140, 650], [520, 650]], bocca: "denti", occhi: "felici", capo: 0.1 * sin(t * 2.2) - 0.1, orecchie: [0.1, 0.42] });
   /** Quello che vede la fotocamera: prima un naso troppo vicino, poi la foto. */
   function inquadra(scatto) {
     const g = tel[1].foto, q = g.getContext("2d"), w = g.width, h = g.height, s = q.createLinearGradient(0, 0, 0, h); s.addColorStop(0, "#6a5a86"); s.addColorStop(1, "#2c2340"); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = s; q.fillRect(0, 0, w, h);
@@ -165,30 +165,36 @@ function ricerca() {
   }
   /** Il coniglio secondo per secondo. Niente quando è fuori scena. */
   function coniglio(t, A, B) {
-    const h2 = la * 1.05, bottone = punto(A, 0, -la * 0.16), bordo = punto(A, 0, -h2), terra = z.cy + suolo, base = { cuffie: cuffie(), t };
+    const h2 = la * 1.05, bottone = punto(A, 0, -la * 0.16), terra = z.cy + suolo, qui = z.cx + xg, base = { cuffie: cuffie(), t, k: ka };
     if (t < Q.cade) return null;
-    if (t < Q.tonfo) { // Cade dal cielo, a pancia in giù e con le orecchie al vento.
-      const q = tra(t, Q.cade, Q.tonfo); return { ...base, x: bottone[0] + sin(q * 5) * la * 0.05, y: lerp(-10, bottone[1], cade(q)), k: ka * bottone[2], sx: 1 - 0.13 * q, sy: 1 + 0.2 * q, giro: 0.14 * sin(q * 9), orecchie: [-0.32 + 0.1 * sin(t * 40), -0.32 - 0.1 * sin(t * 40)], tira: 0.35, occhi: "stupiti", sguardo: [0, 1], bocca: "o", apre: 1, mani: [[150 + 26 * sin(t * 38), 400], [510 + 26 * cos(t * 38), 400]], piedi: [24 * sin(t * 30), -24 * sin(t * 30)], berretto: -70 * q };
+    if (t < Q.tonfo) { // Cade dal cielo, con le orecchie al vento.
+      const q = tra(t, Q.cade, Q.tonfo); return { ...base, x: bottone[0] + sin(q * 5) * la * 0.05, y: lerp(-10, bottone[1], cade(q)), sx: 1 - 0.13 * q, sy: 1 + 0.2 * q, giro: 0.14 * sin(q * 9), orecchie: [-0.32 + 0.1 * sin(t * 40), -0.32 - 0.1 * sin(t * 40)], tira: 0.35, occhi: "stupiti", sguardo: [0, 1], bocca: "o", apre: 1, mani: [[150 + 26 * sin(t * 38), 400], [510 + 26 * cos(t * 38), 400]], piedi: [24 * sin(t * 30), -24 * sin(t * 30)], berretto: -70 * q };
+    }
+    if (t < Q.schizza) { const q = tra(t, Q.tonfo, Q.schizza), giu = sin(q * PI); return { ...base, x: bottone[0], y: bottone[1], siede: 0.6, sx: 1 + 0.5 * giu, sy: 1 - 0.52 * giu, occhi: "strizzati", bocca: "onda", orecchie: [0.9, 0.9], mani: [[120, 700], [540, 700]] }; }
+    if (t < Q.atterra) { // Lo schermo lo rimanda su, e finisce a terra di fianco, a sinistra.
+      const q = tra(t, Q.schizza, Q.atterra); return { ...base, x: lerp(bottone[0], qui, q), y: lerp(bottone[1], terra, q * q * 0.6 + q * 0.4) - sin(q * PI) * z.h * 0.24, siede: 0.6 + 0.4 * q, giro: -TAU * dolce(q), occhi: "stupiti", bocca: "o", apre: 1, orecchie: [0.5 + 0.4 * sin(t * 30), 0.5 - 0.4 * sin(t * 30)], tira: 0.2, mani: [[140, 470 + 40 * sin(t * 34)], [520, 470 - 40 * sin(t * 34)]], berretto: -90 * sin(q * PI) };
     }
     if (t < Q.trovato) {
-      const s = t - Q.tonfo, colpo = molla(s + 0.06, 3.2, 5.2), siede = via(t, [Q.tonfo, 0.6], [Q.tonfo + 0.15, 1], [Q.sveglio + 0.05, 1], [Q.canta - 0.05, 0, oltre]), o = { ...base, x: bottone[0], y: bottone[1], k: ka * bottone[2], siede, sx: 1 + 0.42 * colpo, sy: 1 - 0.5 * colpo };
+      const s = t - Q.atterra, colpo = molla(s + 0.06, 3.2, 5.2), siede = via(t, [Q.sveglio + 0.05, 1], [Q.canta - 0.05, 0, oltre]), o = { ...base, x: qui, y: terra, siede, sx: 1 + 0.36 * colpo, sy: 1 - 0.42 * colpo };
       if (t < Q.scuote) { const w = min(s * 2, 1); return { ...o, capo: 0.24 * sin(t * 5.4) * w, volto: 0.5 * cos(t * 5.4) * w, su: 0.4 * sin(t * 5.4), occhi: "strabici", bocca: s < 0.3 ? "o" : "lingua", apre: 0.4, orecchie: [0.75 + 0.2 * sin(t * 6), 1.15 + 0.2 * cos(t * 6)], berretto: max(0, 1 - s * 4) * -120 }; }
       if (t < Q.sveglio) { // Come un cane appena uscito dall'acqua.
         const q = t - Q.scuote, f = min(tra(q, 0, 0.18), 1 - tra(q, 0.72, 1)), a = q * TAU * 7.2; return { ...o, scuote: f, capo: 0.5 * sin(a) * f, volto: 1.1 * sin(a + 0.5) * f, testa: -10 * f, orecchie: [0.9 - 1.05 * sin(a - 1.1) * f, 0.9 + 1.05 * sin(a - 1.1) * f], tira: 0.28 * f, occhi: "strizzati", bocca: "onda", mani: [[214 - 20 * f, 742], [446 + 20 * f, 742]], giro: 0.05 * sin(a - 0.8) * f, sx: 1 + 0.05 * sin(a * 2) * f };
       }
-      if (t < Q.canta) { const q = tra(t, Q.sveglio, Q.canta); return { ...o, occhi: q < 0.55 ? "stupiti" : "aperti", palpebra: 1, sguardo: [0.2, 0.9], su: 0.7, bocca: q < 0.55 ? "o" : "sorriso", orecchie: [-0.12 * oltre(q), -0.12 * oltre(q)], tira: 0.12 * sin(q * PI) }; }
-      if (t < Q.zitto) { // Canta come se ci fosse uno stadio.
-        const q = t - Q.canta, voce = 0.5 + 0.5 * sin(q * 8.2) * cos(q * 2.7), acuto = pieno2(t, 5.6, 6, 6.6, 6.9), dondola = sin(q * 4.6); return { ...o, x: bottone[0] + dondola * la * 0.035, sx: 1 - 0.03 * voce, sy: 1 + 0.05 * voce + 0.08 * acuto, capo: 0.13 * dondola - 0.12 * acuto, volto: 0.35 * dondola, su: -0.3 - 0.9 * acuto, bocca: "canta", apre: max(voce, acuto), voce: max(voce, acuto), occhi: acuto > 0.3 ? "strizzati" : "chiusi", orecchie: [0.2 + 0.18 * dondola, 0.2 - 0.18 * dondola], mani: [[lerp(200, 262, voce), 640], [lerp(520, 560, voce) + 20 * dondola, lerp(560, 390, max(voce * 0.6, acuto))]], piedi: [zampetta(q, 4.6, 14) * (dondola > 0), zampetta(q, 4.6, 14) * (dondola < 0)] };
+      if (t < Q.canta) { const q = tra(t, Q.sveglio, Q.canta); return { ...o, occhi: q < 0.55 ? "stupiti" : "aperti", palpebra: 1, sguardo: [1, 0.4], volto: 0.75 * parte(q, 0, 0.4), su: 0.3, bocca: q < 0.55 ? "o" : "sorriso", orecchie: [-0.12 * oltre(q), -0.12 * oltre(q)], tira: 0.12 * sin(q * PI) }; }
+      if (t < Q.zitto) { // Canta verso il telefono come se ci fosse uno stadio.
+        const q = t - Q.canta, voce = 0.5 + 0.5 * sin(q * 8.2) * cos(q * 2.7), acuto = pieno2(q, 1.75, 2.15, 2.75, 3.05), dondola = sin(q * 4.6); return { ...o, x: qui + dondola * la * 0.03, sx: 1 - 0.03 * voce, sy: 1 + 0.05 * voce + 0.08 * acuto, giro: 0.05 + 0.03 * dondola - 0.08 * acuto, capo: 0.1 * dondola - 0.12 * acuto, volto: 0.75 + 0.2 * dondola - 0.3 * acuto, su: -0.2 - 0.9 * acuto, bocca: "canta", apre: max(voce, acuto), occhi: acuto > 0.3 ? "strizzati" : "chiusi", orecchie: [0.2 + 0.18 * dondola, 0.2 - 0.18 * dondola], mani: [[lerp(200, 262, voce), 640], [lerp(520, 566, voce) + 20 * dondola, lerp(560, 390, max(voce * 0.6, acuto))]], piedi: [zampetta(q, 4.6, 14) * (dondola > 0), zampetta(q, 4.6, 14) * (dondola < 0)] };
       }
-      const q = tra(t, Q.zitto, Q.trovato); return { ...o, su: 1, volto: 0.2 * sin(t * 3), occhi: "aperti", sguardo: [0.3 * sin(t * 4), 1], bocca: "sorriso", orecchie: [-0.1, 0.9 * parte(q, 0, 0.3)], mani: [[262, 560], [452, 700]], piedi: [0, zampetta(t, 13, 20)], capo: 0.1 };
+      const q = tra(t, Q.zitto, Q.trovato); return { ...o, su: 0.3, volto: 0.85, occhi: "aperti", sguardo: [1, 0.5 + 0.3 * sin(t * 4)], bocca: "sorriso", orecchie: [-0.1, 0.9 * parte(q, 0, 0.3)], mani: [[262, 560], [452, 700]], piedi: [0, zampetta(t, 13, 20)], capo: 0.1, giro: 0.05 };
     }
-    if (t < Q.spinge) { // Salta mentre il telefono si alza, e gli si siede in testa.
-      const q = tra(t, Q.trovato, Q.seduto), k = ka * lerp(bottone[2], bordo[2], q) * 1.05, s = t - Q.seduto, colpo = molla(s, 3, 6), festa = q >= 1 ? parte(t, Q.seduto + 0.1, Q.seduto + 0.3) * (1 - parte(t, Q.spinge - 0.5, Q.spinge - 0.35)) : 1, trema = t > Q.spinge - 0.45 ? 1 : 0;
-      const da = q < 1 ? punto(primo(Q.trovato, 1), 0, -la * 0.16) : bordo; return { ...base, x: lerp(da[0], bordo[0], q), y: lerp(da[1], bordo[1], q) - sin(q * PI) * z.h * 0.16 + 34 * k * q, k, siede: q, sx: 1 + 0.2 * colpo, sy: 1 - 0.24 * colpo, giro: q < 1 ? 0.2 * sin(q * PI) : A.rz * PI / 180 * 0.6, occhi: trema ? "stupiti" : "felici", sguardo: [0.8, 0.5], bocca: trema ? "o" : "canta", apre: trema ? 0.5 : 0.5 + 0.3 * sin(t * 9), capo: 0.12 * sin(t * 6.4) * festa, orecchie: [0.15 + 0.2 * sin(t * 12) * festa, 0.15 - 0.2 * sin(t * 12) * festa], mani: trema ? [[176, 730], [484, 730]] : [[lerp(196, 150, festa), lerp(690, 420 + 40 * sin(t * 13), festa)], [lerp(464, 510, festa), lerp(690, 420 - 40 * sin(t * 13), festa)]], piedi: [q >= 1 ? 9 * sin(t * 8) : 0, q >= 1 ? -9 * sin(t * 8) : 0] };
+    // Il telefono si alza e dice che canzone era; lui salta di gioia, poi lo vede arrivare e rotola via come una palla.
+    const r = 300 * ka, muso = punto(A, -la / 2, h2 * 0.75)[0] - r * 0.95, preso = t > Q.spinge ? tra(qui - muso, 0, r * 0.7) : 0;
+    if (t < Q.spinge || (preso <= 0 && t < Q.via)) {
+      const s = t - Q.trovato, paura = parte(t, Q.spinge - 0.45, Q.spinge - 0.3), festa = parte(s, 0.05, 0.2) * (1 - paura), salto = abs(sin(s * TAU * 1.1)) * festa;
+      return { ...base, x: qui - paura * la * 0.04 * abs(sin(t * 32)), y: terra - salto * z.h * 0.12, sx: 1 - 0.07 * salto, sy: 1 + 0.09 * salto - 0.05 * festa * (1 - salto), volto: lerp(0.5, 0.95, paura), giro: -0.1 * paura, occhi: paura > 0.5 ? "stupiti" : "felici", sguardo: [1, 0], bocca: paura > 0.5 ? "o" : "canta", apre: paura > 0.5 ? 0.6 : 0.5 + 0.3 * sin(t * 9), capo: 0.1 * sin(t * 6.4) * festa, orecchie: [0.15 + 0.2 * sin(t * 12) * festa - 0.25 * paura, 0.15 - 0.2 * sin(t * 12) * festa - 0.25 * paura], tira: 0.15 * paura, mani: [[lerp(196, 150, festa), lerp(lerp(676, 560, paura), 420 + 40 * sin(t * 13), festa)], [lerp(lerp(464, 540, paura), 510, festa), lerp(lerp(676, 540, paura), 420 - 40 * sin(t * 13), festa)]] };
     }
-    if (t < Q.via + 0.2) { // Il telefono lo spinge via e lui rotola come una palla.
-      const k = ka * bordo[2] * 1.05, r = 300 * k, da = punto(primo(Q.spinge, 1), 0, -h2), q = tra(t, Q.spinge, Q.spinge + 0.38), muso = punto(A, -la / 2, h2 * 0.75)[0] - r * 0.95, x0 = da[0] - la * bordo[2] * 0.85, x = q < 1 ? lerp(da[0], min(x0, muso), frena(q)) : min(x0, muso), rimbalza = q < 1 ? 0 : abs(sin((t - Q.spinge) * 9)) * r * 0.22;
-      return { ...base, x, y: lerp(da[1] + 34 * k, terra, cade(q)) - sin(q * PI) * z.h * 0.05 - rimbalza, k, siede: 1, rotola: q >= 1 ? 1 : 0, giro: -2.2 * q - max(0, x0 - x) / r, occhi: "spirali", bocca: "o", apre: 0.8, orecchie: [0.9 + 0.4 * sin(t * 25), 0.9 - 0.4 * sin(t * 25)], mani: [[214, 620], [446, 620]] };
+    if (t < Q.via + 0.2) {
+      const x = min(qui, muso), rimbalza = abs(sin((t - Q.spinge) * 9)) * r * 0.22 * preso;
+      return { ...base, x, y: terra - rimbalza, siede: preso, rotola: preso, giro: -max(0, qui - x) / r * 1.15, occhi: "spirali", bocca: "o", apre: 0.8, orecchie: [0.9 + 0.4 * sin(t * 25), 0.9 - 0.4 * sin(t * 25)], mani: [[214, 620], [446, 620]] };
     }
     if (t < Q.spia) return null;
     const casa = { ...base, x: z.cx + xc, y: terra, k: kb, palpebra: batte(t) };
@@ -202,8 +208,8 @@ function ricerca() {
       return { ...casa, x, y: terra - saltello, volto: 0.95, su: 0.1 + annusa, capo: via(t, [Q.esce + 0.5, 0], [Q.esce + 0.7, 0.3], [Q.tasto - 0.4, 0.22], [Q.tasto, 0.05]), giro: 0.09 * max(stende, 0), sguardo: [1, 0.25], occhi: sorpreso ? "stupiti" : "aperti", bocca: sorpreso ? "o" : "sorriso", apre: 0.35, orecchie: [via(t, [Q.esce + 0.5, 0], [Q.esce + 0.75, 0.55], [Q.tasto, 0]), -0.1], curioso: pieno2(t, Q.esce + 0.55, Q.esce + 0.7, Q.tasto - 0.7, Q.tasto - 0.5), mani: [null, abs(stende) > 0.01 ? [lerp(470, mano[0], stende), lerp(690, mano[1], stende)] : null] };
     }
     const tira = parte(t, Q.posa - 0.1, Q.posa + 0.18);
-    if (t < Q.scatto) { const p = POSA(t), ritocco = pieno2(t, Q.posa + 0.35, Q.posa + 0.5, Q.posa + 0.8, Q.posa + 0.95); return { ...casa, x, y: terra - saltello, volto: 0.6 * (1 - tira) + 0.25, occhi: tira > 0.5 ? p.occhi : "stupiti", bocca: tira > 0.5 ? p.bocca : "o", apre: 0.3, codice: tira, capo: p.capo * tira, orecchie: [lerp(-0.1, p.orecchie[0], tira), lerp(-0.1, p.orecchie[1], tira) - 0.4 * ritocco], sx: 1 + 0.03 * sin(t * 6), mani: tira > 0.05 ? [p.mani[0], [lerp(p.mani[1][0], 480, ritocco), lerp(p.mani[1][1], 220 + 18 * sin(t * 30), ritocco)]] : [null, null] }; }
-    if (t < Q.eccolo) { const s = t - Q.scatto, colpo = molla(s, 4, 5), p = POSA(Q.scatto), torna = parte(t, Q.rivolta + 0.35, Q.rivolta + 0.75); return { ...casa, ...p, x: x - colpo * 12, sx: 1 + 0.1 * colpo, sy: 1 - 0.1 * colpo, occhi: torna > 0.5 ? "aperti" : s < 0.12 ? "strizzati" : "spirali", bocca: torna > 0.5 ? "sorriso" : "denti", volto: 0.25 + 0.7 * torna, sguardo: [1, 0], capo: 0.08 * sin(t * 4) * (1 - torna), codice: 1, orecchie: [lerp(1.2, 0, torna) + 0.1 * colpo, lerp(1.2, -0.1, torna) - 0.1 * colpo] }; }
+    if (t < Q.scatto) { const p = POSA(t), ritocco = pieno2(t, Q.posa + 0.35, Q.posa + 0.5, Q.posa + 0.8, Q.posa + 0.95); return { ...casa, x, y: terra - saltello, volto: 0.55, occhi: tira > 0.5 ? p.occhi : "stupiti", bocca: tira > 0.5 ? p.bocca : "o", apre: 0.3, codice: tira, capo: p.capo * tira, orecchie: [lerp(-0.1, p.orecchie[0], tira), lerp(-0.1, p.orecchie[1], tira) - 0.4 * ritocco], sx: 1 + 0.03 * sin(t * 6), mani: tira > 0.05 ? [p.mani[0], [lerp(p.mani[1][0], 480, ritocco), lerp(p.mani[1][1], 220 + 18 * sin(t * 30), ritocco)]] : [null, null] }; }
+    if (t < Q.eccolo) { const s = t - Q.scatto, colpo = molla(s, 4, 5), p = POSA(Q.scatto), torna = parte(t, Q.rivolta + 0.35, Q.rivolta + 0.75); return { ...casa, ...p, x: x - colpo * 12, sx: 1 + 0.1 * colpo, sy: 1 - 0.1 * colpo, occhi: torna > 0.5 ? "aperti" : s < 0.12 ? "strizzati" : "spirali", bocca: torna > 0.5 ? "sorriso" : "denti", volto: 0.55 + 0.35 * torna, sguardo: [1, 0], capo: 0.08 * sin(t * 4) * (1 - torna), codice: 1, orecchie: [lerp(1.2, 0, torna) + 0.1 * colpo, lerp(1.2, -0.1, torna) - 0.1 * colpo] }; }
     // È lui: salti di gioia, e poi resta lì a ballare.
     const s = t - Q.eccolo, gioia = 1 - parte(t, Q.eccolo + 1.1, Q.eccolo + 1.5), salto = abs(sin(s * TAU * 1.05)), balla = sin(t * 5.2);
     return { ...casa, x, y: terra - salto * z.h * 0.12 * gioia, sx: 1 + (0.1 - 0.16 * salto) * gioia, sy: 1 - (0.12 - 0.2 * salto) * gioia + 0.02 * balla, volto: lerp(0.35 + 0.2 * balla, 0.5, gioia), capo: 0.09 * balla, codice: 1 - parte(t, Q.eccolo + 0.05, Q.eccolo + 0.25), occhi: gioia > 0.5 ? "felici" : balla > 0.92 ? "chiusi" : "felici", bocca: gioia > 0.5 ? "canta" : "sorriso", apre: 0.8, orecchie: [0.12 + 0.16 * balla - 0.3 * salto * gioia, 0.12 - 0.16 * balla - 0.3 * salto * gioia], mani: [[lerp(196 - 12 * balla, 152, gioia), lerp(676 + 22 * balla, 420, gioia)], [lerp(464 - 12 * balla, 508, gioia), lerp(676 - 22 * balla, 420, gioia)]], piedi: [balla > 0 ? 12 * balla * (1 - gioia) : 0, balla < 0 ? -12 * balla * (1 - gioia) : 0] };
@@ -221,22 +227,22 @@ function ricerca() {
     for (const q of [c, d]) { q.setTransform(dpr, 0, 0, dpr, 0, 0); q.clearRect(0, 0, z.W, z.H); }
     const terra = z.cy + suolo, ombra = (x, y, w, h, a) => { d.fillStyle = `rgba(0,0,0,${(a * (chiaro() ? 0.5 : 1)).toFixed(3)})`; for (let i = 0; i < 4; i++) { d.globalAlpha = 0.3; d.beginPath(); d.ellipse(x, y, max(w * (1 - i * 0.17), 0.1), max(h * (1 - i * 0.17), 0.1), 0, 0, TAU); d.fill(); } d.globalAlpha = 1; };
     // Le ombre stanno sotto ai telefoni; quella di chi cade sul primo, invece, ci va sopra.
-    if (siA) { const [x] = punto(A, 0, 0), su = parte(t, Q.trovato, Q.seduto); ombra(x, lerp(z.cy + A.y + la * 0.62, terra, su), la * lerp(0.85, 0.42, su) * e, la * lerp(0.24, 0.05, su), 0.6 * e); }
+    if (siA) { const [x] = punto(A, 0, 0), su = parte(t, Q.trovato, Q.seduto); ombra(x, lerp(z.cy + A.y + la * 0.6, terra, su), la * lerp(0.85, 0.42, su) * e, la * lerp(0.24, 0.05, su), 0.6 * e); }
     if (siB) ombra(z.cx + B.x, terra + 4, lb * lerp(0.28, 0.6, abs(cos(B.ry * PI / 180))), lb * 0.055, 0.7);
-    if (t > Q.via && o && !o.buca) ombra(o.x, terra + 3, 150 * kb * (1 - stretta((terra - o.y) / z.h * 2)), 22 * kb, 0.7);
+    if (t > Q.schizza + 0.2 && o && !o.buca) ombra(o.x, terra + 3, 150 * o.k * (1 - stretta((terra - o.y) / z.h * 2)), 22 * o.k, 0.7);
     if (t < Q.tonfo && t > Q.cade - 0.3) { const [x, y, f] = punto(A, 0, -la * 0.16), q = tra(t, Q.cade - 0.3, Q.tonfo); c.fillStyle = `rgba(20,8,24,${0.45 * q})`; c.beginPath(); c.ellipse(x, y, la * f * lerp(0.05, 0.27, q), la * f * lerp(0.02, 0.12, q), -0.1, 0, TAU); c.fill(); }
     // La buca da cui torna.
     const buca = via(t, [Q.buca, 0], [Q.buca + 0.25, 1, oltre], [Q.esce + 0.4, 1], [Q.esce + 0.6, 0]), bx = z.cx + xc, bw = 178 * kb * buca, bh = 40 * kb * buca;
     if (buca > 0.02) { c.fillStyle = "#0a070c"; c.beginPath(); c.ellipse(bx, terra, bw, bh, 0, 0, TAU); c.fill(); }
     // Il tonfo: onde sullo schermo e stelle.
-    const s = t - Q.tonfo;
-    if (s > 0 && s < 1.1) { for (let i = 0; i < 3; i++) { const q = tra(s, i * 0.13, i * 0.13 + 0.7); if (q > 0 && q < 1) { const [x, y, f] = punto(A, 0, -la * 0.16); c.strokeStyle = primario; c.globalAlpha = 1 - q; c.lineWidth = 5 * (1 - q) + 1; c.beginPath(); c.ellipse(x, y, la * f * (0.2 + 0.42 * frena(q)), la * f * (0.1 + 0.23 * frena(q)), -0.12, 0, TAU); c.stroke(); } } c.globalAlpha = 1; for (let i = 0; i < 9; i++) { const q = frena(min(s / 0.75, 1)), a = -PI * (0.06 + i * 0.11), r = la * (0.3 + 0.62 * q); if (q < 1) stella(c, o.x + cos(a) * r, o.y - la * 0.15 + sin(a) * r * 0.85 + s * s * la * 0.5, la * 0.075 * (1 - q * 0.6), "#ffd54a", s * 6 + i); } }
+    const s = t - Q.tonfo, bottone = punto(A, 0, -la * 0.16);
+    if (s > 0 && s < 1.1) { for (let i = 0; i < 3; i++) { const q = tra(s, i * 0.13, i * 0.13 + 0.7); if (q > 0 && q < 1) { const [x, y, f] = punto(A, 0, -la * 0.16); c.strokeStyle = primario; c.globalAlpha = 1 - q; c.lineWidth = 5 * (1 - q) + 1; c.beginPath(); c.ellipse(x, y, la * f * (0.2 + 0.42 * frena(q)), la * f * (0.1 + 0.23 * frena(q)), -0.12, 0, TAU); c.stroke(); } } c.globalAlpha = 1; for (let i = 0; i < 9; i++) { const q = frena(min(s / 0.75, 1)), a = -PI * (0.06 + i * 0.11), r = la * (0.3 + 0.62 * q); if (q < 1) stella(c, bottone[0] + cos(a) * r, bottone[1] - la * 0.15 + sin(a) * r * 0.85 + s * s * la * 0.5, la * 0.075 * (1 - q * 0.6), "#ffd54a", s * 6 + i); } }
     // Le note vanno dalla bocca al microfono del telefono, e lì fanno un'onda.
     if (t > Q.canta && t < Q.trovato) {
-      const [mx, my, mf] = punto(A, 0, la * 0.93); for (let i = 0; i < 15; i++) {
-        const q = tra(t, Q.canta + 0.1 + i * 0.205, Q.canta + 1.2 + i * 0.205); if (q <= 0) continue; const verso = i % 2 ? 1 : -1;
+      const [mx, my, mf] = punto(A, 0, -la * 0.16); for (let i = 0; i < 15; i++) {
+        const q = tra(t, Q.canta + 0.1 + i * 0.205, Q.canta + 1.2 + i * 0.205); if (q <= 0) continue;
         if (q >= 1) { const w = tra(t, Q.canta + 1.2 + i * 0.205, Q.canta + 1.65 + i * 0.205); if (w < 1) { c.strokeStyle = i % 2 ? terzo : primario; c.globalAlpha = 0.8 * (1 - w); c.lineWidth = 3; c.beginPath(); c.ellipse(mx, my, la * mf * 0.42 * frena(w), la * mf * 0.16 * frena(w), -0.12, 0, TAU); c.stroke(); c.globalAlpha = 1; } continue; }
-        const x0 = o.x + verso * 40 * o.k, y0 = o.y - 330 * o.k, gx = o.x + verso * la * (0.62 + 0.18 * (i % 3)), gy = o.y - 470 * o.k - la * 0.12 * (i % 3), p = q * q * (3 - 2 * q), x = (1 - p) ** 2 * x0 + 2 * p * (1 - p) * gx + p * p * mx, y = (1 - p) ** 2 * y0 + 2 * p * (1 - p) * gy + p * p * my;
+        const x0 = o.x + 95 * o.k, y0 = o.y - 340 * o.k, gx = lerp(x0, mx, 0.55), gy = y0 - z.h * (0.1 + 0.09 * (i % 3)), p = q * q * (3 - 2 * q), x = (1 - p) ** 2 * x0 + 2 * p * (1 - p) * gx + p * p * mx, y = (1 - p) ** 2 * y0 + 2 * p * (1 - p) * gy + p * p * my;
         nota(c, x + sin(t * 9 + i) * 5, y, la * 0.036 * min(q * 6, 1) * (1 - 0.35 * p), i % 2 ? terzo : primario, 0.3 * sin(t * 7 + i * 2), i % 3 === 0);
       }
     }
@@ -249,11 +255,11 @@ function ricerca() {
       attore(c, o); c.restore();
       if (o.buca) { c.strokeStyle = colore(t0, "outline-variant"); c.lineWidth = 7 * kb; c.lineCap = "round"; c.beginPath(); c.ellipse(bx, terra, bw, bh, 0, 0.05, PI - 0.05); c.stroke(); }
       const cima = o.y - (690 - (o.siede || 0) * 60) * o.k;
-      if (t > Q.tonfo + 0.25 && t < Q.sveglio) { const via2 = tra(t, Q.scuote + 0.1, Q.sveglio - 0.1), si = parte(t, Q.tonfo + 0.25, Q.tonfo + 0.5); for (let i = 0; i < 5; i++) { const a = t * 4.4 + i / 5 * TAU, r = o.k * lerp(250, 900, frena(via2)); if (via2 < 1) stella(c, o.x + cos(a) * r, cima + 90 * o.k + sin(a) * r * lerp(0.24, 0.6, via2) - via2 * 60 * o.k, 36 * o.k * si * (1 - via2 * 0.6), i % 2 ? "#ffd54a" : primario, a); } }
+      if (t > Q.atterra + 0.15 && t < Q.sveglio) { const via2 = tra(t, Q.scuote + 0.1, Q.sveglio - 0.1), si = parte(t, Q.atterra + 0.15, Q.atterra + 0.4); for (let i = 0; i < 5; i++) { const a = t * 4.4 + i / 5 * TAU, r = o.k * lerp(250, 900, frena(via2)); if (via2 < 1) stella(c, o.x + cos(a) * r, cima + 90 * o.k + sin(a) * r * lerp(0.24, 0.6, via2) - via2 * 60 * o.k, 36 * o.k * si * (1 - via2 * 0.6), i % 2 ? "#ffd54a" : primario, a); } }
       if (scuote > 0.1) { c.strokeStyle = colore(t0, "on-surface-variant"); c.lineWidth = 11 * o.k; c.lineCap = "round"; for (const l of [-1, 1]) for (let i = 0; i < 3; i++) { c.globalAlpha = scuote * (0.85 - i * 0.22); c.beginPath(); c.arc(o.x, o.y - 370 * o.k, (300 + i * 46 + 14 * sin(t * 60)) * o.k, l > 0 ? -0.42 : PI - 0.42, l > 0 ? 0.42 : PI + 0.42); c.stroke(); } c.globalAlpha = 1; }
       if (t > Q.sveglio && t < Q.canta) scritto(c, "!", o.x + 205 * o.k, cima + 60 * o.k, 190 * o.k * oltre(tra(t, Q.sveglio, Q.sveglio + 0.2)), primario, 0.18);
       if (curioso > 0.02) scritto(c, "?", o.x - 170 * o.k, cima + 70 * o.k - 14 * o.k * sin(t * 6), 180 * o.k * curioso, primario, -0.2);
-      // Festa: la prima volta sul telefono, la seconda accanto.
+      // Festa, le due volte che trova la canzone.
       for (const [quando, dura] of [[Q.trovato + 0.1, 1.7], [Q.eccolo, 1.6]]) { const q = tra(t, quando, quando + dura); if (q > 0 && q < 1) for (let i = 0; i < 16; i++) { const a = -PI / 2 + (i / 15 - 0.5) * 2.9, v = z.h * (0.42 + 0.2 * caso(i)), x = lerp(o.x, z.cx, 0.35) + cos(a) * v * frena(q) * 1.1, y = z.cy + sin(a) * v * frena(q) * 0.85 + q * q * z.h * 0.42; c.globalAlpha = 1 - parte(q, 0.65, 1); i % 3 ? nota(c, x, y, la * 0.03 * (0.7 + 0.6 * caso(i + 9)), i % 2 ? terzo : primario, sin(t * 5 + i), i % 4 === 0) : stella(c, x, y, la * 0.035, "#ffd54a", t * 4 + i); } c.globalAlpha = 1; }
       if (t >= Q.eccolo + 1.4) for (let i = 0; i < 3; i++) { const q = (vivo * 0.42 + i / 3) % 1; c.globalAlpha = sin(q * PI) * 0.9; nota(c, o.x - (150 + 60 * i - 200 * (i % 2)) * o.k + sin(vivo * 2 + i) * 9, cima + 60 * o.k - q * z.h * 0.12, 24 * o.k, i % 2 ? terzo : primario, 0.3 * sin(vivo * 3 + i)); } c.globalAlpha = 1;
     }
@@ -274,7 +280,7 @@ function ricerca() {
   }
   if (!MOTO) { const rifai = () => { misura(); tempo = Q.fine; disegna(Q.fine, 1, Q.fine); }; rifai(); setTimeout(rifai, 1500); addEventListener("resize", rifai); document.addEventListener("lingua", rifai); document.addEventListener("stagione", rifai); new MutationObserver(rifai).observe(radice, { attributes: true, attributeFilter: ["data-tema", "style"] }); return; }
   tasto.onclick = () => { if (tempo >= Q.fine) { tempo = 0; fermato = false; } else fermato = !fermato; segna(); pagina.rifai(); };
-  const FASCE = [[-9, -8, 3.4, 3.7], [3.75, 4.1, 9.7, 10.1], [12.3, 12.8, 18.4, 18.7], [Q.eccolo, Q.eccolo + 0.4, 99, 100]];
+  const FASCE = [[-9, -8, Q.canta - 0.45, Q.canta - 0.15], [Q.canta - 0.1, Q.canta + 0.25, Q.spinge - 0.45, Q.spinge - 0.05], [Q.secondo + 0.7, Q.secondo + 1.2, Q.scatto - 0.5, Q.scatto - 0.2], [Q.eccolo, Q.eccolo + 0.4, 99, 100]];
   // Per le prove: porta la scena a un secondo preciso e la ferma lì.
   pagina.comica = { durata: Q.fine, a(s) { tempo = s; fermato = true; pagina.rifai(); }, dove: () => tempo };
   pagina.aggiungi({

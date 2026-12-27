@@ -40,7 +40,7 @@ K.Giro = function (pagina, tappe) {
         [dal("#condividi", 60), 2, 7, (p) => pagina.novita?.cartolina(p)],
         [dal(".atto-dj"), 1.8, 0], [fine(".atto-dj"), 18, 0.8, null, true],
         [dal(".mixer", 96), 2, 5],
-        [dal(".atto-canticchia"), 2, 24], [fine(".atto-canticchia"), 2, 0.5, null, true],
+        [dal(".atto-canticchia"), 2, 24.7], [fine(".atto-canticchia"), 2, 0.5, null, true],
         [dal(".atto-gira"), 2, 0], [fine(".atto-gira"), 9, 0.8, null, true],
         [dal(".librerie", 40), 2, 2.5], [almeno(".librerie", 40), 2.5, 2.5],
         [dal(".sagome", 130), 2, 4],
