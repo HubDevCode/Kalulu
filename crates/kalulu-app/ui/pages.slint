@@ -293,6 +293,9 @@ export component SearchPage inherits Rectangle {
             clicked => { if input.text != "" { input.text = ""; Catalog.search(""); } else { Match.past = true; } }
         }
     }
+    // Finita di abbassarsi, la pagina del brano non c'è più. Il conto sta qui e non dentro di lei: chiudendosi
+    // distruggerebbe il proprio timer mentre suona, e quella dopo non si chiuderebbe.
+    Timer { interval: 420ms; running: Match.leaving; triggered => { if Match.retry { Match.again(); } else { Match.close(); } } }
     if Match.state > 0: MatchPage {
         width: 100%; height: 100%;
         from-x: root.bunny-x; from-y: root.bunny-y; from-size: root.size;

@@ -150,12 +150,15 @@ fn il_coniglio_nella_ricerca() {
         found.set_song(song.clone());
         found.set_sure("".into());
         found.set_playable(true);
+        found.set_scanned(true);
         scan.set_open(false);
         found.set_state(1);
         film.strip(&format!("{name}-codice-trovato"), &[60, 120, 160, 200, 200, 200, 700]);
         found.invoke_leave();
         film.wait(1200);
+        assert_eq!(found.get_state(), 0, "trovato un codice la pagina non si chiude");
         scan.set_live(false);
+        found.set_scanned(false);
         // Nessuno è sicuro: si sceglie.
         let songs = catalog.get_songs();
         let guesses: Vec<_> = (0..4).filter_map(|i| songs.row_data(i)).enumerate().map(|(i, s)| Song { length: format!("{}%", 16 - i * 3).into(), ..s }).collect();
@@ -165,6 +168,7 @@ fn il_coniglio_nella_ricerca() {
         film.strip(&format!("{name}-forse"), &[1900]);
         found.invoke_leave();
         film.wait(1200);
+        assert_eq!(found.get_state(), 0, "la seconda volta di fila la pagina non si chiude");
         found.set_unsure(false);
         found.set_others(Default::default());
         catalog.set_seeking(true);

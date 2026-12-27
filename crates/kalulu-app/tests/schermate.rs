@@ -467,6 +467,9 @@ fn schermate() {
     window.set_size(PhysicalSize::new(1440, 900));
     look.set_phone(false);
     shot("canticchia-trovato");
+    found.set_unsure(true);
+    shot("canticchia-forse");
+    found.set_unsure(false);
     found.set_state(0);
     shot("canticchia");
     nav.invoke_go(Page::Home);
