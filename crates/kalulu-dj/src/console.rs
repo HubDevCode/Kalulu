@@ -589,6 +589,17 @@ fn between(tape: &[Frame], at: f64) -> Frame {
     }
 }
 
+impl Cue {
+    /// Rimette tutto a posto: è la fine di un momento.
+    pub fn closes(&self) -> bool {
+        match &self.action {
+            Move::Reset { .. } => true,
+            Move::Turn { knob: Knob::Filter, to, beats } => *to == 0.0 && *beats > 1.0,
+            _ => false,
+        }
+    }
+}
+
 /// Il pilota automatico: le mosse che un DJ farebbe da solo su questo brano, solo dove la forma del brano le chiede.
 /// `energy` va da 0, quasi niente, a 1.
 pub fn direct(a: &Analysis, energy: f64, stems: bool) -> Vec<Cue> {

@@ -2172,6 +2172,10 @@ impl Core {
             loaded.processed = true;
             ready.push((slot.entry.song.clone(), loaded.opened.clone()));
         }
+        // Con le analisi già pronte il passaggio era deciso prima di avere l'audio intero: adesso le parti si possono separare.
+        if !ready.is_empty() && self.splitter.is_some() && self.settings.transition.mode == Mode::Dj {
+            self.plan();
+        }
         for (song, opened) in ready {
             let analyze = analyze && self.shared.analysis(&song.id).is_none();
             let library = self.library.clone();

@@ -114,18 +114,14 @@ una volta, e il motore lo esegue da solo sull'istante preciso. Le sue richieste 
 Provato con `--example remix` su tre coppie di brani veri: riascoltando il risultato il tempo è quello chiesto entro 0,02 bpm,
 il battito resta sicuro al 100% e non ci sono schiocchi. Un minuto di remix senza parti separate si prepara in 0,7 secondi.
 
-## Da risolvere
+## Pilota automatico e mashup dopo lo scaricamento
 
-- **Il mashup salta se il brano finisce di scaricarsi dopo** (trovato il 28/12/2026, non ancora corretto). Se l'analisi è già
-  salvata ma l'audio non è più in cache, il passaggio si decide mentre il brano si sta ancora scaricando: `complete` è falso in
-  `plan()` e resta la dissolvenza. A scaricamento finito `process_complete` (`kalulu-player/src/player.rs`) richiama `plan()`
-  solo se ha fatto un'analisi nuova, quindi le parti non si separano mai e la console non mostra `mix_stems`.
-  - Per rivederlo: DJ acceso con le parti, due brani già analizzati ma senza `.audio` in cache, passaggio impostato su mashup.
-  - Correzione probabile: rifare il piano quando il brano diventa completo, anche con l'analisi già pronta.
-  - Nel frattempo: risalvare il passaggio (`dj edit`) lo fa ripartire, oppure tenere offline i brani.
+Fatti il 28/12/2026.
 
-## Da aggiungere
-
-- **Tasto del pilota automatico** (chiesto il 28/12/2026). Oggi si accende solo dallo strumento `dj` (`autopilot`, energia 0-1):
-  serve un interruttore nell'app, vicino alle regole del mix, con il cursore dell'energia e lo stato sempre visibile.
-  Il motore c'è già: `set_autopilot` in `kalulu-player/src/player/console.rs`.
+- **Pilota automatico**: interruttore, cursore dell'energia (0-100%) e stato nella pagina DJ Mixer, sotto l'editor, e nelle
+  impostazioni dei passaggi (`Autopilot` in `ui/settings.slint`). La scelta si salva e torna alla riapertura; lo strumento `dj`
+  (`autopilot`) cambia la stessa. Vale solo col DJ acceso, perché senza i brani non si analizzano. Spento a metà di una mossa,
+  il brano torna subito com'era. Lo stato dice quanti momenti sono pronti nel brano che suona.
+- **Mashup dopo lo scaricamento**: se l'analisi era già salvata ma l'audio non era più in cache, il passaggio si decideva prima
+  di avere l'audio intero e le parti non si separavano mai. Adesso `process_complete` rifà il piano quando un brano diventa
+  completo, se la separazione delle parti è accesa.

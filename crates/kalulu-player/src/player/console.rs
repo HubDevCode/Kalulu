@@ -113,8 +113,17 @@ impl Player {
     /// Il DJ fa da solo le sue mosse sui brani che non ne hanno; da 0 a 1 quanto si fa sentire.
     pub fn set_autopilot(&self, energy: Option<f64>) {
         self.act(move |c| {
+            if c.booth.autopilot == energy {
+                return;
+            }
+            let off = energy.is_none();
             c.booth.autopilot = energy;
             c.booth.version += 1;
+            if off {
+                // Spento a metà di una mossa, il brano torna subito com'era.
+                c.cue_up();
+                c.shared.engine.release();
+            }
         });
     }
 
