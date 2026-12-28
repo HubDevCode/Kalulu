@@ -8,6 +8,7 @@ use phone::{FileDialog, deliver};
 use rfd::FileDialog;
 
 mod covers;
+mod dawn;
 mod demo;
 pub use demo::sample_share;
 mod engine;
@@ -38,8 +39,9 @@ fn blank() -> Result<App, slint::PlatformError> {
     app.global::<Theme>().set_seeds(slint::ModelRc::new(slint::VecModel::from((0..theme::SEEDS.len()).map(|i| theme::seed(i as i32)).collect::<Vec<_>>())));
     let weak = app.as_weak();
     app.global::<Look>().on_system_changed(move |dark| {
+        dawn::keep_dark(dark);
         if let Some(app) = weak.upgrade().filter(|_| theme::set_system_dark(dark)) {
-            recolor(&app, app.global::<Player>().get_song().tint);
+            refresh(&app);
         }
     });
     app.global::<Wave>().on_ring(|part, time| theme::ring(part, time).into());
@@ -84,8 +86,11 @@ pub fn rest_between_frames(state: &slint::RenderingState) {
 /// Prepara la finestra col motore acceso. Alla fine va chiamata [`close`].
 pub fn open() -> Result<App, Box<dyn std::error::Error>> {
     let app = blank()?;
-    recolor(&app, theme::seed(0));
+    // L'ultimo colore usato; il viola solo se non ce n'è ancora uno.
+    dawn::load(&engine::data_folder());
     engine::start(&app)?;
+    settle(&app);
+    app.global::<Theme>().set_ground(theme::ground());
     Ok(app)
 }
 
@@ -149,13 +154,51 @@ pub fn example() -> Result<App, slint::PlatformError> {
 
 /// Prende i colori dell'app dalla copertina del brano.
 fn recolor(app: &App, tint: Color) {
+    theme::set_cover(tint);
+    refresh(app);
+}
+
+/// Rifà i colori con le scelte di adesso, sfumando da quelli che si vedono.
+fn refresh(app: &App) {
     let theme = app.global::<Theme>();
-    let palette = theme::current(tint);
-    if theme.get_side() == 0.0 {
-        theme.set_odd(palette);
-        theme.set_side(1.0);
-    } else {
-        theme.set_even(palette);
-        theme.set_side(0.0);
+    let palette = theme::current(theme::cover());
+    if theme.get_to() == palette {
+        return;
+    }
+    theme.set_from(shown(&theme));
+    theme.set_to(palette);
+    theme.set_base(theme.get_blend());
+    theme.set_side(theme.get_side() + 1.0);
+}
+
+/// I colori di adesso senza sfumare: prima che la finestra si veda.
+fn settle(app: &App) {
+    let theme = app.global::<Theme>();
+    let palette = theme::current(theme::cover());
+    theme.set_from(palette.clone());
+    theme.set_to(palette);
+}
+
+/// La tavolozza sullo schermo in questo momento, anche a metà di un passaggio.
+fn shown(theme: &Theme) -> Palette {
+    Palette {
+        primary: theme.get_primary(),
+        on_primary: theme.get_on_primary(),
+        primary_container: theme.get_primary_container(),
+        on_primary_container: theme.get_on_primary_container(),
+        secondary_container: theme.get_secondary_container(),
+        on_secondary_container: theme.get_on_secondary_container(),
+        tertiary: theme.get_tertiary(),
+        tertiary_container: theme.get_tertiary_container(),
+        on_tertiary_container: theme.get_on_tertiary_container(),
+        surface: theme.get_surface(),
+        container_low: theme.get_container_low(),
+        container: theme.get_container(),
+        container_high: theme.get_container_high(),
+        container_highest: theme.get_container_highest(),
+        on_surface: theme.get_on_surface(),
+        on_surface_variant: theme.get_on_surface_variant(),
+        outline_variant: theme.get_outline_variant(),
+        primary_fixed: theme.get_primary_fixed(),
     }
 }

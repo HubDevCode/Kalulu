@@ -426,7 +426,7 @@ impl Engine {
         self.pace_reel(&app, state.playing);
         let player = app.global::<Player>();
         if theme::set_over_film(app.global::<Nav>().get_expanded() && player.get_canvas_on() || app.global::<crate::Cinema>().get_open()) {
-            recolor(&app, player.get_song().tint);
+            refresh(&app);
         }
     }
 

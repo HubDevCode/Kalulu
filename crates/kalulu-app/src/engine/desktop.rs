@@ -238,7 +238,7 @@ impl Engine {
             on_screen(move |e| {
                 e.ui(|app| app.global::<Look>().set_has_system(palette.is_some()));
                 theme::set_system(palette);
-                e.ui(|app| recolor(app, app.global::<Player>().get_song().tint));
+                e.ui(refresh);
             })
         });
         self.colors.replace(log("system colors", watch));

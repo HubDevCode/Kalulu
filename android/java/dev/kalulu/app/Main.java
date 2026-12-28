@@ -36,6 +36,7 @@ public final class Main extends NativeActivity {
     protected void onCreate(Bundle state) {
         Bridge.main = this;
         Bridge.home = getApplicationContext();
+        setTheme(shown());
         super.onCreate(state);
         smooth(false);
         // Kalulu disegna anche dietro alle barre di sistema.
@@ -52,6 +53,28 @@ public final class Main extends NativeActivity {
         }
         if (state == null) {
             receive(getIntent());
+        }
+    }
+
+    /** I fondi dell'avvio, nell'ordine delle scelte dell'app: come il sistema, chiaro, scuro, nero. */
+    private static final int[] GROUNDS = {R.style.Kalulu_Sistema, R.style.Kalulu_Chiaro, R.style.Kalulu, R.style.Kalulu_Nero};
+    private static final int[] COLORS = {R.color.sistema, R.color.chiaro, R.color.scuro, R.color.nero};
+
+    /** Con quale fondo Android ha aperto l'app: prima della 12 è sempre quello del manifesto. */
+    private int mode() {
+        int last = getSharedPreferences("avvio", MODE_PRIVATE).getInt("fondo", 2);
+        return Build.VERSION.SDK_INT >= 31 && last >= 0 && last < GROUNDS.length ? last : 2;
+    }
+
+    private int shown() {
+        return GROUNDS[mode()];
+    }
+
+    /** Il fondo della prossima apertura: Android lo mostra prima di avviare l'app, quindi va detto adesso. */
+    private void ground(int next) {
+        if (Build.VERSION.SDK_INT >= 31 && next >= 0 && next < GROUNDS.length && next != mode()) {
+            getSplashScreen().setSplashScreenTheme(GROUNDS[next]);
+            getSharedPreferences("avvio", MODE_PRIVATE).edit().putInt("fondo", next).apply();
         }
     }
 
@@ -212,6 +235,15 @@ public final class Main extends NativeActivity {
                     }
                 });
                 return "ok";
+            case "opened": {
+                boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_NO;
+                return String.format(java.util.Locale.ROOT, "%06x %d", getColor(COLORS[mode()]) & 0xffffff, dark ? 1 : 0);
+            }
+            case "ground": {
+                int next = Integer.parseInt(text);
+                runOnUiThread(() -> ground(next));
+                return "ok";
+            }
             case "icon":
                 icon(text);
                 return "ok";

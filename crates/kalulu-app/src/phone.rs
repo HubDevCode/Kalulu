@@ -57,7 +57,14 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
         PollEvent::Main(MainEvent::Stop) => crate::engine::seen(false),
         _ => {}
     })?;
+    // Che cosa ha mostrato Android mentre Kalulu si preparava, e se è allo scuro: `rrggbb scuro`.
+    let opened = ask("opened", "");
+    let (ground, dark) = opened.split_once(' ').unwrap_or_default();
+    crate::theme::set_system_dark(dark != "0");
     let app = crate::open()?;
+    if let Ok(c) = u32::from_str_radix(ground, 16) {
+        app.global::<crate::Theme>().set_ground(slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8));
+    }
     let nav = app.global::<crate::Nav>();
     nav.set_starting(!crate::still());
     nav.set_drawn(false);

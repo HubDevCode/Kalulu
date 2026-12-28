@@ -552,7 +552,9 @@ impl Engine {
         self.fill_show(app);
         let tone = theme::Tone { mode: c.mode, matugen: c.matugen, material_you: c.material_you, dynamic: c.dynamic, seed: c.seed, palette: c.palette };
         if theme::set_tone(tone) {
-            recolor(app, app.global::<Player>().get_song().tint);
+            refresh(app);
+            #[cfg(target_os = "android")]
+            kalulu_phone::ask("ground", &c.mode.to_string());
         }
         self.set_density(app, c.density);
         self.show_accounts();

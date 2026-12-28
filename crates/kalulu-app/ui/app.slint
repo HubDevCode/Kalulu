@@ -487,7 +487,8 @@ export component App inherits Window {
     default-font-family: Look.font;
 
     property <float> blend: Theme.side;
-    animate blend { duration: 300ms; easing: ease-out; }
+    // All'avvio il colore arriva con più calma.
+    animate blend { duration: Nav.starting ? 900ms : 300ms; easing: ease-out; }
     changed blend => { Theme.blend = root.blend; }
 
     // Sotto questa larghezza l'app diventa quella del telefono.
@@ -516,7 +517,7 @@ export component App inherits Window {
     property <length> way: max(1px, root.height - Bars.all);
     property <float> rise: Rise.pulling ? Rise.at : Nav.expanded ? 1 : 0;
     animate rise { duration: Rise.pulling ? 0ms : 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
-    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.square = root.square; Look.over = root.compact ? root.edge-top : 0px; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
+    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.square = root.square; Look.over = root.compact ? root.edge-top : 0px; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; root.tell-scheme(); keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
@@ -533,8 +534,10 @@ export component App inherits Window {
     property <CoverStyle> cover-style: Look.cover;
     changed cover-style => { Nav.settings-changed(); }
     // Il computer passa dal chiaro allo scuro.
-    property <bool> dark: Desktop.color-scheme != ColorScheme.light;
-    changed dark => { Look.system-changed(root.dark); }
+    // Finché non si sa vale quello dell'ultima volta.
+    property <ColorScheme> scheme: Desktop.color-scheme;
+    changed scheme => { root.tell-scheme(); }
+    function tell-scheme() { if root.scheme != ColorScheme.unknown { Look.system-changed(root.scheme != ColorScheme.light); } }
     property <bool> canvas-only: Look.canvas-only;
     changed canvas-only => { Nav.settings-changed(); }
     property <Page> page: Nav.page;

@@ -1532,6 +1532,9 @@ impl Engine {
         if let Some(cover) = large.or_else(|| covers.get(url, SMALL)) {
             recolor(app, cover.tint);
         }
+        if let Some(cover) = large {
+            crate::dawn::keep_tint(cover.tint);
+        }
         // Lo sfondo sfuma da una copertina all'altra.
         if let Some(haze) = large.and_then(|c| c.haze.clone())
             && *self.hazed.borrow() != url

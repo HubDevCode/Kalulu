@@ -144,6 +144,9 @@ export component Greeting inherits Rectangle {
     property <bool> leaving;
     property <length> side: clamp(min(root.width, root.height) * 46%, 130px, 340px);
     property <float> grown: clamp((root.leave - 0.4) / 0.45, 0, 1);
+    // Si parte dal fondo chiaro o scuro con cui la finestra si è aperta, e il colore arriva sfumando.
+    property <float> warming: clamp((root.time - 0.1) / 1.2, 0, 1);
+    property <float> warm: root.warming * root.warming * (3 - 2 * root.warming);
     init => { root.last = animation-tick(); }
     Timer {
         interval: 16ms; running: true;
@@ -159,7 +162,7 @@ export component Greeting inherits Rectangle {
         }
     }
     // Il fondo ha il colore della forma, così il coniglio si legge anche quando ne esce.
-    background: Theme.primary-container;
+    background: Theme.primary-container.mix(Theme.ground, root.warm);
     opacity: root.leave < 0.85 ? 1 : 1 - (root.leave - 0.85) / 0.15;
     clip: true;
     accessible-role: progress-indicator;
@@ -172,7 +175,7 @@ export component Greeting inherits Rectangle {
         y: (root.height - self.height) / 2 - root.side * 0.16 * (1 - root.grown);
         viewbox-width: 48; viewbox-height: 48;
         commands: Wave.loading(root.time * 1000);
-        fill: Theme.primary-container.mix(Theme.on-primary-container, 86%).mix(Theme.surface, 1 - min(1, root.grown * 3));
+        fill: Theme.primary-container.mix(Theme.on-primary-container, 86%).mix(Theme.surface, 1 - min(1, root.grown * 3)).mix(Theme.ground, root.warm);
     }
     bunny := Rectangle {
         // Il quadrato del disegno è di 900 unità, il coniglio ne occupa 520.
