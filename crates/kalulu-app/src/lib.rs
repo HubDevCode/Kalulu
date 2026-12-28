@@ -37,6 +37,7 @@ fn blank() -> Result<App, slint::PlatformError> {
     slint::select_bundled_translation("").ok();
     kalulu_share::own_fonts(fonts::folder());
     app.global::<Theme>().set_seeds(slint::ModelRc::new(slint::VecModel::from((0..theme::SEEDS.len()).map(|i| theme::seed(i as i32)).collect::<Vec<_>>())));
+    app.global::<Theme>().set_ground(theme::ground());
     let weak = app.as_weak();
     app.global::<Look>().on_system_changed(move |dark| {
         dawn::keep_dark(dark);
