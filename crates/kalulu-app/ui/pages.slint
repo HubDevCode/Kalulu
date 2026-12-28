@@ -283,12 +283,12 @@ export component SearchPage inherits Rectangle {
             edited => { Catalog.search(self.text); }
             changed has-focus => { Catalog.seeking = self.has-focus; if self.has-focus && Scan.open { Scan.leave(); } }
             // Con la tastiera vera si comincia a scrivere da qualunque pagina: la prima lettera è già qui. Prima il cursore, poi la tastiera: Android tiene quello che trova.
-            init => { if Catalog.typing { Catalog.typing = false; self.set-selection-offsets(9999, 9999); self.focus(); } else if Catalog.seek { Catalog.seek = false; self.focus(); self.select-all(); } }
-            property <bool> sought: Catalog.seek;
-            changed sought => { if self.sought { Catalog.seek = false; self.focus(); self.select-all(); } }
+            init => { if Catalog.typing { Catalog.typing = false; self.set-selection-offsets(9999, 9999); self.focus(); } }
             // Invio sul telefono: la tastiera lascia posto ai risultati.
             accepted => { if Look.phone { self.clear-focus(); } }
         }
+        // Un attimo dopo, anche se la pagina è appena nata: dentro a `init` chi guarda `has-focus` non se ne accorge.
+        Timer { interval: 1ms; running: Catalog.seek; triggered => { Catalog.seek = false; input.focus(); input.select-all(); } }
         // Anche Indietro e un tocco fuori lasciano il campo.
         property <bool> seeking: Catalog.seeking;
         changed seeking => { if !self.seeking && input.has-focus { input.clear-focus(); } }
