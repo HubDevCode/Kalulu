@@ -8,6 +8,7 @@ use slint::android::AndroidApp;
 use slint::android::android_activity::{MainEvent, PollEvent};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 
 /// `SCHED_RESET_ON_FORK` di Linux.
@@ -18,6 +19,9 @@ pub(crate) fn step_aside() {
     // SAFETY: cambia solo la precedenza di questo thread.
     unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 8) };
 }
+
+/// Android ha dato una finestra nuova e aspetta di sapere quando c'è disegnato qualcosa.
+static BLANK: AtomicBool = AtomicBool::new(true);
 
 /// Una finestra di Android: la prima volta apre Kalulu, poi mostra quello che c'è già. La musica e tutto il
 /// resto vivono in un thread che va avanti anche quando la finestra si chiude.
@@ -65,6 +69,11 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(c) = u32::from_str_radix(ground, 16) {
         app.global::<crate::Theme>().set_ground(slint::Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8));
     }
+    let window = app.as_weak();
+    kalulu_phone::on("paint", move |_| {
+        BLANK.store(true, Ordering::Relaxed);
+        window.upgrade_in_event_loop(|app| app.window().request_redraw()).ok();
+    });
     let nav = app.global::<crate::Nav>();
     nav.set_starting(!crate::still());
     nav.set_drawn(false);
@@ -72,6 +81,13 @@ fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     app.window().set_rendering_notifier(move |state, _| {
         if crate::still() {
             crate::rest_between_frames(&state);
+        }
+        if matches!(state, slint::RenderingState::AfterRendering) && BLANK.swap(false, Ordering::Relaxed) {
+            // Al giro dopo il disegno è già sullo schermo.
+            slint::invoke_from_event_loop(|| {
+                ask("painted", "");
+            })
+            .ok();
         }
         if matches!(state, slint::RenderingState::AfterRendering) && first.replace(false) {
             weak.upgrade_in_event_loop(|app| app.global::<crate::Nav>().set_drawn(true)).ok();

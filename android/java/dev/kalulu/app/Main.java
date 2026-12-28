@@ -38,6 +38,7 @@ public final class Main extends NativeActivity {
         Bridge.home = getApplicationContext();
         setTheme(shown());
         super.onCreate(state);
+        getWindow().getDecorView().getViewTreeObserver().addOnPreDrawListener(this::ready);
         smooth(false);
         // Kalulu disegna anche dietro alle barre di sistema.
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -76,6 +77,23 @@ public final class Main extends NativeActivity {
             getSplashScreen().setSplashScreenTheme(GROUNDS[next]);
             getSharedPreferences("avvio", MODE_PRIVATE).edit().putInt("fondo", next).apply();
         }
+    }
+
+    /** Fino a quando si aspetta il primo disegno di Kalulu nella finestra nuova; zero se c'è già. */
+    private long until;
+    /** Se qualcosa va storto non si resta sul fondo dell'avvio per sempre. */
+    private static final int LONGEST = 8000;
+
+    @Override
+    public void surfaceCreated(android.view.SurfaceHolder holder) {
+        until = android.os.SystemClock.uptimeMillis() + LONGEST;
+        super.surfaceCreated(holder);
+        Bridge.say("paint", "");
+    }
+
+    /** Finché la finestra è vuota Android tiene il fondo dell'avvio: toglierlo prima fa vedere un lampo nero. */
+    private boolean ready() {
+        return until == 0 || android.os.SystemClock.uptimeMillis() > until;
     }
 
     /** Lo schermo va svelto quanto può: senza chiederlo, a chi disegna da sé Android ne dà sessanta.
@@ -239,6 +257,9 @@ public final class Main extends NativeActivity {
                 boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_NO;
                 return String.format(java.util.Locale.ROOT, "%06x %d", getColor(COLORS[mode()]) & 0xffffff, dark ? 1 : 0);
             }
+            case "painted":
+                runOnUiThread(() -> until = 0);
+                return "ok";
             case "ground": {
                 int next = Integer.parseInt(text);
                 runOnUiThread(() -> ground(next));
