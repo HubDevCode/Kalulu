@@ -5029,12 +5029,12 @@ msgid "On: this song is better left alone"
 msgstr "Acceso: questo brano sta meglio com'è"
 
 #: crates/kalulu-app/src/engine.rs
-msgid "On: one moment ready in this song"
-msgstr "Acceso: un momento pronto in questo brano"
+msgid "On, in this song: {}"
+msgstr "Acceso, in questo brano: {}"
 
 #: crates/kalulu-app/src/engine.rs
-msgid "On: {} moments ready in this song"
-msgstr "Acceso: {} momenti pronti in questo brano"
+msgid "In the next mix: {}"
+msgstr "Nel prossimo passaggio: {}"
 
 #: crates/kalulu-app/src/engine.rs
 msgid "Only on a computer: the phone can't handle it"
@@ -5219,6 +5219,74 @@ msgstr "Per vedere questa raccolta collega l'account Google dalle impostazioni"
 #: crates/kalulu-app/src/engine.rs
 msgid "YouTube Music isn't answering as expected: {error}"
 msgstr "YouTube Music non risponde come previsto: {error}"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "rising filter"
+msgstr "filtro che sale"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "opening filter"
+msgstr "filtro che si apre"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "single roll"
+msgstr "rullata semplice"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "two-speed roll"
+msgstr "rullata a due velocità"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "three-speed roll"
+msgstr "rullata a tre velocità"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "chopped sound"
+msgstr "suono a scatti"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "a moment of silence"
+msgstr "attimo di vuoto"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "echo"
+msgstr "eco"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "reverb"
+msgstr "riverbero"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "flanger"
+msgstr "flanger"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "phaser"
+msgstr "phaser"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "bass drop-out"
+msgstr "via i bassi"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "no drums"
+msgstr "via la batteria"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "voice alone"
+msgstr "solo voce"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "reverse"
+msgstr "al contrario"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "spinback"
+msgstr "vinile indietro"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "vinyl stop"
+msgstr "vinile che si ferma"
 
 #: crates/kalulu-app/src/fonts.rs
 msgid "the file is too large"
@@ -8757,16 +8825,16 @@ msgid "Autopilot"
 msgstr "Pilota automatico"
 
 #: crates/kalulu-app/ui/settings.slint
-msgid "The DJ plays the console by itself during the songs too: build-ups, rolls and filters, only where the song calls for them"
-msgstr "Il DJ usa la console da solo anche durante i brani: salite, rullate e filtri, solo dove il brano li chiede"
+msgid "The DJ plays the console by itself, during the songs and inside the mixes: filters, echoes, reverb, silences and a few rolls, only where the song calls for them"
+msgstr "Il DJ usa la console da solo, durante i brani e dentro ai passaggi: filtri, echi, riverbero, vuoti e qualche rullata, solo dove il brano li chiede"
 
 #: crates/kalulu-app/ui/settings.slint
 msgid "Energy"
 msgstr "Energia"
 
 #: crates/kalulu-app/ui/settings.slint
-msgid "Low: a light touch now and then. High: long build-ups, rolls and drops"
-msgstr "Bassa: un tocco leggero ogni tanto. Alta: salite lunghe, rullate e drop"
+msgid "Low: a light touch now and then. High: more moments, and bolder ones"
+msgstr "Bassa: un tocco leggero ogni tanto. Alta: più momenti, e più decisi"
 
 #: crates/kalulu-app/ui/settings.slint
 msgid "Mix mid-song too"

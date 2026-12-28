@@ -1,4 +1,5 @@
 use crate::{
+    console::{Console, Grid},
     edit::{Curves, Effect, EqCurve, VolumeCurve},
     limit::Limiter,
     parts::{PARTS, Part, Parted, VOICE},
@@ -251,6 +252,8 @@ struct Decks<A, B> {
     in_gain: f64,
     out_ended: bool,
     out_buf: [Frame; BLOCK],
+    /// Il tocco del pilota automatico, e su quale piatto.
+    accent: Option<(usize, Box<Console>)>,
 }
 
 impl<A: Source, B: Source> Decks<A, B> {
@@ -270,6 +273,11 @@ impl<A: Source, B: Source> Decks<A, B> {
             in_gain: 10f64.powf(plan.in_gain_db.clamp(-9.0, 9.0) / 20.0),
             out_ended: false,
             out_buf: [[0.0; 2]; BLOCK],
+            accent: plan.accent.as_ref().filter(|_| plan.beat > 0.0).map(|a| {
+                let mut console = Console::new(sample_rate);
+                console.load(Some(Grid { first: 0.0, period: plan.beat }), a.cues.clone(), None, 1.0, 0);
+                (a.deck, Box::new(console))
+            }),
             out,
             plan,
         }
@@ -287,6 +295,9 @@ impl<A: Source, B: Source> Decks<A, B> {
         let n = if self.out_ended { 0 } else { self.out.read(buf) };
         self.out_ended |= n < buf.len();
         buf[n..].fill([0.0; 2]);
+        if let Some((deck, console)) = &mut self.accent {
+            console.process(done as u64, if *deck == 0 { &mut *buf } else { &mut *frames });
+        }
         for (f, o) in frames.iter_mut().zip(buf) {
             let (i, o) = (self.in_fx.process(*f), self.out_fx.process(*o));
             *f = [(i[0] + o[0]) as f32, (i[1] + o[1]) as f32];
@@ -327,6 +338,12 @@ impl<A: Source, B: Source> Decks<A, B> {
                     }
                     let n = rest.len().min(BLOCK - done % BLOCK);
                     let got = self.incoming.read(&mut rest[..n]);
+                    // Ciò che resta di un'eco finisce qui.
+                    if let Some((1, console)) = &mut self.accent
+                        && !console.idle()
+                    {
+                        console.process((self.total + self.tail + done) as u64, &mut rest[..got]);
+                    }
                     for f in &mut rest[..got] {
                         *f = self.in_fx.process(*f).map(|v| v as f32);
                     }
@@ -582,7 +599,7 @@ mod tests {
     fn plan(style: Style) -> Transition {
         Transition {
             style, out_start: None, length: 4.0, in_offset: 0.0, in_rate: 1.0, ramp: 1.0,
-            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0, curves: None, in_delay: 0.0, parts: false, clash: false,
+            beat: 0.5, beats: 8, in_gain_db: 0.0, intensity: 1.0, curves: None, in_delay: 0.0, parts: false, clash: false, accent: None,
         }
     }
 

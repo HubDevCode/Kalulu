@@ -20,14 +20,14 @@ pub(super) fn tool() -> Tool {
 /// La guida: si legge una volta, e solo se serve.
 const HELP: &str = r#"Bars count from 1 at the first strong beat. Everything lands on the beat by itself.
 MOVES {"when":W,"do":D,...}. W: "beat"(default) | "bar" | "phrase"(4 bars) | {"at":BAR}, 17.5 = third beat of bar 17.
- loop beats,times (total rounds; song waits) | roll beats,slice (song slips on below) | gate beats,slice | brake beats | spinback beats | cut beats (silence) | jump bar
+ loop beats,times (total rounds; song waits) | roll beats,slice (song slips on below) | gate beats,slice | brake beats | spinback beats | reverse beats | cut beats (silence) | jump bar
  turn knob,to,beats (0 = at once) | reset beats
-KNOBS volume 0-1.5 | filter -1 (muffled) 0 (off) 1 (thin) | low mid high in dB -40..6 | echo 0-1 | drums bass other voice 0-1.5 (need set.parts=true, computer only)
+KNOBS volume 0-1.5 | filter -1 (muffled) 0 (off) 1 (thin) | low mid high in dB -40..6 | echo 0-1 | reverb 0-1 | flanger 0-1 | phaser 0-1 | drums bass other voice 0-1.5 (need set.parts=true, computer only)
  Always end with reset, or the change stays until the next transition.
 PLAN A NIGHT 1) queue the songs 2) analyze 3) songs 4) arrange or move them 5) edit all pairs in one call 6) cues for the songs that deserve it, autopilot for the rest.
  cues: {"cues":{"ID":[{"when":{"at":31},"do":"turn","knob":"filter","to":0.5,"beats":8},{"when":{"at":32.5},"do":"roll","beats":2,"slice":0.25},{"when":{"at":33},"do":"reset"}]}}; [] clears a song.
  edits: [{"from":"ID1","to":"ID2","bars":8,"look":"blend","exit":57,"entry":1}] exit/entry in bars, optional. look: fade rise blend wave melt slam echo. technique: drop (cut on a phrase, for far tempos) | mashup (old voice on the new beat, needs parts) | swap (the new song takes the drop). auto:true gives it back to the DJ. Without from/to: current and next song.
-GOOD HABITS change on phrase starts (bars 1,5,9,17...), one bass and one voice at a time, keys within 1 step on the Camelot wheel, tempo within 8%, at most one trick every 16 bars, silence or a filter just before a drop. Use review on the transitions that matter.
+GOOD HABITS change on phrase starts (bars 1,5,9,17...), one bass and one voice at a time, keys within 1 step on the Camelot wheel, tempo within 8%, at most one trick every 16 bars, silence or a filter just before a drop, rolls rarely and mostly at two speeds (0.5 then 0.25). Use review on the transitions that matter.
 SECTIONS come as [from,to,kind,level]: e empty (intro, break, build), b verse, p peak (chorus or drop)."#;
 
 fn run(call: &Call) -> Outcome {
@@ -353,6 +353,7 @@ fn next(e: &Rc<Engine>) -> Value {
         "starts_in": tenth((at - e.position().ms as f64 / 1000.0).max(0.0)),
         "tempo_change": Some(((t.in_rate - 1.0) * 1000.0).round() / 10.0).filter(|c| *c != 0.0).map(|c| format!("{c:+}%")),
         "stems": t.parts.then_some(true),
+        "autopilot_touch": t.accent.as_ref().map(|a| name(&a.trick)),
         "edited": edited.then_some(true),
     })
 }

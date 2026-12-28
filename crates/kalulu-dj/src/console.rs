@@ -4,7 +4,6 @@
 //! possono preparare prima, per tutta la serata: quando il brano arriva a quel punto partono da sole.
 
 use crate::analysis::Analysis;
-use crate::cues::{Kind, sections};
 use crate::knobs::{Channel, Knob, Levels};
 use crate::mix::{BLOCK, Frame};
 use crate::parts::{PARTS, Parts};
@@ -77,6 +76,8 @@ pub enum Move {
     Brake { beats: f64 },
     /// Il vinile tirato indietro.
     Spinback { beats: f64 },
+    /// Gli ultimi `beats` battiti suonati al contrario, mentre sotto il brano va avanti.
+    Reverse { beats: f64 },
     /// Acceso e spento ogni `slice` battiti.
     Gate { beats: f64, slice: f64 },
     /// Silenzio per `beats` battiti: il vuoto prima del drop.
@@ -127,7 +128,7 @@ impl Cue {
                 beats(slice, 1.0 / 32.0, 4.0)?;
             }
             Move::Brake { beats: b } | Move::Cut { beats: b } => beats(b, 0.125, 16.0)?,
-            Move::Spinback { beats: b } => beats(b, 0.25, 4.0)?,
+            Move::Spinback { beats: b } | Move::Reverse { beats: b } => beats(b, 0.25, 4.0)?,
             Move::Turn { knob, to, beats: b } => {
                 *to = knob.limit(*to);
                 beats(b, 0.0, 256.0)?;
@@ -182,6 +183,7 @@ enum Active {
     /// `tape` è ciò che il brano dà intanto; si legge sempre più piano.
     Brake { tape: Vec<Frame>, done: usize, length: usize },
     Spinback { tape: Vec<Frame>, done: usize, length: usize },
+    Reverse { tape: Vec<Frame>, done: usize, length: usize },
     Gate { slice: usize, done: usize, length: usize },
     Cut { done: usize, length: usize },
 }
@@ -193,6 +195,7 @@ impl Active {
             Active::Roll { .. } => "roll",
             Active::Brake { .. } => "brake",
             Active::Spinback { .. } => "spinback",
+            Active::Reverse { .. } => "reverse",
             Active::Gate { .. } => "gate",
             Active::Cut { .. } => "cut",
         }
@@ -380,6 +383,10 @@ impl Console {
                 let tape = std::mem::take(&mut self.history);
                 self.active = Some(Active::Spinback { tape, done: 0, length: self.frames(beats).min(limit) });
             }
+            Move::Reverse { beats } => {
+                let tape = std::mem::take(&mut self.history);
+                self.active = Some(Active::Reverse { tape, done: 0, length: self.frames(beats).min(limit) });
+            }
             Move::Gate { beats, slice } => self.active = Some(Active::Gate { slice: self.frames(slice), done: 0, length: self.frames(beats) }),
             Move::Cut { beats } => self.active = Some(Active::Cut { done: 0, length: self.frames(beats) }),
             Move::Turn { knob, to, beats } => {
@@ -528,6 +535,14 @@ impl Console {
                 }
                 over = done >= length;
             }
+            Active::Reverse { tape, done, length } => {
+                for f in out {
+                    let edge = ((*done).min(length.saturating_sub(*done)) as f32 / 96.0).min(1.0);
+                    *f = tape.len().checked_sub(*done + 1).map_or([0.0; 2], |at| tape[at].map(|v| v * edge));
+                    *done += 1;
+                }
+                over = done >= length;
+            }
             Active::Gate { slice, done, length } => {
                 for f in out {
                     let at = *done % *slice;
@@ -571,7 +586,7 @@ impl Console {
     pub fn until_end(&self, most: usize) -> usize {
         let left = match &self.active {
             Some(Active::Loop { tape, length, taping: true, .. }) => length.saturating_sub(tape.len()),
-            Some(Active::Roll { done, length, .. } | Active::Brake { done, length, .. } | Active::Spinback { done, length, .. } | Active::Gate { done, length, .. } | Active::Cut { done, length }) => length.saturating_sub(*done),
+            Some(Active::Roll { done, length, .. } | Active::Brake { done, length, .. } | Active::Spinback { done, length, .. } | Active::Reverse { done, length, .. } | Active::Gate { done, length, .. } | Active::Cut { done, length }) => length.saturating_sub(*done),
             _ => most,
         };
         left.clamp(1, most)
@@ -587,65 +602,6 @@ fn between(tape: &[Frame], at: f64) -> Frame {
         (Some(a), None) => *a,
         _ => [0.0; 2],
     }
-}
-
-impl Cue {
-    /// Rimette tutto a posto: è la fine di un momento.
-    pub fn closes(&self) -> bool {
-        match &self.action {
-            Move::Reset { .. } => true,
-            Move::Turn { knob: Knob::Filter, to, beats } => *to == 0.0 && *beats > 1.0,
-            _ => false,
-        }
-    }
-}
-
-/// Il pilota automatico: le mosse che un DJ farebbe da solo su questo brano, solo dove la forma del brano le chiede.
-/// `energy` va da 0, quasi niente, a 1.
-pub fn direct(a: &Analysis, energy: f64, stems: bool) -> Vec<Cue> {
-    let Some(grid) = Grid::of(a).filter(|_| a.beat_confidence >= 0.25) else { return Vec::new() };
-    let energy = energy.clamp(0.0, 1.0);
-    let all = sections(a);
-    let mut out = Vec::new();
-    let at = |bar: f64, action: Move| Cue { when: When::At(bar), action };
-    let bar_of = |s: f64| (grid.beat(s) / 4.0).round() + 1.0;
-    let mut last = f64::MIN;
-    for (i, s) in all.iter().enumerate() {
-        let (from, to) = (bar_of(s.start), bar_of(s.end));
-        let before = i.checked_sub(1).map(|i| all[i].kind);
-        // La salita verso un momento forte: si toglie peso, si rulla sempre più fitto, e al colpo torna tutto.
-        if s.kind == Kind::Peak && before.is_some_and(|k| k != Kind::Peak) && from > 4.0 && from - last >= 12.0 {
-            let rise = if energy > 0.6 { 4.0 } else { 2.0 };
-            out.push(at(from - rise, Move::Turn { knob: Knob::Filter, to: 0.25 + 0.3 * energy, beats: rise * 4.0 - 0.5 }));
-            if energy > 0.35 {
-                out.push(at(from - 1.0, Move::Roll { beats: 2.0, slice: 0.5 }));
-                out.push(at(from - 0.5, Move::Roll { beats: 1.0, slice: 0.25 }));
-                out.push(at(from - 0.25, Move::Roll { beats: if energy > 0.7 { 0.5 } else { 1.0 }, slice: 0.125 }));
-            }
-            if energy > 0.7 {
-                out.push(at(from - 0.125, Move::Cut { beats: 0.5 }));
-            }
-            out.push(at(from, Move::Reset { beats: 0.0 }));
-            last = from;
-        }
-        // Un momento forte lungo: a metà la batteria sparisce per due battute e poi rientra.
-        if stems && energy > 0.45 && s.kind == Kind::Peak && to - from >= 16.0 {
-            let middle = from + ((to - from) / 2.0 / 4.0).floor() * 4.0;
-            if middle - last >= 8.0 {
-                out.push(at(middle - 2.0, Move::Turn { knob: Knob::Drums, to: 0.0, beats: 0.0 }));
-                out.push(at(middle - 2.0, Move::Turn { knob: Knob::Echo, to: 0.35, beats: 4.0 }));
-                out.push(at(middle, Move::Reset { beats: 0.0 }));
-                last = middle;
-            }
-        }
-        // Una strofa lunga si apre da un filtro chiuso.
-        if energy > 0.25 && s.kind == Kind::Body && to - from >= 12.0 && from - last >= 8.0 && before == Some(Kind::Peak) {
-            out.push(at(from, Move::Turn { knob: Knob::Filter, to: -0.35 - 0.2 * energy, beats: 0.5 }));
-            out.push(at(from + 0.25, Move::Turn { knob: Knob::Filter, to: 0.0, beats: 14.0 }));
-            last = from;
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -729,7 +685,7 @@ mod tests {
 
     #[test]
     fn brake_and_spinback_end_and_the_song_is_where_it_would_be() {
-        for action in [Move::Brake { beats: 2.0 }, Move::Spinback { beats: 1.0 }, Move::Gate { beats: 2.0, slice: 0.5 }, Move::Cut { beats: 1.0 }] {
+        for action in [Move::Brake { beats: 2.0 }, Move::Spinback { beats: 1.0 }, Move::Reverse { beats: 1.0 }, Move::Gate { beats: 2.0, slice: 0.5 }, Move::Cut { beats: 1.0 }] {
             let (mut c, mut s) = deck(vec![Cue { when: When::At(2.0), action }]);
             let out = run(&mut c, &mut s, 4000);
             assert_eq!(out[1900], 1900.0);

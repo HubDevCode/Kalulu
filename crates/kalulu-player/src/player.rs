@@ -1921,6 +1921,12 @@ impl Core {
                 ..t
             })
             .filter(|t| t.length > 0.0)
+            .map(|t| {
+                // Il tocco del pilota si decide sul passaggio definitivo: il punto e il modo restano quelli.
+                let touch = self.booth.autopilot.filter(|_| settings.effects).zip(from.zip(to));
+                let accent = touch.and_then(|(energy, (a, b))| kalulu_dj::accents(&t, a, b, energy));
+                Transition { accent, ..t }
+            })
         };
         let soon = now + 2.0;
         let (mut transition, mut parts, mut wanted) =

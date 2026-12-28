@@ -1,5 +1,6 @@
 //! Le manopole di un canale: le stesse per la console dal vivo e per lo spartito di un remix.
 
+use crate::color::Color;
 use crate::mix::{BLOCK, Effects, Frame, NEUTRAL, Params};
 use crate::parts::PARTS;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,11 @@ pub enum Knob {
     High,
     /// Da 0 a 1: l'eco a tempo.
     Echo,
+    /// Da 0 a 1: la stanza, senza bassi.
+    Reverb,
+    /// Da 0 a 1, un giro ogni quattro battute.
+    Flanger,
+    Phaser,
     /// Le parti separate, da 0 a 1,5.
     Drums,
     Bass,
@@ -25,13 +31,15 @@ pub enum Knob {
 }
 
 impl Knob {
-    pub const ALL: [Knob; 10] =
-        [Knob::Volume, Knob::Filter, Knob::Low, Knob::Mid, Knob::High, Knob::Echo, Knob::Drums, Knob::Bass, Knob::Other, Knob::Voice];
+    pub const ALL: [Knob; 13] = [
+        Knob::Volume, Knob::Filter, Knob::Low, Knob::Mid, Knob::High, Knob::Echo, Knob::Reverb, Knob::Flanger, Knob::Phaser, Knob::Drums,
+        Knob::Bass, Knob::Other, Knob::Voice,
+    ];
 
     /// Dove sta quando non si tocca.
     pub fn rest(self) -> f64 {
         match self {
-            Knob::Filter | Knob::Low | Knob::Mid | Knob::High | Knob::Echo => 0.0,
+            Knob::Filter | Knob::Low | Knob::Mid | Knob::High | Knob::Echo | Knob::Reverb | Knob::Flanger | Knob::Phaser => 0.0,
             _ => 1.0,
         }
     }
@@ -41,7 +49,7 @@ impl Knob {
         match self {
             Knob::Filter => v.clamp(-1.0, 1.0),
             Knob::Low | Knob::Mid | Knob::High => v.clamp(-40.0, 6.0),
-            Knob::Echo => v.clamp(0.0, 1.0),
+            Knob::Echo | Knob::Reverb | Knob::Flanger | Knob::Phaser => v.clamp(0.0, 1.0),
             _ => v.clamp(0.0, 1.5),
         }
     }
@@ -103,6 +111,7 @@ impl Levels {
 /// Il canale che esegue volume, filtri ed eco.
 pub(crate) struct Channel {
     fx: Effects,
+    color: Color,
     gain: f64,
     /// Istanti in cui l'eco deve ancora spegnersi.
     tail: usize,
@@ -113,12 +122,12 @@ pub(crate) struct Channel {
 impl Channel {
     pub fn new(sr: f64, beat: f64) -> Self {
         let beat = if beat > 0.0 { beat } else { 0.5 };
-        Self { fx: Effects::new(sr, beat), gain: 1.0, tail: 0, length: (beat * 10.0 * sr) as usize, idle: true }
+        Self { fx: Effects::new(sr, beat), color: Color::new(sr, beat), gain: 1.0, tail: 0, length: (beat * 10.0 * sr) as usize, idle: true }
     }
 
-    /// Quanto dura ancora ciò che l'eco sta ripetendo.
+    /// Quanto dura ancora ciò che eco e riverbero stanno ripetendo.
     pub fn ringing(&self) -> usize {
-        self.tail
+        self.tail.max(self.color.ringing())
     }
 
     /// `levels` vale per il pezzo dato, di al massimo [`BLOCK`] istanti.
@@ -126,7 +135,7 @@ impl Channel {
         debug_assert!(frames.len() <= BLOCK);
         let echo = levels.get(Knob::Echo);
         self.tail = if echo > 0.0 { self.length } else { self.tail.saturating_sub(frames.len()) };
-        let plain = levels.plain() && self.tail == 0 && (self.gain - 1.0).abs() < 1e-6;
+        let plain = levels.plain() && self.ringing() == 0 && (self.gain - 1.0).abs() < 1e-6;
         if plain && self.idle {
             return;
         }
@@ -149,6 +158,7 @@ impl Channel {
             let g = (from + (to - from) * (i + 1) as f64 / n) as f32;
             *f = self.fx.process(f.map(|v| v * g)).map(|v| v as f32);
         }
+        self.color.process(frames, levels.get(Knob::Reverb), levels.get(Knob::Flanger), levels.get(Knob::Phaser));
         self.gain = to;
     }
 }

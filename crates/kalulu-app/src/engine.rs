@@ -1193,12 +1193,20 @@ impl Engine {
             (None, _) => tr("On: it starts with the next song").into(),
             (_, None) => tr("On: listening to the song to find the right moments").into(),
             (_, Some(a)) => {
-                // Ogni momento finisce rimettendo a posto le manopole.
-                let moves = kalulu_dj::direct(a, energy, self.used().parts);
-                match moves.iter().filter(|m| m.closes()).count() {
-                    0 => tr("On: this song is better left alone").into(),
-                    1 => tr("On: one moment ready in this song").into(),
-                    n => trf!("On: {} moments ready in this song", n),
+                let next = self.player.next_transition();
+                let to = next.as_ref().and_then(|t| t.out_start).unwrap_or(f64::MAX);
+                let flight = kalulu_dj::Flight { energy, stems: self.used().parts, from: 0.0, to };
+                let mut names: Vec<&str> = Vec::new();
+                for m in kalulu_dj::moments(a, &flight) {
+                    let name = gesture(m.trick);
+                    if !names.contains(&name) {
+                        names.push(name);
+                    }
+                }
+                let song = if names.is_empty() { tr("On: this song is better left alone").to_owned() } else { trf!("On, in this song: {}", names.join(", ")) };
+                match next.and_then(|t| t.accent) {
+                    Some(x) => format!("{song}. {}", trf!("In the next mix: {}", gesture(x.trick))),
+                    None => song,
                 }
             }
         };
@@ -2489,6 +2497,30 @@ fn repaint<T: Clone + 'static>(model: &ModelRc<T>, paint: impl Fn(&mut T) -> boo
         {
             model.set_row_data(i, row);
         }
+    }
+}
+
+/// Il nome di una mossa del pilota automatico.
+fn gesture(trick: kalulu_dj::Gesture) -> &'static str {
+    use kalulu_dj::Gesture::*;
+    match trick {
+        FilterRise => tr("rising filter"),
+        FilterOpen => tr("opening filter"),
+        RollOne => tr("single roll"),
+        RollTwo => tr("two-speed roll"),
+        RollThree => tr("three-speed roll"),
+        Gate => tr("chopped sound"),
+        Cut => tr("a moment of silence"),
+        EchoOut => tr("echo"),
+        Wash => tr("reverb"),
+        Flanger => tr("flanger"),
+        Phaser => tr("phaser"),
+        BassOut => tr("bass drop-out"),
+        DrumsOut => tr("no drums"),
+        Acapella => tr("voice alone"),
+        Reverse => tr("reverse"),
+        Spinback => tr("spinback"),
+        Brake => tr("vinyl stop"),
     }
 }
 

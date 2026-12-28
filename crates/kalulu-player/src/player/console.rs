@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::engine::Score;
-use kalulu_dj::{Cue as Beat, Frame, Grid, Knob, Material, Mixer, Move, Playhead, RemixShelf, Report, Review, ScoreError, Stems, VecSource, When};
+use kalulu_dj::{Cue as Beat, Flight, Frame, Grid, Knob, Material, Mixer, Move, Playhead, RemixShelf, Report, Review, ScoreError, Stems, VecSource, When};
 use std::cell::RefCell;
 
 /// Quanto brano si separa al massimo in una volta, in secondi: in memoria sono circa 750 KB al secondo.
@@ -29,7 +29,7 @@ pub struct Booth {
 #[derive(Default)]
 pub(super) struct Desk {
     cues: HashMap<String, Vec<Beat>>,
-    autopilot: Option<f64>,
+    pub(super) autopilot: Option<f64>,
     /// Si è toccata la console dal vivo: da qui in poi le servono i battiti di ogni brano.
     awake: bool,
     stems: Vec<(String, Stems)>,
@@ -39,7 +39,7 @@ pub(super) struct Desk {
     cancelled: Arc<AtomicBool>,
     /// Cambia a ogni modifica: dice quali posti vanno aggiornati.
     version: u64,
-    sent: Vec<(u64, u64, bool)>,
+    sent: Vec<(u64, u64, bool, [i64; 2])>,
     /// Le parti usate dal prossimo passaggio.
     pub(super) next_parts: Option<[Arc<Parts>; 2]>,
 }
@@ -119,6 +119,8 @@ impl Player {
             let off = energy.is_none();
             c.booth.autopilot = energy;
             c.booth.version += 1;
+            // Anche il prossimo passaggio ha, o non ha più, il suo tocco.
+            c.plan();
             if off {
                 // Spento a metà di una mossa, il brano torna subito com'era.
                 c.cue_up();
@@ -324,14 +326,25 @@ impl Core {
             .map(|s| (s.deck, s.entry.song.id.clone(), s.loaded.as_ref().is_some_and(|l| l.opened.is_complete())))
             .collect();
         let version = self.booth.version;
+        // Il pilota lavora solo dove il brano si sente da solo: tra il passaggio di prima e quello dopo.
+        let plan = self.shared.transition.lock().unwrap().clone();
+        let entered = self.current.as_ref().map_or(0.0, |s| s.entered);
+        let playing = self.current.as_ref().map(|s| s.deck);
         self.booth.sent.retain(|s| slots.iter().any(|x| x.0 == s.0));
         for (deck, id, complete) in slots {
             let analysis = self.shared.analysis(&id);
-            let known = (deck, version, analysis.is_some());
+            let alone = if playing == Some(deck) {
+                // Entrato da un passaggio, ci mette un po' a tornare alla sua velocità.
+                let settled = if entered > 0.0 { entered + analysis.as_ref().map_or(8.0, |a| (16.0 * a.beat_period()).max(6.0)) } else { 0.0 };
+                (settled, plan.as_ref().and_then(|t| t.out_start).unwrap_or(f64::MAX))
+            } else {
+                (plan.as_ref().map_or(0.0, |t| t.in_end() + t.ramp), f64::MAX)
+            };
+            let known = (deck, version, analysis.is_some(), [alone.0, alone.1.min(1e6)].map(|s| (s * 10.0) as i64));
             let stems = self.booth.stems.iter().find(|s| s.0 == id).map(|s| s.1.clone());
             let cues = match (self.booth.cues.get(&id), &analysis, self.booth.autopilot) {
                 (Some(cues), ..) => cues.clone(),
-                (None, Some(a), Some(energy)) => kalulu_dj::direct(a, energy, self.splitter.is_some()),
+                (None, Some(a), Some(energy)) => kalulu_dj::direct(a, &Flight { energy, stems: self.splitter.is_some(), from: alone.0, to: alone.1 }),
                 _ => Vec::new(),
             };
             if !self.booth.sent.contains(&known) {

@@ -790,6 +790,7 @@ impl Worker {
                 curves: None,
                 in_delay: 0.0,
                 parts: false,
+                accent: None,
                 ..plan
             };
         }

@@ -192,8 +192,8 @@ component SliderRow inherits VerticalLayout {
 // Il pilota automatico: acceso o spento, quanto si fa sentire e che cosa sta facendo.
 export component Autopilot inherits VerticalLayout {
     spacing: 16px;
-    SwitchRow { title: @tr("Autopilot"); text: @tr("The DJ plays the console by itself during the songs too: build-ups, rolls and filters, only where the song calls for them"); on <=> Mix.autopilot; toggled => { Nav.settings-changed(); } }
-    if Mix.autopilot: SliderRow { title: @tr("Energy"); text: @tr("Low: a light touch now and then. High: long build-ups, rolls and drops"); shown: round(Mix.energy * 100) + "%"; value <=> Mix.energy; edited => { Nav.settings-changed(); } }
+    SwitchRow { title: @tr("Autopilot"); text: @tr("The DJ plays the console by itself, during the songs and inside the mixes: filters, echoes, reverb, silences and a few rolls, only where the song calls for them"); on <=> Mix.autopilot; toggled => { Nav.settings-changed(); } }
+    if Mix.autopilot: SliderRow { title: @tr("Energy"); text: @tr("Low: a light touch now and then. High: more moments, and bolder ones"); shown: round(Mix.energy * 100) + "%"; value <=> Mix.energy; edited => { Nav.settings-changed(); } }
     if Mix.autopilot: HorizontalLayout {
         spacing: 10px;
         VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: @image-url("../assets/icons/dj.svg"); tint: Theme.primary; } }
