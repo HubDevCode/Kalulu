@@ -36,6 +36,12 @@ public final class Main extends NativeActivity {
     protected void onCreate(Bundle state) {
         Bridge.main = this;
         Bridge.home = getApplicationContext();
+        android.content.SharedPreferences opening = getSharedPreferences("avvio", MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 31 && !opening.contains("fondo")) {
+            // Cancellati i dati, Android ricorda ancora il fondo scelto prima.
+            getSplashScreen().setSplashScreenTheme(GROUNDS[2]);
+            opening.edit().putInt("fondo", 2).apply();
+        }
         setTheme(shown());
         super.onCreate(state);
         getWindow().getDecorView().getViewTreeObserver().addOnPreDrawListener(this::ready);
