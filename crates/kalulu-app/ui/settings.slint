@@ -31,6 +31,11 @@ export global Mix {
     in property <string> parts-note: @tr("Real mashups and never two voices at once. Downloads a 166 MB model once");
     callback parts-changed();
 
+    // Il DJ fa da solo le sue mosse durante i brani; `energy`, da 0 a 1, dice quanto si fa sentire.
+    in-out property <bool> autopilot;
+    in-out property <float> energy: 0.6;
+    in property <string> autopilot-note;
+
     // Regolazioni: gli stili pronti le impostano da soli.
     // 0 decide il DJ, poi a tempo, drop, mashup, filtro, eco, dissolvenza, scambio di drop.
     in-out property <int> technique;
@@ -182,6 +187,18 @@ component SliderRow inherits VerticalLayout {
     }
     Muted { text: root.text; wrap: word-wrap; }
     Slider { value <=> root.value; changed-to => { root.edited(); } }
+}
+
+// Il pilota automatico: acceso o spento, quanto si fa sentire e che cosa sta facendo.
+export component Autopilot inherits VerticalLayout {
+    spacing: 16px;
+    SwitchRow { title: @tr("Autopilot"); text: @tr("The DJ plays the console by itself during the songs too: build-ups, rolls and filters, only where the song calls for them"); on <=> Mix.autopilot; toggled => { Nav.settings-changed(); } }
+    if Mix.autopilot: SliderRow { title: @tr("Energy"); text: @tr("Low: a light touch now and then. High: long build-ups, rolls and drops"); shown: round(Mix.energy * 100) + "%"; value <=> Mix.energy; edited => { Nav.settings-changed(); } }
+    if Mix.autopilot: HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: @image-url("../assets/icons/dj.svg"); tint: Theme.primary; } }
+        Label { text: Mix.autopilot-note; color: Theme.primary; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+    }
 }
 
 // Impostazioni di base dei passaggi, uguali per ogni stile.

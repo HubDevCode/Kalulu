@@ -4,7 +4,18 @@ use kalulu_lang::tr;
 use super::*;
 use kalulu_phone::{ask, on};
 use serde_json::json;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicI64;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+
+/// Chi suona, per i comandi che arrivano da fuori: devono valere anche se la finestra non c'è o è ferma.
+static PLAYER: Mutex<Option<sound::Player>> = Mutex::new(None);
+/// Di quanti millisecondi spostano avanti e indietro negli episodi; zero se cambiano episodio.
+static LEAP: AtomicI64 = AtomicI64::new(0);
+/// Quanto si aspetta prima di dire che non c'è più niente: una coda vuota può essere solo un cambio di coda.
+const EMPTY: Duration = Duration::from_millis(1500);
+/// Da quanto l'audio deve essere fermo per fermare anche l'orologio di Android.
+const STUCK: Duration = Duration::from_secs(3);
 
 /// Che cosa si dice ad Android di ciò che suona.
 #[derive(Clone, PartialEq)]
@@ -38,8 +49,22 @@ pub(super) fn connect(app: &App) {
     on("back", |_| on_screen(|e| e.step_back()));
     on("link", |link| called(Some(link.into())));
     on("media", |order| {
+        if obey(order) {
+            return;
+        }
         let order = order.to_owned();
-        on_screen(move |e| e.obey(&order));
+        on_screen(move |e| match order.as_str() {
+            "like" => {
+                let song = e.state.borrow().song.clone();
+                if let Some(song) = song {
+                    e.like(&song);
+                }
+            }
+            // Il player non era ancora pronto.
+            order => {
+                obey(order);
+            }
+        });
     });
     on("permission", |news| {
         let news = news.to_owned();
@@ -87,6 +112,9 @@ pub fn seen(now: bool) {
         if now && e.deck.connect.state().enabled {
             e.deck.connect.search_again();
         }
+        if now {
+            e.resume_update();
+        }
         // Quando non si vede Android può chiudere tutto senza dirlo.
         if !now {
             e.saved.borrow_mut().choices.was_playing = e.state.borrow().playing;
@@ -104,7 +132,35 @@ pub(super) fn allowed(permission: &str) -> bool {
 /// Racconta ad Android che cosa suona, finché c'è il player.
 pub(super) fn follow(player: sound::Player, data: Data) {
     let events = player.subscribe();
+    PLAYER.lock().unwrap_or_else(|e| e.into_inner()).replace(player.clone());
     std::thread::spawn(move || tell(&player, &data, &events));
+}
+
+/// Un comando dalla notifica, dalla schermata di blocco o dalle cuffie: vale sempre per ciò che suona qui.
+/// Falso se tocca al resto dell'app.
+fn obey(order: &str) -> bool {
+    let Some(player) = PLAYER.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return false };
+    // Negli episodi avanti e indietro spostano, se lo si è scelto.
+    let leap = Some(LEAP.load(Relaxed)).filter(|ms| *ms > 0 && player.state().song.as_ref().is_some_and(yt::Song::is_podcast));
+    let shift = |by: i64| player.seek((player.position().ms as i64 + by).max(0) as u64);
+    match (order, leap) {
+        ("play", _) => player.resume(),
+        ("pause", _) => player.pause(),
+        ("next", Some(ms)) => shift(ms),
+        ("previous", Some(ms)) => shift(-ms),
+        ("next", None) => player.next(),
+        ("previous", None) => player.previous(),
+        _ => match order.strip_prefix("seek:").and_then(|ms| ms.parse().ok()) {
+            Some(ms) => player.seek(ms),
+            None => return false,
+        },
+    }
+    true
+}
+
+/// Quanto spostano avanti e indietro negli episodi.
+pub(super) fn leap(choices: &accounts::Choices) {
+    LEAP.store(if choices.podcast_skip { i64::from(choices.seek_seconds) * 1000 } else { 0 }, Relaxed);
 }
 
 fn tell(player: &sound::Player, data: &Data, events: &Receiver<Event>) {
@@ -112,6 +168,9 @@ fn tell(player: &sound::Player, data: &Data, events: &Receiver<Event>) {
     // A che punto Android crede di essere, e da quando.
     let (mut at, mut since) = (0, Instant::now());
     let mut asked = false;
+    let mut empty: Option<Instant> = None;
+    // L'ultima volta che l'audio è andato avanti, e dov'era.
+    let (mut heard, mut moved) = (0, Instant::now());
     loop {
         match events.recv_timeout(Duration::from_secs(1)) {
             // Se ne arrivano tanti insieme basta l'ultimo.
@@ -120,13 +179,25 @@ fn tell(player: &sound::Player, data: &Data, events: &Receiver<Event>) {
             Err(RecvTimeoutError::Disconnected) => return,
         }
         let state = player.state();
-        let Some(song) = state.song.clone() else { continue };
+        let Some(song) = state.song.clone() else {
+            // Non c'è più niente da suonare: senza dirlo Android mostrerebbe per sempre l'ultimo brano che va avanti.
+            if last.is_some() && empty.get_or_insert_with(Instant::now).elapsed() >= EMPTY {
+                ask("now", "{}");
+                (last, at) = (None, 0);
+            }
+            continue;
+        };
+        empty = None;
         let position = player.position();
+        if position.ms != heard || !state.playing {
+            (heard, moved) = (position.ms, Instant::now());
+        }
+        let playing = state.playing && !matches!(state.status, Status::Stopped | Status::Failed(_));
         let now = Shown {
             liked: data.is_liked(&song.id).unwrap_or(false),
             song,
-            playing: state.playing,
-            waiting: state.playing && matches!(state.status, Status::Loading | Status::Buffering | Status::Reconnecting),
+            playing,
+            waiting: playing && (moved.elapsed() >= STUCK || matches!(state.status, Status::Loading | Status::Buffering | Status::Reconnecting)),
             duration: position.duration_ms.max(state.duration_ms),
         };
         let believed = if last.as_ref().is_some_and(|l| l.playing && !l.waiting) { at + since.elapsed().as_millis() as u64 } else { at };
@@ -153,20 +224,6 @@ fn tell(player: &sound::Player, data: &Data, events: &Receiver<Event>) {
 }
 
 impl Engine {
-    /// Avanti e indietro dalla notifica e dalle cuffie: negli episodi spostano, se lo si è scelto.
-    fn skip_from_outside(&self, by: i64) {
-        let podcast = self.state.borrow().song.as_ref().is_some_and(yt::Song::is_podcast);
-        let choices = &self.saved.borrow().choices;
-        if podcast && choices.podcast_skip {
-            let to = self.player.position().ms as i64 + by * i64::from(choices.seek_seconds) * 1000;
-            self.player.seek(to.max(0) as u64);
-        } else if by > 0 {
-            self.player.next();
-        } else {
-            self.player.previous();
-        }
-    }
-
     /// Lo schermo resta acceso col player aperto, se si è scelto così.
     pub(super) fn keep_awake(&self) {
         thread_local!(static LAST: Cell<bool> = const { Cell::new(false) });
@@ -179,27 +236,6 @@ impl Engine {
                 ask("awake", if on { "1" } else { "" });
             }
         });
-    }
-
-    /// Un comando dalla notifica, dalla schermata di blocco o dalle cuffie: vale sempre per ciò che suona qui.
-    fn obey(&self, order: &str) {
-        match order {
-            "play" => self.player.resume(),
-            "pause" => self.player.pause(),
-            "next" => self.skip_from_outside(1),
-            "previous" => self.skip_from_outside(-1),
-            "like" => {
-                let song = self.state.borrow().song.clone();
-                if let Some(song) = song {
-                    self.like(&song);
-                }
-            }
-            _ => {
-                if let Some(ms) = order.strip_prefix("seek:").and_then(|ms| ms.parse().ok()) {
-                    self.player.seek(ms);
-                }
-            }
-        }
     }
 
     /// Di quanti gradi è inclinato il telefono.

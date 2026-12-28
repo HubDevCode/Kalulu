@@ -75,6 +75,7 @@ fn starts_search(ready: bool, key: Key, modifiers: i32) -> Option<char> {
 impl Engine {
     fn key(self: &Rc<Self>, text: &str, modifiers: i32, down: bool) -> bool {
         let Some(key) = key_of(text) else { return false };
+        let (again, modifiers) = (modifiers & 16 != 0, modifiers & 15);
         if !down {
             return self.shortcuts.borrow_mut().released(key);
         }
@@ -105,7 +106,7 @@ impl Engine {
             return true;
         }
         let modifiers = Modifiers { ctrl: modifiers & 1 != 0, alt: modifiers & 2 != 0, shift: modifiers & 4 != 0, logo: modifiers & 8 != 0 };
-        let found = self.shortcuts.borrow_mut().pressed(key, modifiers, context);
+        let found = self.shortcuts.borrow_mut().pressed(key, modifiers, context, again);
         if let Some(Some(shortcut)) = found {
             self.run(&app, shortcut);
         }
@@ -120,7 +121,15 @@ impl Engine {
             player.invoke_set_volume(v.clamp(0.0, 1.0));
         };
         match shortcut {
-            Shortcut::Search => nav.invoke_go(Page::Search),
+            Shortcut::Search => self.seek_here(app),
+            Shortcut::Home => nav.invoke_go(Page::Home),
+            Shortcut::Library => nav.invoke_go(Page::Library),
+            Shortcut::Like => {
+                let song = self.state.borrow().song.clone();
+                if let Some(song) = song {
+                    self.like(&song);
+                }
+            }
             Shortcut::Help => dialog(Dialog::Help),
             Shortcut::Settings => if app.global::<crate::Prefs>().get_open() { self.close_prefs() } else { self.open_prefs("") },
             Shortcut::Reports => {
@@ -170,6 +179,27 @@ impl Engine {
         if !nav.get_expanded() && !app.global::<crate::Show>().get_full() && app.window().is_fullscreen() {
             self.set_full(false);
         }
+    }
+
+    /// Apre la ricerca col cursore già nel campo, qualunque cosa ci sia sopra.
+    fn seek_here(self: &Rc<Self>, app: &App) {
+        let (nav, catalog, found) = (app.global::<Nav>(), app.global::<Catalog>(), app.global::<crate::Match>());
+        if app.global::<crate::Show>().get_full() {
+            self.set_show(false);
+        }
+        if app.global::<crate::Prefs>().get_open() {
+            self.close_prefs();
+        }
+        if self.hearing.borrow().is_some() {
+            self.recognize();
+        }
+        if found.get_state() > 0 {
+            self.close_match();
+        }
+        found.set_past(false);
+        catalog.set_genres_open(false);
+        catalog.set_seek(true);
+        nav.invoke_go(Page::Search);
     }
 
     pub(super) fn open_link(self: &Rc<Self>, link: Link) {

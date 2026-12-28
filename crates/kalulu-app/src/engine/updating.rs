@@ -111,6 +111,14 @@ pub(super) fn connect(app: &App) {
     }
 }
 
+/// Android vuole un permesso per installare da Kalulu, e lo si dà nelle sue impostazioni: si chiede prima di scaricare.
+fn needs_permission() -> bool {
+    #[cfg(target_os = "android")]
+    return kalulu_phone::ask("can-install", "").is_empty();
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
 /// Le novità, da Markdown a righe da mostrare. Titoli ed elenchi li disegniamo noi, il resto lo capisce Slint.
 fn lines(notes: &str, most: usize) -> Vec<NewsLine> {
     let mut fenced = false;
@@ -192,6 +200,10 @@ impl Engine {
     /// All'avvio: dopo un aggiornamento le novità, altrimenti si guarda se ce n'è uno nuovo.
     pub(super) fn first_look(self: &Rc<Self>) {
         self.show_update();
+        // Dando il permesso, Android può chiudere Kalulu: si riprende da qui.
+        if !self.updating.store.just_updated() && self.resume_update() {
+            return;
+        }
         if self.updating.store.just_updated() {
             std::fs::remove_dir_all(&self.updating.folder).ok();
             if !self.tell_news() {
@@ -260,6 +272,21 @@ impl Engine {
         });
     }
 
+    /// Tornati dalle impostazioni di Android: col permesso l'aggiornamento parte da solo.
+    pub(super) fn resume_update(self: &Rc<Self>) -> bool {
+        if !std::mem::take(&mut self.saved.borrow_mut().choices.update_waits) {
+            return false;
+        }
+        self.save_settings();
+        let ready = !needs_permission();
+        if ready {
+            self.install_update(false);
+        } else {
+            self.show_update();
+        }
+        ready
+    }
+
     /// Sul telefono, se lo si è scelto e non suona niente.
     fn installs_alone(&self) -> bool {
         cfg!(target_os = "android")
@@ -310,12 +337,14 @@ impl Engine {
         let (stage, new) = (self.updating.stage.get(), self.pending());
         let problem = self.updating.problem.borrow().clone();
         let ready = new.as_ref().is_some_and(|n| self.updating.package.borrow().as_ref().is_some_and(|p| p.0 == n.key));
+        let blocked = stage == Stage::Idle && new.as_ref().is_some_and(|n| n.download.is_some()) && needs_permission();
         let swapped = new.as_ref().is_some_and(|n| *self.updating.swapped.borrow() == n.key);
         let (state, note) = match (&stage, &new) {
             (Stage::Checking, _) => (tr("Checking for updates…").to_owned(), String::new()),
             (Stage::Downloading(part), Some(n)) => (trf!("Downloading Kalulu {}", n.version), format!("{:.0}%", part * 100.0)),
             (Stage::Installing, _) => (tr("Installing the update").into(), if cfg!(target_os = "linux") { String::new() } else { tr("Confirm the system update prompt if shown. Kalulu will close briefly while the update is applied.").into() }),
             (_, Some(n)) if swapped => (trf!("Kalulu {} is installed", n.version), tr("Restart Kalulu to use it, or keep listening: it opens next time.").into()),
+            (_, Some(n)) if blocked => (trf!("Kalulu {} is available", n.version), tr("First Android has to let Kalulu install updates, only this once. Tap Allow, turn on the switch and come back: the update starts by itself.").into()),
             (_, Some(n)) if !problem.is_empty() => (trf!("Kalulu {} is available", n.version), problem.clone()),
             (_, Some(n)) => (trf!("Kalulu {} is available", n.version), trf!("You have {}", env!("CARGO_PKG_VERSION"))),
             _ if !problem.is_empty() => (tr("Couldn't check for updates").into(), problem.clone()),
@@ -325,6 +354,7 @@ impl Engine {
         let action = match &new {
             None => "",
             Some(_) if swapped => tr("Restart"),
+            Some(_) if blocked => tr("Allow"),
             Some(_) if !problem.is_empty() => tr("Try again"),
             Some(_) if ready => tr("Install"),
             Some(_) if installs() => tr("Update"),
@@ -340,7 +370,9 @@ impl Engine {
             update.set_action(action.into());
             if let Some(new) = &new {
                 update.set_title(trf!("Kalulu {} is available", new.version).into());
-                let message = if cfg!(target_os = "android") {
+                let message = if blocked {
+                    tr("First Android has to let Kalulu install updates, only this once. Tap Allow, turn on the switch and come back: the update starts by itself.")
+                } else if cfg!(target_os = "android") {
                     tr("Tap Update to download the update and continue to Android's installer.")
                 } else if cfg!(target_os = "linux") && installs() {
                     tr("Kalulu downloads the update, checks it and puts it in place of this version.")
@@ -371,6 +403,19 @@ impl Engine {
             return self.open_page(&new.page);
         }
         self.updating.problem.take();
+        if needs_permission() {
+            if alone {
+                self.updating.gave_up.set(true);
+                return;
+            }
+            self.saved.borrow_mut().choices.update_waits = true;
+            self.save_settings();
+            self.open_prefs("updates");
+            self.show_update();
+            #[cfg(target_os = "android")]
+            kalulu_phone::ask("may-install", "");
+            return;
+        }
         let kept = self.updating.package.borrow().clone().filter(|p| p.0 == new.key && p.1.is_file());
         if let Some((_, package)) = kept {
             return self.hand_over(&package, alone);
@@ -437,7 +482,7 @@ impl Engine {
     fn hand_over(self: &Rc<Self>, package: &Path, alone: bool) {
         self.updating.stage.set(Stage::Installing);
         self.show_update();
-        let order = serde_json::json!({ "file": package, "alone": alone, "ready": tr("Update ready to install"), "tap": tr("Tap to confirm the Android update prompt"), "channel": tr("App updates") });
+        let order = serde_json::json!({ "file": package, "alone": alone, "ready": tr("Update ready to install"), "tap": tr("Tap to confirm the Android update prompt"), "channel": tr("App updates"), "done": tr("Kalulu is up to date"), "open": tr("Tap to open it again") });
         // Copia tutto il pacchetto: non qui.
         std::thread::spawn(move || kalulu_phone::ask("install", &order.to_string()));
     }

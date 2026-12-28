@@ -127,6 +127,7 @@ public final class Main extends NativeActivity {
     protected void onStart() {
         super.onStart();
         Playing.back();
+        Install.seen(this);
     }
 
     @Override

@@ -152,6 +152,8 @@ pub(super) struct Choices {
     pub notify_updates: bool,
     /// Solo sul telefono: si installano da soli quando non suona niente.
     pub install_updates: bool,
+    /// Si è andati nelle impostazioni di Android a consentire le installazioni: al ritorno l'aggiornamento parte.
+    pub update_waits: bool,
     /// 0 bassa, 1 automatica, 2 alta.
     pub quality: i32,
     /// SponsorBlock nei podcast, e con `sponsor_music` anche nei brani.
@@ -294,6 +296,7 @@ impl Default for Choices {
             check_updates: true,
             notify_updates: true,
             install_updates: false,
+            update_waits: false,
             quality: 1,
             sponsor: false,
             sponsor_music: false,
@@ -586,7 +589,10 @@ impl Engine {
         self.remote.set_filter(c.filter.clone());
         self.votes.set_options(c.votes());
         #[cfg(target_os = "android")]
-        super::pocket::explain(&c.phone);
+        {
+            super::pocket::explain(&c.phone);
+            super::pocket::leap(c);
+        }
         #[cfg(not(target_os = "android"))]
         {
             self.show_icon();

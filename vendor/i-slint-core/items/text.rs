@@ -2642,6 +2642,8 @@ impl TextInput {
         window_adapter: &Rc<dyn WindowAdapter>,
         self_rc: &ItemRc,
     ) {
+        // Kalulu: chi clicca qui vuole scrivere qui, anche se la tastiera ce l'ha già.
+        WindowInner::from_pub(window_adapter.window()).focus_asked.set(true);
         if !self.has_focus() {
             WindowInner::from_pub(window_adapter.window()).set_focus_item(
                 self_rc,

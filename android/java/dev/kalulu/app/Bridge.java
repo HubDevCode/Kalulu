@@ -90,6 +90,8 @@ final class Bridge {
             case "now":
                 Playing.show(context, new JSONObject(text));
                 return "ok";
+            case "can-install":
+                return context.getPackageManager().canRequestPackageInstalls() ? "1" : "";
             case "choices":
                 Playing.choose(new JSONObject(text));
                 return "ok";

@@ -129,6 +129,9 @@ struct Saved {
     tour_seen: bool,
     /// Voce e base separate nei mix.
     parts: bool,
+    /// Il DJ fa da solo le sue mosse, e quanto si fa sentire da 0 a 1.
+    autopilot: bool,
+    energy: f64,
     download_likes: bool,
     lyrics: kalulu_lyrics::Options,
     style: words::Style,
@@ -154,6 +157,8 @@ impl Default for Saved {
             setup_done: false,
             tour_seen: false,
             parts: false,
+            autopilot: false,
+            energy: 0.6,
             download_likes: false,
             lyrics: Default::default(),
             style: Default::default(),
@@ -715,6 +720,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     {
         pocket::connect(app);
         pocket::explain(&engine.saved.borrow().choices.phone);
+        pocket::leap(&engine.saved.borrow().choices);
         if engine.minimal() {
             pocket::calm(true);
         }
@@ -746,6 +752,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     });
     engine.load_edits();
     engine.switch_parts();
+    engine.steer();
     engine.wake();
     let reader = engine.reader.clone();
     engine.playback.resume(move |origin| {
@@ -1050,6 +1057,8 @@ impl Engine {
         mix.set_pick(PICKS.iter().position(|p| *p == transition.pick).unwrap_or(1) as i32);
         mix.set_gapless(saved.player.gapless_albums);
         mix.set_parts(saved.parts);
+        mix.set_autopilot(saved.autopilot);
+        mix.set_energy(saved.energy as f32);
         show_tuning(&mix, transition);
     }
 
@@ -1137,6 +1146,10 @@ impl Engine {
             } else {
                 show_tuning(&mix, transition);
             }
+            saved.autopilot = mix.get_autopilot();
+            // Il cursore è in virgola corta: arrotondato non cambia da solo.
+            saved.energy = (f64::from(mix.get_energy()) * 100.0).round() / 100.0;
+            let transition = &mut saved.player.transition;
             transition.crossfade = 1.0 + 14.0 * f64::from(mix.get_crossfade());
             saved.player.gapless_albums = mix.get_gapless();
             saved.player.skip_fade = mix.get_skip_fade();
@@ -1152,9 +1165,44 @@ impl Engine {
         self.settings_timer.start(TimerMode::SingleShot, Duration::from_millis(ms), || {
             with(|e| {
                 e.player.set_settings(e.used().player);
+                e.steer();
                 e.save_settings();
             })
         });
+    }
+
+    /// Il pilota automatico vale solo col DJ acceso: senza, i brani non si analizzano.
+    fn steer(&self) {
+        self.player.set_autopilot(self.autopilot());
+        self.note_autopilot();
+    }
+
+    /// L'energia, se è acceso.
+    fn autopilot(&self) -> Option<f64> {
+        let saved = self.used();
+        (saved.autopilot && saved.player.transition.mode == Mode::Dj).then_some(saved.energy.clamp(0.0, 1.0))
+    }
+
+    /// Che cosa farà sul brano che suona.
+    fn note_autopilot(&self) {
+        let Some(energy) = self.autopilot() else { return };
+        let song = self.state.borrow().song.as_ref().map(|s| s.id.clone());
+        let analysis = song.as_ref().and_then(|id| self.player.analysis(id));
+        let note = match (&song, &analysis) {
+            _ if self.deck.remote().is_some() => tr("On, but it only works for music playing on this device").to_owned(),
+            (None, _) => tr("On: it starts with the next song").into(),
+            (_, None) => tr("On: listening to the song to find the right moments").into(),
+            (_, Some(a)) => {
+                // Ogni momento finisce rimettendo a posto le manopole.
+                let moves = kalulu_dj::direct(a, energy, self.used().parts);
+                match moves.iter().filter(|m| m.closes()).count() {
+                    0 => tr("On: this song is better left alone").into(),
+                    1 => tr("On: one moment ready in this song").into(),
+                    n => trf!("On: {} moments ready in this song", n),
+                }
+            }
+        };
+        self.ui(|app| app.global::<Mix>().set_autopilot_note(note.into()));
     }
 
     /// Il modello è troppo pesante per un telefono.
@@ -1392,6 +1440,7 @@ impl Engine {
         if frozen {
             return;
         }
+        self.note_autopilot();
         self.shown_next.replace(state.queue.upcoming().first().map(|e| e.song.id.clone()));
         let analysis = |id: Option<&str>| id.and_then(|id| self.player.analysis(id));
         let now = analysis(state.song.as_ref().map(|s| s.id.as_str()));
@@ -1462,6 +1511,9 @@ impl Engine {
                 Separation::Failed(_) => facts.push(tr("Couldn't separate vocals and backing").into()),
                 Separation::Unused => {}
             }
+        }
+        if self.autopilot().is_some() {
+            facts.push(tr("Autopilot on").into());
         }
         if status.choosing {
             facts.push(tr("Listening to the next songs…").into());

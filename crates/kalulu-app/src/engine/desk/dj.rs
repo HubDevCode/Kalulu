@@ -46,9 +46,19 @@ fn run(call: &Call) -> Outcome {
         "autopilot" => {
             let energy = if call.flag("on") == Some(false) { None } else { Some(call.number("energy").unwrap_or(0.6).clamp(0.0, 1.0)) };
             ask(move |e| {
-                e.player.set_autopilot(energy);
-                json!({ "autopilot": energy })
-            })
+                if energy.is_some() && e.used().player.transition.mode != Mode::Dj {
+                    return Err(Fault::rejected("The autopilot needs the DJ transitions: turn them on first with set {\"mode\":\"dj\"}."));
+                }
+                {
+                    let mut saved = e.saved.borrow_mut();
+                    saved.autopilot = energy.is_some();
+                    saved.energy = energy.unwrap_or(saved.energy);
+                }
+                e.ui(|app| e.fill_player(app));
+                e.steer();
+                e.save_settings();
+                Ok(json!({ "autopilot": energy }))
+            })?
         }
         "parts" => ask(|e| {
             if !e.saved.borrow().parts {

@@ -283,7 +283,9 @@ export component SearchPage inherits Rectangle {
             edited => { Catalog.search(self.text); }
             changed has-focus => { Catalog.seeking = self.has-focus; if self.has-focus && Scan.open { Scan.leave(); } }
             // Con la tastiera vera si comincia a scrivere da qualunque pagina: la prima lettera è già qui. Prima il cursore, poi la tastiera: Android tiene quello che trova.
-            init => { if Catalog.typing { Catalog.typing = false; self.set-selection-offsets(9999, 9999); self.focus(); } }
+            init => { if Catalog.typing { Catalog.typing = false; self.set-selection-offsets(9999, 9999); self.focus(); } else if Catalog.seek { Catalog.seek = false; self.focus(); self.select-all(); } }
+            property <bool> sought: Catalog.seek;
+            changed sought => { if self.sought { Catalog.seek = false; self.focus(); self.select-all(); } }
             // Invio sul telefono: la tastiera lascia posto ai risultati.
             accepted => { if Look.phone { self.clear-focus(); } }
         }
@@ -295,7 +297,7 @@ export component SearchPage inherits Rectangle {
             x: parent.width - self.width - 6px;
             label: input.text != "" ? @tr("Clear") : @tr("Recognized songs");
             icon: input.text != "" ? @image-url("../assets/icons/close.svg") : @image-url("../assets/icons/history.svg");
-            clicked => { if input.text != "" { input.text = ""; Catalog.search(""); } else { Match.past = true; } }
+            clicked => { if input.text != "" { input.text = ""; Catalog.search(""); input.focus(); } else { Match.past = true; } }
         }
     }
     // Finita di abbassarsi, la pagina del brano non c'è più. Il conto sta qui e non dentro di lei: chiudendosi

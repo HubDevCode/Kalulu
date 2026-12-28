@@ -688,6 +688,14 @@ msgstr "Rimetti quella di prima"
 msgid "Couldn't read this image"
 msgstr "Non riesco a leggere questa immagine"
 
+#: crates/kalulu-app/src/engine/desk/remix.rs
+msgid "Remix ready: {}"
+msgstr "Remix pronto: {}"
+
+#: crates/kalulu-app/src/engine/desk/remix.rs
+msgid "The remix didn't work: {}"
+msgstr "Il remix non è riuscito: {}"
+
 #: crates/kalulu-app/src/engine/desktop.rs
 msgid "Report copied"
 msgstr "Resoconto copiato"
@@ -4769,6 +4777,10 @@ msgid "Kalulu {} is available"
 msgstr "È uscito Kalulu {}"
 
 #: crates/kalulu-app/src/engine/updating.rs
+msgid "First Android has to let Kalulu install updates, only this once. Tap Allow, turn on the switch and come back: the update starts by itself."
+msgstr "Prima Android deve permettere a Kalulu di installare gli aggiornamenti: serve solo questa volta. Tocca Consenti, accendi l'interruttore e torna qui: l'aggiornamento parte da solo."
+
+#: crates/kalulu-app/src/engine/updating.rs
 msgid "You have {}"
 msgstr "Tu hai la {}"
 
@@ -4791,6 +4803,10 @@ msgstr "Guarda se c'è una versione più nuova"
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Restart"
 msgstr "Riavvia"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Allow"
+msgstr "Consenti"
 
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Try again"
@@ -4835,6 +4851,10 @@ msgstr "Tocca per confermare l'aggiornamento di Android"
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "App updates"
 msgstr "Aggiornamenti dell'app"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Tap to open it again"
+msgstr "Tocca per riaprirlo"
 
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "The installer didn't open."
@@ -4993,6 +5013,30 @@ msgid "The music had stopped when Kalulu closed"
 msgstr "La musica si era fermata chiudendo Kalulu"
 
 #: crates/kalulu-app/src/engine.rs
+msgid "On, but it only works for music playing on this device"
+msgstr "Acceso, ma vale solo per la musica che suona su questo dispositivo"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On: it starts with the next song"
+msgstr "Acceso: comincia col prossimo brano"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On: listening to the song to find the right moments"
+msgstr "Acceso: sto ascoltando il brano per trovare i momenti giusti"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On: this song is better left alone"
+msgstr "Acceso: questo brano sta meglio com'è"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On: one moment ready in this song"
+msgstr "Acceso: un momento pronto in questo brano"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On: {} moments ready in this song"
+msgstr "Acceso: {} momenti pronti in questo brano"
+
+#: crates/kalulu-app/src/engine.rs
 msgid "Only on a computer: the phone can't handle it"
 msgstr "Solo sul computer: il telefono non ce la fa"
 
@@ -5043,6 +5087,10 @@ msgstr "Separo voce e base…"
 #: crates/kalulu-app/src/engine.rs
 msgid "Couldn't separate vocals and backing"
 msgstr "Voce e base non riuscite"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "Autopilot on"
+msgstr "Pilota automatico acceso"
 
 #: crates/kalulu-app/src/engine.rs
 msgid "Listening to the next songs…"
@@ -5573,12 +5621,20 @@ msgid "Repeat"
 msgstr "Ripeti"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
+msgid "Alt Shift B"
+msgstr "Alt Maiusc B"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Up"
 msgstr "Alza"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Down"
 msgstr "Abbassa"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
+msgid "M, Ctrl Shift ↓"
+msgstr "M, Ctrl Maiusc ↓"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Mute"
@@ -5589,8 +5645,20 @@ msgid "Large player"
 msgstr "Player grande"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
+msgid "Q, Alt Shift Q"
+msgstr "Q, Alt Maiusc Q"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Lyrics over the video"
 msgstr "Testo sul video"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
+msgid "Alt Shift H"
+msgstr "Alt Maiusc H"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
+msgid "Alt Shift 0"
+msgstr "Alt Maiusc 0"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Shortcuts"
@@ -5771,6 +5839,10 @@ msgstr "Musica"
 #: crates/kalulu-player/src/output/wasapi.rs
 msgid "Windows audio isn't responding"
 msgstr "l'audio di Windows non risponde"
+
+#: crates/kalulu-player/src/player/console.rs
+msgid "Separate voice and music is off in the DJ settings"
+msgstr "Voce e base separate è spento nelle impostazioni del DJ"
 
 #: crates/kalulu-player/src/player.rs
 msgid "There are no other songs"
@@ -8679,6 +8751,22 @@ msgstr "Durata: "
 #: crates/kalulu-app/ui/settings.slint
 msgid "Manual"
 msgstr "Manuale"
+
+#: crates/kalulu-app/ui/settings.slint
+msgid "Autopilot"
+msgstr "Pilota automatico"
+
+#: crates/kalulu-app/ui/settings.slint
+msgid "The DJ plays the console by itself during the songs too: build-ups, rolls and filters, only where the song calls for them"
+msgstr "Il DJ usa la console da solo anche durante i brani: salite, rullate e filtri, solo dove il brano li chiede"
+
+#: crates/kalulu-app/ui/settings.slint
+msgid "Energy"
+msgstr "Energia"
+
+#: crates/kalulu-app/ui/settings.slint
+msgid "Low: a light touch now and then. High: long build-ups, rolls and drops"
+msgstr "Bassa: un tocco leggero ogni tanto. Alta: salite lunghe, rullate e drop"
 
 #: crates/kalulu-app/ui/settings.slint
 msgid "Mix mid-song too"

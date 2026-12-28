@@ -124,6 +124,7 @@ impl Engine {
         });
         self.choose(|_| {});
         self.switch_parts();
+        self.steer();
         // Le copertine grandi si rifanno alla misura di adesso, con o senza la copia sfocata.
         self.covers.borrow_mut().forget_large();
         self.hazed.take();

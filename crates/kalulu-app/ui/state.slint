@@ -172,6 +172,8 @@ export global Mixing {
 export global Catalog {
     // Si è cominciato a scrivere fuori dal campo di ricerca.
     in-out property <bool> typing;
+    // Chiesta con la tastiera: il campo prende il cursore, con il testo di prima selezionato.
+    in-out property <bool> seek;
     in property <[HomeShelf]> shelves;
     // C'è altro da caricare in fondo.
     in property <bool> more-home;
@@ -287,7 +289,7 @@ export global Nav {
     callback menu-opened();
     // La copertina del brano in ascolto si vede.
     in-out property <bool> cover-seen;
-    // Un tasto: chi lo preme con che cosa (1 Ctrl, 2 Alt, 4 Maiusc, 8 logo) e se è giù. Vero se era nostro.
+    // Un tasto: chi lo preme con che cosa (1 Ctrl, 2 Alt, 4 Maiusc, 8 logo, 16 se si ripete da solo) e se è giù. Vero se era nostro.
     callback key(string, int, bool) -> bool;
     callback act(Action);
     in-out property <Dialog> dialog;

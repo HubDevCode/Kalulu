@@ -1,7 +1,7 @@
 import { Update } from "update.slint";
 import { ScrollView, Palette as Desktop } from "std-widgets.slint";
 import { Clock, Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo } from "theme.slint";
-import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning } from "settings.slint";
+import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Autopilot } from "settings.slint";
 import { Tour, TourStep, TourView } from "tour.slint";
 import { Setup, Start, SetupStep } from "setup.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
@@ -80,6 +80,7 @@ component DjPage inherits ScrollView {
         if Mix.mode == Transition.dj: VerticalLayout {
             spacing: 20px;
             MixEditor { }
+            Panel { VerticalLayout { padding: 20px; Autopilot { } } }
             Panel {
                 VerticalLayout {
                     padding: 20px;
@@ -573,7 +574,7 @@ export component App inherits Window {
     keys := FocusScope {
         pure function held(m: KeyboardModifiers) -> int { return (m.control ? 1 : 0) + (m.alt ? 2 : 0) + (m.shift ? 4 : 0) + (m.meta ? 8 : 0); }
         key-pressed(e) => {
-            return Nav.key(e.text, self.held(e.modifiers), true) ? accept : reject;
+            return Nav.key(e.text, self.held(e.modifiers) + (e.repeat ? 16 : 0), true) ? accept : reject;
         }
         key-released(e) => { return Nav.key(e.text, self.held(e.modifiers), false) ? accept : reject; }
     }

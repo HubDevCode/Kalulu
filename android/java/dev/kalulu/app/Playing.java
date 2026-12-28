@@ -56,6 +56,10 @@ public final class Playing extends Service {
     /** Ci ha zittiti un'altra app per poco: quando finisce si riprende. */
     private boolean silenced;
     private boolean focused;
+    /** Un'altra app ha preso l'audio e la pausa non è ancora arrivata: richiederlo adesso glielo toglierebbe. */
+    private boolean yielding;
+    /** La notifica c'è: Android la pretende da chi parte come servizio. */
+    private boolean shown;
     /** Il volume a zero ha messo in pausa: quando torna si riprende. */
     private boolean muted;
     private String coverOf = "";
@@ -160,7 +164,9 @@ public final class Playing extends Service {
                 wait(now.optBoolean("playing"));
             }
             state = now;
-            if (service != null) {
+            if (service != null && !now.has("title")) {
+                service.vanish();
+            } else if (service != null) {
                 service.refresh();
             } else if (now.optBoolean("playing")) {
                 try {
@@ -200,6 +206,7 @@ public final class Playing extends Service {
         session.setCallback(new MediaSession.Callback() {
             @Override
             public void onPlay() {
+                yielding = false;
                 Bridge.say("media", "play");
             }
 
@@ -242,13 +249,20 @@ public final class Playing extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
         String order = intent == null ? null : intent.getAction();
+        // Android può riusare quello che si stava spegnendo.
+        service = this;
+        session.setActive(true);
         if (order != null) {
             if (order.equals("pause")) {
                 silenced = false;
             }
             Bridge.say("media", order);
         }
-        refresh();
+        if (state.has("title")) {
+            refresh();
+        } else {
+            vanish();
+        }
         return START_NOT_STICKY;
     }
 
@@ -259,7 +273,9 @@ public final class Playing extends Service {
 
     @Override
     public void onDestroy() {
-        service = null;
+        if (service == this) {
+            service = null;
+        }
         unregisterReceiver(unplugged);
         unregisterReceiver(volume);
         audio.unregisterAudioDeviceCallback(outputs);
@@ -279,18 +295,26 @@ public final class Playing extends Service {
     private void focusChanged(int change) {
         switch (change) {
             case AudioManager.AUDIOFOCUS_GAIN:
+                focused = true;
+                yielding = false;
                 if (silenced) {
                     silenced = false;
                     Bridge.say("media", "play");
+                } else if (!state.optBoolean("playing")) {
+                    focused = false;
+                    audio.abandonAudioFocusRequest(focus);
                 }
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
-                silenced = state.optBoolean("playing");
+                focused = false;
+                silenced |= state.optBoolean("playing");
+                yielding = state.optBoolean("playing");
                 Bridge.say("media", "pause");
                 break;
             case AudioManager.AUDIOFOCUS_LOSS:
                 focused = false;
                 silenced = false;
+                yielding = state.optBoolean("playing");
                 Bridge.say("media", "pause");
                 break;
             default:
@@ -298,9 +322,39 @@ public final class Playing extends Service {
         }
     }
 
+    /** Non c'è più niente da suonare: via la notifica e il riquadro della schermata di blocco. */
+    private void vanish() {
+        if (!shown) {
+            // Chi è partito come servizio deve mostrarsi almeno un attimo, se no Android chiude l'app.
+            try {
+                startForeground(1, notification(false, false));
+            } catch (IllegalStateException e) {
+                Log.w("Kalulu", "servizio della musica", e);
+            }
+        }
+        silenced = false;
+        yielding = false;
+        focused = false;
+        audio.abandonAudioFocusRequest(focus);
+        Bridge.playing(this, false);
+        awake.release();
+        wifi.release();
+        session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_NONE, 0, 0f).build());
+        session.setActive(false);
+        stopForeground(true);
+        shown = false;
+        service = null;
+        stopSelf();
+    }
+
     private void refresh() {
         boolean playing = state.optBoolean("playing");
-        if (playing && !focused) {
+        if (!playing) {
+            yielding = false;
+        } else if (!yielding) {
+            silenced = false;
+        }
+        if (playing && !focused && !yielding) {
             focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             if (!focused) {
                 // C'è una telefonata.
@@ -338,11 +392,13 @@ public final class Playing extends Service {
         session.setPlaybackState(now
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
                         | PlaybackState.ACTION_SKIP_TO_NEXT | (likeFirst ? 0 : PlaybackState.ACTION_SKIP_TO_PREVIOUS) | PlaybackState.ACTION_SEEK_TO)
-                .setState(state.optBoolean("waiting") ? PlaybackState.STATE_BUFFERING : playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                        state.optLong("position"), playing ? 1f : 0f)
+                // Mentre aspetta l'orologio sta fermo. Non BUFFERING: il tasto delle cuffie lo prenderebbe per una pausa.
+                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                        state.optLong("position"), playing && !state.optBoolean("waiting") ? 1f : 0f)
                 .build());
         try {
             startForeground(1, notification(playing, liked));
+            shown = true;
         } catch (IllegalStateException e) {
             Log.w("Kalulu", "servizio della musica", e);
         }
