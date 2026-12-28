@@ -357,7 +357,7 @@ pub fn accents(plan: &Transition, a: &Analysis, b: &Analysis, energy: f64) -> Op
         // Un battito prima dello stacco il vecchio tace; se le parti sono separate resta la voce, che non si tocca.
         Style::Drop if !plan.parts => {
             let stop = (plan.in_delay / plan.beat).round() - 1.0;
-            vec![(RollOne, 0, stop, 1.4, 0.3), (Spinback, 0, stop, 1.2, 0.45), (Brake, 0, stop, 1.2, 0.4), (Reverse, 0, stop, 0.8, 0.5)]
+            vec![(RollOne, 0, stop, 1.8, 0.3), (Spinback, 0, stop, 0.4, 0.55), (Brake, 0, stop, 0.8, 0.4), (Reverse, 0, stop, 0.8, 0.5)]
         }
         // La voce vecchia canta sulla base nuova: si gioca con la base, che rientra piena quando cambia la voce.
         Style::Mashup => vec![(BassOut, 1, beats * 0.75, 2.4, 0.1), (FilterRise, 1, beats * 0.75, 1.4, 0.2), (Phaser, 1, beats / 4.0, 1.4, 0.2), (Cut, 1, beats * 0.75, 1.0, 0.5)],

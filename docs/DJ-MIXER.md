@@ -104,8 +104,7 @@ una volta, e il motore lo esegue da solo sull'istante preciso. Le sue richieste 
   una frase o una battuta precisa. Il giro (`loop`) tiene fermo il brano; rullata, porta, stop e vuoto lo lasciano scorrere
   sotto, e alla fine è dove sarebbe stato. All'inizio di un passaggio la console rimette tutto a posto e comanda il mixer.
 - **Parti**: quando una mossa le tocca si separa solo il pezzo che serve, al massimo due minuti e mezzo, e si tengono quelle di due brani.
-- **Pilota automatico** (`direct`): sui brani senza mosse scritte fa quello che la loro forma chiede. Filtro e rullata sempre
-  più fitta prima di un momento forte, un vuoto di mezzo battito, la batteria che sparisce a metà di un ritornello lungo.
+- **Pilota automatico** (`autopilot.rs`): vedi «Come decide il pilota automatico».
 - **Controllo di un passaggio** (`review.rs`): lo suona in silenzio e misura vuoti di volume, bassi che si sommano, tempi non
   allineati, tonalità che stonano e due voci insieme. Dà un voto e dice che cosa cambiare. Non sostituisce l'orecchio.
 - **Remix** (`remix.rs`): uno spartito di pezzi su una griglia di battiti, con ripetizioni, parti scelte, curve punto per punto e
@@ -125,3 +124,28 @@ Fatti il 28/12/2026.
 - **Mashup dopo lo scaricamento**: se l'analisi era già salvata ma l'audio non era più in cache, il passaggio si decideva prima
   di avere l'audio intero e le parti non si separavano mai. Adesso `process_complete` rifà il piano quando un brano diventa
   completo, se la separazione delle parti è accesa.
+
+## Come decide il pilota automatico
+
+Rifatto il 29/12/2026. Prima, su ogni salita, faceva sempre la stessa rullata a tre velocità (1/2, 1/4, 1/8 di battito) e nei passaggi si fermava.
+
+**Le regole trovate**, con la fonte. Sono consigli di chi mixa e di chi fa programmi per DJ, non leggi:
+
+- Gli effetti stanno negli ultimi 4-8 battiti prima di una parte nuova, su frasi di 8, 16 o 32 battiti; uno alla volta, a volume moderato ([VirtualDJ](https://virtualdj.com/articles/how-to-use-dj-effects)).
+- Il riverbero cresce piano, si tolgono prima i bassi, e si spegne sul drop ([Native Instruments](https://www.native-instruments.com/blogs/blog/best-dj-effects)).
+- La rullata non va fatta spesso, né dove c'è già abbastanza tensione ([Digital DJ Tips](https://www.digitaldjtips.com/three-ways-to-use-loops-without-annoying-everyone/)); il giro che accelera è un trucco «piuttosto stanco» ([DJ TechTools](https://djtechtools.com/2014/06/28/5-cheap-dj-tricks-and-how-to-avoid-them/)).
+- Nei passaggi: bassi scambiati in un colpo solo, tecniche che variano, mai lo stesso effetto ogni volta ([Mixgraph](https://www.mixgraph.io/learn/dj-transition-techniques)).
+- Su 1.557 mix veri: l'86,1% dei brani cambia tempo meno del 5%, il 94,5% meno del 10%; solo il 2,5% cambia tonalità; i passaggi durano multipli di 32 battiti ([ISMIR 2020](https://arxiv.org/abs/2008.10267)).
+
+**Dentro a un brano** (`moments`): si cercano i cambi di parte (pausa→drop, strofa→ritornello, drop→pausa…) e le frasi dentro alle parti lunghe.
+I punti più importanti vengono prima, gli altri solo se resta spazio: da 28 battute di distanza a energia 0 fino a 10 a energia 1. Ogni scena ha i suoi
+trucchi, 17 in tutto, con un peso e un'energia minima. Mai due della stessa famiglia di fila; i più vistosi una volta sola per brano; ogni tanto niente.
+La rullata è di solito a due velocità, meno spesso a una; a tre solo da energia 0,65, una volta, e solo da una pausa a un drop.
+La scelta è un caso che dipende dal brano: rifare il piano non cambia le mosse.
+
+**Dentro a un passaggio** (`accents`): punto, durata e tecnica restano quelli del mixer. Al massimo un effetto, su un brano solo, che finisce sullo scambio
+dei bassi, sul colpo o sul cambio di voce. Non si aggiunge a linee disegnate a mano, a passaggi in eco o in dissolvenza, né con gli effetti spenti.
+Nel mashup si lavora sulla base nuova, mai sulla voce.
+
+**Prove:** `pilota_sui_brani_veri` conta le mosse sulle analisi salvate; l'esempio `pilota` di `kalulu-player` suona ogni mossa su file veri, misura
+volume, picchi e ritorno al brano, e salva un assaggio da ascoltare.
