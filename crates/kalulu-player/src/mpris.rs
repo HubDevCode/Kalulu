@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use zbus::blocking::Connection;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
+use zbus::fdo::RequestNameFlags;
 use zbus::{fdo, interface};
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -303,8 +304,10 @@ impl Mpris {
             .build()?;
         // Un'altra copia aperta prende un nome con il suo numero, come chiede lo standard.
         let name = "org.mpris.MediaPlayer2.kalulu";
-        if connection.request_name(name).is_err() {
-            connection.request_name(format!("{name}.instance{}", std::process::id()))?;
+        // Di suo zbus lascia che chi arriva dopo si prenda il nome: chiusa quella copia, i tasti non troverebbero più nessuno.
+        let ours = RequestNameFlags::DoNotQueue;
+        if connection.request_name_with_flags(name, ours.into()).is_err() {
+            connection.request_name_with_flags(format!("{name}.instance{}", std::process::id()), ours.into())?;
         }
         let remote = connection.object_server().interface::<_, Remote>(PATH)?;
         std::thread::Builder::new()
@@ -343,8 +346,9 @@ impl Mpris {
                         }
                         zbus::Result::Ok(())
                     });
-                    if result.is_err() {
-                        return;
+                    // Un avviso perso non deve far tacere i prossimi.
+                    if let Err(e) = result {
+                        eprintln!("mpris: {e}");
                     }
                     old = new;
                 }
