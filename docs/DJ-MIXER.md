@@ -123,3 +123,9 @@ il battito resta sicuro al 100% e non ci sono schiocchi. Un minuto di remix senz
   - Per rivederlo: DJ acceso con le parti, due brani già analizzati ma senza `.audio` in cache, passaggio impostato su mashup.
   - Correzione probabile: rifare il piano quando il brano diventa completo, anche con l'analisi già pronta.
   - Nel frattempo: risalvare il passaggio (`dj edit`) lo fa ripartire, oppure tenere offline i brani.
+
+## Da aggiungere
+
+- **Tasto del pilota automatico** (chiesto il 28/12/2026). Oggi si accende solo dallo strumento `dj` (`autopilot`, energia 0-1):
+  serve un interruttore nell'app, vicino alle regole del mix, con il cursore dell'energia e lo stato sempre visibile.
+  Il motore c'è già: `set_autopilot` in `kalulu-player/src/player/console.rs`.
