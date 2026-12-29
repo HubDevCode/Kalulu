@@ -5,7 +5,7 @@ import { Devices } from "extra.slint";
 import { Lyrics, LyricsView } from "lyrics.slint";
 import { QueueList } from "more.slint";
 import { Sound } from "sound.slint";
-import { Icon, Label, IconButton, PlayButton, Art, WaveBar } from "widgets.slint";
+import { Icon, Label, IconButton, PlayButton, Art, WaveBar, ArtistName } from "widgets.slint";
 
 export enum Aside { none, lyrics, queue }
 
@@ -159,7 +159,7 @@ export component CinemaView inherits Rectangle {
             width: max(0px, parent.width - self.x - 24px - Look.right);
             height: self.preferred-height;
             Label { text: Player.song.title; font-size: 22px; font-weight: 700; color: white; }
-            Label { text: Player.note != "" ? Player.note : Player.song.artist; font-size: 16px; color: #ffffffb3; }
+            ArtistName { item: { kind: Kind.song, song: Player.song }; text: Player.note != "" ? Player.note : Player.song.artist; on: Player.note == ""; size: 16px; ink: #ffffffb3; opening => { Cinema.leave(); } }
         }
         HorizontalLayout {
             x: (parent.width - self.preferred-width) / 2;

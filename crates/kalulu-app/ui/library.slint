@@ -2,7 +2,7 @@ import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Catalog, Nav, Page, Dialog, Imports } from "state.slint";
 import { SkeletonRows, SkeletonShelf } from "touches.slint";
-import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, PlayButton, Art, ArtistArt, Field, Card, SongRow, ChipRow, PlayingBars, SpotifyMark } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, PlayButton, Art, ArtistArt, Field, Card, SongRow, ChipRow, PlayingBars, SpotifyMark, NameTap } from "widgets.slint";
 import { MenuRow } from "menu.slint";
 import { TopBar } from "pages.slint";
 
@@ -117,16 +117,24 @@ component Line inherits Rectangle {
     if item.kind == Kind.artist: ArtistArt { x: 10px; width: 56px; height: 56px; song: item.song; }
     if item.kind != Kind.artist: Art { x: 10px; width: 56px; height: 56px; border-radius: Theme.thumb; song: item.song; }
     if item.song.spotify: SpotifyMark { x: 48px; y: 44px; }
-    VerticalLayout {
+    lines := VerticalLayout {
         x: 82px; width: root.width - 82px - 56px;
         alignment: center;
         spacing: 3px;
         Label { text: item.song.title; font-size: 16px; font-weight: 600; }
-        Muted { text: item.song.artist; }
+        name := Muted { text: item.song.artist; color: root.named ? Theme.primary : Theme.on-surface-variant; }
     }
+    property <bool> named;
     tap := HoldArea {
         tapped => { Nav.show(root.item); }
         menu(x, y) => { Nav.open-menu-at(root.item, x, y); }
+        if !Look.compact && item.song.artist != "" && (item.kind == Kind.song || item.kind == Kind.album): NameTap {
+            x: lines.x; y: lines.y + name.y - 2px;
+            width: min(name.width, name.preferred-width); height: name.height + 4px;
+            item: root.item;
+            changed has-hover => { root.named = self.has-hover; }
+            menu(x, y) => { Nav.open-menu-at(root.item, x, y); }
+        }
         // Qui dentro, come in Card.
         if tap.hovered && !Library.manual: PlayButton { x: root.width - 100px; size: 40px; clicked => { Player.start(root.item); } }
         if !Library.manual: IconButton { x: root.width - 48px; label: @tr("More"); icon: @image-url("../assets/icons/more.svg"); clicked => { Nav.open-menu-at(root.item, self.absolute-position.x, self.absolute-position.y + 40px); } }
@@ -138,14 +146,15 @@ export component LibraryPage inherits Rectangle {
     property <length> gone;
     out property <bool> at-top: root.count == 0 || root.gone > -1px;
     property <length> edge: Look.square ? 8px : Look.compact ? 12px : 24px;
-    property <int> columns: !Library.grid ? 1 : Look.columns > 0 ? Look.columns : max(2, floor((root.width - root.edge * 2) / (Look.square ? 140px : Look.compact ? 170px : 190px)));
+    // Sul telefono come Meld: tre, e su quelli larghi quante ce ne stanno della stessa misura.
+    property <int> columns: !Library.grid ? 1 : Look.columns > 0 ? Look.columns : !Look.compact ? max(2, floor((root.width - root.edge * 2) / 190px)) : root.width < 600px ? 3 : max(3, floor((root.width - root.edge * 2) / 120px));
     property <length> cell: (root.width - root.edge * 2) / root.columns;
     property <bool> songs: Library.filter >= 4 && Library.filter <= 6;
     property <int> count: root.songs ? Library.songs.length : Library.items.length;
     property <bool> looking;
     property <bool> choosing;
     property <bool> naming;
-    property <length> line: Library.grid ? root.cell + 76px : 75px;
+    property <length> line: Library.grid ? root.cell + (root.cell < 140px ? 56px : 76px) : 75px;
     background: Theme.surface;
     VerticalLayout {
         TopBar {

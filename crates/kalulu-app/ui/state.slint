@@ -319,6 +319,8 @@ export global Nav {
     callback setup-done();
     callback hide-bars(bool);
     callback show-artist(Song);
+    // Il nome premuto accanto a un brano o a un album.
+    callback show-artists(Item);
 
     public function go(page: Page) {
         root.page = page;

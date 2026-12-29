@@ -1,7 +1,7 @@
 // Il mini player di Meld: Espressivo, Moderno e Vintage, con i loro sfondi, i tasti a scelta e le misure.
 import { Clock, Look, Theme, Song, Wave, Kind } from "theme.slint";
 import { Player, Mixing, Nav, Dialog } from "state.slint";
-import { Icon, Label } from "widgets.slint";
+import { Icon, Label, ArtistName } from "widgets.slint";
 import { Marquee } from "touches.slint";
 import { LoadingShape, ContainedLoading } from "shapes.slint";
 import { Devices } from "extra.slint";
@@ -126,7 +126,14 @@ component Words inherits VerticalLayout {
     alignment: center;
     spacing: 2px;
     Marquee { text: Player.song.title; size: root.size; weight: root.weight; ink: Mini.ink; wait: root.wait; laps: 1; }
-    Label { text: Player.note != "" ? Player.note : Devices.elsewhere != "" ? @tr("On ") + Devices.elsewhere : Player.song.artist; font-size: root.small; color: Mini.ink.with-alpha(70%); }
+    // Sul telefono tutta la pastiglia apre il player: il nome si preme lì.
+    ArtistName {
+        on: !Look.compact && Player.note == "" && Devices.elsewhere == "";
+        item: { kind: Kind.song, song: Player.song };
+        text: Player.note != "" ? Player.note : Devices.elsewhere != "" ? @tr("On ") + Devices.elsewhere : Player.song.artist;
+        size: root.small;
+        ink: Mini.ink.with-alpha(70%);
+    }
 }
 
 // La copertina di Moderno e Vintage: mentre due brani si mescolano sfuma dall'uno all'altro, e se si

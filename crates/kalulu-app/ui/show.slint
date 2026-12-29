@@ -1,6 +1,6 @@
-import { Theme, Look } from "theme.slint";
+import { Theme, Look, Kind } from "theme.slint";
 import { Player } from "state.slint";
-import { Icon, Label, Muted, IconButton, ChipRow, Slider, Switch } from "widgets.slint";
+import { Icon, Label, Muted, IconButton, ChipRow, Slider, Switch, ArtistName } from "widgets.slint";
 
 // Il visualizer: le scene le calcola il motore, qui si disegnano.
 export global Show {
@@ -105,7 +105,7 @@ export component StageFull inherits Rectangle {
                     horizontal-stretch: 1;
                     alignment: center;
                     Label { text: Player.song.title; font-size: Look.compact ? 20px : 28px; font-weight: 800; color: white; }
-                    Label { text: Player.song.artist; font-size: 16px; color: #ffffffb0; }
+                    ArtistName { item: { kind: Kind.song, song: Player.song }; size: 16px; ink: #ffffffb0; opening => { Show.set-full(false); } }
                 }
                 VerticalLayout { alignment: center; IconButton { ink: white; label: @tr("Previous"); icon: @image-url("../assets/icons/previous.svg"); clicked => { Player.skip(-1); } } }
                 VerticalLayout { alignment: center; IconButton { ink: white; label: Player.playing ? @tr("Pause") : @tr("Play"); icon: Player.playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg"); clicked => { Player.playing = !Player.playing; } } }

@@ -4,7 +4,7 @@ import { Update, UpdateDialog, NewsDialog } from "update.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, Kind } from "theme.slint";
 import { Player, Nav, Page, Dialog, Action, Lists, Imports, MenuEntry, MenuGroup } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Slider, Switch, ButtonGroup } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Slider, Switch, ButtonGroup, ArtistName } from "widgets.slint";
 import { Puller } from "pull.slint";
 import { SleepControls, TempoControls } from "sound.slint";
 import { Show } from "show.slint";
@@ -185,7 +185,7 @@ export component MenuEntries inherits VerticalLayout {
             spacing: 2px;
             horizontal-stretch: 1;
             Label { text: Nav.subject.song.title; font-size: 16px; font-weight: 700; }
-            Muted { text: Nav.subject.song.artist; }
+            ArtistName { item: Nav.subject; opening => { Nav.menu = false; } }
         }
         if !Nav.menu-player: HorizontalLayout {
             spacing: 8px;

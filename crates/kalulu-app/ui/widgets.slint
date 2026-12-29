@@ -85,6 +85,52 @@ export component HoldArea inherits TouchArea {
     }
 }
 
+// Il tocco sul nome di un artista: apre la sua pagina o, se sono più d'uno, fa scegliere. Va messo dentro all'area
+// della riga o della scheda, che altrimenti gli sta sopra.
+export component NameTap inherits TouchArea {
+    in property <Item> item;
+    callback menu(length, length);
+    mouse-cursor: pointer;
+    clicked => { Nav.show-artists(root.item); }
+    pointer-event(e) => {
+        if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+    }
+}
+
+// Il nome di un artista da solo, che si può premere per tutta la sua lunghezza.
+export component ArtistName inherits Rectangle {
+    in property <Item> item;
+    in property <string> text: item.song.artist;
+    in property <length> size: 13px;
+    in property <color> ink: Theme.on-surface-variant;
+    in property <TextHorizontalAlignment> align: left;
+    in property <bool> on: true;
+    // Prima di aprire: per chiudere ciò che sta sopra alla pagina.
+    callback opening();
+    property <bool> live: root.on && root.text != "" && (item.kind == Kind.song || item.kind == Kind.album);
+    property <length> long: min(root.width, whole.preferred-width);
+    height: whole.preferred-height;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: whole.preferred-width;
+    accessible-role: button;
+    accessible-enabled: root.live;
+    accessible-label: root.text;
+    accessible-action-default => { if root.live { root.opening(); Nav.show-artists(root.item); } }
+    // Senza una larghezza sua dice quanto è lungo il nome.
+    whole := Label { visible: false; text: root.text; font-size: root.size; }
+    Label { width: 100%; text: root.text; font-size: root.size; horizontal-alignment: root.align; color: tap.has-hover || tap.pressed ? root.ink.mix(Theme.primary, 30%) : root.ink; }
+    tap := TouchArea {
+        x: (root.align == TextHorizontalAlignment.center ? (root.width - root.long) / 2 : 0px) - 8px;
+        y: -8px;
+        width: root.long + 16px;
+        height: root.height + 16px;
+        enabled: root.live;
+        mouse-cursor: pointer;
+        clicked => { root.opening(); Nav.show-artists(root.item); }
+    }
+}
+
 // Pulsante con icona e scritta. `tonal` ha lo sfondo, altrimenti è solo testo.
 export component Button inherits Rectangle {
     in property <image> icon;
@@ -372,11 +418,14 @@ export component SongRow inherits Rectangle {
             alignment: center;
             spacing: 4px;
             Label { text: song.title; font-weight: 500; color: root.ink; wrap: root.grows ? word-wrap : no-wrap; max-height: 56px; }
-            Muted { text: song.artist + (root.timed && Look.compact ? " · " + song.length : ""); color: root.current && !root.picked ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
+            name := Muted { text: song.artist + (root.timed && Look.compact ? " · " + song.length : ""); color: root.named ? Theme.primary : root.current && !root.picked ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
         }
         if song.length != "" && !Look.compact: Muted { text: song.length; color: root.current && !root.picked ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; min-width: self.preferred-width; horizontal-stretch: 0; }
         if root.more: Rectangle { width: 40px; }
     }
+    // Sul computer il nome dell'artista si preme. Sul telefono no: ruberebbe il tocco che fa partire il brano.
+    property <bool> linked: !Look.compact && !root.picking && song.artist != "" && (root.kind == Kind.song || root.kind == Kind.album);
+    property <bool> named;
     swipe := Puller {
         enabled: root.swipes && Look.compact && root.more && !root.picking;
         handle-swipe-left: true;
@@ -390,6 +439,13 @@ export component SongRow inherits Rectangle {
             changed has-hover => { if self.has-hover && root.more && root.kind == Kind.song && !Look.compact && root.width > 440px { root.warm = true; } }
             tapped => { root.clicked(); }
             menu(x, y) => { if !root.picking { root.menu(x, y); } }
+            if root.linked: NameTap {
+                x: words.x; y: words.y + name.y - 2px;
+                width: min(name.width, name.preferred-width); height: name.height + 4px;
+                item: { kind: root.kind, song: root.song };
+                changed has-hover => { root.named = self.has-hover; }
+                menu(x, y) => { root.menu(x, y); }
+            }
         }
     }
     // Sul computer, al posto del dito: passandoci sopra compaiono gli stessi due comandi.
@@ -406,6 +462,8 @@ export component SongRow inherits Rectangle {
     if root.more && !root.picking: dots := IconButton {
         x: root.width - self.width - 4px;
         label: @tr("More");
+        // Trascinando la riga lasciano il posto all'icona che compare.
+        opacity: 1 - clamp(abs(root.dragged / 48px), 0, 1);
         icon: @image-url("../assets/icons/more.svg");
         clicked => { root.menu(self.absolute-position.x - 240px, self.absolute-position.y + 40px); }
     }
@@ -466,9 +524,14 @@ export component Card inherits Rectangle {
     // Il tasto play sulla copertina: fa partire senza aprire.
     callback start;
     callback menu(length, length);
-    property <length> side: self.width - 16px;
+    // Tre per riga sul telefono: meno margine e scritte più piccole.
+    property <bool> small: self.width < 140px;
+    property <length> edge: root.small ? 4px : 8px;
+    property <length> side: self.width - root.edge * 2;
+    property <bool> linked: !Look.compact && item.song.artist != "" && (item.kind == Kind.song || item.kind == Kind.album);
+    property <bool> named;
     width: 168px;
-    height: root.side + 76px;
+    height: root.side + (root.small ? 64px : 76px);
     border-radius: Theme.medium;
     background: Theme.on-surface.with-alpha(touch.pressed ? 12% : touch.has-hover ? 8% : 0%);
     animate background { duration: 150ms; }
@@ -476,7 +539,7 @@ export component Card inherits Rectangle {
     accessible-label: item.song.title;
     accessible-action-default => { root.clicked(); }
     picture := Rectangle {
-        x: 8px; y: 8px;
+        x: root.edge; y: root.edge;
         width: root.side; height: root.side;
         if item.kind == Kind.album: Sleeve { width: 100%; height: 100%; song: item.song; open: touch.hovered; }
         if item.kind == Kind.artist: ArtistArt { width: 100%; height: 100%; song: item.song; }
@@ -486,14 +549,14 @@ export component Card inherits Rectangle {
             song: item.song;
         }
     }
-    if item.song.spotify: SpotifyMark { x: 14px; y: 14px; }
-    VerticalLayout {
-        x: 8px; y: root.side + 18px;
+    if item.song.spotify: SpotifyMark { x: root.edge + 6px; y: root.edge + 6px; }
+    lines := VerticalLayout {
+        x: root.edge; y: root.side + root.edge + (root.small ? 8px : 10px);
         width: root.side;
         height: self.preferred-height;
-        spacing: 4px;
-        Label { text: item.song.title; font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
-        Muted { text: item.song.artist; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+        spacing: root.small ? 2px : 4px;
+        Label { text: item.song.title; font-size: root.small ? 13px : 14px; font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+        name := Muted { text: item.song.artist; font-size: root.small ? 12px : 13px; color: root.named ? Theme.primary : Theme.on-surface-variant; horizontal-alignment: item.kind == Kind.artist ? center : left; }
     }
     touch := HoldArea {
         tapped => { root.clicked(); }
@@ -504,6 +567,13 @@ export component Card inherits Rectangle {
             y: root.side - self.height + 2px;
             size: 44px;
             clicked => { root.start(); }
+        }
+        if root.linked: NameTap {
+            x: lines.x; y: lines.y + name.y - 2px;
+            width: min(name.width, name.preferred-width); height: name.height + 4px;
+            item: root.item;
+            changed has-hover => { root.named = self.has-hover; }
+            menu(x, y) => { root.menu(x, y); }
         }
     }
 }

@@ -269,6 +269,48 @@ fn il_mouse() {
     player.set_video_on(false);
     nav.set_expanded(false);
 
+    // Il nome dell'artista in una scheda della libreria e nella barra: apre l'artista, il resto fa quello di prima.
+    let named = Rc::new(RefCell::new(Vec::new()));
+    nav.on_show_artists({ let n = named.clone(); move |item| n.borrow_mut().push(item.song.artist.to_string()) });
+    nav.invoke_go(Page::Library);
+    app.global::<Library>().set_grid(false);
+    mouse.rest(500);
+    mouse.shot("artista-libreria");
+    mouse.click(430.0, 661.0);
+    assert_eq!(named.take(), ["Album · I Satelliti"], "nella libreria il nome non si preme");
+    assert!(nav.get_page() == Page::Library, "premendo il nome si apre anche l'album");
+    app.global::<kalulu_app::Devices>().set_elsewhere("".into());
+    mouse.rest(300);
+    mouse.click(110.0, 862.0);
+    assert_eq!(named.take().len(), 1, "nella barra il nome non si preme");
+    assert!(!nav.get_expanded(), "premendo il nome si apre anche il player");
+
+    // Nel pannello di lato e nel player grande il nome risponde dall'inizio alla fine.
+    let asked = Rc::new(Cell::new(0));
+    app.global::<kalulu_app::Singers>().on_ask({ let a = asked.clone(); move || a.set(a.get() + 1) });
+    let (row, songs) = (player.get_current() as usize, player.get_songs());
+    let playing = songs.row_data(row).unwrap();
+    for name in ["Ivy", "Marta Rovelli, The Night Swimmers"] {
+        songs.set_row_data(row, kalulu_app::Song { artist: name.into(), ..playing.clone() });
+        for (big, left, size) in [(false, 1116.0, 6.6), (true, 0.0, 8.4)] {
+            nav.set_expanded(big);
+            mouse.rest(1200);
+            mouse.shot(&format!("nome-{}-{big}", name.len()));
+            let hit = |x: f32, y: f32| { let was = asked.get(); mouse.click(x, y); asked.get() > was };
+            let (x, y) = if big { (380.0, 643.0) } else { (left + 4.0, 294.0) };
+            let wide = (name.len() as f32 * size).max(80.0);
+            for part in 0..=8 {
+                for off in [-6.0, 0.0, 6.0] {
+                    let x = x + wide * part as f32 / 8.0;
+                    assert!(hit(x, y + off), "{name}, player grande {big}: a {x},{} il nome non risponde", y + off);
+                }
+            }
+        }
+    }
+    songs.set_row_data(row, playing);
+    nav.set_expanded(false);
+    mouse.rest(500);
+
     // La finestra piccola ha sempre precedente e successivo, qualunque sia lo stile.
     let steps = Rc::new(RefCell::new(Vec::new()));
     player.on_skip({ let s = steps.clone(); move |by| s.borrow_mut().push(by) });

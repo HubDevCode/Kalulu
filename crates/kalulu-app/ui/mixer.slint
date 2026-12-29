@@ -1,6 +1,6 @@
-import { Theme, Look, Song, DeckInfo } from "theme.slint";
+import { Theme, Look, Song, DeckInfo, Kind } from "theme.slint";
 import { Player, Mixing } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Panel, ButtonGroup } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Panel, ButtonGroup, ArtistName } from "widgets.slint";
 
 // Colori delle linee e delle bande: devono distinguersi con qualunque copertina.
 global Ink {
@@ -24,7 +24,7 @@ component TrackLine inherits HorizontalLayout {
         alignment: center;
         spacing: 3px;
         Label { text: song.title; font-size: 16px; font-weight: 700; }
-        Muted { text: song.artist; }
+        ArtistName { item: { kind: Kind.song, song: root.song }; }
     }
     VerticalLayout {
         alignment: center;

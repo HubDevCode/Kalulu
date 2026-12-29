@@ -4,7 +4,7 @@ import { Player, Catalog, Nav, Dialog } from "state.slint";
 import { Past, Day } from "past.slint";
 import { LoadingShape } from "shapes.slint";
 import { Bunny, Sleuth } from "bunny.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Art, SongRow } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Art, SongRow, ArtistName } from "widgets.slint";
 
 // Il brano che il coniglio ha riconosciuto, e quelli di prima.
 export global Match {
@@ -218,7 +218,7 @@ export component MatchPage inherits Rectangle {
                 if !Match.unsure: Rectangle { height: 20px; }
                 if !Match.unsure: Text { text: Match.song.title; font-size: 24px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; color: Theme.on-surface; }
                 if !Match.unsure: Rectangle { height: 4px; }
-                if !Match.unsure: Label { text: Match.song.artist; font-size: 16px; horizontal-alignment: center; color: Theme.on-surface-variant; }
+                if !Match.unsure: ArtistName { item: { kind: Kind.song, song: Match.song }; on: Match.playable; size: 16px; align: center; }
                 if Match.album != "": Muted { text: Match.album; horizontal-alignment: center; height: 22px; }
                 if !Match.playable && !Match.resolving && !Match.unsure: Muted { text: @tr("I can't find this song on YouTube Music"); horizontal-alignment: center; height: 40px; }
                 if Match.unsure: Guesses { padding-top: 20px; picked(i) => { Match.pick(i); top.content-y = 0px; } }

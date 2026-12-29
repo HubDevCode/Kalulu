@@ -1,7 +1,7 @@
 import { Theme, Look, Song, Item, Kind, Wave } from "theme.slint";
 import { Player, Catalog, Nav } from "state.slint";
 import { Glide } from "pull.slint";
-import { Icon, Label, Muted, IconButton, PlayButton, Art, ArtistArt, PlayingBars, SongRow, HoldArea } from "widgets.slint";
+import { Icon, Label, Muted, IconButton, PlayButton, Art, ArtistArt, PlayingBars, SongRow, HoldArea, NameTap } from "widgets.slint";
 
 // Il titolo di una riga, come in Meld: nel colore del tema, con la scritta piccola e l'immagine quando ci sono.
 export component SectionTitle inherits HorizontalLayout {
@@ -100,7 +100,8 @@ export component Carousel inherits Rectangle {
                 if current: Rectangle { background: #00000080; PlayingBars { width: 28px; height: 28px; } }
                 Rectangle { background: white.with-alpha(tap.pressed ? 16% : tap.has-hover ? 8% : 0%); }
             }
-            VerticalLayout {
+            property <bool> named;
+            lines := VerticalLayout {
                 x: 2px; y: root.side + 6px;
                 width: max(0px, parent.width - 4px);
                 height: 40px;
@@ -109,11 +110,18 @@ export component Carousel inherits Rectangle {
                 // Nel colore: un'opacità sola per i due testi li disegnerebbe a parte.
                 property <float> clear: clamp((parent.width / root.side - 0.45) / 0.35, 0, 1);
                 Label { text: item.song.title; color: Theme.on-surface.with-alpha(parent.clear); font-weight: 600; horizontal-alignment: item.kind == Kind.artist ? center : left; }
-                Muted { text: item.song.artist; color: Theme.on-surface-variant.with-alpha(parent.clear); font-size: 12px; horizontal-alignment: item.kind == Kind.artist ? center : left; }
+                name := Muted { text: item.song.artist; color: (named ? Theme.primary : Theme.on-surface-variant).with-alpha(parent.clear); font-size: 12px; horizontal-alignment: item.kind == Kind.artist ? center : left; }
             }
             tap := HoldArea {
                 tapped => { Nav.show(item); }
                 menu(x, y) => { Nav.open-menu-at(item, x, y); }
+                if !Look.compact && tap.width > root.side * 0.8 && item.song.artist != "" && (item.kind == Kind.song || item.kind == Kind.album): NameTap {
+                    x: lines.x; y: lines.y + name.y - 2px;
+                    width: min(name.width, name.preferred-width); height: name.height + 4px;
+                    item: item;
+                    changed has-hover => { named = self.has-hover; }
+                    menu(x, y) => { Nav.open-menu-at(item, x, y); }
+                }
                 // Qui dentro, come in Card.
                 if tap.hovered && tap.width > root.side * 0.8: PlayButton {
                     x: parent.width - self.width - 8px;

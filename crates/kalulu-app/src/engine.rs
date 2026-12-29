@@ -251,6 +251,8 @@ pub struct Engine {
     recap_song: RefCell<Option<String>>,
     /// I nomi degli artisti cambiati a mano.
     aliases: RefCell<Aliases>,
+    /// Gli artisti tra cui si sta scegliendo.
+    singing: RefCell<Vec<yt::ArtistRef>>,
     /// La libreria com'è mostrata.
     shelves: RefCell<library::Shelves>,
     youtube: YouTube,
@@ -628,6 +630,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         fade: Default::default(),
         before_recap: Default::default(),
         recap_song: Default::default(),
+        singing: Default::default(),
         aliases: RefCell::new(log("artist names", data.aliases()).unwrap_or_default()),
         shelves: Default::default(),
         playlists,
@@ -975,6 +978,7 @@ fn connect(app: &App) {
             }
         })
     });
+    nav.on_show_artists(|item| with(|e| e.show_artists_of(&item)));
     nav.on_show_artist(|song| {
         with(|e| {
             e.with_song(&song, |e, s| {

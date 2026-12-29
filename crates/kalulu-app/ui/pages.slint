@@ -8,7 +8,7 @@ import { Puller } from "pull.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song, Item, Kind, Wave } from "theme.slint";
 import { Player, Catalog, Nav, Page, Lists, Imports, Dialog, Action } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, PlayButton, Art, ArtistArt, Vinyl, SongRow, Card, Panel, ButtonGroup, Shelf, ChipRow, Field } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, HoldArea, Button, PlayButton, Art, ArtistArt, Vinyl, SongRow, Card, Panel, ButtonGroup, Shelf, ChipRow, Field, ArtistName } from "widgets.slint";
 
 // Che cosa non va, con un tasto per riprovare.
 export component Problem inherits Panel {
@@ -493,7 +493,7 @@ export component CollectionPage inherits Rectangle {
                         max-height: (Look.square ? 32px : root.wide ? 66px : 49px) * 2;
                         color: Theme.on-surface;
                     }
-                    Muted { text: item.song.artist; font-size: 14px; horizontal-alignment: center; color: Theme.on-surface.with-alpha(82%); }
+                    ArtistName { item: root.item; size: 14px; align: center; ink: Theme.on-surface.with-alpha(82%); }
                     Rectangle { height: Look.square ? 4px : 12px; }
                     HorizontalLayout {
                         alignment: center;

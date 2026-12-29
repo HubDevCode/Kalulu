@@ -31,7 +31,9 @@ export component SingerLine inherits Rectangle {
     // Lo sfondo del tocco è largo quanto il nome.
     if tap.pressed || tap.has-hover: Rectangle { x: -8px; width: min(root.width, words.preferred-width) + 16px; y: -4px; height: root.height + 8px; border-radius: self.height / 2; background: Theme.primary.with-alpha(tap.pressed ? 18% : 9%); }
     words := Label { width: 100%; text: root.text; font-size: root.size; color: Theme.primary; }
-    tap := TouchArea { x: -8px; y: -8px; width: min(root.width, words.preferred-width) + 16px; height: root.height + 16px; enabled: root.live; mouse-cursor: pointer; clicked => { Singers.ask(); } }
+    // Prende tutto il nome, e un po' di spazio attorno fino alla barra del brano: un dito non è preciso, e un nome
+    // corto sarebbe troppo piccolo da centrare. Ciò che viene dopo, come la barra e i tasti, resta sopra.
+    tap := TouchArea { x: -8px; y: -12px; width: max(112px, min(root.width, words.preferred-width) + 16px); height: root.height + 24px; enabled: root.live; mouse-cursor: pointer; clicked => { Singers.ask(); } }
 }
 
 // Il ritratto nella forma di Material 3 dell'artista, con la cornice attorno e il nome sotto.

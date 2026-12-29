@@ -249,6 +249,81 @@ fn il_dito() {
     player.set_songs(songs);
     phone.rest(500);
 
+    // Il nome dell'artista nel player grande: si preme dalla prima all'ultima lettera, corto o lungo che sia.
+    let asked = Rc::new(std::cell::Cell::new(0));
+    app.global::<kalulu_app::Singers>().on_ask({ let asked = asked.clone(); move || asked.set(asked.get() + 1) });
+    let playing = player.get_song();
+    nav.set_expanded(true);
+    phone.rest(900);
+    for name in ["Ivy", "Marta Rovelli, The Night Swimmers", "Marta Rovelli, The Night Swimmers, Orchestra di Piazza Grande, Leo"] {
+        let (row, all) = (player.get_current() as usize, player.get_songs());
+        all.set_row_data(row, kalulu_app::Song { artist: name.into(), ..playing.clone() });
+        phone.rest(200);
+        phone.shot(&format!("artista-{}", name.len()));
+        // Un dito vero si sposta di qualche pixel mentre preme.
+        let hit = |x: f32, y: f32, slip: f32| {
+            let was = asked.get();
+            phone.down(x, y);
+            phone.slide(x + slip, y + slip / 2.0, 40);
+            phone.up();
+            phone.rest(60);
+            asked.get() > was
+        };
+        let end = (20.0 + name.len() as f32 * 7.4).clamp(110.0, 280.0);
+        let mut missed = Vec::new();
+        // Più giù di 661 comincia la barra del brano.
+        for y in [622.0, 630.0, 640.0, 650.0, 657.0] {
+            for part in 0..=5 {
+                let x = 22.0 + (end - 24.0) * part as f32 / 5.0;
+                for slip in [0.0, 6.0, -6.0] {
+                    if !hit(x, y, slip) { missed.push((x as i32, y as i32, slip as i32)); }
+                }
+            }
+        }
+        assert!(missed.is_empty(), "{name}: tocchi persi {missed:?}");
+        nav.set_expanded(true);
+        phone.rest(300);
+    }
+    player.get_songs().set_row_data(player.get_current() as usize, playing);
+    nav.set_expanded(false);
+    phone.rest(500);
+
+    // La libreria a riquadri: tre per riga.
+    let page = nav.get_page();
+    nav.invoke_go(kalulu_app::Page::Library);
+    app.global::<kalulu_app::Library>().set_grid(true);
+    phone.rest(700);
+    phone.shot("libreria-tre");
+    app.global::<kalulu_app::Library>().set_grid(false);
+
+    // Trascinando una riga i tre puntini si dissolvono, dai due lati, e lasciandola tornano.
+    let album = app.global::<kalulu_app::Catalog>().get_shelves().row_data(3).unwrap().items.row_data(1).unwrap();
+    nav.invoke_show(album);
+    phone.rest(900);
+    phone.shot("riga-ferma");
+    // Quanto si stacca dallo sfondo ciò che sta dove ci sono i puntini della seconda riga.
+    let dots = || {
+        let (pixels, wide) = (phone.pixels(), phone.window.size().width as usize);
+        let ground = pixels[715 * wide + 365];
+        let far = |p: &Rgb8Pixel| (p.r as i32 - ground.r as i32).abs() + (p.g as i32 - ground.g as i32).abs() + (p.b as i32 - ground.b as i32).abs();
+        (694..712).flat_map(|y| (374..386).map(move |x| y * wide + x)).map(|i| far(&pixels[i])).max().unwrap()
+    };
+    assert!(dots() > 150, "i puntini non ci sono: {}", dots());
+    for (name, to) in [("destra", 330.0), ("sinistra", 70.0)] {
+        phone.down(200.0, 703.0);
+        phone.slide(to, 703.0, 200);
+        phone.shot(&format!("riga-{name}"));
+        // A sinistra lì compare l'icona della coda, a destra non deve restare niente.
+        if to > 200.0 { assert!(dots() < 30, "trascinando i puntini restano: {}", dots()); }
+        phone.slide(200.0, 703.0, 200);
+        phone.up();
+        phone.rest(500);
+        assert!(dots() > 150, "lasciata la riga i puntini non tornano");
+    }
+    phone.shot("riga-tornata");
+    nav.invoke_go(page);
+    phone.rest(500);
+
     // Il gesto Indietro lasciato a metà: il sistema si prende il dito, e i fogli dal basso restano dove sono.
     nav.set_expanded(true);
     phone.rest(600);
