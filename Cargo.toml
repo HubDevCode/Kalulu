@@ -43,6 +43,16 @@ opt-level = 2
 lto = "thin"
 strip = true
 
+# Le prove: come la release ma senza LTO, che si rifaceva da capo per ogni programma. Sta in `target/prove`, a parte:
+# `cargo test --profile prove`. Ciò che si pubblica usa sempre `release`.
+[profile.prove]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+# È quasi tutta grafica generata, da compilare in fretta: chi la disegna resta ottimizzato.
+[profile.prove.package.kalulu-app]
+opt-level = 1
+
 # L'APK: veloce come la release ma senza la LTO, che chiede troppa memoria.
 [profile.android]
 inherits = "release"

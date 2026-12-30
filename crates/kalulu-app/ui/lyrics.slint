@@ -416,7 +416,7 @@ component VerseView inherits Rectangle {
         border-radius: Theme.cover;
         background: root.picked ? Theme.primary.with-alpha(15%) : Theme.on-surface.with-alpha(6%);
     }
-    gap := Gap { visible: verse.gap; brief: root.brief; verse: verse; active: verse.gap && root.lit; }
+    gap := Gap { visible: verse.gap; brief: root.brief; opacity: root.brief ? root.fade : 1; verse: verse; active: verse.gap && root.lit; }
     column := VerticalLayout {
         visible: !verse.gap;
         x: (root.split && verse.side == 3 ? root.width * 10% : 0px) + 12px;

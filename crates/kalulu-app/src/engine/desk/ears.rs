@@ -15,7 +15,7 @@ const MEMORY: u64 = 256 << 20;
 pub(super) fn tool() -> Tool {
     Tool::new(
         "recognize",
-        "Identify music. listen: source microphone (music, singing or humming; pauses Kalulu) or computer; needs permission, takes up to 40 s and returns the song. status: the last result. stop. read_code: a Spotify code from a base64 PNG/JPEG/WebP image. history: past results.",
+        "Identify music. listen: source microphone (music, singing or humming; pauses Kalulu) or computer; needs permission, takes up to 40 s and returns the song. status: the last result. stop. read_code: a Spotify code, or the QR of a room or music link, from a base64 PNG/JPEG/WebP image. history: past results.",
         &["listen", "status", "stop", "read_code", "history"],
         &[("source", "string"), ("image", "string"), ("offset", "integer"), ("limit", "integer")],
         run,

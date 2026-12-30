@@ -468,6 +468,15 @@ mod tests {
         assert_eq!(state.song.unwrap().id, "b");
         assert_eq!((state.queue.entries().len(), state.queue.current_index()), (2, Some(1)));
         assert_eq!((state.status, state.repeat, state.duration_ms), (Status::Playing, Repeat::One, 90_000));
+        // La notifica del telefono segue l'altro, e quando si stacca torna a ciò che c'è qui.
+        let (mut heard, live) = (Heard::default(), Arc::new(sound::State::default()));
+        let there = Arc::new(playback);
+        let (first, remote) = heard.now(Some(there.clone()), live.clone());
+        assert!(remote && first.playing && first.song.as_ref().is_some_and(|s| s.id == "b"));
+        assert!(Arc::ptr_eq(&heard.now(Some(there.clone()), live.clone()).0, &first));
+        let paused = Arc::new(Playback { playing: false, ..(*there).clone() });
+        assert!(!heard.now(Some(paused), live.clone()).0.playing);
+        assert!(matches!(heard.now(None, live.clone()), (state, false) if Arc::ptr_eq(&state, &live)));
         // Una coda vuota non deve rompere niente.
         assert!(as_state(&Playback::default(), &sound::State::default()).song.is_none());
     }
