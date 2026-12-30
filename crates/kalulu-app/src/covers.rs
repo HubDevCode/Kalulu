@@ -11,6 +11,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
 /// Lato delle copertine nelle liste, e nelle schede degli schermi poco fitti.
 pub const SMALL: u32 = 226;
@@ -30,12 +32,19 @@ const WIDEST: f32 = 2.0;
 const VEIL: f32 = 0.12;
 /// Lato dell'immagine sfocata.
 const HAZE: u32 = 72;
-const WORKERS: usize = if cfg!(target_os = "android") { 3 } else { 6 };
-/// Quante volte si chiede un'immagine che la rete ha perso, e quanto si aspetta la prima.
-const TRIES: u32 = 4;
+/// Quasi sempre aspettano la rete: con pochi, un indirizzo lento ferma tutte le altre.
+const WORKERS: usize = 8;
+/// Quanti possono lavorare sulle immagini insieme: quello invece occupa il processore.
+const DRAWING: usize = if cfg!(target_os = "android") { 3 } else { 6 };
+/// Quanto si aspetta a richiedere un'immagine persa, la prima volta e al massimo, e dopo quante volte ci si ferma.
+/// Quella di una pagina ancora aperta altrimenti non arriverebbe più.
 const WAIT: Duration = Duration::from_secs(2);
+const LONGEST_WAIT: Duration = Duration::from_secs(16);
+const TRIES: u32 = 30;
+/// Quante si tengono da parte per quando si cambia pagina o si torna nell'app.
+const GIVEN: usize = 300;
 /// Nell'app minimale: meno fili, meno immagini in memoria e più piccole.
-const WORKERS_LIGHT: usize = 2;
+const WORKERS_LIGHT: usize = 4;
 const MEMORY_LIGHT: usize = 200;
 const LARGE_LIGHT: u32 = 420;
 /// Quante ne arrivano sullo schermo in una volta.
@@ -121,6 +130,8 @@ pub struct Covers {
     lost: Vec<Key>,
     tries: HashMap<Key, u32>,
     waiting: bool,
+    /// Quelle a cui per adesso si è rinunciato: vedi [`Covers::revive`].
+    given: Vec<Key>,
     /// Vedi [`Covers::hold`].
     held: bool,
 }
@@ -165,9 +176,7 @@ impl Covers {
     pub fn new(dir: PathBuf, notify: impl Fn() + Send + Sync + 'static) -> Self {
         let queue = Arc::new((Mutex::new(Queue::default()), Condvar::new()));
         let notify = Arc::new(notify);
-        let agent = ureq::Agent::new_with_config(
-            ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build(),
-        );
+        let agent = agent();
         std::fs::create_dir_all(&dir).ok();
         let tints = Arc::new(Tints::open(&dir));
         for _ in 0..if crate::still() { WORKERS_LIGHT } else { WORKERS } {
@@ -192,7 +201,7 @@ impl Covers {
                 }
             });
         }
-        Self { dir, queue, ready: HashMap::new(), order: VecDeque::new(), asked: HashSet::new(), lost: Vec::new(), tries: HashMap::new(), waiting: false, held: false }
+        Self { dir, queue, ready: HashMap::new(), order: VecDeque::new(), asked: HashSet::new(), lost: Vec::new(), tries: HashMap::new(), waiting: false, given: Vec::new(), held: false }
     }
 
     pub fn folder(&self) -> PathBuf {
@@ -239,9 +248,21 @@ impl Covers {
 
     /// Si apre una pagina: le copertine chieste finora lasciano il passo alle sue.
     pub fn step_back(&mut self) {
+        self.revive();
         let mut q = self.queue.0.lock().unwrap();
         let q = &mut *q;
         q.later.append(&mut q.todo);
+    }
+
+    /// Riprova quelle a cui si era rinunciato: magari è tornata la rete, o adesso esistono.
+    pub fn revive(&mut self) {
+        let given = std::mem::take(&mut self.given);
+        let mut q = self.queue.0.lock().unwrap();
+        for key in given.into_iter().filter(|key| self.asked.contains(key)) {
+            self.tries.remove(&key);
+            q.later.push_back(key);
+        }
+        self.queue.1.notify_all();
     }
 
     /// Dimentica tutte quelle grandi: cambiando peso all'app si rifanno alla misura nuova.
@@ -271,13 +292,7 @@ impl Covers {
             if l.lost {
                 let tries = self.tries.entry(l.key.clone()).or_default();
                 *tries += 1;
-                if *tries < TRIES {
-                    self.lost.push(l.key);
-                } else {
-                    // Per adesso basta; chi la vorrà ancora la richiederà.
-                    self.tries.remove(&l.key);
-                    self.asked.remove(&l.key);
-                }
+                if *tries < TRIES { self.lost.push(l.key) } else { self.give_up(l.key) }
                 continue;
             }
             self.tries.remove(&l.key);
@@ -293,11 +308,24 @@ impl Covers {
                 self.order.push_back(l.key.clone());
                 self.ready.insert(l.key, cover);
                 any = true;
+            } else if l.key.0.starts_with("https://") {
+                self.give_up(l.key);
             }
         }
         // Chi è sullo schermo tiene la sua copia. Le ultime arrivate restano: qualcuno le sta per prendere.
         self.keep(if crate::still() { MEMORY_LIGHT } else { MEMORY_LIMIT });
         (any, more)
+    }
+
+    fn give_up(&mut self, key: Key) {
+        eprintln!("copertina non trovata: {}", key.0.split('/').nth(2).unwrap_or_default());
+        if self.given.len() < GIVEN && !self.given.contains(&key) {
+            self.given.push(key);
+        } else {
+            // Chi la vorrà ancora la richiederà.
+            self.tries.remove(&key);
+            self.asked.remove(&key);
+        }
     }
 
     /// Fra quanto richiamare [`Covers::again`], se qualcosa si è perso e non si sta già aspettando.
@@ -306,8 +334,9 @@ impl Covers {
             return None;
         }
         self.waiting = true;
-        let most = self.lost.iter().filter_map(|key| self.tries.get(key)).max().copied().unwrap_or(1);
-        Some(WAIT * (1 << most.saturating_sub(1)))
+        // Conta la più fresca: una che non arriva mai non deve far aspettare le altre.
+        let least = self.lost.iter().filter_map(|key| self.tries.get(key)).min().copied().unwrap_or(1);
+        Some((WAIT * (1 << least.saturating_sub(1).min(8))).min(LONGEST_WAIT))
     }
 
     /// Rimette in coda quelle perse, se servono ancora.
@@ -337,10 +366,57 @@ impl Covers {
     }
 }
 
+/// Prima gli indirizzi IPv4: certe reti danno anche un IPv6 che non porta da nessuna parte, e si perderebbe tutto il
+/// tempo ad aspettarlo.
+#[derive(Debug)]
+struct OldFirst(DefaultResolver);
+
+impl Resolver for OldFirst {
+    fn resolve(&self, uri: &ureq::http::Uri, config: &ureq::config::Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let mut all = self.0.resolve(uri, config, timeout)?;
+        all.sort_by_key(|a| a.is_ipv6());
+        Ok(all)
+    }
+}
+
+fn agent() -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        .timeout_resolve(Some(Duration::from_secs(8)))
+        .timeout_connect(Some(Duration::from_secs(8)))
+        .timeout_recv_response(Some(Duration::from_secs(12)))
+        .timeout_global(Some(Duration::from_secs(40)))
+        .max_idle_connections_per_host(WORKERS)
+        .build();
+    ureq::Agent::with_parts(config, DefaultConnector::default(), OldFirst(DefaultResolver::default()))
+}
+
+/// Il permesso di lavorare su un'immagine, finché lo si tiene.
+struct Desk;
+
+static AT_WORK: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
+impl Desk {
+    fn take() -> Self {
+        *AT_WORK.1.wait_while(AT_WORK.0.lock().unwrap(), |n| *n >= DRAWING).unwrap() += 1;
+        Self
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        *AT_WORK.0.lock().unwrap() -= 1;
+        AT_WORK.1.notify_one();
+    }
+}
+
+fn decode(data: &[u8]) -> Option<image::DynamicImage> {
+    let _desk = Desk::take();
+    image::load_from_memory(data).ok()
+}
+
 /// Una copertina grande, subito: da chiamare fuori dal thread della grafica.
 pub fn picture(dir: &Path, url: &str) -> Option<(image::RgbImage, [u8; 3])> {
-    let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build().into();
-    let found = load(&agent, dir, None, (url.into(), LARGE));
+    let found = load(&agent(), dir, None, (url.into(), LARGE));
     let pixels = found.pixels?;
     let raw = pixels.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
     let image = image::RgbImage::from_raw(pixels.width(), pixels.height(), raw)?;
@@ -378,22 +454,31 @@ fn load(agent: &ureq::Agent, dir: &Path, tints: Option<&Tints>, key: Key) -> Loa
     if own.is_some() && fresh {
         return Loaded::nothing(key, false);
     }
-    let stored = stored.and_then(|d| image::load_from_memory(&d).ok());
+    let stored = stored.and_then(|d| decode(&d));
     if own.is_some() {
         return stored.map_or_else(|| Loaded::nothing(key.clone(), false), |picture| finish(tints, key.clone(), picture));
     }
     // Prima si chiedeva l'immagine intera, e di una larga arrivava una striscia bassa: quelle si riscaricano.
     if let Some(picture) = stored.as_ref().filter(|p| !strip(p, &key)) {
+        touch(&file);
         return finish(tints, key, picture.clone());
+    }
+    // Una più grande già sul disco va bene lo stesso.
+    if let Some(picture) = kin(dir, &key, key.1) {
+        return finish(tints, key, picture);
     }
     let (mut found, mut lost) = (None, false);
     for address in addresses(&key.0, key.1) {
         match fetch(agent, &address) {
             Ok(data) => {
-                let Ok(picture) = image::load_from_memory(&data) else { continue };
+                // Una pagina al posto dell'immagine, come quella d'accesso di certe reti: più tardi andrà.
+                let Some(picture) = decode(&data) else {
+                    lost = true;
+                    continue;
+                };
                 let tall = |p: &image::DynamicImage| p.width().min(p.height());
                 if found.as_ref().is_none_or(|old| tall(&picture) > tall(old)) {
-                    std::fs::write(&file, data).ok();
+                    store(&file, &data);
                     found = Some(picture);
                 }
                 // Per una testata si parte dalla più grande; per una scheda basta che non si ingrandisca troppo.
@@ -404,14 +489,26 @@ fn load(agent: &ureq::Agent, dir: &Path, tints: Option<&Tints>, key: Key) -> Loa
             Err(network) => lost |= network,
         }
     }
+    if found.is_none() && stored.is_none() {
+        for address in spares(&key.0, key.1) {
+            match fetch(agent, &address).map(|data| (decode(&data), data)) {
+                Ok((Some(picture), data)) => {
+                    store(&file, &data);
+                    found = Some(picture);
+                    break;
+                }
+                Ok(_) => lost = true,
+                Err(network) => lost |= network,
+            }
+        }
+    }
     let Some(picture) = found.or(stored) else {
         if !fresh {
             std::fs::remove_file(&file).ok();
         }
-        // Senza rete la scheda si accontenta di quella delle liste, se era già sul disco.
-        let spare = (key.1 > SMALL && key.1 < LARGE).then(|| (key.0.clone(), SMALL));
-        let spare = spare.and_then(|small| Some((image::load_from_memory(&std::fs::read(file_of(dir, &small)).ok()?).ok()?, small)));
-        let spare = spare.map(|(picture, small)| finish(tints, small, picture));
+        // Senza rete la scheda si accontenta di una più piccola, se era già sul disco.
+        let spare = (key.1 < LARGE).then(|| kin(dir, &key, 0)).flatten();
+        let spare = spare.map(|picture| finish(tints, (key.0.clone(), SMALL), picture));
         return match spare {
             Some(one) => Loaded { small: one.pixels, tint: one.tint, ..Loaded::nothing(key, lost) },
             None => Loaded::nothing(key, lost),
@@ -426,9 +523,42 @@ fn file_of(dir: &Path, key: &Key) -> PathBuf {
     dir.join(format!("{:016x}", hasher.finish()))
 }
 
+/// La stessa copertina già sul disco in un'altra misura, larga almeno `least`.
+fn kin(dir: &Path, key: &Key, least: u32) -> Option<image::DynamicImage> {
+    if is_hero(key.1) {
+        return None;
+    }
+    [LARGE, CARDS[2], CARDS[1], SMALL].into_iter().filter(|side| *side != key.1 && *side >= least).find_map(|side| {
+        let file = file_of(dir, &(key.0.clone(), side));
+        let picture = decode(&std::fs::read(&file).ok()?).filter(|p| !strip(p, key))?;
+        touch(&file);
+        Some(picture)
+    })
+}
+
+/// Segna che serve ancora: a cartella piena se ne vanno prima quelle che nessuno guarda più.
+fn touch(file: &Path) {
+    let old = file.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e > Duration::from_secs(86_400)));
+    if old {
+        std::fs::File::open(file).and_then(|f| f.set_modified(std::time::SystemTime::now())).ok();
+    }
+}
+
+/// Tutta o niente: se l'app si chiude a metà non resta un'immagine tagliata.
+fn store(file: &Path, data: &[u8]) {
+    static NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let part = file.with_extension(NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string());
+    if std::fs::write(&part, data).and_then(|()| std::fs::rename(&part, file)).is_err() {
+        std::fs::remove_file(&part).ok();
+    }
+}
+
 /// I byte di un indirizzo. L'errore dice se è colpa della rete, e quindi se riprovare ha senso.
 fn fetch(agent: &ureq::Agent, address: &str) -> Result<Vec<u8>, bool> {
-    let mut response = agent.get(address).call().map_err(|e| match e {
+    // Un collegamento tenuto aperto può essere caduto nel frattempo: si riprova subito, una volta.
+    let first = agent.get(address).call();
+    let answer = if matches!(first, Err(ureq::Error::Io(_) | ureq::Error::ConnectionFailed)) { agent.get(address).call() } else { first };
+    let mut response = answer.map_err(|e| match e {
         ureq::Error::StatusCode(code) => code == 408 || code == 429 || code >= 500,
         _ => true,
     })?;
@@ -467,6 +597,7 @@ fn hazed(picture: &image::RgbImage) -> SharedPixelBuffer<Rgb8Pixel> {
 
 /// Dall'immagine letta a quella pronta per lo schermo.
 fn finish(tints: Option<&Tints>, key: Key, picture: image::DynamicImage) -> Loaded {
+    let _desk = Desk::take();
     let light = crate::still();
     let ready = if is_hero(key.1) {
         let (most_wide, most_tall) = if key.1 == HERO { HERO_SHOWN } else { (HERO_FIRST, HERO_FIRST) };
@@ -566,6 +697,16 @@ fn addresses(url: &str, side: u32) -> Vec<String> {
     all
 }
 
+/// Se lì non c'è: l'indirizzo com'era, e di un video la misura che c'è sempre.
+fn spares(url: &str, side: u32) -> Vec<String> {
+    let known = addresses(url, side);
+    let video = url.split_once("ytimg.com/vi/").and_then(|(_, rest)| rest.split('/').next()).filter(|id| !id.is_empty());
+    let mut all = vec![url.to_owned()];
+    all.extend(video.into_iter().flat_map(|id| ["mqdefault", "hqdefault"].map(|name| format!("https://i.ytimg.com/vi/{id}/{name}.jpg"))));
+    all.retain(|address| !known.contains(address));
+    all
+}
+
 pub fn clear(dir: &Path) {
     trim(dir, 0);
 }
@@ -612,6 +753,9 @@ mod tests {
         assert_eq!(sized(video, 226), video);
         assert_eq!(addresses(video, SMALL), [video]);
         assert_eq!(addresses(video, 480), [video, "https://i.ytimg.com/vi/abc/hq720.jpg"]);
+        assert_eq!(spares("https://lh3.googleusercontent.com/abc=s0", 226), ["https://lh3.googleusercontent.com/abc=s0"]);
+        assert_eq!(spares(video, 226), ["https://i.ytimg.com/vi/abc/mqdefault.jpg", "https://i.ytimg.com/vi/abc/hqdefault.jpg"]);
+        assert!(spares("https://i.scdn.co/image/abc", 480).is_empty());
         assert_eq!(addresses(video, HERO), ["https://i.ytimg.com/vi/abc/maxresdefault.jpg", "https://i.ytimg.com/vi/abc/hq720.jpg", video]);
     }
 
@@ -668,10 +812,10 @@ mod tests {
             println!("{side}: scaricata {}x{} in {} byte, mostrata {}x{}", stored.width(), stored.height(), std::fs::metadata(file_of(&dir, &key)).unwrap().len(), pixels.width(), pixels.height());
             assert!(is_hero(side) || stored.height() * 4 >= side * 3, "{side}: ingrandita da {}", stored.height());
         }
-        // Senza rete la scheda si tiene quella delle liste.
+        // Senza rete alla scheda basta quella più grande già sul disco.
         let gone: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_nanos(1))).build().into();
         let one = load(&gone, &dir, None, (wide.into(), 360));
-        assert!(one.lost && one.pixels.is_none() && one.small.is_some(), "senza rete la scheda resta vuota");
+        assert!(one.pixels.is_some_and(|p| p.width() == 360) && one.small.is_some(), "senza rete la scheda resta vuota");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -682,20 +826,96 @@ mod tests {
         let key: Key = ("https://prova/persa".into(), SMALL);
         covers.asked.insert(key.clone());
         let mut waits = Vec::new();
-        for _ in 0..TRIES {
+        for i in 0..TRIES {
             covers.queue.0.lock().unwrap().done.push(Loaded::nothing(key.clone(), true));
             covers.collect();
             waits.extend(covers.again_in().map(|w| w.as_secs()));
             assert!(covers.again_in().is_none(), "si aspetta due volte");
             // Senza `again`: rimetterla in coda la farebbe cercare davvero.
             (covers.waiting, covers.lost) = (false, Vec::new());
+            assert_eq!(covers.given.len(), usize::from(i == TRIES - 1));
         }
-        assert_eq!((waits, covers.asked.contains(&key)), (vec![2, 4, 8], false));
-        // Quella che non esiste invece non si richiede.
-        covers.asked.insert(key.clone());
+        assert_eq!((waits.len() as u32, &waits[..5]), (TRIES - 1, &[2, 4, 8, 16, 16][..]));
+        // Quella che non esiste non si richiede subito, ma alla pagina dopo sì. Una coda che nessuno svuota:
+        covers.queue = Default::default();
+        covers.given.clear();
         covers.queue.0.lock().unwrap().done.push(Loaded::nothing(key.clone(), false));
         covers.collect();
         assert!(covers.again_in().is_none() && covers.asked.contains(&key));
+        covers.step_back();
+        assert_eq!(covers.queue.0.lock().unwrap().later, [key.clone()]);
+        assert!(covers.given.is_empty() && !covers.tries.contains_key(&key));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Un server finto: a ogni indirizzo la sua risposta, e conta le domande.
+    fn server(answer: impl Fn(&str, usize) -> (u16, Vec<u8>) + Send + Sync + 'static) -> (String, Arc<Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (address, asked) = (format!("http://{}", listener.local_addr().unwrap()), Arc::new(Mutex::new(Vec::new())));
+        let all: Arc<Mutex<Vec<String>>> = asked.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok);
+                let path = lines.next().unwrap_or_default().split(' ').nth(1).unwrap_or_default().to_owned();
+                lines.take_while(|l| !l.is_empty()).for_each(drop);
+                let before = all.lock().unwrap().iter().filter(|p| **p == path).count();
+                all.lock().unwrap().push(path.clone());
+                let (code, body) = answer(&path, before);
+                // Zero: cade la linea.
+                if code > 0 {
+                    write!(stream, "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).ok();
+                    stream.write_all(&body).ok();
+                }
+            }
+        });
+        (address, asked)
+    }
+
+    fn png(side: u32) -> Vec<u8> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(side, side, image::Rgb([200, 30, 30])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn a_dropped_line_a_login_page_and_a_missing_picture() {
+        let dir = std::env::temp_dir().join(format!("kalulu-guai-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (to, asked) = server(|path, before| match path {
+            "/cade" if before == 0 => (0, vec![]),
+            "/accesso" if before == 0 => (200, b"<html>Accedi alla rete</html>".to_vec()),
+            "/manca" => (404, vec![]),
+            _ => (200, png(300)),
+        });
+        let one = |path: &str| load(&agent(), &dir, None, (format!("{to}{path}"), SMALL));
+        // Una linea caduta si riprende da sola.
+        assert!(one("/cade").pixels.is_some());
+        assert_eq!(asked.lock().unwrap().len(), 2);
+        // Una pagina non è un'immagine: non resta sul disco, e dopo si richiede.
+        let page = one("/accesso");
+        assert!(page.lost && page.pixels.is_none());
+        assert!(one("/accesso").pixels.is_some());
+        let missing = one("/manca");
+        assert!(!missing.lost && missing.pixels.is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn another_size_on_the_disk_is_enough() {
+        let dir = std::env::temp_dir().join(format!("kalulu-misure-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (to, asked) = server(|_, _| (0, vec![]));
+        let url = format!("{to}/a");
+        std::fs::write(file_of(&dir, &(url.clone(), 480)), png(480)).unwrap();
+        // Una più grande c'è: la rete non serve.
+        let small = load(&agent(), &dir, None, (url.clone(), SMALL));
+        assert!(small.pixels.is_some_and(|p| p.width() == SMALL) && asked.lock().unwrap().is_empty());
+        // Una più piccola fa da segnaposto, ma quella giusta si cerca ancora.
+        let url = format!("{to}/b");
+        std::fs::write(file_of(&dir, &(url.clone(), SMALL)), png(SMALL)).unwrap();
+        let card = load(&agent(), &dir, None, (url, 480));
+        assert!(card.lost && card.pixels.is_none() && card.small.is_some());
         std::fs::remove_dir_all(&dir).ok();
     }
 

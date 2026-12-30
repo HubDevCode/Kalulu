@@ -122,6 +122,7 @@ pub fn seen(now: bool) {
         }
         if now {
             e.resume_update();
+            e.covers.borrow_mut().revive();
         }
         // Quando non si vede Android può chiudere tutto senza dirlo.
         if !now {
