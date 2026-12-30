@@ -71,7 +71,7 @@ pub(super) fn connect(app: &App) {
     start.on_paint(|i| {
         with(|e| {
             e.choose(|s| (s.choices.material_you, s.choices.matugen, s.choices.seed) = (false, false, i));
-            e.refresh_prefs();
+            e.show_setup();
         })
     });
     #[cfg(target_os = "linux")]

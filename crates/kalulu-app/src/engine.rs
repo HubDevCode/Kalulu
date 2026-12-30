@@ -464,7 +464,13 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&data_dir)?;
     let settings_file = SettingsFile::<Saved>::new(config.join("impostazioni.json"));
     let session_file = SettingsFile::<sound::Session>::new(data_dir.join("coda.json"));
-    let saved = settings_file.load();
+    let mut saved = settings_file.load();
+    // La prima volta si racconta nella lingua del dispositivo, se c'è: si cambia nella configurazione. Chi ha già
+    // Kalulu resta com'è.
+    if !saved.setup_done && saved.choices.app_language.is_empty() {
+        let tag = crate::fonts::system_language();
+        saved.choices.app_language = tag.split(['-', '_', '.']).next().unwrap_or_default().to_lowercase();
+    }
     updating::speak(&saved.choices.app_language);
     let data = Data::open(&data_dir.join("kalulu.db"))?;
     std::fs::create_dir_all(&config)?;

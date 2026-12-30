@@ -137,9 +137,12 @@ Il codice di Meld decide i casi particolari: doppioni, sezioni nascoste, riordin
 
 ## Configurazione iniziale
 
-Benvenuto → lingua e testi → **completa o minimale** → **stile copertina** → riproduzione e **transizioni** → account (facoltativi) → fine.
+Prima si racconta, poi si sceglie: benvenuto coi dischi che scorrono → (su Linux, l'installazione) → le fonti → com'è nato il nome → telefono e computer → lingua e paese → aspetto → passaggi e qualità → account (facoltativi) → fine.
 
-Con l'app minimale i passi su player, Canvas, visualizer e transizioni non ci sono.
+- Il filo delle cuffie del coniglio attraversa tutte le pagine e si accende fin dove si è arrivati. In alto le barrette del racconto dell'anno.
+- Chi racconta ha una tinta per pagina, sempre scura; dove si sceglie valgono i colori dell'app. «Salta» c'è solo lì.
+- Tre forme: alta (scena sopra, parole sotto), larga (parole a sinistra, scena a destra, tutta la finestra), quadrata (scena a destra; dove si sceglie, niente scena).
+- Nell'app minimale le pagine sono le stesse, ferme, e il DJ Mixer non c'è.
 
 ## Il giro
 

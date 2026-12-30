@@ -60,13 +60,13 @@ fn han_language(system: &str) -> &'static str {
 }
 
 #[cfg(not(target_os = "android"))]
-fn system_language() -> String {
+pub(crate) fn system_language() -> String {
     let system = kalulu_youtube::Locale::system();
     format!("{}-{}", system.language, system.country)
 }
 
 #[cfg(target_os = "android")]
-fn system_language() -> String {
+pub(crate) fn system_language() -> String {
     kalulu_phone::ask("language", "")
 }
 
