@@ -11,6 +11,9 @@ const DAY: i64 = 86_400_000;
 const RETRY: i64 = 5 * 60_000;
 const KEPT: usize = 10;
 const PREFIX: &str = "kalulu-backup";
+/// Le copie fatte prima di un ripristino non contano tra quelle automatiche, e non ne fanno sparire nessuna.
+const SAFETY: &str = "kalulu-before-restore";
+const SAFETY_KEPT: usize = 3;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Frequency {
@@ -42,14 +45,14 @@ pub fn backup_name(prefix: &str, ms: i64) -> String {
     format!("{prefix}-{year:04}{month:02}{day:02}-{h:02}{m:02}{s:02}")
 }
 
-/// Le copie automatiche nella cartella, dalla più recente.
-fn copies(dir: &Path) -> Vec<PathBuf> {
+/// Le copie nella cartella che cominciano così, dalla più recente.
+fn copies(dir: &Path, prefix: &str) -> Vec<PathBuf> {
     let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
     let mut all: Vec<(SystemTime, PathBuf)> = files
         .filter(|f| {
             let name = f.file_name();
             let name = name.to_string_lossy();
-            name.starts_with(PREFIX) && name.ends_with(".zip")
+            name.starts_with(prefix) && name.ends_with(".zip")
         })
         .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.path())))
         .collect();
@@ -114,9 +117,14 @@ impl AutoBackup {
         self.commands.send(frequency).ok();
     }
 
+    /// Dove stanno le copie.
+    pub fn folder(&self) -> &Path {
+        &self.dir
+    }
+
     /// Le copie che ci sono, dalla più recente; si riaprono con [`Data::restore`].
     pub fn copies(&self) -> Vec<PathBuf> {
-        copies(&self.dir)
+        copies(&self.dir, PREFIX)
     }
 }
 
@@ -125,8 +133,30 @@ fn make(data: &Data, dir: &Path, settings: &str, now: i64) -> Result<PathBuf, Ba
     let path = dir.join(format!("{}.zip", backup_name(PREFIX, now)));
     data.backup(&path, settings)?;
     data.put("backup", "last", &now)?;
-    for old in copies(dir).into_iter().skip(KEPT) {
+    for old in copies(dir, PREFIX).into_iter().skip(KEPT) {
         std::fs::remove_file(old)?;
+    }
+    Ok(path)
+}
+
+/// Una copia dei dati di adesso, da fare prima di cambiarli. `open` è quella che si sta leggendo: non si tocca.
+pub(crate) fn safety_copy(data: &Data, dir: &Path, settings: &str, open: &Path) -> Result<PathBuf, BackupError> {
+    std::fs::create_dir_all(dir)?;
+    let mut now = now_ms();
+    let path = loop {
+        let path = dir.join(format!("{}.zip", backup_name(SAFETY, now)));
+        if !path.exists() {
+            break path;
+        }
+        now += 1000;
+    };
+    data.backup(&path, settings)?;
+    let same = |old: &Path| matches!((old.canonicalize(), open.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    for old in copies(dir, SAFETY).into_iter().skip(SAFETY_KEPT) {
+        if !same(&old) {
+            // Una vecchia che non si lascia togliere non è un motivo per fermarsi: quella nuova c'è.
+            std::fs::remove_file(old).ok();
+        }
     }
     Ok(path)
 }

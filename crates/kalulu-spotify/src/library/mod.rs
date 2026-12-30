@@ -100,6 +100,13 @@ pub struct Info {
     pub description: Option<String>,
     pub albums: Vec<Album>,
     pub related: Vec<Artist>,
+    // Solo per un artista, come in `ArtistOverview`; la biografia è in `description`.
+    pub singles: Vec<Album>,
+    pub compilations: Vec<Album>,
+    pub appears_on: Vec<Album>,
+    pub playlists: Vec<Playlist>,
+    pub featured_on: Vec<Playlist>,
+    pub monthly_listeners: Option<u64>,
     pub can_edit_items: Option<bool>,
     pub can_edit_details: Option<bool>,
 }
@@ -128,6 +135,10 @@ pub struct Card {
     pub image: Option<String>,
     /// `album`, `single` o `ep`.
     pub album_kind: Option<String>,
+    pub year: Option<i64>,
+    /// Quando è entrata in libreria e quando è stata ascoltata su Spotify: solo per le cose in libreria.
+    pub added: Option<i64>,
+    pub played: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -174,6 +185,8 @@ impl From<&LibraryItem> for Card {
                 id: f.uri.clone(),
                 name: f.name.clone(),
                 count: Some(f.children),
+                added: f.library.added,
+                played: f.library.played,
                 ..Default::default()
             },
         }
@@ -189,7 +202,9 @@ impl From<&Playlist> for Card {
             detail: p.owner_name.clone(),
             count: p.track_count,
             image: p.image.clone(),
-            album_kind: None,
+            added: p.library.added,
+            played: p.library.played,
+            ..Default::default()
         }
     }
 }
@@ -204,6 +219,9 @@ impl From<&Album> for Card {
             count: a.total_tracks,
             image: a.image.clone(),
             album_kind: a.kind.clone(),
+            year: a.release_date.as_ref().and_then(|d| d.get(..4)?.parse().ok()),
+            added: a.library.added,
+            played: a.library.played,
         }
     }
 }
@@ -215,6 +233,8 @@ impl From<&Artist> for Card {
             id: a.id.clone(),
             name: a.name.clone(),
             image: a.image.clone(),
+            added: a.library.added,
+            played: a.library.played,
             ..Default::default()
         }
     }
@@ -370,8 +390,9 @@ impl Library {
     }
 
     /// Per ciò che possono vedere tutti: con l'account se c'è, senza altrimenti.
+    /// Da spento si passa dall'account, che rifiuta: non si chiede niente nemmeno da ospiti.
     fn public(&self) -> &Spotify {
-        if self.0.spotify.is_logged_in() { &self.0.spotify } else { &self.0.guest }
+        if self.0.spotify.has_account() { &self.0.spotify } else { &self.0.guest }
     }
 
     /// A che cosa porta un codice a barre. `None` se Spotify non lo conosce.
@@ -439,12 +460,24 @@ impl Library {
                 (Some(info), whole(album.tracks))
             }
             Source::Artist(id) => {
-                let found = spotify.artist(id)?;
+                let mut found = spotify.artist(id)?;
+                if found.more_releases
+                    && let Ok(all) = spotify.discography(id)
+                {
+                    found = found.with_releases(all);
+                }
                 let info = Info {
                     title: found.artist.name,
                     image: found.artist.image,
-                    albums: found.albums,
+                    description: found.biography,
+                    albums: found.newest_albums,
                     related: found.related,
+                    singles: found.singles,
+                    compilations: found.compilations,
+                    appears_on: found.appears_on,
+                    playlists: found.playlists,
+                    featured_on: found.featured_on,
+                    monthly_listeners: found.monthly_listeners,
                     ..Default::default()
                 };
                 (Some(info), whole(found.top_tracks))
@@ -463,17 +496,13 @@ impl Library {
         })
     }
 
-    /// Tutti i brani che si possono suonare, e quelli di questo computer aggiunti alla playlist.
+    /// Tutti i brani, anche quelli che Spotify non fa più ascoltare, e quelli di questo computer aggiunti alla playlist.
     pub fn content(
         &self,
         source: &Source,
     ) -> Result<(Vec<Track>, Vec<kalulu_youtube::pages::Song>)> {
         let entries = self.open(source).tracks.load_all()?;
-        let tracks = entries
-            .into_iter()
-            .filter_map(|e| e.track)
-            .filter(|t| t.playable != Some(false))
-            .collect();
+        let tracks = entries.into_iter().filter_map(|e| e.track).collect();
         let local = if let Source::Playlist(id) = source {
             self.local_songs(id)
         } else {
@@ -651,6 +680,19 @@ pub(crate) mod tests {
         assert_eq!(script.seen.lock().unwrap().len(), 2);
         library.reset();
         assert!(library.opened(&source).is_none());
+    }
+
+    #[test]
+    fn i_brani_tolti_da_spotify_restano_nella_lista() {
+        let gone = r#"{"data":{"playlistV2":{"__typename":"Playlist","name":"Mia","content":{"totalCount":1,"items":[
+            {"uid":"a","itemV2":{"_uri":"spotify:track:a","data":{"__typename":"Track","name":"Se telefonando",
+                "artists":{"items":[{"uri":"spotify:artist:m","profile":{"name":"Mina"}}]},
+                "albumOfTrack":null,"playability":{"playable":false,"reason":"COUNTRY_RESTRICTED"}}}}]}}}}"#;
+        let (library, _) = library(vec![ok(gone)]);
+        let (tracks, _) = library.content(&"playlist:p".parse().unwrap()).unwrap();
+        let track = &tracks[0];
+        assert_eq!((track.name.as_str(), track.artists[0].name.as_str()), ("Se telefonando", "Mina"));
+        assert_eq!(track.playable, Some(false));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 use kalulu_data::{Data, Result};
 use kalulu_spotify::library::{Card, CardKind};
 use kalulu_youtube::pages::Item;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 const ORDER: &str = "ordine della libreria";
@@ -64,41 +65,40 @@ pub fn move_cell(data: &Data, all: &[Cell], visible: &[Cell], from: &str, to: &s
     data.put(ORDER, "", &order)
 }
 
-/// Per nome si mescolano in ordine alfabetico. Sennò prima Spotify, che non dice quando una cosa è stata aggiunta.
-/// I brani che piacciono stanno sempre in cima.
-pub fn cells(own: Vec<Item>, spotify: Vec<Card>, by_name: bool, descending: bool) -> Vec<Cell> {
-    if !by_name {
-        return spotify
-            .into_iter()
-            .map(Cell::Spotify)
-            .chain(own.into_iter().map(Cell::Own))
-            .collect();
-    }
-    let (liked, mut rest): (Vec<_>, Vec<_>) =
-        spotify.into_iter().partition(|c| c.kind == CardKind::Liked);
-    rest.sort_by_key(|c| c.name.to_lowercase());
-    if descending {
-        rest.reverse();
-    }
-    let mut cells: Vec<Cell> = liked.into_iter().map(Cell::Spotify).collect();
-    let mut rest = rest.into_iter().peekable();
-    for item in own {
-        let title = item.title().to_lowercase();
-        let before = |c: &Card| {
-            let name = c.name.to_lowercase();
-            if descending {
-                name > title
-            } else {
-                name < title
-            }
-        };
-        while let Some(card) = rest.next_if(before) {
-            cells.push(Cell::Spotify(card));
-        }
-        cells.push(Cell::Own(item));
-    }
-    cells.extend(rest.map(Cell::Spotify));
-    cells
+/// Il dato con cui una casella si mette in ordine.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Rank {
+    Number(i64),
+    Text(String),
+}
+
+/// Mette in ordine `items`. Chi non ha il dato va in fondo, da qualunque parte si guardi.
+pub fn ordered<T, K: Ord>(items: &mut [T], up: bool, value: impl Fn(&T) -> Option<K>) {
+    items.sort_by(|a, b| match (value(a), value(b)) {
+        (None, None) => Ordering::Equal,
+        (None, _) => Ordering::Greater,
+        (_, None) => Ordering::Less,
+        (Some(a), Some(b)) if up => a.cmp(&b),
+        (Some(a), Some(b)) => b.cmp(&a),
+    });
+}
+
+/// Le cose di Spotify e quelle di qui in un ordine solo, ognuna col suo dato. A pari dato prima quelle di qui,
+/// come sono arrivate. I brani che piacciono su Spotify stanno sempre in cima.
+pub fn cells(own: Vec<(Item, Option<Rank>)>, spotify: Vec<(Card, Option<Rank>)>, up: bool) -> Vec<Cell> {
+    let (liked, rest): (Vec<_>, Vec<_>) =
+        spotify.into_iter().partition(|c| c.0.kind == CardKind::Liked);
+    let mut all: Vec<(Cell, Option<Rank>)> = own
+        .into_iter()
+        .map(|(item, rank)| (Cell::Own(item), rank))
+        .chain(rest.into_iter().map(|(card, rank)| (Cell::Spotify(card), rank)))
+        .collect();
+    ordered(&mut all, up, |c| c.1.clone());
+    liked
+        .into_iter()
+        .map(|c| Cell::Spotify(c.0))
+        .chain(all.into_iter().map(|c| c.0))
+        .collect()
 }
 
 /// Le schede da mostrare insieme alla libreria, filtrate per nome.
@@ -123,39 +123,58 @@ mod tests {
     use super::*;
     use crate::tests::songs;
 
-    #[test]
-    fn mescola_per_nome() {
-        let card = |name: &str, kind| Card {
+    fn card(name: &str, kind: CardKind) -> Card {
+        Card {
             name: name.into(),
             id: name.into(),
             kind,
             ..Default::default()
+        }
+    }
+
+    fn show(cells: Vec<Cell>) -> String {
+        let name = |c: Cell| match c {
+            Cell::Spotify(c) => format!("+{}", c.name),
+            Cell::Own(i) => i.title().to_string(),
         };
+        cells.into_iter().map(name).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn mescola_per_nome() {
         let spotify = vec![
             card("delta", CardKind::Playlist),
             card("Zeta", CardKind::Liked),
             card("Beta", CardKind::Album),
         ];
-        let show = |cells: Vec<Cell>| {
-            let name = |c: Cell| match c {
-                Cell::Spotify(c) => format!("+{}", c.name),
-                Cell::Own(i) => i.title().to_string(),
-            };
-            cells.into_iter().map(name).collect::<Vec<_>>().join(" ")
+        let text = |name: &str| Some(Rank::Text(name.to_lowercase()));
+        let mixed = |up| {
+            let own = songs("carta alfa").into_iter().map(|i| {
+                let rank = text(i.title());
+                (i, rank)
+            });
+            let cards = spotify.iter().map(|c| (c.clone(), text(&c.name)));
+            show(cells(own.collect(), cards.collect(), up))
         };
-        assert_eq!(
-            show(cells(songs("alfa carta"), spotify.clone(), false, false)),
-            "+delta +Zeta +Beta alfa carta"
-        );
-        assert_eq!(
-            show(cells(songs("alfa carta"), spotify.clone(), true, false)),
-            "+Zeta alfa +Beta carta +delta"
-        );
-        assert_eq!(
-            show(cells(songs("carta alfa"), spotify.clone(), true, true)),
-            "+Zeta +delta carta +Beta alfa"
-        );
+        assert_eq!(mixed(true), "+Zeta alfa +Beta carta +delta");
+        assert_eq!(mixed(false), "+Zeta +delta carta +Beta alfa");
         assert_eq!(cards(None, spotify, None, None, " eta").len(), 2);
+    }
+
+    #[test]
+    fn mescola_per_numero_e_chi_non_lo_ha_va_in_fondo() {
+        let mixed = |up| {
+            let own = songs("a b c").into_iter().zip([Some(30), None, Some(10)]);
+            let spotify = [("d", Some(20)), ("e", None), ("f", Some(30)), ("g", None)]
+                .map(|(name, n)| {
+                    let kind = if name == "g" { CardKind::Liked } else { CardKind::Playlist };
+                    (card(name, kind), n.map(Rank::Number))
+                });
+            let own = own.map(|(i, n)| (i, n.map(Rank::Number))).collect();
+            show(cells(own, spotify.into(), up))
+        };
+        assert_eq!(mixed(false), "+g a +f +d c b +e");
+        assert_eq!(mixed(true), "+g c +d a +f b +e");
     }
 
     #[test]

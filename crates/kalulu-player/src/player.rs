@@ -626,11 +626,11 @@ impl Player {
         answer.recv().unwrap_or(false)
     }
 
-    /// Comincia una coda che poi si riempie con [`Player::feed`]. Falso se dopo `before` è partita un'altra coda.
+    /// Comincia una coda che poi si riempie con [`Player::feed`]; ogni brano ha il suo posto nella lista. Falso se dopo `before` è partita un'altra coda.
     pub fn play_source(
         &self,
         source: u64,
-        songs: Vec<Song>,
+        songs: Vec<(Song, usize)>,
         shuffle: bool,
         before: Arc<Queue>,
     ) -> bool {
@@ -644,6 +644,7 @@ impl Player {
                 guest: Some(asked), ..
             }) = &c.room
             {
+                let songs = songs.into_iter().map(|(song, _)| song).collect();
                 asked.send((songs, 0)).ok();
                 return false;
             }
@@ -659,19 +660,28 @@ impl Player {
     }
 
     /// Altri brani della fonte. Falso se intanto la coda è diventata un'altra.
-    pub fn feed(&self, source: u64, songs: Vec<Song>, front: bool) -> bool {
+    pub fn feed(&self, source: u64, songs: Vec<(Song, usize)>) -> bool {
         self.ask(move |c| {
             if c.more != Some(Continuation::Source(source)) || !c.queue.has_source(source) {
                 return false;
             }
             let waiting = c.is_waiting();
-            c.queue.feed(source, songs, front);
+            c.queue.feed(source, songs);
             c.queue_changed = true;
             if waiting {
                 c.skip_next();
             }
             true
         })
+    }
+
+    /// I posti nella lista dei brani di una fonte ritrovata all'avvio, per chiave.
+    pub fn set_places(&self, source: u64, places: HashMap<u64, usize>) {
+        self.ask(move |c| {
+            c.queue.set_places(source, &places);
+            c.queue_changed = true;
+            true
+        });
     }
 
     /// La fonte ha finito: da qui in poi la coda va avanti come le altre.
@@ -2920,20 +2930,21 @@ mod tests {
 
     #[test]
     fn aspetta_i_brani_di_una_fonte() {
+        let placed = |id: &str, place| vec![(songs(id).remove(0), place)];
         let s = scene(quiet());
         let before = s.player.state().queue.clone();
-        assert!(s.player.play_source(9, songs("b2"), false, before.clone()));
+        assert!(s.player.play_source(9, placed("b2", 1), false, before.clone()));
         assert_eq!(s.started(), "b2");
-        assert!(s.player.feed(9, songs("a2"), true));
+        assert!(s.player.feed(9, placed("a2", 0)));
         s.wait("attesa del prossimo", |s| s.status == Status::Loading);
-        assert!(s.player.feed(9, songs("c2"), false));
+        assert!(s.player.feed(9, placed("c2", 2)));
         assert_eq!(s.started(), "c2");
         s.player.end_source(9);
         s.wait("fine", |s| s.status == Status::Paused && s.source.is_none());
-        assert!(!s.player.feed(9, songs("d2"), false));
+        assert!(!s.player.feed(9, placed("d2", 3)));
         let old = s.player.state().queue.clone();
         s.player.play(songs("x9"), 0, None);
-        assert!(!s.player.play_source(10, songs("d2"), false, old));
+        assert!(!s.player.play_source(10, placed("d2", 3), false, old));
     }
 
     #[test]

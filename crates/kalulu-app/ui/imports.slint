@@ -8,7 +8,7 @@ import { LoadingShape } from "shapes.slint";
 import { SkeletonRows } from "touches.slint";
 
 // Il pulsante largo in fondo.
-component WideButton inherits Rectangle {
+export component WideButton inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <bool> tonal;
@@ -156,8 +156,8 @@ export component ImportsPage inherits Rectangle {
 
                 if Imports.step == ImportStep.from: VerticalLayout {
                     spacing: 3px;
-                    Line { first: true; leads: true; logo: true; title: "Spotify"; note: Accounts.spotify != "" ? @tr("Connected") : @tr("Sign in to see your playlists"); icon: @image-url("../assets/icons/spotify.svg"); clicked => { if Accounts.spotify != "" { Imports.spotify(); } else { root.waiting = true; Accounts.error = ""; Nav.dialog = Dialog.spotify; } } }
-                    Line { leads: true; title: @tr("Link"); note: @tr("Even many at once"); icon: @image-url("../assets/icons/link.svg"); clicked => { Imports.step = ImportStep.link; } }
+                    if !Accounts.spotify-off: Line { first: true; leads: true; logo: true; title: "Spotify"; note: Accounts.spotify != "" ? @tr("Connected") : @tr("Sign in to see your playlists"); icon: @image-url("../assets/icons/spotify.svg"); clicked => { if Accounts.spotify != "" { Imports.spotify(); } else { root.waiting = true; Accounts.error = ""; Nav.dialog = Dialog.spotify; } } }
+                    Line { first: Accounts.spotify-off; leads: true; title: @tr("Link"); note: @tr("Even many at once"); icon: @image-url("../assets/icons/link.svg"); clicked => { Imports.step = ImportStep.link; } }
                     Line { leads: true; title: @tr("File"); note: @tr("CSV, M3U or text"); icon: @image-url("../assets/icons/note.svg"); clicked => { Imports.open-file(); } }
                     Line { last: true; leads: true; title: @tr("Another app"); note: @tr("From its backup"); icon: @image-url("../assets/icons/library.svg"); clicked => { Imports.open-app(); } }
                     if Imports.last != "": Part { text: @tr("Last import"); }

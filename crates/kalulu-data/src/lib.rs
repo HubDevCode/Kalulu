@@ -7,13 +7,14 @@ mod foreign;
 mod history;
 mod library;
 mod meld;
+mod merge;
 mod playlists;
 mod stats;
 mod store;
 
 pub use aliases::Aliases;
 pub use auto::{AutoBackup, Frequency, backup_name};
-pub use backup::{BackupError, Restored};
+pub use backup::{BackupError, Restored, Way, is_kalulu_backup};
 pub use foreign::{ForeignApp, ForeignSummary};
 pub use history::{HistoryEntry, PlayValues};
 pub use library::{LocalAudio, Saved, SavedItem, Sort, StoredSong};

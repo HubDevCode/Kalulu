@@ -8,6 +8,7 @@ mod spotify;
 mod tidal;
 
 pub use accounts::{Login, RemotePlaylist};
+pub use apple::One;
 
 use crate::{Error, MAX_TRACKS, Source, Track};
 use regex::Regex;
@@ -156,6 +157,19 @@ pub fn load(web: &dyn Web, input: &str, country: &str, loading: Loading) -> Resu
         provider: Some(provider),
         ..source
     })
+}
+
+/// Un brano o un artista da un link di Apple Music.
+pub(crate) fn apple_one(web: &dyn Web, input: &str, country: &str) -> Result<One, Error> {
+    apple::one(web, input, country)
+}
+
+/// Dove porta un link accorciato di Spotify.
+pub(crate) fn follow(web: &dyn Web, link: &str) -> Option<String> {
+    let reply = web.send(&Request { url: link, headers: &[("Accept", "text/html")], body: None })?;
+    let pattern = Regex::new(r"(https://open\.spotify\.com/[A-Za-z0-9/_-]+)").ok()?;
+    // A volte il rimando non è vero: l'indirizzo sta scritto nella pagina.
+    find(&pattern, &reply.url).or_else(|| find(&pattern, &reply.body))
 }
 
 /// Una pagina, che deve esserci.
@@ -341,6 +355,13 @@ mod tests {
             assert_eq!(provider_of(link), Some(provider), "{link}");
         }
         assert_eq!(provider_of("Mina - Se telefonando"), None);
+    }
+
+    #[test]
+    fn segue_un_link_accorciato() {
+        let web = Fake::new(&[("spotify.link/a", r#"<a href="https://open.spotify.com/track/4aawyAB9vmqN3uQ7FjRGTy?si=x">"#)]);
+        assert_eq!(follow(&web, "https://spotify.link/a").as_deref(), Some("https://open.spotify.com/track/4aawyAB9vmqN3uQ7FjRGTy"));
+        assert_eq!(follow(&web, "https://spotify.link/b"), None);
     }
 
     #[test]

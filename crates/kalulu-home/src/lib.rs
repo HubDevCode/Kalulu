@@ -378,7 +378,7 @@ impl Home {
             loading_more: state.loading_more,
             more: !only && (feed.last.next.is_some() || chip_page(feed).is_some()),
             error: state.error.clone(),
-            spotify_error: state.spotify_error.clone(),
+            spotify_error: state.spotify_error.clone().filter(|_| options.spotify),
         }
     }
 
@@ -431,6 +431,8 @@ impl Home {
             Err(kalulu_spotify::model::Error::NotLoggedIn) => {
                 (state.spotify, state.spotify_error) = (Vec::new(), None);
             }
+            // Spento mentre si leggeva: le righe di prima servono a quando si riaccende.
+            Err(kalulu_spotify::model::Error::Off) => state.spotify_error = None,
             Err(error) => state.spotify_error = Some(error.to_string()),
         });
     }

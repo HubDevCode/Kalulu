@@ -307,7 +307,7 @@ impl Engine {
                 }
                 match found {
                     Ok(Behind::Track(track)) => e.show_scanned(*track),
-                    Ok(Behind::List(source)) => e.show_list(&source),
+                    Ok(Behind::List(source)) => e.show_list(&source, tr("Opening the code…")),
                     Ok(Behind::Other) => e.scan_failed(tr("This code doesn't lead to music: Kalulu opens songs, albums, artists and playlists")),
                     Ok(Behind::Unknown) => e.scan_failed(tr("Spotify doesn't know this code. Try again with better light.")),
                     Err(why) => {
@@ -320,7 +320,7 @@ impl Engine {
     }
 
     /// Il brano si vede subito; intanto lo si cerca su YouTube Music.
-    fn show_scanned(&self, track: Track) {
+    pub(super) fn show_scanned(&self, track: Track) {
         self.stop_scan();
         let found = recognized(&track);
         self.hummed.take();
@@ -352,7 +352,8 @@ impl Engine {
         );
     }
 
-    fn show_list(&self, source: &kalulu_spotify::Source) {
+    /// `title` resta finché la pagina non sa il suo.
+    pub(super) fn show_list(&self, source: &kalulu_spotify::Source, title: &str) {
         use kalulu_spotify::Source;
         use kalulu_spotify::library::{Card, CardKind};
         let (kind, id) = match source {
@@ -362,7 +363,7 @@ impl Engine {
             Source::Liked | Source::Mix(_) => return,
         };
         self.stop_scan();
-        let item = self.card(&Card { kind, id: id.clone(), name: tr("Opening the code…").into(), ..Default::default() });
+        let item = self.card(&Card { kind, id: id.clone(), name: title.into(), ..Default::default() });
         self.ui(|app| app.global::<Nav>().invoke_show(item));
     }
 }

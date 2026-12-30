@@ -203,9 +203,9 @@ export component SearchPage inherits Rectangle {
 
     if input.text != "": Rectangle {
         background: Theme.surface;
-        ChipRow { x: root.chips-x; y: root.top; width: root.width - self.x - 16px; options: Catalog.kinds; selected: Catalog.kind; picked(i) => { Catalog.kind = i; Catalog.search(input.text); } }
+        ChipRow { visible: Catalog.results-title == ""; x: root.chips-x; y: root.top; width: root.width - self.x - 16px; options: Catalog.kinds; selected: Catalog.kind; picked(i) => { Catalog.kind = i; Catalog.search(input.text); } }
         ScrollView {
-            y: root.top + 44px;
+            y: root.top + (Catalog.results-title == "" ? 44px : 0px);
             height: root.height - self.y;
             content-width: self.visible-width;
             VerticalLayout {
@@ -228,16 +228,31 @@ export component SearchPage inherits Rectangle {
                 }
                 spacing: 3px;
                 if Catalog.results.length == 0 && Catalog.searching: SkeletonRows { count: 8; }
+                // La lista di un link incollato.
+                if Catalog.results-title != "": HorizontalLayout {
+                    padding: 8px;
+                    padding-bottom: 12px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Heading { text: Catalog.results-title; }
+                        if Catalog.results-note != "": Muted { text: Catalog.results-note; }
+                    }
+                    if Catalog.results.length > 1 && Catalog.results[0].kind == Kind.song: VerticalLayout { alignment: center; Button { text: @tr("Play"); tonal: true; icon: @image-url("../assets/icons/play.svg"); clicked => { Catalog.play-results(0); } } }
+                }
                 for item[i] in Catalog.results: SongRow {
                     kind: item.kind;
                     first: i == 0;
                     last: i == Catalog.results.length - 1;
                     song: item.song;
                     more: true;
-                    clicked => { Nav.show(item); }
+                    clicked => { if Catalog.results-title != "" && Catalog.results.length > 1 && item.kind == Kind.song { Catalog.play-results(i); } else { Nav.show(item); } }
                     menu(x, y) => { Nav.open-menu-at(item, x, y); }
                 }
-                if Catalog.results.length == 0 && !Catalog.searching: Muted { height: 80px; horizontal-alignment: center; text: Catalog.problem != "" ? Catalog.problem : @tr("No results"); }
+                if Catalog.link-problem != "": Muted { height: self.preferred-height + 48px; horizontal-alignment: center; wrap: word-wrap; font-size: 15px; text: Catalog.link-problem; }
+                if Catalog.results.length == 0 && !Catalog.searching && Catalog.link-problem == "": Muted { height: 80px; horizontal-alignment: center; text: Catalog.problem != "" ? Catalog.problem : @tr("No results"); }
             }
         }
     }
@@ -431,6 +446,33 @@ component Pill inherits Rectangle {
     touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
+// Chi è l'artista: poche righe, il resto a richiesta.
+component Biography inherits VerticalLayout {
+    in property <string> text;
+    property <bool> long;
+    // Poco più lunga del riquadro si vede subito intera.
+    property <length> brief: 95px;
+    property <bool> cut: words.preferred-height > root.brief + 40px;
+    padding-left: 16px; padding-right: 16px;
+    spacing: 8px;
+    Heading { text: @tr("Biography"); }
+    Rectangle {
+        min-width: 0px; preferred-width: 0px;
+        height: root.cut && !root.long ? root.brief : words.preferred-height;
+        words := Text {
+            x: 0; y: 0;
+            width: min(parent.width, 860px);
+            height: parent.height;
+            text: root.text;
+            wrap: word-wrap;
+            overflow: elide;
+            font-size: 14px;
+            color: Theme.on-surface-variant;
+        }
+    }
+    if root.cut: HorizontalLayout { alignment: start; Button { text: root.long ? @tr("Show less") : @tr("Show more"); tonal: true; icon: root.long ? @image-url("../assets/icons/up.svg") : @image-url("../assets/icons/down.svg"); clicked => { root.long = !root.long; } } }
+}
+
 // Album, playlist, artista e genere, con la testata di Meld, i comandi e i brani.
 export component CollectionPage inherits Rectangle {
     out property <bool> at-top: scroll.content-y > -1px;
@@ -551,6 +593,7 @@ export component CollectionPage inherits Rectangle {
                 if Catalog.has-more: HorizontalLayout { alignment: center; padding: 12px; Button { text: @tr("Show others"); tonal: true; icon: @image-url("../assets/icons/down.svg"); clicked => { Catalog.more(); } } }
             }
             for section in Catalog.related: Strip { title: section.title; items: section.items; }
+            if Catalog.biography != "": Biography { text: Catalog.biography; }
             if Catalog.picking: Rectangle { height: 72px; }
             }
             }

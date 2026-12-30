@@ -1,5 +1,6 @@
 //! Legge le risposte di Spotify. Un elemento che non si capisce si salta, non rompe la pagina.
 
+use crate::dates::parse_iso;
 use crate::model::*;
 use regex::{Captures, Regex};
 use serde_json::Value;
@@ -40,7 +41,7 @@ fn id_of_gid(gid: &Value) -> Option<String> {
 /// La scheda di un brano, come la dà il servizio dei metadati.
 pub fn metadata(v: &Value) -> Option<Track> {
     let artists = |v: &Value| -> Vec<Artist> {
-        let artist = |a: &Value| Some(Artist { id: id_of_gid(&a["gid"])?, name: text(a, "name")?, image: None });
+        let artist = |a: &Value| Some(Artist { id: id_of_gid(&a["gid"])?, name: text(a, "name")?, ..Default::default() });
         list(v).iter().filter_map(artist).collect()
     };
     let album = &v["album"];
@@ -145,6 +146,7 @@ fn artist(data: &Value, uri: Option<&str>) -> Option<Artist> {
         id: typed_uri(data, uri, "artist")?,
         name: text(&data["profile"], "name").or_else(|| text(data, "name"))?,
         image: image(&data["visuals"]["avatarImage"]),
+        ..Default::default()
     })
 }
 
@@ -190,7 +192,7 @@ fn playlist(data: &Value, uri: Option<&str>) -> Option<Playlist> {
             .as_bool()
             .map(|c| c && data["basePermission"] != "CONTRIBUTOR"),
         can_edit_details: can["canEditMetadata"].as_bool(),
-        contains_item: None,
+        ..Default::default()
     })
 }
 
@@ -257,6 +259,15 @@ pub fn liked(data: &Value, offset: u32, limit: u32) -> Option<Page<Entry>> {
         .then(|| page(tracks, offset, limit, |e| Some(entry(e, "track"))))
 }
 
+/// Quando una cosa è entrata in libreria e quando è stata ascoltata, se Spotify lo dice.
+fn dates(entry: &Value) -> Dates {
+    let at = |key: &str| parse_iso(entry[key]["isoString"].as_str()?);
+    Dates {
+        added: at("addedAt"),
+        played: at("playedAt"),
+    }
+}
+
 /// `list_name` è `libraryV3`, o `editablePlaylists` quando si sceglie dove aggiungere un brano.
 pub fn library_node(
     data: &Value,
@@ -274,6 +285,7 @@ pub fn library_node(
             let found = (data["__typename"] == "Playlist").then(|| playlist(data, uri))??;
             Some(LibraryItem::Playlist(Playlist {
                 contains_item: entry["curates"].as_bool(),
+                library: dates(entry),
                 ..found
             }))
         } else if kind.contains("folder") {
@@ -293,6 +305,7 @@ pub fn library_node(
                 children: counted
                     .or_else(|| others.into_iter().find_map(number))
                     .unwrap_or(0),
+                library: dates(entry),
             }))
         } else {
             None
@@ -306,7 +319,7 @@ fn library<T>(
     offset: u32,
     limit: u32,
     kind: &str,
-    parse: impl Fn(&Value, Option<&str>) -> Option<T>,
+    parse: impl Fn(&Value, Option<&str>, Dates) -> Option<T>,
 ) -> Option<Page<T>> {
     let node = &data["me"]["libraryV3"];
     let item = |entry: &Value| {
@@ -315,17 +328,27 @@ fn library<T>(
             .as_str()?
             .to_lowercase()
             .contains(kind);
-        right.then(|| parse(&wrapper["data"], wrapper["_uri"].as_str()))?
+        right.then(|| parse(&wrapper["data"], wrapper["_uri"].as_str(), dates(entry)))?
     };
     node.is_object().then(|| page(node, offset, limit, item))
 }
 
 pub fn library_artists(data: &Value, offset: u32, limit: u32) -> Option<Page<Artist>> {
-    library(data, offset, limit, "artist", artist)
+    library(data, offset, limit, "artist", |d, uri, library| {
+        Some(Artist {
+            library,
+            ..artist(d, uri)?
+        })
+    })
 }
 
 pub fn library_albums(data: &Value, offset: u32, limit: u32) -> Option<Page<Album>> {
-    library(data, offset, limit, "album", album)
+    library(data, offset, limit, "album", |d, uri, library| {
+        Some(Album {
+            library,
+            ..album(d, uri)?
+        })
+    })
 }
 
 pub fn album_page(
@@ -346,11 +369,76 @@ pub fn album_page(
     Some((album, page))
 }
 
+/// La biografia: via tutti i tag, ma i paragrafi restano separati.
+fn biography(html: &str) -> Option<String> {
+    static BLOCK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)<br\s*/?>|</(?:p|div|li|h[1-6])\s*>").unwrap());
+    static TAG: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"</?[a-zA-Z][^<>]*>").unwrap());
+    static GAP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]*\n[ \t]*").unwrap());
+    static HOLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\n{3,}").unwrap());
+    let out = html.replace("\r\n", "\n");
+    let out = BLOCK.replace_all(&out, "\n");
+    let out = plain(&TAG.replace_all(&out, ""));
+    let out = GAP.replace_all(&out, "\n");
+    let out = HOLE.replace_all(&out, "\n\n");
+    Some(out.trim().to_owned()).filter(|t| !t.is_empty())
+}
+
+/// Le uscite di un gruppo, dalla più recente, con la data intera. Di ognuna c'è una sola edizione: le altre
+/// avrebbero lo stesso nome. Salta quelle senza nome e quelle già in `seen`.
+fn releases(group: &Value, seen: &mut HashSet<String>) -> Vec<Album> {
+    let one = |a: &Value| {
+        let found = album(a, None).filter(|a| !a.name.trim().is_empty())?;
+        let date = &a["date"];
+        let part = |key: &str| number(&date[key]);
+        let release_date = match (part("year"), part("month"), part("day")) {
+            (Some(y), Some(m), Some(d)) => Some(format!("{y:04}-{m:02}-{d:02}")),
+            (Some(y), Some(m), None) => Some(format!("{y:04}-{m:02}")),
+            // Dell'ora non importa.
+            _ => found.release_date.as_deref().map(|d| d.get(..10).unwrap_or(d).to_owned()),
+        };
+        Some(Album { release_date, ..found })
+    };
+    let mut found: Vec<Album> = list(&group["items"])
+        .iter()
+        .filter_map(|g| list(&g["releases"]["items"]).iter().find_map(one))
+        .filter(|a| seen.insert(a.id.clone()))
+        .collect();
+    newest_first(&mut found);
+    found
+}
+
+/// Un pezzo di tutta la discografia, senza distinguere i gruppi.
+pub fn discography(data: &Value, offset: u32, limit: u32) -> Option<Page<Album>> {
+    let all = &data["artistUnion"]["discography"]["all"];
+    let next = page(all, offset, limit, |_| Some(()));
+    all["items"].is_array().then(|| Page {
+        items: releases(all, &mut HashSet::new()),
+        total: next.total,
+        next: next.next,
+    })
+}
+
+/// Le playlist di un gruppo, nella loro busta o senza. Quelle non più visibili non hanno un nome.
+fn playlists(group: &Value, seen: &mut HashSet<String>) -> Vec<Playlist> {
+    list(&group["items"])
+        .iter()
+        .filter_map(|p| {
+            let data = if p["data"].is_object() { &p["data"] } else { p };
+            playlist(data, data["uri"].as_str().or(p["_uri"].as_str()))
+        })
+        .filter(|p| !p.name.trim().is_empty() && seen.insert(p.id.clone()))
+        .collect()
+}
+
 pub fn artist_overview(data: &Value, uri: &str) -> Option<ArtistOverview> {
     let root = &data["artistUnion"];
-    let discography = &root["discography"];
+    let (discography, around, profile) =
+        (&root["discography"], &root["relatedContent"], &root["profile"]);
+    let (mut own, mut lists) = (HashSet::new(), HashSet::new());
     let mut seen = HashSet::new();
-    let releases = list(&discography["albums"]["items"])
+    let albums = list(&discography["albums"]["items"])
         .iter()
         .flat_map(|g| list(&g["releases"]["items"]));
     Some(ArtistOverview {
@@ -363,10 +451,25 @@ pub fn artist_overview(data: &Value, uri: &str) -> Option<ArtistOverview> {
             .iter()
             .filter_map(|a| artist(a, None))
             .collect(),
-        albums: releases
+        albums: albums
             .filter_map(|a| album(a, None))
             .filter(|a| seen.insert(a.id.clone()))
             .collect(),
+        newest_albums: releases(&discography["albums"], &mut own),
+        singles: releases(&discography["singles"], &mut own),
+        compilations: releases(&discography["compilations"], &mut own),
+        appears_on: releases(&around["appearsOn"], &mut own),
+        playlists: playlists(&profile["playlistsV2"], &mut lists),
+        featured_on: [&around["featuringV2"], &around["discoveredOnV2"]]
+            .into_iter()
+            .flat_map(|group| playlists(group, &mut lists))
+            .collect(),
+        biography: profile["biography"]["text"].as_str().and_then(biography),
+        monthly_listeners: root["stats"]["monthlyListeners"].as_u64().filter(|n| *n > 0),
+        more_releases: ["albums", "singles", "compilations"].iter().any(|key| {
+            let group = &discography[*key];
+            group["totalCount"].as_u64() > Some(list(&group["items"]).len() as u64)
+        }),
     })
 }
 
@@ -506,6 +609,7 @@ pub fn rest_artist(v: &Value) -> Option<Artist> {
         id: text(v, "id")?,
         name: text(v, "name").unwrap_or_default(),
         image: rest_image(v),
+        ..Default::default()
     })
 }
 
@@ -528,4 +632,117 @@ pub fn rest_track(v: &Value) -> Option<Track> {
         isrc: text(&v["external_ids"], "isrc"),
         playable: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const URI: &str = "spotify:artist:mare";
+
+    fn release(id: &str, name: &str, date: Value) -> Value {
+        json!({ "releases": { "items": [{ "uri": format!("spotify:album:{id}"), "name": name, "type": "ALBUM", "date": date }] } })
+    }
+
+    fn list_card(id: &str, name: &str) -> Value {
+        json!({ "data": { "__typename": "Playlist", "uri": format!("spotify:playlist:{id}"), "name": name, "ownerV2": { "data": { "name": "Vera Nova" } } } })
+    }
+
+    fn ids(albums: &[Album]) -> Vec<&str> {
+        albums.iter().map(|a| a.id.as_str()).collect()
+    }
+
+    fn lists(playlists: &[Playlist]) -> Vec<&str> {
+        playlists.iter().map(|p| p.id.as_str()).collect()
+    }
+
+    #[test]
+    fn the_whole_page_of_an_artist() {
+        let day = |y: u32, m: u32, d: u32| json!({ "year": y, "month": m, "day": d });
+        let data = json!({ "artistUnion": {
+            "uri": URI,
+            "profile": {
+                "name": "Vera Nova",
+                "biography": { "text": "<p>Nata a <a href=\"spotify:artist:x\">Porto</a> &amp; cresciuta in mare.</p><p>Canta <em>piano</em>,<br/>&#39;sempre&#39;.</p>" },
+                "playlistsV2": { "items": [list_card("sue", "Le mie"), list_card("sue", "Le mie"), { "data": { "__typename": "NotFound" } }] },
+            },
+            "stats": { "monthlyListeners": 1_234_567, "followers": 9 },
+            "discography": {
+                "topTracks": { "items": [{ "track": { "uri": "spotify:track:onda", "name": "Onda" } }] },
+                "albums": { "items": [release("vecchio", "Vecchio", day(2019, 5, 1)), release("maggio", "Maggio", day(2024, 5, 1)), release("giugno", "Giugno", day(2024, 6, 1))] },
+                "singles": { "items": [release("solo", "Solo", json!({ "year": 2020 })), { "releases": { "items": [{ "uri": "spotify:album:iso", "name": "Iso", "date": { "isoString": "2023-01-02T00:00:00Z" } }, { "uri": "spotify:album:iso2", "name": "Iso" }] } }, release("giugno", "Giugno", day(2024, 6, 1)), release("vuoto", " ", day(2025, 1, 1))], "totalCount": 4 },
+                "compilations": { "items": [release("meglio", "Il meglio", day(2022, 1, 1))] },
+            },
+            "relatedContent": {
+                "relatedArtists": { "items": [{ "uri": "spotify:artist:altro", "profile": { "name": "Altro" } }] },
+                "appearsOn": { "items": [release("meglio", "Il meglio", day(2022, 1, 1)), release("ospite", "Ospite", day(2021, 1, 1))] },
+                "featuringV2": { "items": [list_card("onde", "Onde"), list_card("sue", "Le mie")] },
+                "discoveredOnV2": { "items": [list_card("onde", "Onde"), list_card("sera", "Sera")] },
+            },
+        } });
+        let page = artist_overview(&data, URI).unwrap();
+        assert_eq!(page.top_tracks.len(), 1);
+        assert_eq!(ids(&page.albums), ["vecchio", "maggio", "giugno"], "la home li vuole come prima");
+        assert_eq!(ids(&page.newest_albums), ["giugno", "maggio", "vecchio"]);
+        assert_eq!(ids(&page.singles), ["iso", "solo"]);
+        assert_eq!(ids(&page.compilations), ["meglio"]);
+        assert_eq!(ids(&page.appears_on), ["ospite"]);
+        assert_eq!(lists(&page.playlists), ["sue"]);
+        assert_eq!(page.playlists[0].owner_name.as_deref(), Some("Vera Nova"));
+        assert_eq!(lists(&page.featured_on), ["onde", "sera"]);
+        assert_eq!(page.related.len(), 1);
+        assert_eq!(page.monthly_listeners, Some(1_234_567));
+        assert_eq!(page.biography.as_deref(), Some("Nata a Porto & cresciuta in mare.\nCanta piano,\n'sempre'."));
+        assert!(!page.more_releases);
+    }
+
+    #[test]
+    fn the_rest_of_the_discography_goes_in_its_groups() {
+        let one = |id: &str, kind: &str, year: u32| json!({ "releases": { "items": [{ "uri": format!("spotify:album:{id}"), "name": id, "type": kind, "date": { "year": year, "month": 1, "day": 1 } }] } });
+        let overview = json!({ "artistUnion": { "profile": { "name": "Vera Nova" }, "discography": {
+            "albums": { "items": [one("nuovo", "ALBUM", 2024)], "totalCount": 2 },
+            "singles": { "items": [one("solo", "SINGLE", 2020)], "totalCount": 1 },
+        }, "relatedContent": { "appearsOn": { "items": [one("raccolta", "COMPILATION", 2001), one("ospite", "ALBUM", 2002)] } } } });
+        let page = artist_overview(&overview, URI).unwrap();
+        assert!(page.more_releases);
+        let all = json!({ "artistUnion": { "discography": { "all": { "totalCount": 9, "items": [
+            one("nuovo", "ALBUM", 2024), one("ep", "EP", 2022), one("solo", "SINGLE", 2020), one("primo", "ALBUM", 2010), one("raccolta", "COMPILATION", 2001), one("altro", "AUDIOBOOK", 2000),
+        ] } } } });
+        let rest = discography(&all, 0, 50).unwrap();
+        assert_eq!((rest.items.len(), rest.next), (6, Some(6)));
+        let page = page.with_releases(rest.items);
+        assert_eq!((ids(&page.newest_albums), ids(&page.singles), ids(&page.compilations)), (vec!["nuovo", "primo"], vec!["ep", "solo"], vec!["raccolta"]));
+        assert_eq!((ids(&page.albums), ids(&page.appears_on)), (vec!["nuovo"], vec!["ospite"]));
+        assert!(!page.more_releases && discography(&json!({}), 0, 50).is_none());
+    }
+
+    #[test]
+    fn a_missing_branch_takes_nothing_else_away() {
+        let data = json!({ "artistUnion": {
+            "profile": { "name": "Vera Nova", "biography": { "text": "<p> </p>" }, "playlistsV2": null },
+            "stats": { "monthlyListeners": 0 },
+            "discography": { "albums": null, "singles": { "items": [null, {}, release("solo", "Solo", Value::Null)] }, "topTracks": {} },
+            "relatedContent": { "discoveredOnV2": { "items": [list_card("sera", "Sera")] } },
+        } });
+        let page = artist_overview(&data, URI).unwrap();
+        assert_eq!((page.artist.id.as_str(), page.artist.name.as_str()), ("mare", "Vera Nova"));
+        assert_eq!((ids(&page.singles), lists(&page.featured_on)), (vec!["solo"], vec!["sera"]));
+        let empty = page.newest_albums.is_empty() && page.compilations.is_empty() && page.appears_on.is_empty() && page.playlists.is_empty();
+        assert!(empty && page.biography.is_none() && page.monthly_listeners.is_none());
+        let bare = json!({ "artistUnion": { "profile": { "name": "Vera Nova" } } });
+        assert_eq!(artist_overview(&bare, URI).unwrap().artist.name, "Vera Nova");
+        assert!(artist_overview(&json!({}), URI).is_none());
+    }
+
+    #[test]
+    #[ignore = "usa la rete"]
+    fn a_real_artist_page() {
+        let (spotify, id) = (crate::Spotify::anonymous(), "4tZwfgrHOc3mvqYlEYSvVi");
+        let page = spotify.artist(id).unwrap().with_releases(spotify.discography(id).unwrap());
+        let count = [page.newest_albums.len(), page.singles.len(), page.compilations.len(), page.appears_on.len(), page.playlists.len(), page.featured_on.len(), page.related.len()];
+        println!("{:#?}", page.newest_albums.iter().chain(&page.singles).map(|a| (&a.name, &a.kind, &a.release_date)).collect::<Vec<_>>());
+        println!("{count:?} {:?}", page.monthly_listeners);
+        assert!(page.singles.len() > 10 && page.monthly_listeners.is_some() && page.biography.is_some());
+    }
 }

@@ -336,6 +336,24 @@ fn porta_qui_i_brani_nuovi_e_non_rimanda_niente() {
 }
 
 #[test]
+fn porta_qui_anche_i_brani_tolti_da_spotify_ma_non_li_rimanda() {
+    let s = scene();
+    s.net.like(&[1, 2]);
+    s.net.missing.lock().unwrap().push(2);
+    for entry in s.net.liked.lock().unwrap().iter_mut() {
+        entry.track.as_mut().unwrap().playable = Some(false);
+    }
+    s.pull();
+    assert_eq!(s.liked(), ["yt1"]);
+    // Un brano di qui abbinato a uno tolto: se ne cerca uno che si può ancora ascoltare.
+    let gone = Track { id: "tolto".into(), playable: Some(false), ..track(6) };
+    s.core.resolver.resolve(&gone);
+    s.vote(6, true);
+    s.core.flush().unwrap();
+    assert_eq!(s.added(), ["sp6"]);
+}
+
+#[test]
 fn toglie_solo_quello_che_e_sparito_da_spotify() {
     let s = scene();
     s.data.set_liked(&song(999), true).unwrap();

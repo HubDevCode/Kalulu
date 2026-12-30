@@ -81,6 +81,10 @@ impl Canvas {
         if wanted.title.trim().is_empty() || wanted.artists.is_empty() {
             return Ok(None);
         }
+        // Da spento non lo si chiede nemmeno senza account.
+        if account.is_some_and(Spotify::is_off) {
+            return Err(kalulu_spotify::model::Error::Off);
+        }
         let account = account.filter(|s| s.is_logged_in());
         let text = format!("{} {}", wanted.title, wanted.artists.join(", "));
         let found = account

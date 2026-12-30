@@ -420,7 +420,7 @@ export component SongRow inherits Rectangle {
             alignment: center;
             spacing: 4px;
             Label { text: song.title; font-weight: 500; color: root.ink; wrap: root.grows ? word-wrap : no-wrap; max-height: 56px; }
-            name := Muted { text: song.artist + (root.timed && Look.compact ? " · " + song.length : ""); color: root.named ? Theme.primary : root.current && !root.picked ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
+            name := Muted { text: (!song.gone ? "" : song.artist != "" ? @tr("Not available on Spotify") + " · " : @tr("Not available on Spotify")) + song.artist + (root.timed && Look.compact ? " · " + song.length : ""); color: root.named ? Theme.primary : root.current && !root.picked ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
         }
         if song.length != "" && !Look.compact: Muted { text: song.length; color: root.current && !root.picked ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; min-width: self.preferred-width; horizontal-stretch: 0; }
         if root.more: Rectangle { width: 40px; }

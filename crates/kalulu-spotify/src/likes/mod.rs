@@ -268,7 +268,7 @@ impl Likes {
             .resolver
             .trusted_tracks_of(&song.id)
             .into_iter()
-            .next();
+            .find(|t| t.playable != Some(false));
         known.map_or_else(|| self.core.find_on_spotify(song), |track| Ok(Some(track)))
     }
 
@@ -326,7 +326,7 @@ impl Worker {
                 core.publish();
             }
             // Si riprova quando si rientra.
-            Err(Error::Expired | Error::NotLoggedIn) => {}
+            Err(Error::Expired | Error::NotLoggedIn | Error::Off) => {}
             Err(error) => {
                 self.failures += 1;
                 let mut wait =
@@ -578,7 +578,7 @@ impl Core {
                     .resolver
                     .trusted_tracks_of(&youtube_id)
                     .into_iter()
-                    .next();
+                    .find(|t| t.playable != Some(false));
                 let track = known.map_or_else(|| self.find_on_spotify(&song), |t| Ok(Some(t)))?;
                 let Some(track) = track else {
                     self.put_outgoing(
@@ -909,14 +909,11 @@ impl Core {
             if !self.state().can_pull() {
                 return false;
             }
-            let playable: Vec<Track> = batch
-                .iter()
-                .filter_map(|(_, t)| t.clone())
-                .filter(|t| t.playable != Some(false))
-                .collect();
+            // Anche quelli che Spotify non fa più ascoltare: su YouTube Music possono esserci.
+            let wanted: Vec<Track> = batch.iter().filter_map(|(_, t)| t.clone()).collect();
             let found: Mutex<HashMap<String, Match>> = Mutex::default();
-            self.resolver.resolve_all(&playable, |i, m| {
-                drop(found.lock().unwrap().insert(playable[i].id.clone(), m))
+            self.resolver.resolve_all(&wanted, |i, m| {
+                drop(found.lock().unwrap().insert(wanted[i].id.clone(), m))
             });
             let mut found = found.into_inner().unwrap();
             let failed = found
@@ -924,7 +921,7 @@ impl Core {
                 .filter(|m| matches!(m, Match::Failed(_)))
                 .count();
             complete &= failed == 0;
-            if failed == playable.len() && failed > 0 {
+            if failed == wanted.len() && failed > 0 {
                 return false;
             }
             for (id, _) in batch {

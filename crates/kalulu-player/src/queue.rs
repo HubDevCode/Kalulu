@@ -16,6 +16,12 @@ pub struct Entry {
     /// Chi lo ha portato, se la coda si riempie un po' alla volta da fuori.
     #[serde(default)]
     pub source: Option<u64>,
+    /// Il suo posto nella lista della fonte. Serve quando il casuale si spegne.
+    #[serde(default)]
+    pub place: Option<usize>,
+    /// Viene prima del brano da cui si è partiti in ordine, ma è arrivato col casuale tra quelli da ascoltare.
+    #[serde(default)]
+    early: bool,
 }
 
 /// Si salva così com'è per ritrovare la coda al prossimo avvio.
@@ -28,6 +34,8 @@ pub struct Queue {
     current: Option<usize>,
     shuffled: bool,
     next_key: u64,
+    /// Il posto da cui la fonte è partita in ordine: i brani prima di questo stanno davanti, già passati.
+    from: Option<usize>,
 }
 
 /// Quello che serve per rimettere i brani tolti.
@@ -82,6 +90,8 @@ impl Queue {
                     song,
                     suggested,
                     source: None,
+                    place: None,
+                    early: false,
                 }
             })
             .collect()
@@ -93,6 +103,7 @@ impl Queue {
         self.entries = self.make(songs, false);
         self.original = self.entries.iter().map(|e| e.key).collect();
         self.shuffled = false;
+        self.from = None;
         self.current = (!self.entries.is_empty()).then(|| before.min(self.entries.len() - 1));
     }
 
@@ -148,12 +159,16 @@ impl Queue {
         self.insert(songs, self.current.map_or(0, |i| i + 1));
     }
 
-    fn insert(&mut self, songs: Vec<Song>, at: usize) {
-        // Nell'ordine originale vanno dopo lo stesso brano che li precede qui.
+    /// Nell'ordine originale si va dopo lo stesso brano che precede `at` qui.
+    fn original_after(&self, at: usize) -> usize {
         let previous = at.checked_sub(1).map(|i| self.entries[i].key);
-        let place = previous
+        previous
             .and_then(|k| self.original.iter().position(|o| *o == k))
-            .map_or(0, |i| i + 1);
+            .map_or(0, |i| i + 1)
+    }
+
+    fn insert(&mut self, songs: Vec<Song>, at: usize) {
+        let place = self.original_after(at);
         let new = self.make(songs, false);
         self.original
             .splice(place..place, new.iter().map(|e| e.key));
@@ -163,32 +178,94 @@ impl Queue {
         }
     }
 
-    /// Una coda che si riempie da fuori: i primi brani.
-    pub fn start_source(&mut self, source: u64, songs: Vec<Song>, shuffled: bool) {
-        self.set(songs, 0);
-        self.entries
-            .iter_mut()
-            .for_each(|e| e.source = Some(source));
+    /// Una coda che si riempie da fuori: i primi brani, ognuno col suo posto nella lista.
+    pub fn start_source(&mut self, source: u64, songs: Vec<(Song, usize)>, shuffled: bool) {
+        self.clear();
+        self.shuffled = shuffled;
+        self.feed(source, songs);
         self.shuffled = shuffled && !self.entries.is_empty();
+        let first = self.entries.first().and_then(|e| e.place);
+        self.from = first.filter(|_| !shuffled);
     }
 
-    /// Altri brani della stessa fonte: davanti ai suoi (quelli che vengono prima) o dopo i brani scelti.
-    /// L'ordine lo decide la fonte, anche col casuale.
-    pub fn feed(&mut self, source: u64, songs: Vec<Song>, front: bool) {
-        let playing = self.current().map(|e| e.key);
-        let at = if front {
-            self.entries.iter().position(|e| e.source == Some(source))
-        } else {
-            let first = self.current.map_or(0, |i| i + 1);
-            let suggested = self.entries[first..].iter().position(|e| e.suggested);
-            suggested.map(|i| first + i)
-        };
-        let known = self.next_key;
-        self.insert(songs, at.unwrap_or(self.entries.len()));
-        for entry in self.entries.iter_mut().filter(|e| e.key > known) {
-            entry.source = Some(source);
+    /// Altri brani della stessa fonte. In ordine vanno al loro posto nella lista; col casuale in fondo ai
+    /// brani scelti, come li manda la fonte, e il posto vero resta nell'ordine di partenza.
+    pub fn feed(&mut self, source: u64, songs: Vec<(Song, usize)>) {
+        let mut order = if self.shuffled { self.original_marks() } else { Vec::new() };
+        for (song, place) in songs {
+            let Some(mut entry) = self.make([song], false).pop() else { continue };
+            (entry.source, entry.place) = (Some(source), Some(place));
+            entry.early = self.shuffled && self.from.is_some_and(|f| place < f);
+            let at = self.spot_shown(place);
+            let known = if self.shuffled { spot(&order, place) } else { None };
+            let known = known.unwrap_or_else(|| self.original_after(at));
+            if self.shuffled {
+                order.insert(known, mark(&entry));
+            }
+            self.original.insert(known, entry.key);
+            self.entries.insert(at, entry);
+            self.current = Some(self.current.map_or(0, |c| c + usize::from(at <= c)));
         }
-        self.current = playing.and_then(|k| self.index_of(k)).or(self.current);
+    }
+
+    /// Dove si mostra un brano appena arrivato dalla fonte.
+    fn spot_shown(&self, place: usize) -> usize {
+        let first = self.current.map_or(0, |i| i + 1);
+        let (heard, upcoming) = self.entries.split_at(first);
+        if !self.shuffled {
+            if self.is_behind(place) {
+                let current = first.saturating_sub(1);
+                return spot(&marks(heard), place).map_or(current, |i| i.min(current));
+            }
+            // Senza brani che vengono dopo va in fondo, come sempre.
+            if upcoming.iter().any(|e| e.place > Some(place))
+                && let Some(i) = spot(&marks(upcoming), place)
+            {
+                return first + i;
+            }
+        }
+        let suggested = upcoming.iter().position(|e| e.suggested);
+        first + suggested.unwrap_or(upcoming.len())
+    }
+
+    /// Vero se un brano della fonte, in ordine, sta davanti a quello attuale e non tra quelli da ascoltare.
+    pub fn is_behind(&self, place: usize) -> bool {
+        self.from.is_some_and(|f| place < f) && self.reached().is_none_or(|r| place < r)
+    }
+
+    /// Il posto nella lista a cui si è arrivati, anche se adesso suona un brano aggiunto a mano.
+    fn reached(&self) -> Option<usize> {
+        let heard = &self.entries[..self.current.map_or(0, |i| i + 1)];
+        heard.iter().rev().find_map(|e| e.place)
+    }
+
+    fn original_marks(&self) -> Vec<Mark> {
+        let known: HashMap<u64, Mark> = self.entries.iter().map(|e| (e.key, mark(e))).collect();
+        let of = |k: &u64| known.get(k).copied().unwrap_or((None, false));
+        self.original.iter().map(of).collect()
+    }
+
+    /// Rimette i posti dopo un riavvio, quando la lista può essere cambiata o la coda non li aveva ancora.
+    pub fn set_places(&mut self, source: u64, places: &HashMap<u64, usize>) {
+        let ours = |e: &&Entry| e.source == Some(source);
+        let old = self.entries.iter().filter(ours).any(|e| e.place.is_none());
+        let start = self.entries.iter().find(|e| e.place.is_some() && e.place == self.from);
+        if let Some(place) = start.and_then(|e| places.get(&e.key)) {
+            self.from = Some(*place);
+        } else if old && !self.shuffled {
+            self.from = self.entries.iter().find_map(|e| places.get(&e.key)).copied();
+        }
+        for entry in self.entries.iter_mut().filter(|e| e.source == Some(source)) {
+            entry.place = places.get(&entry.key).copied();
+        }
+        if old && self.shuffled {
+            // L'ordine di partenza era quello d'arrivo: i brani della fonte si riordinano tra loro.
+            let known = |k: &u64| places.contains_key(k);
+            let mut sorted: Vec<u64> = self.original.iter().copied().filter(known).collect();
+            sorted.sort_by_key(|k| places[k]);
+            let slots = self.original.iter_mut().filter(|k| places.contains_key(k));
+            slots.zip(sorted).for_each(|(slot, key)| *slot = key);
+        }
     }
 
     pub fn has_source(&self, source: u64) -> bool {
@@ -316,7 +393,16 @@ impl Queue {
             let mut rest = rest;
             let place = |k: u64| self.original.iter().position(|o| *o == k);
             rest.sort_by_key(|e| place(e.key));
+            let (behind, rest): (Vec<_>, Vec<_>) = rest
+                .into_iter()
+                .partition(|e| e.early && e.place.is_some_and(|p| self.is_behind(p)));
             self.entries.extend(rest);
+            for entry in behind {
+                let at = self.spot_shown(entry.place.unwrap_or(0));
+                self.entries.insert(at, entry);
+                self.current = self.current.map(|c| c + 1);
+            }
+            self.entries.iter_mut().for_each(|e| e.early = false);
             self.original = self.entries.iter().map(|e| e.key).collect();
         }
     }
@@ -339,7 +425,7 @@ impl Queue {
         for entry in &mut new {
             if let Some(i) = old.iter().position(|o| o.song.id == entry.song.id) {
                 let known = old.remove(i);
-                (entry.key, entry.source) = (known.key, known.source);
+                (entry.key, entry.source, entry.place) = (known.key, known.source, known.place);
             }
         }
         self.entries.extend(new);
@@ -403,8 +489,11 @@ impl Queue {
                 song,
                 suggested,
                 source: None,
+                place: None,
+                early: false,
             });
         }
+        self.from = None;
         order.sort_by_key(|(place, _)| *place);
         self.original = order.into_iter().map(|(_, key)| key).collect();
         self.current = now.or((!entries.is_empty()).then_some(0));
@@ -438,6 +527,28 @@ impl Queue {
             .or((!self.entries.is_empty()).then_some(0));
         self
     }
+}
+
+/// Il posto nella lista della fonte, se ce l'ha, e se è un consiglio.
+type Mark = (Option<usize>, bool);
+
+fn mark(entry: &Entry) -> Mark {
+    (entry.place, entry.suggested)
+}
+
+fn marks(entries: &[Entry]) -> Vec<Mark> {
+    entries.iter().map(mark).collect()
+}
+
+/// Dove va `place` tra brani che possono anche essere stati spostati: dopo l'ultimo che viene prima nella
+/// lista, e dopo quelli aggiunti a mano che lo seguono; se non ce ne sono, davanti al primo che viene dopo.
+fn spot(order: &[Mark], place: usize) -> Option<usize> {
+    if let Some(i) = order.iter().rposition(|(p, _)| p.is_some_and(|p| p < place)) {
+        let added = order[i + 1..].iter().take_while(|m| **m == (None, false));
+        return Some(i + 1 + added.count());
+    }
+    let after = order.iter().enumerate().filter_map(|(i, (p, _))| Some((p.filter(|p| *p >= place)?, i)));
+    after.min().map(|(_, i)| i)
 }
 
 /// Un numero a caso sotto `limit`.
@@ -481,35 +592,142 @@ mod tests {
         &q.current().unwrap().song.id
     }
 
+    /// Brani di una fonte: il posto di ognuno è quello della lettera nell'alfabeto.
+    fn placed(ids: &str) -> Vec<(Song, usize)> {
+        let one = |c: char| (song(&c.to_string()), c as usize - 'a' as usize);
+        ids.chars().map(one).collect()
+    }
+
+    fn source(first: &str, shuffled: bool) -> Queue {
+        let mut q = Queue::default();
+        q.start_source(7, placed(first), shuffled);
+        q
+    }
+
+    fn original(q: &Queue) -> String {
+        let mut order: Vec<_> = q.original_places().into_iter().zip(q.entries()).collect();
+        order.sort_by_key(|(place, _)| *place);
+        order.iter().map(|(_, e)| e.song.id.as_str()).collect()
+    }
+
     #[test]
     fn una_fonte_riempie_la_coda_intorno_al_brano() {
-        let make = |ids: &[&str]| -> Vec<Song> {
-            let song = |id: &&str| Song {
-                id: (*id).into(),
-                ..Default::default()
-            };
-            ids.iter().map(song).collect()
-        };
-        let mut q = Queue::default();
-        q.start_source(7, make(&["c"]), false);
-        q.append(make(&["consiglio"]), true);
-        q.feed(7, make(&["d", "e"]), false);
-        q.feed(7, make(&["a", "b"]), true);
-        let ids = |q: &Queue| {
-            q.entries()
-                .iter()
-                .map(|e| e.song.id.clone())
-                .collect::<String>()
-        };
-        assert_eq!(ids(&q), "abcdeconsiglio");
-        assert_eq!(q.current().unwrap().song.id, "c");
-        assert_eq!(
-            q.entries().iter().filter(|e| e.source == Some(7)).count(),
-            5
-        );
+        let mut q = source("c", false);
+        q.append(songs("Z"), true);
+        q.feed(7, placed("de"));
+        q.feed(7, placed("ab"));
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("abcdeZ", "c"));
+        let ours = q.entries().iter().filter(|e| e.source == Some(7));
+        assert_eq!(ours.count(), 5);
         q.toggle_shuffle();
         q.toggle_shuffle();
-        assert_eq!(ids(&q), "abcdeconsiglio");
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("abcdeZ", "c"));
+    }
+
+    #[test]
+    fn spento_il_casuale_una_fonte_torna_nell_ordine_della_lista() {
+        let mut q = source("a", true);
+        q.feed(7, placed("fchbgde"));
+        assert_eq!((ids(&q).as_str(), original(&q).as_str()), ("afchbgde", "abcdefgh"));
+        q.toggle_shuffle();
+        assert_eq!(ids(&q), "abcdefgh");
+        // Dopo aver ascoltato qualcosa restano fermi solo gli ascoltati.
+        let mut q = source("d", true);
+        q.feed(7, placed("fbhace"));
+        q.go_to(1);
+        q.toggle_shuffle();
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("dfabceh", "f"));
+    }
+
+    #[test]
+    fn i_brani_arrivati_dopo_vanno_al_loro_posto() {
+        let mut q = source("e", true);
+        q.feed(7, placed("jb"));
+        q.toggle_shuffle();
+        q.feed(7, placed("acd"));
+        q.feed(7, placed("fghi"));
+        q.feed(7, placed("kl"));
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("eabcdfghijkl", "e"));
+        // Acceso e spento di nuovo, con altri che arrivano in mezzo.
+        let mut q = source("a", true);
+        q.feed(7, placed("he"));
+        q.toggle_shuffle();
+        q.feed(7, placed("bc"));
+        q.toggle_shuffle();
+        q.feed(7, placed("gd"));
+        q.go_to(1);
+        q.toggle_shuffle();
+        let heard = ids(&q)[..2].to_owned();
+        q.feed(7, placed("f"));
+        let rest: String = "bcdefgh".chars().filter(|c| !heard.contains(*c)).collect();
+        assert_eq!(ids(&q), heard + &rest);
+    }
+
+    #[test]
+    fn quelli_prima_del_brano_scelto_tornano_davanti() {
+        let mut q = source("e", false);
+        q.feed(7, placed("fg"));
+        q.feed(7, placed("d"));
+        q.toggle_shuffle();
+        q.feed(7, placed("bhc"));
+        assert!(q.upcoming().iter().any(|e| e.song.id == "b"));
+        q.toggle_shuffle();
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("bcdefgh", "e"));
+        q.feed(7, placed("a"));
+        q.feed(7, placed("i"));
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("abcdefghi", "e"));
+        assert_eq!(original(&q), ids(&q));
+        // Se col casuale si è arrivati a uno di quelli, la lista va avanti da lì.
+        let mut q = source("e", false);
+        q.toggle_shuffle();
+        q.feed(7, placed("cgdb"));
+        q.go_to(1);
+        q.toggle_shuffle();
+        q.feed(7, placed("af"));
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("eabcdfg", "c"));
+    }
+
+    #[test]
+    fn i_brani_aggiunti_a_mano_restano_vicini() {
+        let mut q = source("a", true);
+        q.play_next(songs("X"), false);
+        q.append(songs("Z"), true);
+        q.feed(7, placed("dbc"));
+        assert_eq!(ids(&q), "aXdbcZ");
+        q.toggle_shuffle();
+        assert_eq!(ids(&q), "aXbcdZ");
+        // Quelli in fondo ai brani scelti ci restano: la fonte continua dopo, come prima.
+        let mut q = source("a", false);
+        q.feed(7, placed("b"));
+        q.add(songs("X"), false);
+        q.feed(7, placed("c"));
+        assert_eq!(ids(&q), "abXc");
+    }
+
+    #[test]
+    fn ritrova_i_posti_dopo_il_riavvio() {
+        // Una coda salvata prima dei posti: `original` è l'ordine d'arrivo.
+        let mut q = queue("adcb", 0);
+        q.shuffled = true;
+        q.entries.iter_mut().for_each(|e| e.source = Some(7));
+        let saved = serde_json::to_string(&q).unwrap();
+        let saved = saved.replace(r#","place":null,"early":false"#, "").replace(r#","from":null"#, "");
+        assert!(!saved.contains("early") && !saved.contains("from"));
+        let mut q = serde_json::from_str::<Queue>(&saved).unwrap().repaired();
+        let places = |q: &Queue| -> HashMap<u64, usize> {
+            let place = |e: &Entry| e.song.id.as_bytes()[0] as usize - 'a' as usize;
+            q.entries().iter().map(|e| (e.key, place(e))).collect()
+        };
+        q.set_places(7, &places(&q));
+        q.toggle_shuffle();
+        assert_eq!(ids(&q), "abcd");
+        // In ordine: quelli prima continuano ad andare davanti.
+        let mut q = queue("cd", 1);
+        q.entries.iter_mut().for_each(|e| e.source = Some(7));
+        q.set_places(7, &places(&q));
+        q.feed(7, placed("ab"));
+        q.feed(7, placed("e"));
+        assert_eq!((ids(&q).as_str(), playing(&q)), ("abcde", "d"));
     }
 
     #[test]

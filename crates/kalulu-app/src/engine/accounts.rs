@@ -3,7 +3,7 @@
 use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_core::VotesOptions;
-use kalulu_data::Frequency;
+use kalulu_data::{BackupError, Frequency, Way};
 use kalulu_services::lastfm::Keys;
 use kalulu_services::scrobble::{Account as Scrobble, Service};
 use kalulu_spotify::{Link, Session};
@@ -254,6 +254,10 @@ pub(super) struct Choices {
     pub folder: String,
 
     // Servizi
+    /// Spento, l'accesso resta ma Kalulu non mostra niente di Spotify e non gli chiede niente.
+    pub use_spotify: bool,
+    /// Le cose di Spotify in mezzo alle altre della libreria; spento, solo col loro filtro.
+    pub spotify_in_library: bool,
     pub spotify_home: bool,
     pub spotify_only: bool,
     /// I servizi cinesi accesi, e quelli che riempiono Home e ricerca al posto di YouTube Music.
@@ -369,6 +373,8 @@ impl Default for Choices {
             audio_cache: 1024,
             image_cache: 256,
             folder: String::new(),
+            use_spotify: true,
+            spotify_in_library: true,
             spotify_home: true,
             spotify_only: false,
             china: Vec::new(),
@@ -424,7 +430,7 @@ impl Choices {
         kalulu_home::Options {
             filter: self.filter.clone(),
             classic_picks: self.classic_radio,
-            spotify: self.spotify_home,
+            spotify: self.use_spotify && self.spotify_home,
             spotify_only: self.spotify_only,
             alone: !self.china_only().is_empty(),
             from_listening: self.from_listening,
@@ -487,6 +493,13 @@ fn write_token(g: &Google, visitor: Option<&str>, name: &str, handle: &str) -> S
 }
 
 pub(super) fn connect(app: &App) {
+    app.global::<crate::Restoring>().on_choose(|merge| {
+        with(|e| {
+            if let Some(path) = e.restoring.take() {
+                e.restore_from(path, if merge { Way::Merge } else { Way::Replace });
+            }
+        })
+    });
     let accounts = app.global::<Accounts>();
     accounts.on_paste(|which, cookie| {
         with(|e| match which {
@@ -585,6 +598,8 @@ impl Engine {
     pub(super) fn use_choices(&self) {
         let saved = self.saved.borrow().clone();
         let c = &saved.choices;
+        // Prima di tutto il resto: da spento non deve partire più niente.
+        let switched = self.switch_spotify(c.use_spotify);
         self.online.set_preferences(c.preferences());
         *self.filter.lock().unwrap() = c.filter.clone();
         self.home.set_options(c.home());
@@ -610,6 +625,9 @@ impl Engine {
         if self.youtube.locale() != c.locale() {
             self.youtube.set_locale(c.locale());
         }
+        if switched {
+            self.spotify_switched();
+        }
     }
 
     // Accessi
@@ -632,7 +650,9 @@ impl Engine {
             app.global::<Stats>().set_can_lastfm(!name(true).is_empty());
             accounts.set_lastfm(name(true));
             accounts.set_listenbrainz(name(false));
+            accounts.set_spotify_off(self.spotify.is_off());
             accounts.set_spotify_note(match (&likes.result, likes.syncing) {
+                _ if self.spotify.is_off() => tr("Off").into(),
                 (Some(Err(_)), _) => tr("no answer, I'll try again later").into(),
                 (_, true) if likes.import_total > 0 => {
                     trf!("syncing likes: {} of {}", likes.import_done, likes.import_total).into()
@@ -704,7 +724,7 @@ impl Engine {
 
     pub(super) fn logged_in(&self) {
         self.waiting(false, "");
-        self.visuals.set_spotify(self.spotify.is_logged_in().then(|| self.spotify.clone()));
+        self.visuals.set_spotify(self.spotify.has_account().then(|| self.spotify.clone()));
         self.tell_account();
         self.ui(|app| app.global::<Nav>().set_dialog(Dialog::None));
         self.show_accounts();
@@ -725,6 +745,7 @@ impl Engine {
                         s.spotify_name = if name.is_empty() { user.id } else { name };
                         s.spotify_photo = user.image;
                     });
+                    e.want_spotify();
                     e.reader.library.reset();
                     e.likes.set_link(e.access.link());
                     e.logged_in();
@@ -910,6 +931,7 @@ impl Engine {
                 self.access.change(|s| (s.spotify_name, s.spotify_photo) = Default::default());
                 self.reader.library.reset();
                 self.likes.set_link(Link::Disconnected);
+                self.want_spotify();
                 self.load_home(true);
                 self.load_library();
             }
@@ -981,19 +1003,42 @@ impl Engine {
     }
 
     pub(super) fn restore(&self) {
-        let data = self.data.clone();
         work(
             move || {
                 let files = crate::FileDialog::new().set_title(tr("Restore a backup"));
                 let path = files.add_filter(tr("Kalulu and Meld backups"), &["zip", "backup"]).add_filter(tr("All files"), &["*"]).pick_file()?;
-                Some(data.restore(&path).map_err(|e| e.to_string()))
+                Some(kalulu_data::is_kalulu_backup(&path).map(|ours| (path, ours)).map_err(|e| e.to_string()))
             },
-            |e, result| {
+            |e, picked| match picked {
+                Some(Ok((path, true))) => {
+                    e.restoring.replace(Some(path));
+                    e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Backup));
+                }
+                // Una copia di Meld si aggiunge sempre: non c'è niente da scegliere.
+                Some(Ok((path, false))) => e.restore_from(path, Way::Replace),
+                Some(Err(why)) => e.toast(&trf!("Couldn't read the backup: {why}", why = why)),
+                None => {}
+            },
+        );
+    }
+
+    fn restore_from(&self, path: PathBuf, way: Way) {
+        let settings = serde_json::to_string(&*self.saved.borrow()).unwrap_or_default();
+        let (data, copies) = (self.data.clone(), self.auto_backup.folder().to_path_buf());
+        self.toast(tr("Restoring the backup…"));
+        work(
+            move || {
+                data.restore_safely(&path, way, &copies, &settings).map_err(|why| match why {
+                    BackupError::Safety(why) => trf!("Nothing was changed: your current data couldn't be saved first. {why}", why = why),
+                    why => trf!("Couldn't read the backup: {why}", why = why),
+                })
+            },
+            move |e, result| {
                 let restored = match result {
-                    Some(Ok(restored)) => restored,
-                    Some(Err(why)) => return e.toast(&trf!("Couldn't read the backup: {why}", why = why)),
-                    None => return,
+                    Ok(restored) => restored,
+                    Err(why) => return e.toast(&why),
                 };
+                // Unendo non ci sono: restano quelle di adesso.
                 if let Some(saved) = restored.settings.as_deref().and_then(|s| serde_json::from_str::<Saved>(s).ok()) {
                     // Una copia vecchia non sa del giro: vale ciò che si è già visto qui.
                     let tour_seen = saved.tour_seen || e.saved.borrow().tour_seen;
@@ -1003,11 +1048,32 @@ impl Engine {
                     e.apply_soon(0);
                     e.refresh_prefs();
                 }
+                if let Some(aliases) = log("artist names", e.data.aliases()) {
+                    e.aliases.replace(aliases);
+                }
                 e.load_edits();
+                e.home.contents_changed();
                 e.load_home(false);
                 e.load_library();
                 e.show_downloads();
-                e.toast(&trf!("Restored {} songs and {} playlists", restored.songs, restored.playlists));
+                e.ui(|app| match app.global::<Nav>().get_page() {
+                    Page::History => app.global::<crate::Past>().invoke_load(),
+                    Page::Stats => app.global::<crate::Stats>().invoke_load(),
+                    _ => {}
+                });
+                let (songs, playlists, likes) = (restored.songs, restored.playlists, restored.likes);
+                if !likes.is_empty() {
+                    // Sono già qui: restano da dire ai servizi collegati, sennò al prossimo confronto sparirebbero.
+                    let votes = e.votes.clone();
+                    std::thread::spawn(move || drop(log("likes", votes.announce(&likes))));
+                }
+                if way == Way::Replace {
+                    e.toast(&trf!("Restored {} songs and {} playlists", songs, playlists));
+                } else if songs + playlists == 0 {
+                    e.toast(tr("Backup merged: there were no new songs or playlists"));
+                } else {
+                    e.toast(&trf!("Backup merged: {} new songs and {} new playlists", songs, playlists));
+                }
             },
         );
     }

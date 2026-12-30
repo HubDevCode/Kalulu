@@ -1,0 +1,53 @@
+import { Theme } from "theme.slint";
+import { Icon, Label, Muted } from "widgets.slint";
+
+// Che cosa fare dei dati di adesso riaprendo una copia di Kalulu.
+export global Restoring {
+    // Vero per unire, falso per sostituire.
+    callback choose(bool);
+}
+
+component Way inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> note;
+    callback clicked();
+    height: all.preferred-height;
+    border-radius: 20px;
+    background: Theme.on-surface.with-alpha(touch.pressed ? 16% : touch.has-hover ? 12% : 6%);
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.note;
+    accessible-action-default => { root.clicked(); }
+    all := HorizontalLayout {
+        padding: 16px;
+        spacing: 16px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: Theme.primary; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: root.title; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            Muted { text: root.note; wrap: word-wrap; }
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component BackupDialog inherits VerticalLayout {
+    callback done();
+    spacing: 12px;
+    Way {
+        title: @tr("Merge with what I have");
+        note: @tr("Adds the songs, playlists and history you're missing. Your settings stay as they are.");
+        icon: @image-url("../assets/icons/add.svg");
+        clicked => { root.done(); Restoring.choose(true); }
+    }
+    Way {
+        title: @tr("Replace everything");
+        note: @tr("Your current library and settings will be replaced with those in the backup.");
+        icon: @image-url("../assets/icons/refresh.svg");
+        clicked => { root.done(); Restoring.choose(false); }
+    }
+    Muted { text: @tr("Either way, Kalulu first saves a copy of your current data."); wrap: word-wrap; }
+}

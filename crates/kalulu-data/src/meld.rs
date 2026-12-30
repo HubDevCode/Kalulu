@@ -270,7 +270,7 @@ pub fn import(source: &Connection, settings: Option<&[u8]>, t: &Transaction) -> 
         from_meld: true,
         songs: known.len(),
         playlists: count,
-        settings: None,
+        ..Default::default()
     })
 }
 

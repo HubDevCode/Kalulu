@@ -47,7 +47,7 @@ impl Engine {
         let names: Vec<&str> = accounts.iter().filter(|a| a.enabled).map(|a| service_name(&a.service).0).collect();
         let near = devices.peers.iter().find(|p| p.state == PeerState::Connected);
         let root = page(SERVICES, tr("Connected services"), "", vec![group("", vec![
-            Row::link("s:spotify", "Spotify", &if spotify.is_empty() { tr("Not signed in").into() } else { state(true, &spotify) }).icon(24),
+            Row::link("s:spotify", "Spotify", &if spotify.is_empty() { tr("Not signed in").into() } else { state(c.use_spotify, &spotify) }).icon(24),
             self.china_link(c, China::NetEase).icon(28),
             self.china_link(c, China::Qq).icon(29),
             Row::link("s:discord", "Discord", &state(c.discord.enabled, &self.discord_note())).icon(25),
@@ -71,14 +71,24 @@ impl Engine {
     }
 
     fn spotify_page(&self, c: &Choices, name: &str) -> Page {
-        let on = !name.is_empty();
-        let account = if on {
+        let account = !name.is_empty();
+        let on = account && c.use_spotify;
+        // Senza account non c'è niente da spegnere.
+        let power = account.then(|| Row::toggle("spotify-on", tr("Use Spotify in Kalulu"), tr("Turned off, Kalulu shows nothing from Spotify and asks it nothing. You stay signed in"), c.use_spotify, |s, on| s.choices.use_spotify = on));
+        let account = if account {
             Row::action("spotify-out", name, tr("Sign out of Spotify"), |e| e.logout(Dialog::Spotify)).asks(tr("Your Spotify library will disappear from Kalulu. Nothing changes on Spotify."))
         } else {
             Row::action("spotify-in", tr("Connect account"), tr("Sign in to Spotify to find your playlists, albums and liked songs"), |e| e.open_login(Dialog::Spotify))
         };
         page("s:spotify", "Spotify", SERVICES, vec![
+            group("", power.into_iter().collect()),
             group(tr("Account"), vec![account]),
+            group(tr("Library"), vec![
+                Row::switch("spotify-library", tr("Spotify in the library list"), tr("Turned off, its playlists, albums and artists only show with the Spotify filter"), c.spotify_in_library, |e, on| {
+                    e.choose(|s| s.choices.spotify_in_library = on);
+                    e.show_cells();
+                }).when(on),
+            ]),
             group(tr("Home"), vec![
                 Row::toggle("spotify-home", tr("Show Spotify on Home"), "", c.spotify_home, |s, on| s.choices.spotify_home = on).when(on),
                 Row::switch("spotify-only", tr("Spotify only"), tr(ONLY), c.spotify_only, |e, on| {

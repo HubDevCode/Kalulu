@@ -1,0 +1,86 @@
+// Quale brano di YouTube suona al posto di uno di Spotify.
+import { Theme, Look } from "theme.slint";
+import { ImportRow } from "state.slint";
+import { Icon, Label, Muted, IconButton, Button, Field, Art } from "widgets.slint";
+import { WideButton } from "imports.slint";
+import { LoadingShape } from "shapes.slint";
+
+export global Versions {
+    in property <string> wanted;
+    in property <bool> busy;
+    in property <string> problem;
+    // La scelta è stata fatta a mano: si può tornare a quella automatica.
+    in property <bool> manual;
+    in property <[ImportRow]> rows;
+    in-out property <string> link;
+    callback choose(int);
+    callback listen(int);
+    callback paste(string);
+    callback automatic();
+}
+
+// Una versione: si tocca per sceglierla, il tasto in fondo la fa sentire.
+component VersionRow inherits Rectangle {
+    in property <ImportRow> version;
+    in property <bool> first;
+    in property <bool> last;
+    callback clicked;
+    callback listen;
+    property <color> ink: version.picked ? Theme.on-secondary-container : Theme.on-surface;
+    height: 64px;
+    border-top-left-radius: root.first ? 20px : 4px; border-top-right-radius: self.border-top-left-radius;
+    border-bottom-left-radius: root.last ? 20px : 4px; border-bottom-right-radius: self.border-bottom-left-radius;
+    background: (version.picked ? Theme.secondary-container : Theme.container).mix(Theme.on-surface, tap.pressed ? 88% : tap.has-hover ? 94% : 100%);
+    animate background { duration: 150ms; }
+    accessible-role: button;
+    accessible-label: version.song.title + ", " + version.song.artist;
+    accessible-checked: version.picked;
+    accessible-action-default => { root.clicked(); }
+    tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding: 6px; padding-left: 8px; padding-right: 10px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Rectangle {
+            width: 52px; height: 52px;
+            Art { width: 52px; height: 52px; song: version.song; }
+            if version.picked: Rectangle { border-radius: Theme.thumb; background: Theme.primary; Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.on-primary; } }
+        } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Label { text: version.song.title; font-weight: 500; color: root.ink; }
+            Muted { text: version.song.artist; }
+        }
+        VerticalLayout { alignment: center; IconButton { label: @tr("Listen"); icon: @image-url("../assets/icons/play.svg"); ink: root.ink; clicked => { root.listen(); } } }
+    }
+}
+
+export component VersionsDialog inherits VerticalLayout {
+    in property <length> room;
+    spacing: Look.square ? 10px : 14px;
+    Muted { text: Versions.wanted; wrap: word-wrap; }
+    if Versions.problem != "": Label { text: Versions.problem; wrap: word-wrap; color: Theme.tertiary; }
+    if Versions.busy: HorizontalLayout { height: 96px; alignment: center; VerticalLayout { alignment: center; LoadingShape { } } }
+    if !Versions.busy && Versions.rows.length == 0 && Versions.problem == "": Muted { height: 72px; horizontal-alignment: center; vertical-alignment: center; text: @tr("No results"); }
+    if !Versions.busy && Versions.rows.length > 0: Flickable {
+        height: min(max(root.room, 134px), list.preferred-height);
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: 3px;
+            for one[i] in Versions.rows: VersionRow { version: one; first: i == 0; last: i == Versions.rows.length - 1; clicked => { Versions.choose(i); } listen => { Versions.listen(i); } }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Field { hint: @tr("Paste a YouTube link"); text <=> Versions.link; accepted => { if !Versions.busy { Versions.paste(self.text); } } }
+        VerticalLayout { alignment: center; Button { text: @tr("Use"); tonal: true; enabled: Versions.link != "" && !Versions.busy; icon: @image-url("../assets/icons/check.svg"); clicked => { Versions.paste(Versions.link); } } }
+    }
+    if Versions.manual: WideButton {
+        tonal: true;
+        enabled: !Versions.busy;
+        text: @tr("Automatic choice");
+        icon: @image-url("../assets/icons/refresh.svg");
+        clicked => { Versions.automatic(); }
+    }
+}

@@ -195,6 +195,10 @@ impl Engine {
             later: song.is_some_and(|s| self.is_for_later(s)),
             played: song.is_some_and(|s| self.progress_of(s).1),
             has_podcast: song.is_some_and(|s| s.podcast_id.is_some()),
+            versioned: match &place {
+                Place::Track(track) => !track.id.is_empty(),
+                _ => song.is_some_and(|s| self.came_from_spotify(&s.id)),
+            },
         };
         let has = self.data.playlists_with(id).unwrap_or_default();
         let choices = self.data.playlists(false).unwrap_or_default().into_iter().map(|p| Choice {
@@ -228,7 +232,13 @@ impl Engine {
         let song = found.as_ref().and_then(Found::song).cloned();
         match action {
             Action::Play => self.start_item(&item),
-            Action::Shuffle => self.gather(&item, |e, songs| e.play_shuffled(songs)),
+            Action::Shuffle => {
+                let source = if let Place::Spotify(source, _) = &place { Some(source.clone()) } else { None };
+                self.gather(&item, move |e, songs| {
+                    source.iter().for_each(|s| e.list_started(s));
+                    e.play_shuffled(songs);
+                })
+            }
             Action::Radio => self.gather(&item, |e, songs| {
                 if let Some(song) = songs.into_iter().next() {
                     e.deck.play_radio(song);
@@ -330,6 +340,11 @@ impl Engine {
                 }
             }
             Action::Details => self.show_details(song),
+            Action::Version => match (place, song) {
+                (Place::Track(track), _) => self.open_versions(track),
+                (_, Some(song)) => self.open_versions_of(song.id),
+                _ => {}
+            },
             Action::Cover => self.choose_cover(item.song.id.to_string()),
             Action::Uncover => self.use_cover(&item.song.id, None),
             Action::Later | Action::Played | Action::Podcast => {

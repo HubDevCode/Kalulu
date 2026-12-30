@@ -548,7 +548,7 @@ mod tests {
         Artist {
             id: name.to_lowercase().replace(' ', ""),
             name: name.into(),
-            image: None,
+            ..Default::default()
         }
     }
 
@@ -597,6 +597,7 @@ mod tests {
                     top_tracks,
                     related,
                     albums,
+                    ..Default::default()
                 },
             );
         }

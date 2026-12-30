@@ -4,8 +4,8 @@ use kalulu_lang::tr;
 use super::covered::special;
 use super::*;
 use kalulu_data::{PlayValues, Playlist};
-use kalulu_home::library::{Cell as Spot, cells, in_manual_order, move_cell};
-use std::cmp::Ordering;
+use kalulu_home::library::{Cell as Spot, Rank, cells, in_manual_order, move_cell, ordered};
+use kalulu_spotify::Source;
 
 /// Come si ordina, con i nomi di Meld nelle impostazioni.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +29,9 @@ const ALL: [By; 13] = [
     By::Downloaded, By::Added, By::Name, By::Updated, By::Artist, By::Year, By::Count, By::Length, By::PlayTime, By::Manual, By::MostPlayed,
     By::LastUsed, By::LastPlayed,
 ];
+
+/// Quando è partita da qui l'ultima volta ogni lista di Spotify: la chiave è `Source` come testo.
+const HEARD_LISTS: &str = "spotify-liste-ascoltate";
 
 /// I filtri come li conta la pagina.
 const PLAYLISTS: i32 = 0;
@@ -132,35 +135,50 @@ pub(super) struct Shelves {
     own: Vec<Own>,
     from_songs: Vec<Own>,
     cards: Vec<Card>,
+    /// L'ultimo ascolto da qui delle liste di Spotify.
+    heard: HashMap<String, i64>,
     songs: Vec<(StoredSong, PlayValues)>,
     ready: bool,
 }
 
-fn ordered<T, K: Ord>(items: &mut [T], up: bool, value: impl Fn(&T) -> Option<K>) {
-    // Chi non ha il dato va in fondo, da qualunque parte si guardi.
-    items.sort_by(|a, b| match (value(a), value(b)) {
-        (None, None) => Ordering::Equal,
-        (None, _) => Ordering::Greater,
-        (_, None) => Ordering::Less,
-        (Some(a), Some(b)) if up => a.cmp(&b),
-        (Some(a), Some(b)) => b.cmp(&a),
-    });
+/// Il dato con cui si mette in ordine una cosa di qui.
+fn rank(o: &Own, by: By) -> Option<Rank> {
+    let album = if let Some(Found::Album(a)) = &o.item { Some(a) } else { None };
+    let text = |t: &str| Rank::Text(t.to_lowercase());
+    match by {
+        By::Name => o.item.as_ref().map(|i| text(i.title())),
+        By::Updated => Some(Rank::Number(o.updated)),
+        By::Artist => album?.artists.first().map(|a| text(&a.name)),
+        By::Year => album?.year.as_ref()?.parse().ok().map(Rank::Number),
+        By::Count => o.count.map(Rank::Number),
+        By::Length => o.length.map(Rank::Number),
+        By::PlayTime => o.heard.map(Rank::Number),
+        By::LastPlayed => o.last.map(Rank::Number),
+        _ => Some(Rank::Number(o.added)),
+    }
+}
+
+/// Lo stesso per una scheda di Spotify. Durata e tempo d'ascolto non si sanno.
+fn card_rank(card: &Card, by: By, heard: &HashMap<String, i64>) -> Option<Rank> {
+    let text = |t: &str| Rank::Text(t.to_lowercase());
+    match by {
+        By::Name => Some(text(&card.name)),
+        // Quando è cambiata Spotify non lo dice: resta il giorno in cui è entrata in libreria, come per gli album di qui.
+        By::Added | By::Updated => card.added.map(Rank::Number),
+        By::Artist => card.detail.as_deref().filter(|_| card.kind == CardKind::Album).map(text),
+        By::Year => card.year.map(Rank::Number),
+        // Di una cartella si sa quante playlist ha, non quanti brani.
+        By::Count => card.count.filter(|_| card.kind != CardKind::Folder).map(|n| Rank::Number(n.into())),
+        By::LastPlayed => {
+            let here = card.source().and_then(|s| heard.get(&s.to_string()).copied());
+            here.max(card.played).map(Rank::Number)
+        }
+        _ => None,
+    }
 }
 
 fn sort_own(items: &mut [Own], sorting: Sorting) {
-    let album = |o: &Own| if let Some(Found::Album(a)) = &o.item { Some(a.clone()) } else { None };
-    let up = sorting.up;
-    match sorting.by {
-        By::Name => ordered(items, up, |o| o.item.as_ref().map(|i| i.title().to_lowercase())),
-        By::Updated => ordered(items, up, |o| Some(o.updated)),
-        By::Artist => ordered(items, up, |o| album(o)?.artists.first().map(|a| a.name.to_lowercase())),
-        By::Year => ordered(items, up, |o| album(o)?.year?.parse::<i64>().ok()),
-        By::Count => ordered(items, up, |o| o.count),
-        By::Length => ordered(items, up, |o| o.length),
-        By::PlayTime => ordered(items, up, |o| o.heard),
-        By::LastPlayed => ordered(items, up, |o| o.last),
-        _ => ordered(items, up, |o| Some(o.added)),
-    }
+    ordered(items, sorting.up, |o| rank(o, sorting.by));
 }
 
 fn sort_songs(items: &mut [&(StoredSong, PlayValues)], filter: i32, sorting: Sorting) {
@@ -204,7 +222,8 @@ struct Wanted {
 
 fn read(data: &Data, wanted: &Wanted) -> Shelves {
     let plays = data.play_values().unwrap_or_default();
-    let mut shelves = Shelves { ready: true, ..Default::default() };
+    let heard = log("libreria", data.all(HEARD_LISTS)).unwrap_or_default().into_iter().collect();
+    let mut shelves = Shelves { ready: true, heard, ..Default::default() };
     // Lo stesso brano può piacere ed essere scaricato: si tiene una volta.
     let mut seen = HashSet::new();
     let lists = [data.library_songs(Sort::Added), data.liked_songs(Sort::Added), data.downloaded_songs(Sort::Added)];
@@ -384,8 +403,12 @@ impl Engine {
                 }
                 shelves
             },
-            |e, shelves| {
+            |e, mut shelves| {
                 e.again.reading.set(e.again.reading.get().saturating_sub(1));
+                // Intanto può essere stato spento.
+                if !e.spotify.is_logged_in() {
+                    shelves.cards.clear();
+                }
                 e.shelves.replace(shelves);
                 e.show_cells();
                 e.show_podcasts();
@@ -456,16 +479,32 @@ impl Engine {
             })
             .cloned()
             .collect();
-        sort_own(&mut own, sorting);
+        // Spotify può stare solo col suo filtro.
+        let apart = !saved.choices.spotify_in_library && filter != SPOTIFY;
         let cards = shelves.cards.iter().filter(|c| match filter {
+            _ if apart => false,
             PLAYLISTS => !matches!(c.kind, CardKind::Album | CardKind::Artist),
             ARTISTS => c.kind == CardKind::Artist,
             ALBUMS => c.kind == CardKind::Album && !saved.library.from_songs,
             PODCASTS => false,
             _ => true,
         });
-        let cards = cards.filter(|c| has(&c.name)).cloned().collect();
-        let mut rest = cells(own.into_iter().filter_map(|o| o.item).collect(), cards, sorting.by == By::Name, !sorting.up);
+        let cards = cards.filter(|c| has(&c.name)).cloned();
+        let mut rest = if sorting.by == By::Manual {
+            // Chi non è mai stato spostato: prima Spotify, poi le cose di qui.
+            sort_own(&mut own, sorting);
+            cards.map(Spot::Spotify).chain(own.into_iter().filter_map(|o| o.item).map(Spot::Own)).collect()
+        } else {
+            let own = own.into_iter().filter_map(|o| {
+                let rank = rank(&o, sorting.by);
+                Some((o.item?, rank))
+            });
+            let cards = cards.map(|c| {
+                let rank = card_rank(&c, sorting.by, &shelves.heard);
+                (c, rank)
+            });
+            cells(own.collect(), cards.collect(), sorting.up)
+        };
         rest.retain(seen);
         if sorting.by == By::Manual {
             rest = log("libreria", in_manual_order(&self.data, rest.clone())).unwrap_or(rest);
@@ -474,7 +513,24 @@ impl Engine {
         (first, fixed.into_iter().chain(rest).collect())
     }
 
+    /// Una lista di Spotify è partita: si ricorda quando, per l'ordine «Ascoltati di recente».
+    pub(super) fn list_started(&self, source: &Source) {
+        if self.saved.borrow().choices.pause_history {
+            return;
+        }
+        let (key, now) = (source.to_string(), kalulu_data::now_ms());
+        log("libreria", self.data.put(HEARD_LISTS, &key, &now));
+        self.shelves.borrow_mut().heard.insert(key, now);
+        if self.library_sorting(self.library_filter()).by == By::LastPlayed {
+            on_screen(|e| e.show_cells());
+        }
+    }
+
     pub(super) fn show_cells(&self) {
+        // Senza Spotify il suo filtro non c'è più: si torna a vedere tutto.
+        if self.library_filter() == SPOTIFY && !self.spotify.is_logged_in() {
+            self.ui(|app| app.global::<Library>().set_filter(-1));
+        }
         let filter = self.library_filter();
         let sorting = self.library_sorting(filter);
         let sorts: Vec<By> = ALL.into_iter().filter(|b| b.fits(filter)).collect();
@@ -570,6 +626,22 @@ mod tests {
         assert_eq!(names(&all), "cba");
         sort_own(&mut all, Sorting::default());
         assert_eq!(names(&all), "bca");
+    }
+
+    #[test]
+    fn spotify_lists_have_their_own_ranks() {
+        let card = Card { id: "a".into(), kind: CardKind::Album, detail: Some("Mina".into()), count: Some(9), year: Some(1999), added: Some(5), played: Some(7), ..Default::default() };
+        let mut heard = HashMap::new();
+        assert_eq!(card_rank(&card, By::LastPlayed, &heard), Some(Rank::Number(7)));
+        heard.insert("album:a".to_owned(), 9);
+        assert_eq!(card_rank(&card, By::LastPlayed, &heard), Some(Rank::Number(9)));
+        assert_eq!(card_rank(&card, By::Artist, &heard), Some(Rank::Text("mina".into())));
+        assert_eq!(card_rank(&card, By::Year, &heard), Some(Rank::Number(1999)));
+        assert_eq!(card_rank(&card, By::Added, &heard), Some(Rank::Number(5)));
+        assert_eq!(card_rank(&card, By::PlayTime, &heard), None);
+        // Il proprietario di una playlist non è un artista, e una cartella non dice quanti brani ha.
+        assert_eq!(card_rank(&Card { kind: CardKind::Playlist, ..card.clone() }, By::Artist, &heard), None);
+        assert_eq!(card_rank(&Card { kind: CardKind::Folder, ..card }, By::Count, &heard), None);
     }
 
     #[test]

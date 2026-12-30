@@ -3,6 +3,7 @@
 use kalulu_lang::{tr, trf};
 use crate::matching::Query;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// Una pagina. `next` si calcola dai numeri di Spotify, perché qualche elemento può non essere leggibile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,12 +33,29 @@ pub struct User {
     pub username: String,
 }
 
+/// Che cosa dice Spotify di una cosa in libreria, in millisecondi dal 1970: quando è stata aggiunta e ascoltata.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Dates {
+    pub added: Option<i64>,
+    pub played: Option<i64>,
+}
+
+impl Dates {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Artist {
     pub id: String,
     pub name: String,
     pub image: Option<String>,
+    /// Solo in libreria.
+    #[serde(skip_serializing_if = "Dates::is_empty")]
+    pub library: Dates,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -51,6 +69,9 @@ pub struct Album {
     pub release_date: Option<String>,
     pub total_tracks: Option<u32>,
     pub tracks: Vec<Track>,
+    /// Solo in libreria.
+    #[serde(skip_serializing_if = "Dates::is_empty")]
+    pub library: Dates,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -112,6 +133,9 @@ pub struct Playlist {
     pub can_edit_details: Option<bool>,
     /// Nell'elenco "aggiungi a playlist": se il brano c'è già.
     pub contains_item: Option<bool>,
+    /// Solo in libreria.
+    #[serde(skip_serializing_if = "Dates::is_empty")]
+    pub library: Dates,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -120,6 +144,9 @@ pub struct Folder {
     pub uri: String,
     pub name: String,
     pub children: u32,
+    /// Solo in libreria.
+    #[serde(skip_serializing_if = "Dates::is_empty")]
+    pub library: Dates,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -133,7 +160,57 @@ pub struct ArtistOverview {
     pub artist: Artist,
     pub top_tracks: Vec<Track>,
     pub related: Vec<Artist>,
+    /// Come li mette Spotify: li usa anche la home.
     pub albums: Vec<Album>,
+    // Da qui in poi ciò che serve solo alla pagina: ogni uscita sta in un gruppo solo, dalla più recente.
+    /// Gli stessi di `albums`, dal più recente.
+    pub newest_albums: Vec<Album>,
+    /// Singoli ed EP.
+    pub singles: Vec<Album>,
+    pub compilations: Vec<Album>,
+    /// Dischi di altri in cui c'è anche lui.
+    pub appears_on: Vec<Album>,
+    /// Le playlist fatte dall'artista.
+    pub playlists: Vec<Playlist>,
+    /// Le playlist in cui si trova.
+    pub featured_on: Vec<Playlist>,
+    pub biography: Option<String>,
+    pub monthly_listeners: Option<u64>,
+    /// Qui ci sono solo le prime uscite di ogni gruppo: le altre si chiedono a parte.
+    pub more_releases: bool,
+}
+
+impl ArtistOverview {
+    /// Aggiunge il resto della discografia, ogni uscita nel suo gruppo.
+    pub fn with_releases(mut self, all: Vec<Album>) -> Self {
+        let mut seen: HashSet<String> = [&self.newest_albums, &self.singles, &self.compilations]
+            .into_iter()
+            .flatten()
+            .map(|a| a.id.clone())
+            .collect();
+        for album in all {
+            let group = match album.kind.as_deref() {
+                Some("album") => &mut self.newest_albums,
+                Some("single" | "ep") => &mut self.singles,
+                Some("compilation") => &mut self.compilations,
+                _ => continue,
+            };
+            if seen.insert(album.id.clone()) {
+                group.push(album);
+            }
+        }
+        for group in [&mut self.newest_albums, &mut self.singles, &mut self.compilations] {
+            newest_first(group);
+        }
+        self.appears_on.retain(|a| !seen.contains(&a.id));
+        self.more_releases = false;
+        self
+    }
+}
+
+/// Dalla più recente; a pari data resta l'ordine di Spotify.
+pub fn newest_first(albums: &mut [Album]) {
+    albums.sort_by(|a, b| b.release_date.cmp(&a.release_date));
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -181,6 +258,9 @@ pub enum HomeItem {
 pub enum Error {
     #[error("{}", tr("Spotify isn't connected"))]
     NotLoggedIn,
+    /// L'accesso c'è, ma chi ascolta ha spento Spotify.
+    #[error("{}", tr("Spotify is turned off in Kalulu's settings"))]
+    Off,
     #[error("{}", tr("your Spotify sign-in has expired"))]
     Expired,
     #[error("{}", trf!("Spotify asks to wait {} seconds", _0))]

@@ -77,6 +77,37 @@ fn parse(input: &str) -> Option<(Option<String>, String, bool)> {
     None
 }
 
+/// Ciò che Apple Music mette in un link e che non è una lista da importare.
+#[derive(Debug, Clone, PartialEq)]
+pub enum One {
+    Song(Track),
+    /// Di un artista basta il nome: la sua pagina è su YouTube Music.
+    Artist(String),
+}
+
+/// Un brano, anche scelto dentro al suo album (`?i=`), o un artista.
+pub(super) fn one(web: &dyn Web, input: &str, country: &str) -> Result<One, Error> {
+    let pattern = r"(?i)music\.apple\.com(?:/([a-z]{2}))?/(?:(song|artist)/(?:[^/?#]+/)?(\d+)|album/[^?#]*\?(?:[^#]*&)?i=(\d+))";
+    let found = Regex::new(pattern).ok().and_then(|r| r.captures(input.trim())).ok_or(Error::BadLink)?;
+    let country = found.get(1).map_or(country, |c| c.as_str()).to_lowercase();
+    let id = found.get(3).or(found.get(4)).ok_or(Error::BadLink)?.as_str();
+    let artist = found.get(2).is_some_and(|k| k.as_str().eq_ignore_ascii_case("artist"));
+    let bearer = format!("Bearer {}", token(web)?);
+    let kind = if artist { "artists" } else { "songs" };
+    let url = format!("{API}/v1/catalog/{country}/{kind}/{id}");
+    let root = json(web, &url, &[("Authorization", bearer.as_str()), ("Origin", SITE)])?;
+    let item = root.pointer("/data/0").ok_or(Error::NotFound)?;
+    if artist {
+        return text(item, "/attributes/name").map(One::Artist).ok_or(Error::Incomplete);
+    }
+    // Qui album e durata aiutano a trovare la versione giusta.
+    Ok(One::Song(Track {
+        album: text(item, "/attributes/albumName").unwrap_or_default(),
+        duration: number(item, "/attributes/durationInMillis").map(|ms| (ms / 1000) as u32),
+        ..track(item).ok_or(Error::Incomplete)?
+    }))
+}
+
 pub(super) fn load(
     web: &dyn Web,
     input: &str,
@@ -180,5 +211,31 @@ mod tests {
             load_from(&pages, "https://music.apple.com/it/album/13"),
             Err(Error::Incomplete)
         );
+    }
+
+    #[test]
+    fn brani_e_artisti() {
+        let script = "x=\"eyJhbGciOiJFUzI1NiIsInR5cCI6Ikp.eyJleHAiOjk5OTk5OTk5OTk5fQ.abc\"";
+        let web = super::super::tests::Fake::new(&[
+            ("/browse", "<script src=\"/assets/index-1.js\">"),
+            ("/assets/index-1.js", script),
+            (
+                "catalog/fr/songs/77",
+                r#"{"data":[{"attributes":{"name":"Uno","artistName":"X","albumName":"Disco","durationInMillis":200900}}]}"#,
+            ),
+            ("catalog/it/artists/5", r#"{"data":[{"attributes":{"name":"Mina"}}]}"#),
+        ]);
+        let song = One::Song(Track { album: "Disco".into(), duration: Some(200), ..Track::of("Uno", "X") });
+        for link in [
+            "https://music.apple.com/fr/album/disco/12?i=77",
+            "https://music.apple.com/fr/album/disco/12?uo=4&i=77#x",
+            "https://geo.music.apple.com/FR/song/uno/77",
+            "https://music.apple.com/fr/song/77",
+        ] {
+            assert_eq!(one(&web, link, "IT"), Ok(song.clone()), "{link}");
+        }
+        assert_eq!(one(&web, "https://music.apple.com/artist/mina/5", "IT"), Ok(One::Artist("Mina".into())));
+        assert_eq!(one(&web, "https://music.apple.com/fr/song/78", "IT"), Err(Error::NotFound));
+        assert_eq!(one(&web, "https://music.apple.com/fr/album/disco/12", "IT"), Err(Error::BadLink));
     }
 }

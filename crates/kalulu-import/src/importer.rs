@@ -1,6 +1,6 @@
 //! Un'importazione dall'inizio alla fine: legge, trova i brani, li salva.
 
-use crate::web::{Http, Loading, Provider, Web, provider_of};
+use crate::web::{self, Http, Loading, One, Provider, Web, provider_of};
 use crate::{Error, MAX_TRACKS, Source, Track, decode, load_link, matching, parse, prepare_file};
 use kalulu_core::{Duplicates, PlaylistError, Playlists, Votes};
 use kalulu_data::{Data, Playlist, SavedItem};
@@ -370,6 +370,26 @@ impl Importer {
     pub fn resolve(&self, tracks: &[Track]) -> Result<Vec<Option<Song>>, Error> {
         let found = self.find_all(tracks, None)?;
         Ok(found.into_iter().map(|m| m.filter(|m| m.doubt.is_none()).map(|m| m.song)).collect())
+    }
+
+    /// Pochi brani da mostrare, cercati insieme: anche quelli dubbi, e senza disturbare l'importazione in corso.
+    /// Aspetta la rete.
+    pub fn look_for(&self, tracks: &[Track], provider: Option<Provider>) -> Result<Vec<Option<Song>>, Error> {
+        std::thread::scope(|scope| {
+            let all: Vec<_> = tracks.iter().map(|t| scope.spawn(move || self.find(t, provider))).collect();
+            let found = all.into_iter().map(|one| one.join().unwrap_or(Err(Error::SearchFailed)));
+            found.map(|one| one.map(|m| m.map(|m| m.song))).collect()
+        })
+    }
+
+    /// Un brano o un artista da un link di Apple Music. Aspetta la rete.
+    pub fn apple(&self, link: &str, country: &str) -> Result<One, Error> {
+        web::apple_one(&*self.0.web, link, country)
+    }
+
+    /// Dove porta un link accorciato di Spotify. Aspetta la rete.
+    pub fn follow(&self, link: &str) -> Option<String> {
+        web::follow(&*self.0.web, link)
     }
 
     /// Un link, il codice di una playlist o un elenco incollato. Aspetta la rete.
@@ -799,8 +819,8 @@ impl Importer {
         }
     }
 
-    /// Salva l'album di YouTube Music.
-    fn save_album(&self, source: &Source) -> Result<Outcome, Error> {
+    /// L'album di YouTube Music che corrisponde a quello letto. Aspetta la rete.
+    pub fn album(&self, source: &Source) -> Result<Album, Error> {
         let mut wanted = Track::of(&source.title, source.tracks.first().map_or("", |t| &t.artist));
         let query = format!("{} {}", wanted.title, wanted.artist);
         let found = self.0.finder.albums(query.trim()).map_err(|_| Error::SearchFailed)?;
@@ -808,8 +828,13 @@ impl Importer {
         if source.tracks.iter().any(|t| t.artist != wanted.artist) && matching::album(&wanted, &found).is_none() {
             wanted.artist.clear();
         }
-        let album = matching::album(&wanted, &found).ok_or(Error::NoAlbum)?;
-        self.0.data.save(&SavedItem::Album(album.clone())).map_err(|e| Error::Save(e.to_string()))?;
+        matching::album(&wanted, &found).cloned().ok_or(Error::NoAlbum)
+    }
+
+    /// Salva l'album di YouTube Music.
+    fn save_album(&self, source: &Source) -> Result<Outcome, Error> {
+        let album = self.album(source)?;
+        self.0.data.save(&SavedItem::Album(album)).map_err(|e| Error::Save(e.to_string()))?;
         Ok(Outcome {
             playlist: None,
             total: source.tracks.len(),
@@ -1076,6 +1101,21 @@ mod tests {
 
     fn read(importer: &Importer, input: &str) -> Source {
         importer.read(input, "it", &mut |_, _| true).unwrap()
+    }
+
+    #[test]
+    fn brani_da_mostrare_senza_salvarli() {
+        let (importer, _, data) = scene();
+        // Un'importazione fermata prima non deve fermare anche questa.
+        importer.cancel();
+        let tracks = [Track::of("Uno", "Mina"), Track::of("Due", "Battisti"), Track::of("Dubbio", "Mina")];
+        let found = importer.look_for(&tracks, Some(Provider::AppleMusic)).unwrap();
+        let ids: Vec<_> = found.iter().map(|s| s.as_ref().map(|s| s.title.as_str())).collect();
+        assert_eq!(ids, [Some("Uno"), None, Some("Dubbio (Live)")]);
+        assert!(importer.status().is_none() && data.playlists(true).unwrap().is_empty());
+        let album = Source { title: "Disco".into(), tracks: vec![Track::of("Uno", "Mina")], ..Default::default() };
+        assert_eq!(importer.album(&album).unwrap().id, "MPRE1");
+        assert!(data.saved_albums(true).unwrap().is_empty());
     }
 
     #[test]

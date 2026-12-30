@@ -1,7 +1,8 @@
 //! Copia di tutto in un file solo. Legge anche le copie fatte da Meld.
 
 use kalulu_lang::{tr, trf};
-use crate::{Area, Data, meld};
+use crate::{Area, Data, auto, meld, merge};
+use kalulu_youtube::pages::Song;
 use rusqlite::Connection;
 use rusqlite::backup::Backup;
 use std::fs::File;
@@ -28,9 +29,20 @@ pub enum BackupError {
     Unknown,
     #[error("{}", tr("the backup is too large"))]
     TooLarge,
+    /// La copia di sicurezza non è riuscita: i dati sono rimasti com'erano.
+    #[error("{0}")]
+    Safety(Box<BackupError>),
 }
 
-/// Che cosa c'era nella copia.
+/// Che cosa fare dei dati di adesso quando si riapre una copia di Kalulu.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Way {
+    #[default]
+    Replace,
+    Merge,
+}
+
+/// Che cosa c'era nella copia; unendo, solo ciò che è stato aggiunto.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Restored {
     pub from_meld: bool,
@@ -38,6 +50,8 @@ pub struct Restored {
     pub playlists: usize,
     /// Impostazioni di Kalulu in JSON, da applicare.
     pub settings: Option<String>,
+    /// I "mi piace" arrivati unendo, dal più vecchio: i servizi collegati non li sanno ancora.
+    pub likes: Vec<Song>,
 }
 
 fn entry(
@@ -58,6 +72,12 @@ fn entry(
     } else {
         Ok(Some(data))
     }
+}
+
+/// Vero se è una copia di Kalulu: solo lì si sceglie tra sostituire e unire.
+pub fn is_kalulu_backup(path: &Path) -> Result<bool, BackupError> {
+    let archive = zip::ZipArchive::new(File::open(path)?)?;
+    Ok(archive.index_for_name(DATABASE).is_some())
 }
 
 impl Data {
@@ -87,6 +107,19 @@ impl Data {
 
     /// Una copia di Kalulu prende il posto dei dati di adesso; una di Meld si aggiunge a quelli che ci sono.
     pub fn restore(&self, path: &Path) -> Result<Restored, BackupError> {
+        self.restore_with(path, Way::Replace, || Ok(()))
+    }
+
+    /// Come [`Data::restore`], ma i dati di adesso prima finiscono in una copia nella cartella `copies`,
+    /// con le impostazioni date. Se la copia non riesce non cambia niente. Una copia di Meld si aggiunge e basta.
+    pub fn restore_safely(&self, path: &Path, way: Way, copies: &Path, settings: &str) -> Result<Restored, BackupError> {
+        self.restore_with(path, way, || {
+            auto::safety_copy(self, copies, settings, path).map(drop).map_err(|e| BackupError::Safety(Box::new(e)))
+        })
+    }
+
+    /// `before` si chiama quando la copia si è rivelata buona, prima di toccare i dati.
+    fn restore_with(&self, path: &Path, way: Way, before: impl FnOnce() -> Result<(), BackupError>) -> Result<Restored, BackupError> {
         let mut archive = zip::ZipArchive::new(File::open(path)?)?;
         let mut open =
             |name| -> Result<Option<(tempfile::NamedTempFile, Connection)>, BackupError> {
@@ -105,6 +138,12 @@ impl Data {
             };
         let restored = if let Some((_file, mut source)) = open(DATABASE)? {
             crate::prepare(&mut source).map_err(|_| BackupError::Unknown)?;
+            before()?;
+            if way == Way::Merge {
+                let restored = self.write(Area::Songs, |t| merge::merge(&source, t))?;
+                self.all_changed();
+                return Ok(restored);
+            }
             let count = |sql| source.query_row(sql, [], |r| r.get::<_, usize>(0));
             let (songs, playlists) = (
                 count("SELECT COUNT(*) FROM song")?,
@@ -125,6 +164,7 @@ impl Data {
                 songs,
                 playlists,
                 settings,
+                ..Default::default()
             }
         } else if let Some((_file, source)) = open(MELD_DATABASE)? {
             let settings = entry(&mut archive, MELD_SETTINGS, MAX_SETTINGS)?;
@@ -134,6 +174,11 @@ impl Data {
         } else {
             return Err(BackupError::Unknown);
         };
+        self.all_changed();
+        Ok(restored)
+    }
+
+    fn all_changed(&self) {
         for area in [
             Area::Songs,
             Area::Saved,
@@ -144,7 +189,6 @@ impl Data {
         ] {
             self.changed(area);
         }
-        Ok(restored)
     }
 }
 

@@ -14,6 +14,7 @@ mod desktop;
 mod devices;
 mod fresh;
 mod updating;
+mod versions;
 mod genres;
 mod gift;
 mod hearing;
@@ -32,6 +33,7 @@ mod places;
 mod habits;
 #[cfg(target_os = "android")]
 mod pocket;
+mod pasted;
 mod podcasts;
 mod prefs;
 mod presence;
@@ -42,6 +44,7 @@ mod rooms;
 pub(crate) mod share;
 mod site;
 mod spots;
+mod spotify_switch;
 pub(crate) mod stage;
 mod stats;
 mod tone;
@@ -201,6 +204,8 @@ struct Contents {
     unfinished: bool,
     card: Option<kalulu_spotify::library::Card>,
     cards: Vec<(String, Vec<kalulu_spotify::library::Card>)>,
+    /// Chi è l'artista, in fondo alla sua pagina.
+    biography: Option<String>,
 }
 
 pub struct Engine {
@@ -290,7 +295,11 @@ pub struct Engine {
     importer: kalulu_import::Importer,
     /// Che cosa si sta scegliendo di importare.
     desk: RefCell<imports::Desk>,
+    /// Il brano di Spotify di cui si sceglie la versione di YouTube.
+    versions: RefCell<versions::Desk>,
     auto_backup: kalulu_data::AutoBackup,
+    /// La copia scelta, finché non si dice se sostituire o unire.
+    restoring: RefCell<Option<PathBuf>>,
     scrobbler: Arc<kalulu_services::Scrobbler>,
     listening: Listening,
     together: kalulu_together::Together,
@@ -521,6 +530,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         Ok(found.map(|w| kalulu_lyrics::Raw { lines: w.lines, timed: w.timed, translated: w.translated }))
     }));
     let spotify = access.spotify();
+    // Prima di qualunque richiesta.
+    spotify.set_enabled(saved.choices.use_spotify);
     let resolver = kalulu_spotify::Resolver::new(Arc::new(youtube.clone()), data.clone());
     let shelves = kalulu_spotify::Library::new(spotify.clone(), data.clone(), resolver.clone());
     let changed = shelves.clone();
@@ -531,7 +542,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         saved.choices.likes(),
         Box::new(move |added, removed| changed.liked_changed(added, removed)),
     );
-    likes.set_link(access.link());
+    likes.set_link(if spotify.is_enabled() { access.link() } else { kalulu_spotify::Link::Paused });
     let to_spotify = likes.clone();
     let votes = Votes::new(youtube.clone(), data.clone(), move |id, liked| to_spotify.voted(id, liked));
     votes.set_options(saved.choices.votes());
@@ -583,7 +594,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let connect_to = kalulu_connect::Connect::new(player.clone(), pairs, account);
     let visuals =
         kalulu_visuals::Visuals::new(youtube.clone(), data.clone(), cache.join("filmati"), Box::new(|| on_screen(|e| e.show_clip())));
-    if spotify.is_logged_in() {
+    if spotify.has_account() {
         visuals.set_spotify(Some(spotify.clone()));
     }
     let remote = kalulu_remote::Remote::with_desk(
@@ -642,7 +653,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         playlists,
         importer,
         desk: Default::default(),
+        versions: Default::default(),
         auto_backup,
+        restoring: Default::default(),
         online: library.clone(),
         filter,
         home,
@@ -850,6 +863,7 @@ fn connect(app: &App) {
     lists::connect(app);
     motion::connect(app);
     past::connect(app);
+    pasted::connect(app);
     podcasts::connect(app);
     prefs::connect(app);
     presence::connect(app);
@@ -865,6 +879,7 @@ fn connect(app: &App) {
     trail::connect(app);
     fresh::connect(app);
     updating::connect(app);
+    versions::connect(app);
     words::connect(app);
     let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
     player.on_toggle(|| with(|e| e.deck.toggle()));
@@ -940,12 +955,7 @@ fn connect(app: &App) {
         })
     });
 
-    catalog.on_search(|text| {
-        with(|e| match kalulu_desktop::Link::parse(&text) {
-            Some(link) => e.open_link(link),
-            None => e.search(text.trim()),
-        })
-    });
+    catalog.on_search(|text| with(|e| e.search(text.trim())));
     catalog.on_retry(|| with(|e| e.load_home(true)));
     catalog.on_search_podcasts(|text| with(|e| e.search_podcasts(text.trim())));
     catalog.on_shelf_action(|key| with(|e| e.shelf_action(&key)));
@@ -1686,6 +1696,7 @@ impl Engine {
             self.paint_matches(app);
             self.paint_singers();
             self.paint_imports(app);
+            self.paint_versions(app);
             self.show_channel_photos();
             let mut item = nav.get_item();
             if self.paint(&mut item.song) {
@@ -2049,8 +2060,11 @@ impl Engine {
         });
     }
 
-    /// Aspetta che si smetta di scrivere, poi cerca.
+    /// Aspetta che si smetta di scrivere, poi cerca. Un link invece si apre.
     fn search(self: &Rc<Self>, text: &str) {
+        if self.open_pasted(text) {
+            return;
+        }
         let turn = self.searching.get() + 1;
         self.searching.set(turn);
         self.ui(|app| {
@@ -2169,6 +2183,7 @@ impl Engine {
             let catalog = app.global::<Catalog>();
             catalog.set_songs(Default::default());
             catalog.set_related(Default::default());
+            catalog.set_biography(Default::default());
             catalog.set_has_more(false);
             catalog.set_loading(true);
             catalog.set_error(Default::default());
@@ -2219,6 +2234,7 @@ impl Engine {
                 && contents.tracks.is_empty()
                 && contents.related.iter().all(|s| s.items.is_empty())
                 && contents.cards.iter().all(|c| c.1.is_empty())
+                && contents.biography.is_none()
             {
                 catalog.set_error(tr("Nothing here yet").into());
             }
@@ -2250,6 +2266,7 @@ impl Engine {
             let mut rows = self.card_rows(&contents.cards);
             rows.extend(self.rows(&contents.related));
             catalog.set_related(list(rows));
+            catalog.set_biography(contents.biography.unwrap_or_default().into());
             self.show_kept();
         });
     }
@@ -2336,7 +2353,8 @@ impl Engine {
             },
             move |e, (place, result)| match (place, result) {
                 // Un altro dispositivo capisce solo i brani di YouTube Music.
-                (Place::Spotify(..), Ok(c)) if !c.tracks.is_empty() && e.deck.remote().is_some() => {
+                (Place::Spotify(source, _), Ok(c)) if !c.tracks.is_empty() && e.deck.remote().is_some() => {
+                    e.list_started(&source);
                     let item = Item { kind, song: Song { id: id.into(), title: title.into(), ..Default::default() } };
                     e.gather(&item, |e, songs| e.deck.play(songs, 0, None))
                 }
