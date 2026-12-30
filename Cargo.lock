@@ -3169,6 +3169,7 @@ dependencies = [
  "sha2",
  "slint",
  "slint-build",
+ "tempfile",
  "ureq",
 ]
 

@@ -92,6 +92,20 @@ final class Bridge {
                 return "ok";
             case "can-install":
                 return context.getPackageManager().canRequestPackageInstalls() ? "1" : "";
+            case "tree-list":
+                return Folder.list(context, text);
+            case "tree-put": {
+                JSONObject job = new JSONObject(text);
+                return Folder.put(context, job.getString("tree"), job.getString("from"), job.getString("name"));
+            }
+            case "tree-remove": {
+                JSONObject job = new JSONObject(text);
+                return Folder.remove(context, job.getString("tree"), job.getString("name"));
+            }
+            case "tree-bring":
+                return Folder.bring(context, text);
+            case "tree-forget":
+                return Folder.forget(context, text);
             case "choices":
                 Playing.choose(new JSONObject(text));
                 return "ok";

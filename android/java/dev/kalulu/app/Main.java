@@ -437,6 +437,18 @@ public final class Main extends NativeActivity {
     private boolean many;
 
     private String pick(JSONObject job) throws JSONException {
+        if (job.optBoolean("tree")) {
+            many = false;
+            Intent ask = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(ask, 3);
+                } catch (android.content.ActivityNotFoundException e) {
+                    Bridge.say("picked", "[]");
+                }
+            });
+            return "ok";
+        }
         boolean save = job.has("name");
         String name = job.optString("name");
         many = job.optBoolean("many");
@@ -484,6 +496,10 @@ public final class Main extends NativeActivity {
         }
         new Thread(() -> {
             JSONArray files = new JSONArray();
+            if (request == 3) {
+                Bridge.say("picked", all.isEmpty() ? "[]" : Folder.keep(this, all.get(0)));
+                return;
+            }
             for (Uri uri : all) {
                 String path = request == 2 ? uri.toString() : bring(uri, files.length());
                 if (path != null) {
@@ -515,7 +531,7 @@ public final class Main extends NativeActivity {
         }
     }
 
-    private static void copy(InputStream from, OutputStream to) throws IOException {
+    static void copy(InputStream from, OutputStream to) throws IOException {
         byte[] part = new byte[1 << 16];
         for (int n = from.read(part); n >= 0; n = from.read(part)) {
             to.write(part, 0, n);

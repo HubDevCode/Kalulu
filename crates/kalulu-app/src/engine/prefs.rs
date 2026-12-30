@@ -5,6 +5,7 @@ use kalulu_lang::{mark, tr};
 mod listen;
 mod look;
 mod rest;
+pub(super) use rest::weight;
 mod services;
 mod famous;
 mod setup;

@@ -337,7 +337,7 @@ export component Dialogs inherits Rectangle {
             if Nav.dialog == Dialog.artists: SingersDialog { wide: card.width - (Look.square ? 32px : 48px); }
             if Nav.dialog == Dialog.version: VersionsDialog { room: root.height - (Look.square ? 270px : 400px); }
             if Nav.dialog == Dialog.gift: GiftDialog { }
-            if Nav.dialog == Dialog.backup: BackupDialog { done => { root.close(); } }
+            if Nav.dialog == Dialog.backup: BackupDialog { room: root.height - (Look.square ? 170px : 300px); done => { root.close(); } }
             if Nav.dialog == Dialog.choice: ChoiceDialog { room: root.height - (Look.square ? 190px : 320px); }
             if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }
             if Nav.dialog == Dialog.help: HelpDialog { room: root.height - 160px; }

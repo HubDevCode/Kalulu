@@ -59,7 +59,7 @@ fn limit_name(mb: u32) -> String {
     }
 }
 
-fn weight(bytes: u64) -> String {
+pub(in crate::engine) fn weight(bytes: u64) -> String {
     let mb = bytes as f64 / f64::from(1 << 20);
     if mb >= 1024.0 { kalulu_lang::decimal(format!("{:.1} GB", mb / 1024.0)) } else { format!("{mb:.0} MB") }
 }
@@ -270,10 +270,18 @@ impl Engine {
             ]),
         ]);
         let backup = page("backup", tr("Backup and restore"), "", vec![
-            group(tr("Automatic backup"), vec![Row::choice("auto-backup", tr("Frequency"), tr("A copy in Kalulu's data folder, without account sign-ins"), &[tr("Never"), tr("Daily"), tr("Weekly"), tr("Monthly")], c.auto_backup, |s, i| s.choices.auto_backup = i)]),
+            group(tr("Automatic backup"), vec![
+                Row::choice("auto-backup", tr("Frequency"), tr("A copy in Kalulu's data folder, without account sign-ins"), &[tr("Never"), tr("Daily"), tr("Weekly"), tr("Monthly")], c.auto_backup, |s, i| s.choices.auto_backup = i),
+                Row::action("backup-folder", tr("Also save to a folder"), &match c.backup_folder_name.as_str() {
+                    "" => tr("The backups stay there even if you uninstall Kalulu").to_owned(),
+                    name if self.outside_trouble.get() => trf!("I couldn't write to {folder}: choose it again", folder = name),
+                    name => name.to_owned(),
+                }, |e| e.choose_backup_folder()),
+                Row::action("backup-folder-off", tr("Stop saving to the folder"), tr("The backups already there stay"), |e| e.use_backup_folder(String::new(), String::new())).when(!c.backup_folder.is_empty()),
+            ]),
             group(tr("Manual backup"), vec![
                 Row::action("backup-make", tr("Create backup"), tr("Library, playlists, history and settings in a single file"), |e| e.backup()),
-                Row::action("backup-restore", tr("Restore backup"), tr("Meld's backups work too"), |e| e.restore()),
+                Row::action("backup-restore", tr("Restore backup"), tr("From an automatic backup or a file. Meld's work too"), |e| e.restore()),
             ]),
             group(tr("Import"), vec![Row::action("import", tr("Import playlists"), tr("From Spotify, YouTube and other services, or from a file"), |e| {
                 e.ui(|app| app.global::<crate::Prefs>().set_open(false));

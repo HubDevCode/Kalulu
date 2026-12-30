@@ -168,6 +168,9 @@ pub(super) struct Choices {
     pub report: bool,
     /// 0 mai, 1 ogni giorno, 2 ogni settimana, 3 ogni mese.
     pub auto_backup: i32,
+    /// Dove portare anche le copie automatiche; sul telefono è un indirizzo di Android. Vuota, da nessuna parte.
+    pub backup_folder: String,
+    pub backup_folder_name: String,
 
     // Aspetto
     /// Niente di ciò che pesa: che cosa si spegne lo dice `minimal.rs`.
@@ -313,6 +316,8 @@ impl Default for Choices {
             hide_searches: false,
             report: true,
             auto_backup: 0,
+            backup_folder: String::new(),
+            backup_folder_name: String::new(),
             minimal: false,
             mode: 2,
             matugen: false,
@@ -493,13 +498,6 @@ fn write_token(g: &Google, visitor: Option<&str>, name: &str, handle: &str) -> S
 }
 
 pub(super) fn connect(app: &App) {
-    app.global::<crate::Restoring>().on_choose(|merge| {
-        with(|e| {
-            if let Some(path) = e.restoring.take() {
-                e.restore_from(path, if merge { Way::Merge } else { Way::Replace });
-            }
-        })
-    });
     let accounts = app.global::<Accounts>();
     accounts.on_paste(|which, cookie| {
         with(|e| match which {
@@ -1008,27 +1006,7 @@ impl Engine {
         );
     }
 
-    pub(super) fn restore(&self) {
-        work(
-            move || {
-                let files = crate::FileDialog::new().set_title(tr("Restore a backup"));
-                let path = files.add_filter(tr("Kalulu and Meld backups"), &["zip", "backup"]).add_filter(tr("All files"), &["*"]).pick_file()?;
-                Some(kalulu_data::is_kalulu_backup(&path).map(|ours| (path, ours)).map_err(|e| e.to_string()))
-            },
-            |e, picked| match picked {
-                Some(Ok((path, true))) => {
-                    e.restoring.replace(Some(path));
-                    e.ui(|app| app.global::<Nav>().set_dialog(Dialog::Backup));
-                }
-                // Una copia di Meld si aggiunge sempre: non c'è niente da scegliere.
-                Some(Ok((path, false))) => e.restore_from(path, Way::Replace),
-                Some(Err(why)) => e.toast(&trf!("Couldn't read the backup: {why}", why = why)),
-                None => {}
-            },
-        );
-    }
-
-    fn restore_from(&self, path: PathBuf, way: Way) {
+    pub(super) fn restore_from(&self, path: PathBuf, way: Way) {
         let settings = serde_json::to_string(&*self.saved.borrow()).unwrap_or_default();
         let (data, copies) = (self.data.clone(), self.auto_backup.folder().to_path_buf());
         self.toast(tr("Restoring the backup…"));
@@ -1045,7 +1023,12 @@ impl Engine {
                     Err(why) => return e.toast(&why),
                 };
                 // Unendo non ci sono: restano quelle di adesso.
-                if let Some(saved) = restored.settings.as_deref().and_then(|s| serde_json::from_str::<Saved>(s).ok()) {
+                if let Some(mut saved) = restored.settings.as_deref().and_then(|s| serde_json::from_str::<Saved>(s).ok()) {
+                    {
+                        // La cartella delle copie è di questo dispositivo, non di quello da cui viene la copia.
+                        let now = &e.saved.borrow().choices;
+                        (saved.choices.backup_folder, saved.choices.backup_folder_name) = (now.backup_folder.clone(), now.backup_folder_name.clone());
+                    }
                     // Una copia vecchia non sa del giro: vale ciò che si è già visto qui.
                     let tour_seen = saved.tour_seen || e.saved.borrow().tour_seen;
                     e.saved.replace(Saved { setup_done: true, tour_seen, ..saved });

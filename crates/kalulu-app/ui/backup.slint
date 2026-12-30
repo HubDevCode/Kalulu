@@ -1,8 +1,21 @@
 import { Theme } from "theme.slint";
 import { Icon, Label, Muted } from "widgets.slint";
+import { WideButton } from "imports.slint";
 
-// Che cosa fare dei dati di adesso riaprendo una copia di Kalulu.
+// Una copia trovata da Kalulu: quando, di che tipo e quanto pesa.
+export struct BackupCopy { title: string, note: string, safety: bool }
+
+// Le copie da cui ripartire, e che cosa fare dei dati di adesso.
 export global Restoring {
+    in property <[BackupCopy]> copies;
+    // Vero finché si sceglie la copia, poi si sceglie che cosa farne.
+    in property <bool> picking;
+    // Si sta leggendo quella scelta.
+    in property <bool> busy;
+    // Cerca le copie; se non ce ne sono apre la scelta del file.
+    callback start();
+    callback open(int);
+    callback other();
     // Vero per unire, falso per sostituire.
     callback choose(bool);
 }
@@ -11,14 +24,17 @@ component Way inherits Rectangle {
     in property <image> icon;
     in property <string> title;
     in property <string> note;
+    in property <bool> enabled: true;
     callback clicked();
+    opacity: root.enabled ? 1 : 0.5;
     height: all.preferred-height;
     border-radius: 20px;
     background: Theme.on-surface.with-alpha(touch.pressed ? 16% : touch.has-hover ? 12% : 6%);
     accessible-role: button;
     accessible-label: root.title;
     accessible-description: root.note;
-    accessible-action-default => { root.clicked(); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
     all := HorizontalLayout {
         padding: 16px;
         spacing: 16px;
@@ -31,10 +47,36 @@ component Way inherits Rectangle {
             Muted { text: root.note; wrap: word-wrap; }
         }
     }
-    touch := TouchArea { clicked => { root.clicked(); } }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
-export component BackupDialog inherits VerticalLayout {
+component Copies inherits VerticalLayout {
+    in property <length> room;
+    spacing: 12px;
+    Flickable {
+        height: min(max(root.room, 150px), rows.preferred-height);
+        content-height: rows.preferred-height;
+        rows := VerticalLayout {
+            spacing: 8px;
+            for one[i] in Restoring.copies: Way {
+                enabled: !Restoring.busy;
+                title: one.title;
+                note: one.note;
+                icon: one.safety ? @image-url("../assets/icons/refresh.svg") : @image-url("../assets/icons/history.svg");
+                clicked => { Restoring.open(i); }
+            }
+        }
+    }
+    WideButton {
+        tonal: true;
+        enabled: !Restoring.busy;
+        text: @tr("Choose another file");
+        icon: @image-url("../assets/icons/open.svg");
+        clicked => { Restoring.other(); }
+    }
+}
+
+component Ways inherits VerticalLayout {
     callback done();
     spacing: 12px;
     Way {
@@ -50,4 +92,11 @@ export component BackupDialog inherits VerticalLayout {
         clicked => { root.done(); Restoring.choose(false); }
     }
     Muted { text: @tr("Either way, Kalulu first saves a copy of your current data."); wrap: word-wrap; }
+}
+
+export component BackupDialog inherits VerticalLayout {
+    in property <length> room;
+    callback done();
+    if Restoring.picking: Copies { room: root.room; }
+    if !Restoring.picking: Ways { done => { root.done(); } }
 }

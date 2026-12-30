@@ -461,28 +461,16 @@ msgid "Couldn't save the backup: {why}"
 msgstr "Non riesco a salvare la copia: {why}"
 
 #: crates/kalulu-app/src/engine/accounts.rs
-msgid "Restore a backup"
-msgstr "Riprendi una copia"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "Kalulu and Meld backups"
-msgstr "Copie di Kalulu e di Meld"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "All files"
-msgstr "Tutti i file"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "Couldn't read the backup: {why}"
-msgstr "Non riesco a leggere la copia: {why}"
-
-#: crates/kalulu-app/src/engine/accounts.rs
 msgid "Restoring the backup…"
 msgstr "Ripristino del backup…"
 
 #: crates/kalulu-app/src/engine/accounts.rs
 msgid "Nothing was changed: your current data couldn't be saved first. {why}"
 msgstr "Non è cambiato niente: non si è riusciti a salvare prima i dati di adesso. {why}"
+
+#: crates/kalulu-app/src/engine/accounts.rs
+msgid "Couldn't read the backup: {why}"
+msgstr "Non riesco a leggere la copia: {why}"
 
 #: crates/kalulu-app/src/engine/accounts.rs
 msgid "Restored {} songs and {} playlists"
@@ -563,6 +551,50 @@ msgstr "Scarico {}"
 #: crates/kalulu-app/src/engine/chosen.rs
 msgid "Removed {}"
 msgstr "Tolti {}"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Folder for the backups"
+msgstr "Cartella per le copie"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Android won't let it be written"
+msgstr "Android non lo lascia scrivere"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "I couldn't save the backup in your folder. Choose it again in settings"
+msgstr "Non sono riuscito a salvare la copia nella tua cartella. Sceglila di nuovo nelle impostazioni"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Before a restore"
+msgstr "Prima di un ripristino"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Automatic backup"
+msgstr "Backup automatico"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "In your folder"
+msgstr "Nella tua cartella"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Restore a backup"
+msgstr "Riprendi una copia"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Kalulu and Meld backups"
+msgstr "Copie di Kalulu e di Meld"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "All files"
+msgstr "Tutti i file"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "the file isn't there anymore"
+msgstr "il file non c'è più"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Automatic backup is on: one copy a day, in your folder too"
+msgstr "Copia automatica accesa: una al giorno, anche nella tua cartella"
 
 #: crates/kalulu-app/src/engine/corner.rs
 msgid "Kalulu is still open"
@@ -3337,10 +3369,6 @@ msgid "Backup and restore"
 msgstr "Backup e ripristino"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Automatic backup"
-msgstr "Backup automatico"
-
-#: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Frequency"
 msgstr "Frequenza"
 
@@ -3361,6 +3389,26 @@ msgid "Monthly"
 msgstr "Mensile"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "Also save to a folder"
+msgstr "Salva anche in una cartella"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "The backups stay there even if you uninstall Kalulu"
+msgstr "Le copie restano lì anche se disinstalli Kalulu"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "I couldn't write to {folder}: choose it again"
+msgstr "Non sono riuscito a scrivere in {folder}: sceglila di nuovo"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "Stop saving to the folder"
+msgstr "Non salvare più nella cartella"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "The backups already there stay"
+msgstr "Le copie che ci sono già restano"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Manual backup"
 msgstr "Backup manuale"
 
@@ -3377,8 +3425,8 @@ msgid "Restore backup"
 msgstr "Ripristina backup"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Meld's backups work too"
-msgstr "Anche quelli fatti con Meld"
+msgid "From an automatic backup or a file. Meld's work too"
+msgstr "Da una copia automatica o da un file. Vanno bene anche quelle di Meld"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Import"
@@ -5508,10 +5556,6 @@ msgstr "Android non dà una cartella"
 msgid "the place is gone"
 msgstr "il posto non c'è più"
 
-#: crates/kalulu-app/src/phone.rs
-msgid "Android won't let it be written"
-msgstr "Android non lo lascia scrivere"
-
 #: crates/kalulu-app/src/visualizer.rs
 msgid "Bars"
 msgstr "Barre"
@@ -7625,6 +7669,10 @@ msgid "Large window"
 msgstr "Finestra grande"
 
 #: crates/kalulu-app/ui/backup.slint
+msgid "Choose another file"
+msgstr "Scegli un altro file"
+
+#: crates/kalulu-app/ui/backup.slint
 msgid "Merge with what I have"
 msgstr "Unisci a quello che ho"
 
@@ -9227,6 +9275,10 @@ msgstr "Animazioni, visualizer e DJ Mixer: tutto ciò che Kalulu sa fare."
 #: crates/kalulu-app/ui/setup.slint
 msgid "Skip"
 msgstr "Salta"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "I have a backup"
+msgstr "Ho una copia"
 
 #: crates/kalulu-app/ui/setup.slint
 msgid "Let's start"

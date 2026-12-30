@@ -13,7 +13,7 @@ mod stats;
 mod store;
 
 pub use aliases::Aliases;
-pub use auto::{AutoBackup, Frequency, backup_name};
+pub use auto::{AutoBackup, Frequency, KEPT as COPIES_KEPT, SavedCopy, backup_name, copy_time, saved_copies};
 pub use backup::{BackupError, Restored, Way, is_kalulu_backup};
 pub use foreign::{ForeignApp, ForeignSummary};
 pub use history::{HistoryEntry, PlayValues};

@@ -250,6 +250,14 @@ fn il_mouse() {
     versions.set_wanted("Which one is right? You had: Slow Waves · Marea · 3:24".into());
     versions.set_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
     versions.set_manual(true);
+    let restoring = app.global::<kalulu_app::Restoring>();
+    let copy = |i: i32| kalulu_app::BackupCopy { title: format!("{}/12/2026, 10:19", 30 - i).into(), note: if i == 1 { "Before a restore · 12 MB" } else { "Automatic backup · 12 MB" }.into(), safety: i == 1 };
+    restoring.set_copies(slint::ModelRc::new(slint::VecModel::from_iter((0..10).map(copy))));
+    restoring.set_picking(true);
+    nav.set_dialog(Dialog::Backup);
+    mouse.rest(500);
+    mouse.shot("copie");
+    restoring.set_picking(false);
     for (name, dialog) in [("versioni", Dialog::Version), ("ripristino", Dialog::Backup)] {
         nav.set_dialog(dialog);
         mouse.rest(500);

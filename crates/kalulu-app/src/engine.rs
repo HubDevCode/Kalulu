@@ -7,6 +7,7 @@ mod back;
 mod china;
 mod chosen;
 #[cfg(not(target_os = "android"))]
+mod copies;
 mod corner;
 mod covered;
 mod desk;
@@ -298,6 +299,12 @@ pub struct Engine {
     /// Il brano di Spotify di cui si sceglie la versione di YouTube.
     versions: RefCell<versions::Desk>,
     auto_backup: kalulu_data::AutoBackup,
+    /// La cartella scelta per le copie, letta anche da chi le fa.
+    outside: Arc<std::sync::Mutex<String>>,
+    /// L'ultima volta non ci si è riusciti a scrivere.
+    outside_trouble: Cell<bool>,
+    /// Le copie mostrate, nell'ordine in cui si vedono.
+    copies: RefCell<Vec<copies::Found>>,
     /// La copia scelta, finché non si dice se sostituire o unire.
     restoring: RefCell<Option<PathBuf>>,
     scrobbler: Arc<kalulu_services::Scrobbler>,
@@ -589,13 +596,26 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         || on_screen(|e| e.show_import()),
     );
     let settings = config.join("impostazioni.json");
+    let outside = Arc::new(std::sync::Mutex::new(saved.choices.backup_folder.clone()));
     let auto_backup = kalulu_data::AutoBackup::start(
         data.clone(),
         backups,
         saved.choices.auto_backup(),
         move || std::fs::read_to_string(&settings).unwrap_or_else(|_| "{}".into()),
-        |made| drop(log("automatic backup", made)),
+        {
+            let (data, outside) = (data.clone(), outside.clone());
+            move |made| {
+                let made = log("automatic backup", made);
+                let to = outside.lock().unwrap().clone();
+                copies::deliver(&data, made.as_deref(), &to);
+            }
+        },
     );
+    if saved.choices.auto_backup().is_some() && !saved.choices.backup_folder.is_empty() {
+        // L'ultima può non esserci arrivata: il disco era staccato, o Kalulu si è chiuso prima.
+        let (data, here, to) = (data.clone(), auto_backup.folder().to_path_buf(), saved.choices.backup_folder.clone());
+        std::thread::spawn(move || copies::deliver(&data, copies::newest(&here).as_deref(), &to));
+    }
 
     let account = if youtube.is_authenticated() { kalulu_connect::Account::Unresolved } else { kalulu_connect::Account::Anonymous };
     let connect_to = kalulu_connect::Connect::new(player.clone(), pairs, account);
@@ -662,6 +682,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         desk: Default::default(),
         versions: Default::default(),
         auto_backup,
+        outside,
+        outside_trouble: Default::default(),
+        copies: Default::default(),
         restoring: Default::default(),
         online: library.clone(),
         filter,
@@ -857,6 +880,7 @@ pub fn stop() {
 
 fn connect(app: &App) {
     accounts::connect(app);
+    copies::connect(app);
     mini::connect(app);
     site::connect(app);
     desktop::connect(app);

@@ -169,6 +169,12 @@ impl FileDialog {
     }
 }
 
+/// Una cartella del telefono, col permesso che resta: indirizzo e nome.
+pub fn pick_tree() -> Option<(String, String)> {
+    let mut picked = FileDialog::pick(&json!({ "tree": true })).into_iter();
+    Some((picked.next()?, picked.next()?))
+}
+
 fn folder(name: &str) -> Option<PathBuf> {
     let folder = std::env::temp_dir().join(name);
     std::fs::create_dir_all(&folder).ok()?;

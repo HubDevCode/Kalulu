@@ -6,6 +6,7 @@ import { Presence } from "discord.slint";
 import { Prefs, Setting } from "prefs.slint";
 import { Mix, Transition } from "settings.slint";
 import { Icon, Label, Muted, Button, Art, Vinyl, PageBars } from "widgets.slint";
+import { Restoring } from "backup.slint";
 
 // Un punto della pagina, in parti della sua larghezza e della sua altezza.
 export struct Pin { x: float, y: float }
@@ -662,6 +663,13 @@ export component Setup inherits Rectangle {
         width: self.preferred-width; height: Look.square ? 30px : 40px;
         text: @tr("Skip"); ink: Tone.soft;
         clicked => { root.step = root.last; }
+    }
+    // Chi ha già una copia riparte da lì, senza rifare le scelte. Prima però Kalulu si installa, se c'è da farlo.
+    if root.step < Start.choices-from && root.kind != "install" && !(root.step == 0 && root.count > 1 && Start.steps[1].kind == "install"): Button {
+        x: root.width - Look.right - self.width - 8px; y: Look.top + (Look.square ? 14px : 22px);
+        width: self.preferred-width; height: Look.square ? 30px : 40px;
+        text: @tr("I have a backup"); ink: Tone.soft;
+        clicked => { Restoring.start(); }
     }
     // Indietro compare dalla seconda pagina e stringe quello grande.
     back := Rectangle {
