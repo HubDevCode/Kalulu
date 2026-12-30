@@ -46,7 +46,9 @@ fn pasted_links_open() {
     // Un brano si vede nel riquadro dei brani riconosciuti, sopra la pagina.
     let found = app.global::<kalulu_app::Match>();
     stage.wait("brano di Spotify", 40, || found.get_state() == 1 && found.get_playable());
-    stage.rest(1500);
+    // Il riquadro compare con un'animazione, che parte dal primo disegno.
+    stage.shot("incollato-brano");
+    stage.rest(1800);
     stage.shot("incollato-brano");
     assert!(found.get_song().title.contains("One More Time"), "{}", found.get_song().title);
     found.invoke_close();

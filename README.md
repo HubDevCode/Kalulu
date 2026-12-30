@@ -142,7 +142,8 @@ How much you listen, to whom, when, and at the end of the year an animated story
 - SponsorBlock to skip the parts that aren't music
 
 **Spotify and YouTube Music**
-- Spotify library, playlists, likes and mixes, matched to YouTube Music songs
+- Spotify library, playlists, likes and mixes, matched to YouTube Music songs: you can pick another version, and songs Spotify took down still play
+- Paste a Spotify, Apple Music or YouTube link in the search to open it
 - Search, home, charts, new releases, podcasts and music videos
 - NetEase Cloud Music and QQ Music, if you turn them on: search, playlists, charts and lyrics, with songs matched to YouTube Music when your account can't play them in full
 - Works without signing in to anything
@@ -150,7 +151,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 **Import and export**
 - Playlists from Spotify, Apple Music, Deezer, Tidal, Amazon Music, CSV, M3U or plain text, with a report of what came in and what to check
 - Libraries and backups from Meld, InnerTune, ViMusic, Kreate, SimpMusic and other apps
-- CSV and M3U export, automatic backups
+- CSV and M3U export, automatic backups, and restoring one can merge it with what you have
 
 **With others, and elsewhere**
 - Rooms to listen together, with suggestions to approve
