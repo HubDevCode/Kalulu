@@ -283,7 +283,7 @@ export component MixEditor inherits Panel {
         if !Mixing.ready: Rectangle {
             opacity: root.arrived;
             height: 120px;
-            Muted { width: parent.width; horizontal-alignment: center; wrap: word-wrap; text: @tr("The transition appears once the current song and the next one have been analyzed"); }
+            Muted { width: parent.width; horizontal-alignment: center; wrap: word-wrap; text: Mixing.missing; }
         }
         if Mixing.ready: stage := Rectangle {
             opacity: root.arrived;

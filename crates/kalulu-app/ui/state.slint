@@ -139,6 +139,8 @@ export global Player {
 // La transizione tra il brano in ascolto e il prossimo, da vedere e cambiare a mano.
 export global Mixing {
     in property <bool> ready;
+    // Perché non è pronta.
+    in property <string> missing: @tr("The transition appears once the current song and the next one have been analyzed");
     // I due brani si stanno mescolando adesso: il brano in ascolto è già il secondo.
     in property <bool> live;
     // Cresce quando, finita la transizione, il secondo brano prende il posto del primo.

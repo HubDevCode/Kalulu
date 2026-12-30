@@ -5125,6 +5125,22 @@ msgid "For mashups turn on \"Separate vocals and backing\" below: here's this on
 msgstr "Per il mashup accendi \"Voce e base separate\" qui sotto: intanto ecco questo"
 
 #: crates/kalulu-app/src/engine.rs
+msgid "The device you're listening on plays the songs by itself, so they can't be mixed. Mixes work on this device, on Music Assistant and on Sendspin speakers"
+msgstr "L'apparecchio da cui ascolti suona i brani da solo, quindi non si possono mescolare. I mix funzionano su questo dispositivo, su Music Assistant e sulle casse Sendspin"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "These two songs are from the same album: they follow each other without a mix"
+msgstr "Questi due brani sono dello stesso album: si susseguono senza mix"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "Getting the next song ready: the transition is about to appear"
+msgstr "Sto preparando il prossimo brano: la transizione sta per apparire"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "The transition appears once the current song and the next one have been analyzed"
+msgstr "La transizione compare quando il brano in ascolto e il prossimo sono stati analizzati"
+
+#: crates/kalulu-app/src/engine.rs
 msgid "Match {}%"
 msgstr "Affinità {} %"
 
@@ -8315,10 +8331,6 @@ msgstr "Tutti e due"
 #: crates/kalulu-app/ui/mixer.slint
 msgid "Gets muffled as it leaves"
 msgstr "Si ovatta uscendo"
-
-#: crates/kalulu-app/ui/mixer.slint
-msgid "The transition appears once the current song and the next one have been analyzed"
-msgstr "La transizione compare quando il brano in ascolto e il prossimo sono stati analizzati"
 
 #: crates/kalulu-app/ui/mixer.slint
 msgid "Shorter transition"

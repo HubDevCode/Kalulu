@@ -1218,7 +1218,7 @@ impl Engine {
         let song = self.state.borrow().song.as_ref().map(|s| s.id.clone());
         let analysis = song.as_ref().and_then(|id| self.player.analysis(id));
         let note = match (&song, &analysis) {
-            _ if self.deck.remote().is_some() => tr("On, but it only works for music playing on this device").to_owned(),
+            _ if self.deck.remote().is_some() || !self.player.can_mix() => tr("On, but it only works for music playing on this device").to_owned(),
             (None, _) => tr("On: it starts with the next song").into(),
             (_, None) => tr("On: listening to the song to find the right moments").into(),
             (_, Some(a)) => {
@@ -1514,6 +1514,7 @@ impl Engine {
                 _ => Vec::new(),
             };
             ui.set_mix_facts(list(facts));
+            app.global::<Mixing>().set_missing(self.no_mix(&state, now.is_some() && next.is_some()).into());
             let new = match (mix, now, next) {
                 (Some(t), Some(a), Some(b)) => Some(View::new(t, a, b)),
                 _ => None,
@@ -1526,6 +1527,21 @@ impl Engine {
                 mixing.set_revision(mixing.get_revision().wrapping_add(1));
             }
         });
+    }
+
+    /// Perché non c'è ancora un passaggio da mostrare.
+    fn no_mix(&self, state: &sound::State, analyzed: bool) -> &'static str {
+        let next = state.queue.upcoming().first().map(|e| &e.song);
+        let same = state.song.as_ref().zip(next).is_some_and(|(a, b)| kalulu_player::gain::same_album(a, b));
+        if self.deck.remote().is_some() || !self.player.can_mix() {
+            tr("The device you're listening on plays the songs by itself, so they can't be mixed. Mixes work on this device, on Music Assistant and on Sendspin speakers")
+        } else if same && self.used().player.gapless_albums {
+            tr("These two songs are from the same album: they follow each other without a mix")
+        } else if analyzed {
+            tr("Getting the next song ready: the transition is about to appear")
+        } else {
+            tr("The transition appears once the current song and the next one have been analyzed")
+        }
     }
 
     /// Perché questa coppia, dove si passa e che cosa fa il modello.
@@ -1617,7 +1633,8 @@ impl Engine {
         let covers = self.covers.borrow();
         let url = state.song.as_ref().and_then(|s| s.thumbnail.as_deref()).unwrap_or_default();
         let large = covers.get(url, LARGE);
-        app.global::<Player>().set_cover(large.map(|c| c.image.clone()).unwrap_or_default());
+        // Finché non arriva quella grande si vede quella delle liste.
+        app.global::<Player>().set_cover(large.or_else(|| covers.get(url, SMALL)).map(|c| c.image.clone()).unwrap_or_default());
         if let Some(cover) = large.or_else(|| covers.get(url, SMALL)) {
             recolor(app, cover.tint);
         }
@@ -1710,7 +1727,7 @@ impl Engine {
             if self.paint(&mut item.song) {
                 nav.set_item(item);
             }
-            if app.global::<Player>().get_cover().size().width == 0 {
+            if app.global::<Player>().get_cover().size().width <= SMALL {
                 self.show_cover(app);
             }
         });
@@ -1727,7 +1744,8 @@ impl Engine {
             return false;
         }
         let covers = self.covers.borrow();
-        let small = covers.get(&song.art, SMALL).filter(|_| plain);
+        // Di quella piccola la memoria può essersi già liberata: va bene anche quella da scheda.
+        let small = covers.get(&song.art, SMALL).or_else(|| covers.get(&song.art, side)).filter(|_| plain);
         let large = covers.get(&song.art, side).filter(|_| sharp);
         if let Some(cover) = small {
             (song.cover, song.tint, song.shade) = (cover.image.clone(), cover.tint, cover.shade);
