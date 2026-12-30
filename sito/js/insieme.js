@@ -9,7 +9,7 @@ const EN = { apro: "Opening Kalulu… If nothing happens, press the button.", co
 $$("[data-t]").forEach((e) => { EN[e.dataset.t] = e.textContent; });
 const IT = {
   salta: "Vai al contenuto", lato: "Ascolta insieme", titolo: "Ti hanno invitato in una stanza", nessuno: "In questo link manca il codice della stanza. Chiedine uno nuovo a chi ti ha invitato.",
-  apri: "Apri in Kalulu", prendi: "Scarica Kalulu", copia: "Copia il codice", meld: "Usa Meld o Metrolist", apro: "Apro Kalulu… Se non succede niente, premi il pulsante.", copiato: "Codice copiato",
+  apri: "Apri in Kalulu", prendi: "Scarica Kalulu", copia: "Copia il codice", apro: "Apro Kalulu… Se non succede niente, premi il pulsante.", copiato: "Codice copiato",
   tema: ["Passa al tema chiaro", "Passa al tema scuro"], pagina: "Ascolta insieme con Kalulu",
 };
 const ricorda = (nome, valore) => { try { localStorage.setItem(nome, valore); } catch {} };
@@ -37,8 +37,7 @@ parla((scelta || navigator.language || "").toLowerCase().startsWith("it") ? "it"
 if (!codice) return;
 $("#codice").textContent = `${codice.slice(0, 4)} ${codice.slice(4)}`;
 $("#apri").href = `kalulu://listen?code=${codice}`;
-$("#meld").href = `https://metrolist.cc/listen?code=${codice}`;
-for (const e of ["#codice", "#apri", "#meld", "#copia"]) $(e).hidden = false;
+for (const e of ["#codice", "#apri", "#copia"]) $(e).hidden = false;
 $("#copia").onclick = async () => { try { await navigator.clipboard.writeText(codice); $("#stato").textContent = T("copiato"); } catch {} };
 setTimeout(() => { location.href = $("#apri").href; }, 150);
 })();

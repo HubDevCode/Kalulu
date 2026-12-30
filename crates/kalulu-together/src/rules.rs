@@ -233,7 +233,7 @@ fn is_home(host: &str) -> bool {
     }
 }
 
-/// La pagina degli inviti: sui telefoni apre Kalulu, a chi non ce l'ha mostra il codice e come entrare con Meld.
+/// La pagina degli inviti: sui telefoni apre Kalulu, a chi non ce l'ha mostra il codice e da dove scaricarlo.
 const INVITE: &str = "https://kalulu.vercel.app/insieme/?code=";
 
 /// Il codice dentro a un invito, o scritto a mano.
