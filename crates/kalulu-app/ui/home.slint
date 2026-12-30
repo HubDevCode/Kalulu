@@ -112,7 +112,7 @@ export component HomePage inherits Rectangle {
             y: Look.over; height: Look.head;
             x: (root.width - self.width) / 2; width: 118px;
             alignment: center; spacing: 3px;
-            Image { height: 20px; image-fit: contain; source: @image-url("../assets/logo.png"); }
+            Image { height: 20px; image-fit: contain; source: @image-url("../assets/logo.png"); colorize: Theme.on-surface; }
             Muted { text: Nav.greeting; horizontal-alignment: center; }
         }
     }
