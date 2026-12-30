@@ -3113,7 +3113,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-android"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-app",
  "slint",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-app"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "chrono",
  "i-slint-backend-android-activity",
@@ -3175,7 +3175,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-camera"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "image",
  "kalulu-phone",
@@ -3184,7 +3184,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-cast"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "if-addrs",
@@ -3206,7 +3206,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-cina"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -3227,7 +3227,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-codes"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "image",
  "qrcode",
@@ -3236,7 +3236,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-connect"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -3257,7 +3257,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-core"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-files",
@@ -3275,7 +3275,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-data"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-lang",
  "kalulu-youtube",
@@ -3291,7 +3291,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-desktop"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "inotify",
  "kalulu-data",
@@ -3313,7 +3313,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-dj"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "rustfft",
  "serde",
@@ -3323,7 +3323,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-ear"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-hum",
@@ -3333,7 +3333,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-files"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-lang",
@@ -3348,7 +3348,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-home"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-lang",
@@ -3360,7 +3360,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-hum"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "bytes",
  "thiserror 2.0.24",
@@ -3371,7 +3371,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-import"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "kalulu-core",
@@ -3390,11 +3390,11 @@ dependencies = [
 
 [[package]]
 name = "kalulu-lang"
-version = "3.3.0"
+version = "3.4.0"
 
 [[package]]
 name = "kalulu-lyrics"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "kakasi",
@@ -3414,14 +3414,14 @@ dependencies = [
 
 [[package]]
 name = "kalulu-phone"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "jni 0.22.5",
 ]
 
 [[package]]
 name = "kalulu-player"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "bindgen 0.72.1",
  "kalulu-dj",
@@ -3443,7 +3443,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-prova"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-dj",
  "kalulu-player",
@@ -3454,7 +3454,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-remote"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "if-addrs",
  "kalulu-core",
@@ -3475,7 +3475,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-services"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -3500,7 +3500,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-share"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "image",
  "kalulu-lang",
@@ -3516,7 +3516,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-spotify"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-lang",
@@ -3533,7 +3533,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-stems"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-dj",
  "kalulu-lang",
@@ -3547,7 +3547,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-together"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "flate2",
  "kalulu-data",
@@ -3561,7 +3561,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-token"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -3579,7 +3579,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-visuals"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "kalulu-data",
@@ -3598,7 +3598,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-windows"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "tempfile",
  "windows",
@@ -3606,7 +3606,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-wrapped"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "image",
  "kalulu-lang",
@@ -3617,7 +3617,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-youtube"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "kalulu-lang",
