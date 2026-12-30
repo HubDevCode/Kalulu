@@ -45,6 +45,9 @@ struct KaluluApp: App {
                 // La storia del coniglio dura così: tagliarla a metà si vedrebbe.
                 try? await Task.sleep(for: .seconds(K.look.minimal ? 0.2 : 2.7))
                 withAnimation(.easeInOut(duration: 0.45)) { started = true }
+                #if targetEnvironment(simulator)
+                await Prova.walk(nav, player)
+                #endif
             }
         }
     }

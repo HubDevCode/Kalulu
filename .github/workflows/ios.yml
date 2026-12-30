@@ -165,16 +165,26 @@ jobs:
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl install "$phone" costruito/Build/Products/${{ matrix.prodotto }}/Kalulu.app
           touch prova/inizio
-          said=$(xcrun simctl launch --stdout="$PWD/prova/uscita.log" --stderr="$PWD/prova/errori.log" "$phone" dev.kalulu.app)
+          said=$(xcrun simctl launch --stdout="$PWD/prova/uscita.log" --stderr="$PWD/prova/errori.log" "$phone" dev.kalulu.app -passeggiata -AppleLanguages "(it)" -AppleLocale it_IT)
           echo "$said"
           pid=${said##*: }
-          for seconds in 5 25 30; do
-            sleep "$seconds"
-            xcrun simctl io "$phone" screenshot "prova/schermata-$((at += seconds))s.png" || true
+          # L'app apre le sue pagine una dopo l'altra e scrive il nome di quella da fotografare.
+          taken=0
+          for _ in $(seq 900); do
+            kill -0 "$pid" 2>/dev/null || break
+            names=$(sed -n 's/^passeggiata: foto //p' prova/errori.log)
+            count=$(printf '%s' "$names" | grep -c '' || true)
+            while [ "$taken" -lt "$count" ]; do
+              taken=$((taken + 1))
+              name=$(sed -n "${taken}p" <<< "$names")
+              xcrun simctl io "$phone" screenshot --type=jpeg "prova/$(printf %02d "$taken")-$name.jpg" || true
+            done
+            grep -q '^passeggiata: fine' prova/errori.log && break
+            sleep 0.5
           done
           alive=si
           kill -0 "$pid" 2>/dev/null || alive=no
-          xcrun simctl spawn "$phone" log show --style compact --last 5m --predicate 'process == "Kalulu"' > prova/sistema.log 2>&1 || true
+          xcrun simctl spawn "$phone" log show --style compact --last 12m --predicate 'process == "Kalulu"' > prova/sistema.log 2>&1 || true
           [ "$alive" = si ] && { echo "### Simulatore: Kalulu è rimasto aperto" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           # Il Mac scrive il motivo con calma.
           sleep 20
