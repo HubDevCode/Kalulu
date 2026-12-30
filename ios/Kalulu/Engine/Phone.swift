@@ -104,6 +104,10 @@ enum Phone {
     /// Vero se si può già; altrimenti lo chiede iOS, e la risposta arriva come notizia.
     private static func permission(_ what: String) -> Bool {
         if allowed(what) { return true }
+        #if targetEnvironment(simulator)
+        // Non ha una fotocamera, e la domanda resterebbe davanti a tutto il resto della prova.
+        if what == "camera" { return false }
+        #endif
         let done: @Sendable (Bool) -> Void = { Bridge.tell("permission", what + ($0 ? ":ok" : ":no")) }
         if what == "microphone" { AVAudioApplication.requestRecordPermission(completionHandler: done) } else { AVCaptureDevice.requestAccess(for: .video, completionHandler: done) }
         return false

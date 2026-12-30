@@ -100,10 +100,14 @@ enum Prova {
             K.nav.dialog = .none
             await pause(1.5)
             nav.player = true
-            (K.player.canvasWanted, K.player.canvasHold, K.player.canvas) = (true, true, picture)
+            // Il motore di un brano del telefono non ha un Canvas da dare: si mette solo sullo schermo.
+            K.player.canvas = picture
+            await pause(1)
+            K.hear("Player.canvas-on", Data("true".utf8))?()
             say("canvas \(picture.shown), acceso \(K.player.canvasOn)")
             await shot("canvas", wait: 2)
             K.player.canvas = Picture()
+            K.hear("Player.canvas-on", Data("false".utf8))?()
             K.player.change(1)
             await pause(38)
             nav.player = false
