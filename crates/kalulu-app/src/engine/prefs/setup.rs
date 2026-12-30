@@ -11,6 +11,7 @@ struct Step {
     text: &'static str,
     /// La tinta della pagina. Dalla prima scelta in poi valgono i colori dell'app.
     hue: f32,
+    /// Le righe delle impostazioni che la pagina cambia: quelle che non sono qui non rispondono.
     rows: &'static [&'static str],
 }
 
@@ -24,7 +25,7 @@ const STEPS: [Step; 9] = [
     step("name", mark("A name born as a joke"), mark("We were talking about the idea with friends and someone said “Kalulu”, like the footballer who played for Milan. Much later the translator told us that in Nyanja it means rabbit. And here it is."), 75.0, &[]),
     step("follow", mark("It goes where you go"), mark("Pause on your phone and pick up on your computer. Or open a room and listen with your friends, at the same instant."), 190.0, &[]),
     step("language", mark("What language do we speak?"), mark("The language of the app, and the country of recommendations and charts."), 190.0, &["app-language", "content-country"]),
-    step("look", mark("Make it yours"), "", 190.0, &["mode"]),
+    step("look", mark("Make it yours"), "", 190.0, &["mode", "minimal"]),
     step("sound", mark("From one song to the next"), mark("With the DJ Mixer Kalulu joins the songs on the beat, by itself."), 190.0, &["quality"]),
     step("accounts", mark("Plug in your accounts"), mark("Only if you want to: Kalulu plays without them too."), 190.0, &[]),
     step("ready", mark("The thread is plugged in"), mark("Enjoy the music. You can change everything else in settings, whenever you like."), 190.0, &[]),
