@@ -741,6 +741,10 @@ msgid "It won't start on the other device"
 msgstr "Sull'altro dispositivo non parte"
 
 #: crates/kalulu-app/src/engine/devices.rs
+msgid "Sendspin server"
+msgstr "Server Sendspin"
+
+#: crates/kalulu-app/src/engine/devices.rs
 msgid "Play a song, then choose where to hear it"
 msgstr "Fai partire un brano, poi scegli dove sentirlo"
 
@@ -769,6 +773,10 @@ msgid "The device can't get the song: it's usually the firewall, port 57643"
 msgstr "L'apparecchio non riesce a prendere il brano: di solito è il firewall, porta 57643"
 
 #: crates/kalulu-app/src/engine/devices.rs
+msgid "The speaker is busy with another player"
+msgstr "La cassa sta già suonando per qualcun altro"
+
+#: crates/kalulu-app/src/engine/devices.rs
 msgid "Another device is already in control"
 msgstr "Un altro dispositivo comanda già"
 
@@ -795,6 +803,10 @@ msgstr "L'altro dispositivo non risponde"
 #: crates/kalulu-app/src/engine/devices.rs
 msgid "Open it on the other device first"
 msgstr "Aprilo prima sull'altro dispositivo"
+
+#: crates/kalulu-app/src/engine/devices.rs
+msgid "Code copied"
+msgstr "Codice copiato"
 
 #: crates/kalulu-app/src/engine/devices.rs
 msgid "Write the address like 192.168.1.5:4000"
@@ -4417,10 +4429,6 @@ msgid "{name} can't join your rooms anymore"
 msgstr "{name} non può più entrare nelle tue stanze"
 
 #: crates/kalulu-app/src/engine/rooms.rs
-msgid "Code copied"
-msgstr "Codice copiato"
-
-#: crates/kalulu-app/src/engine/rooms.rs
 msgid "Invite copied: send it to whoever you like"
 msgstr "Invito copiato: mandalo a chi vuoi"
 
@@ -7689,6 +7697,66 @@ msgid "Confirm on "
 msgstr "Conferma anche su "
 
 #: crates/kalulu-app/ui/extra.slint
+msgid "Type the code printed on "
+msgstr "Scrivi il codice stampato su "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Type the code given by "
+msgstr "Scrivi il codice che ti dà "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Paste the pairing code of "
+msgstr "Incolla il codice di abbinamento di "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Choose Kalulu on "
+msgstr "Scegli Kalulu su "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Pair Kalulu on "
+msgstr "Abbina Kalulu su "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Press its button, or do what its instructions say"
+msgstr "Premi il suo pulsante, o segui le sue istruzioni"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "It's on the speaker or in its manual"
+msgstr "È sulla cassa o nel suo manuale"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "It shows it or says it aloud"
+msgstr "Lo mostra o lo dice a voce"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "It starts with SP: and comes with the speaker or its app"
+msgstr "Comincia con SP: e arriva con la cassa o con la sua app"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Copy this code and paste it there, in this device's settings"
+msgstr "Copia questo codice e incollalo là, nelle impostazioni di questo dispositivo"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Type this code there, in this device's settings"
+msgstr "Scrivi questo codice là, nelle impostazioni di questo dispositivo"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "It's connected: now pick Kalulu there as the source to play"
+msgstr "È collegato: ora scegli là Kalulu come sorgente da ascoltare"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "That code isn't right: try again"
+msgstr "Il codice non è giusto: riprova"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Pair"
+msgstr "Collega"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Got it"
+msgstr "Ho capito"
+
+#: crates/kalulu-app/ui/extra.slint
 msgid " wants to connect"
 msgstr " vuole collegarsi"
 
@@ -7739,10 +7807,6 @@ msgstr "Nessuno, per ora"
 #: crates/kalulu-app/ui/extra.slint
 msgid "Address, if it doesn't show up"
 msgstr "Indirizzo, se non compare"
-
-#: crates/kalulu-app/ui/extra.slint
-msgid "Pair"
-msgstr "Collega"
 
 #: crates/kalulu-app/ui/extra.slint
 msgid "To type on the other one: "

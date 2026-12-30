@@ -155,7 +155,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 
 **With others, and elsewhere**
 - Rooms to listen together, with suggestions to approve
-- Music on Google Cast, DLNA, Sonos and FCast, or on another device running Kalulu
+- Music on Google Cast, DLNA, Sonos, FCast and Sendspin (Music Assistant), or on another device running Kalulu
 - Discord, Last.fm and ListenBrainz
 - Recognises the song playing around you, or the one you hum
 - Scans Spotify codes, the bars next to the logo, with the camera or from a picture: no Spotify account needed. The same camera reads the QR code of a Listen Together room

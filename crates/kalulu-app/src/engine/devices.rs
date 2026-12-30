@@ -2,7 +2,7 @@
 
 use kalulu_lang::tr;
 use super::*;
-use kalulu_cast::{Connection, Problem, Protocol};
+use kalulu_cast::{Connection, Problem, Prompt, Protocol};
 use kalulu_connect::{Account, Action as Do, Command, Connect, DeviceKind, PeerState, Playback, RepeatMode, SyncError};
 use kalulu_player::Queue;
 
@@ -227,6 +227,8 @@ pub(super) fn protocol(p: Protocol) -> &'static str {
         Protocol::Dlna => "DLNA",
         Protocol::Sonos => "Sonos",
         Protocol::Fcast => "FCast",
+        Protocol::Sendspin => "Sendspin",
+        Protocol::SendspinServer => tr("Sendspin server"),
     }
 }
 
@@ -239,6 +241,21 @@ pub(super) fn trouble(problem: Problem) -> &'static str {
         Problem::PlaybackFailed => tr("The device stopped responding"),
         Problem::PortBusy => tr("Another program is using the port I stream from"),
         Problem::Unreachable => tr("The device can't get the song: it's usually the firewall, port 57643"),
+        Problem::TakenOver => tr("The speaker is busy with another player"),
+    }
+}
+
+/// Quello che si deve fare per collegarsi a `name`, da mostrare.
+fn pairing(prompt: Option<&Prompt>, name: &str) -> Pairing {
+    let made = |kind: &str| Pairing { kind: kind.into(), name: name.into(), ..Default::default() };
+    match prompt {
+        None => Pairing::default(),
+        Some(Prompt::Wait(text)) => Pairing { text: text.as_deref().unwrap_or_default().into(), ..made("wait") },
+        Some(&Prompt::Code { digits, printed, rejected }) => Pairing { digits: digits as i32, printed, rejected, ..made("code") },
+        Some(&Prompt::Token { rejected }) => Pairing { rejected, ..made("token") },
+        Some(Prompt::ShowToken(text)) => Pairing { text: text.into(), ..made("show-token") },
+        Some(Prompt::ShowCode(text)) => Pairing { text: text.into(), ..made("show-code") },
+        Some(Prompt::ChooseInput) => made("input"),
     }
 }
 
@@ -310,6 +327,21 @@ pub(super) fn connect(app: &App) {
             }
         })
     });
+    devices.on_send_code(|code| with(|e| e.caster.answer(code.trim())));
+    devices.on_copy_code(|| {
+        with(|e| {
+            if let Some(Prompt::ShowToken(code) | Prompt::ShowCode(code)) = &e.caster.state().prompt {
+                e.copy(code, tr("Code copied"));
+            }
+        })
+    });
+    devices.on_stop_pairing(|| {
+        with(|e| match e.caster.state().prompt {
+            Some(Prompt::ChooseInput) => e.caster.dismiss_prompt(),
+            Some(_) => e.caster.disconnect(),
+            None => {}
+        })
+    });
     devices.on_connect_to(|address| {
         with(|e| {
             if !e.deck.connect.connect_to(address.trim()) {
@@ -362,7 +394,8 @@ impl Engine {
         }
         // Una richiesta di abbinamento si deve vedere subito.
         let asked = |s: &kalulu_connect::State| s.requests.iter().filter(|r| r.needs_answer).count();
-        if asked(&state) > old.as_ref().map_or(0, |(s, _)| asked(s)) {
+        let is_new = cast.prompt.is_some() && old.as_ref().is_none_or(|(_, c)| c.prompt != cast.prompt);
+        if is_new || asked(&state) > old.as_ref().map_or(0, |(s, _)| asked(s)) {
             app.global::<Nav>().set_dialog(Dialog::Devices);
         }
 
@@ -439,6 +472,7 @@ impl Engine {
         devices.set_near(list(near.chain(away).collect()));
         devices.set_casts(list(casts.collect()));
         devices.set_asking(list(asking.collect()));
+        devices.set_pairing(pairing(cast.prompt.as_ref(), cast.device.as_ref().map_or("", |d| &d.name)));
         devices.set_elsewhere(elsewhere.into());
         devices.set_address(state.address.as_deref().unwrap_or_default().into());
         devices.set_problem(problem.into());

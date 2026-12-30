@@ -3187,6 +3187,7 @@ version = "3.3.0"
 dependencies = [
  "base64 0.22.1",
  "if-addrs",
+ "kalulu-connect",
  "kalulu-lang",
  "kalulu-player",
  "kalulu-youtube",
@@ -3194,6 +3195,7 @@ dependencies = [
  "ring",
  "roxmltree",
  "rustls",
+ "serde",
  "serde_json",
  "tempfile",
  "ureq",

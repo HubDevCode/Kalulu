@@ -1,5 +1,6 @@
 //! Curve25519: lo scambio di chiavi X25519 (RFC 7748) con chiavi che si tengono, che `ring` non offre, e
 //! la mappa Elligator2 che serve a CPace. I calcoli non cambiano strada secondo i valori segreti.
+//! Portato da Meld 1.1.0, `cast/sendspin/Curve25519.kt` (GPL-3.0).
 
 /// Un numero modulo 2^255 - 19, in cinque pezzi da 51 bit.
 #[derive(Clone, Copy)]

@@ -116,7 +116,8 @@ impl Asker {
         let start = Instant::now();
         loop {
             if let Some(answer) = self.shared.answer.lock().unwrap().take() {
-                self.show(Prompt::Wait(None));
+                // Un codice sbagliato lo fa ricomparire.
+                self.clear();
                 return Ok(answer);
             }
             self.check(start)?;

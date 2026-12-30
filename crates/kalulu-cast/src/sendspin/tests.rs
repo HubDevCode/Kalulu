@@ -1,10 +1,8 @@
 //! Due strade: con apparecchi finti fatti con le stesse parti di qui, sempre; e con la libreria di riferimento,
 //! a mano: `SENDSPIN_PYTHON=…/bin/python cargo test -p kalulu-cast riferimento -- --ignored`.
 
-use super::keys::{Category, Psk};
-use super::noise::Key;
-use super::pairing::{Pairing, token};
-use super::wire::{self, Channel, Fields, Message, Socket, activation, encode};
+use super::keys::Psk;
+use super::wire::{self, Fields, Socket};
 use super::*;
 use crate::tests::{Scene, scene};
 use crate::{Connection, Device, Protocol};
@@ -13,7 +11,6 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
-use std::sync::mpsc::channel;
 
 type Heard = Arc<Mutex<Vec<Value>>>;
 
@@ -29,6 +26,114 @@ impl Scene {
 
     fn is_on(&self) -> bool {
         self.caster.state().connection == Connection::On
+    }
+}
+
+// ---- Una cassa finta ----
+
+/// Come si comporta la cassa finta.
+#[derive(Clone, Copy, PartialEq)]
+enum Manner {
+    /// Suona per chiunque.
+    Open,
+    /// Vuole un codice.
+    Closed,
+    /// Al primo suono va con un altro server.
+    Leaves,
+}
+
+/// Racconta quello che riceve: il tipo dei messaggi, e per il suono l'ora e quanti byte.
+fn speaker(manner: Manner) -> (u16, Heard) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (port, heard) = (listener.local_addr().unwrap().port(), Heard::default());
+    let all = heard.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            // Quando Kalulu saluta, la lettura fallisce e si aspetta il prossimo.
+            serve(stream.unwrap(), manner, &all).ok();
+            all.lock().unwrap().push(json!({"gone": true}));
+        }
+    });
+    (port, heard)
+}
+
+fn serve(stream: std::net::TcpStream, manner: Manner, heard: &Heard) -> Result<(), Fault> {
+    let socket = Socket::answer(stream)?;
+    let (channel, mut incoming) = wire::as_client(socket, crate::random::<32>(), |_, id, _| Some(Psk::sentinel()).filter(|p| p.id() == id))?;
+    let format = json!({"codec": "pcm", "channels": 2, "sample_rate": 48000, "bit_depth": 16});
+    channel.say("client/hello", json!({
+        "name": "Cassa finta",
+        "supported_roles": ["player@v1", "metadata@v1", "controller@v1"],
+        "player@v1_support": {"supported_formats": [format], "buffer_capacity": 1_000_000},
+        "supported_pair_methods": if manner == Manner::Closed { json!({"dynamic_pairing_code": {"formats": ["digits"]}}) } else { json!({}) },
+        "unpaired_access": {"enabled": manner != Manner::Closed},
+    }))?;
+    loop {
+        let message = incoming.next()?;
+        heard.lock().unwrap().push(json!({message.kind.as_str(): message.payload}));
+        match message.kind.as_str() {
+            "server/activate" => channel.say("client/state", json!({
+                "available": true,
+                "player": {"volume": 40, "muted": false, "supported_commands": ["volume", "mute"],
+                    "output_delay_ms": 0, "required_lead_time_ms": 200, "min_buffer_ms": 200},
+            }))?,
+            "stream/start" if manner == Manner::Leaves => {
+                channel.say("client/goodbye", json!({"reason": "another_server"}))?;
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn una_cassa_finta_segue_la_coda() {
+    let (port, heard) = speaker(Manner::Open);
+    let s = scene("uno due");
+    s.join(Protocol::Sendspin, port);
+    s.wait("collegata", |s| s.is_on() && s.is_playing());
+    assert!((s.player.state().volume - 0.4).abs() < 0.01);
+    s.player.seek(58_500);
+    s.wait("il brano dopo da solo", |s| s.song() == "due" && s.is_playing());
+    let titles = said(&heard, "server/state").iter().filter_map(|v| v["metadata"]["title"].as_str().map(String::from)).collect::<Vec<_>>();
+    assert!(titles.contains(&"Titolo di uno".into()) && titles.contains(&"Titolo di due".into()), "{titles:?}");
+    s.caster.disconnect();
+    s.wait("saluta", |s| s.is_playing() && !said(&heard, "gone").is_empty());
+    assert_eq!(s.caster.state().problem, None);
+}
+
+#[test]
+fn la_cassa_che_va_con_un_altro() {
+    let (port, _) = speaker(Manner::Leaves);
+    let s = scene("uno");
+    s.join(Protocol::Sendspin, port);
+    s.wait("se ne va", |s| s.caster.state().problem == Some(crate::Problem::TakenOver));
+    assert_eq!(s.caster.state().connection, Connection::Off);
+}
+
+#[test]
+fn lasciar_stare_mentre_si_abbina_non_e_un_guaio() {
+    let (port, heard) = speaker(Manner::Closed);
+    let s = scene("uno");
+    s.join(Protocol::Sendspin, port);
+    // Non mostra codici: resta quello lungo, e si aspetta chi ascolta.
+    s.wait("chiede", |s| s.caster.state().prompt == Some(Prompt::Token { rejected: false }));
+    s.caster.disconnect();
+    s.wait("finito", |s| s.caster.state().connection == Connection::Off && !said(&heard, "gone").is_empty());
+    let state = s.caster.state();
+    assert_eq!((state.problem, &state.prompt), (None, &None));
+    s.wait("suona qui", Scene::is_playing);
+}
+
+#[test]
+fn chi_non_parla_sendspin_non_blocca() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || listener.incoming().for_each(|s| s.unwrap().write_all(b"HTTP/1.1 404 No\r\n\r\n").unwrap()));
+    let s = scene("uno");
+    for protocol in [Protocol::Sendspin, Protocol::SendspinServer] {
+        s.caster.clear_problem();
+        s.join(protocol, port);
+        s.wait("non va", |s| s.caster.state().problem == Some(crate::Problem::ConnectionFailed));
     }
 }
 

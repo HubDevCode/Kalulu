@@ -20,6 +20,17 @@ export struct Device {
 // Un altro dispositivo chiede di abbinarsi: il codice deve essere lo stesso sui due schermi.
 export struct Asking { id: string, name: string, code: string, waiting: bool }
 
+// Che cosa serve per collegarsi a una cassa Sendspin o a Music Assistant.
+export struct Pairing {
+    // "wait", "code", "token" si scrivono qui; "show-code", "show-token" là; "input" è solo un consiglio.
+    kind: string,
+    name: string,
+    text: string,
+    digits: int,
+    printed: bool,
+    rejected: bool,
+}
+
 export global Devices {
     in-out property <bool> enabled;
     // Suona un altro dispositivo e da qui si comanda.
@@ -27,6 +38,7 @@ export global Devices {
     in property <[Device]> near;
     in property <[Device]> casts;
     in property <[Asking]> asking;
+    in property <Pairing> pairing;
     in property <string> address;
     in property <string> problem;
     callback watch();
@@ -37,6 +49,9 @@ export global Devices {
     callback forget(string);
     callback answer(string, bool);
     callback connect-to(string);
+    callback send-code(string);
+    callback copy-code();
+    callback stop-pairing();
 }
 
 // Altri programmi che comandano Kalulu.
@@ -166,11 +181,54 @@ component DeviceRow inherits Rectangle {
     }
 }
 
+component PairingCard inherits Rectangle {
+    property <Pairing> it: Devices.pairing;
+    property <bool> writes: root.it.kind == "code" || root.it.kind == "token";
+    border-radius: Theme.medium;
+    background: Theme.tertiary-container;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        Label {
+            text: root.it.kind == "wait" ? @tr("Confirm on ") + root.it.name
+                : root.it.kind == "code" ? (root.it.printed ? @tr("Type the code printed on ") : @tr("Type the code given by ")) + root.it.name
+                : root.it.kind == "token" ? @tr("Paste the pairing code of ") + root.it.name
+                : root.it.kind == "input" ? @tr("Choose Kalulu on ") + root.it.name
+                : @tr("Pair Kalulu on ") + root.it.name;
+            font-weight: 600; wrap: word-wrap; color: Theme.on-tertiary-container;
+        }
+        if root.it.kind == "show-code": Label { text: root.it.text; font-size: 30px; font-weight: 700; color: Theme.on-tertiary-container; }
+        if root.it.kind == "show-token": Label { text: root.it.text; font-size: 12px; wrap: char-wrap; overflow: clip; color: Theme.on-tertiary-container; }
+        Label {
+            text: root.it.kind == "wait" ? (root.it.text != "" ? root.it.text : @tr("Press its button, or do what its instructions say"))
+                : root.it.kind == "code" ? (root.it.printed ? @tr("It's on the speaker or in its manual") : @tr("It shows it or says it aloud"))
+                : root.it.kind == "token" ? @tr("It starts with SP: and comes with the speaker or its app")
+                : root.it.kind == "show-token" ? @tr("Copy this code and paste it there, in this device's settings")
+                : root.it.kind == "show-code" ? @tr("Type this code there, in this device's settings")
+                : @tr("It's connected: now pick Kalulu there as the source to play");
+            wrap: word-wrap; color: Theme.on-tertiary-container;
+        }
+        if root.it.rejected: Label { text: @tr("That code isn't right: try again"); font-weight: 600; wrap: word-wrap; color: Theme.on-tertiary-container; }
+        if root.writes: HorizontalLayout {
+            spacing: 8px;
+            code := Field { hint: root.it.kind == "token" ? "SP:…" : root.it.digits == 8 ? "12345678" : "123456"; accepted => { if self.text != "" { Devices.send-code(self.text); } } }
+            VerticalLayout { alignment: center; Button { text: @tr("Pair"); tonal: true; enabled: code.text != ""; icon: @image-url("../assets/icons/link.svg"); clicked => { Devices.send-code(code.text); } } }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: root.it.kind == "input" ? @tr("Got it") : @tr("Cancel"); ink: Theme.on-tertiary-container; icon: root.it.kind == "input" ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/close.svg"); clicked => { Devices.stop-pairing(); } }
+            if root.it.kind == "show-token" || root.it.kind == "show-code": Button { text: @tr("Copy"); tonal: true; icon: @image-url("../assets/icons/share.svg"); clicked => { Devices.copy-code(); } }
+        }
+    }
+}
+
 export component DevicesDialog inherits VerticalLayout {
     in property <length> room;
     spacing: 14px;
     init => { Devices.watch(); }
     if Devices.problem != "": Label { text: Devices.problem; wrap: word-wrap; color: Theme.tertiary; }
+    if Devices.pairing.kind != "": PairingCard { }
     for one in Devices.asking: Rectangle {
         border-radius: Theme.medium;
         background: Theme.tertiary-container;

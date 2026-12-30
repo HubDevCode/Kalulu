@@ -1,7 +1,7 @@
 //! Dove suona la musica: gli altri Kalulu già abbinati, le TV e le casse. Gli abbinamenti nuovi restano a chi ascolta.
 
 use super::*;
-use kalulu_cast::Connection;
+use kalulu_cast::{Connection, Prompt};
 use kalulu_connect::PeerState;
 
 /// Quanto si cerca prima di rispondere, e quanto si aspetta un dispositivo.
@@ -65,12 +65,16 @@ fn run(call: &Call) -> Outcome {
             ask(move |e| start(e, &wanted))??;
             let arrived = until(JOIN, move |e| {
                 let on = all(e).iter().any(|d| d["id"] == id.as_str() && d["state"] == "playing");
-                let trouble = e.caster.state().problem.map(devices::trouble);
-                if on { Some(None) } else { trouble.map(Some) }
+                let cast = e.caster.state();
+                // I codici li scrive chi ascolta.
+                let asks = cast.prompt.as_ref().is_some_and(|p| *p != Prompt::ChooseInput);
+                let trouble = cast.problem.map(|p| failed(devices::trouble(p)));
+                let asks = asks.then(|| Fault::rejected("This device must be paired first: the user has to follow the instructions on the screen."));
+                if on { Some(Ok(())) } else { trouble.or(asks).map(Err) }
             })?;
             match arrived {
-                Some(None) => done(),
-                Some(Some(why)) => Err(failed(why)),
+                Some(Ok(())) => done(),
+                Some(Err(why)) => Err(why),
                 None => Err(Fault::rejected("The device has not taken the music yet. Check with list.")),
             }
         }

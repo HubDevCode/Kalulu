@@ -335,6 +335,10 @@ fn more(app: &App, songs: &[Song]) {
     devices.set_casts(list([device("1", tr("Living room"), "Google Cast", 2, false), device("2", tr("Kitchen"), "Sonos", 2, false)]));
     devices.set_near(list([device("3", tr("Alba's phone"), tr("Music is playing here"), 1, true)]));
     devices.set_elsewhere(tr("Alba's phone").into());
+    if let Ok(kind) = std::env::var("KALULU_PAIRING") {
+        let text = if kind == "show-token" { format!("SP:0{}", "A7K2".repeat(26)) } else { "123-456".into() };
+        devices.set_pairing(Pairing { text: if kind == "wait" { "".into() } else { text.into() }, kind: kind.into(), name: tr("Kitchen").into(), digits: 6, ..Default::default() });
+    }
     devices.set_address("192.168.1.5:4000".into());
     let key = |group: &str, name: &str, text: &str| Keys { group: group.into(), name: name.into(), text: text.into() };
     app.global::<Help>().set_keys(list([key(tr("Playback"), tr("Space"), tr("Play or pause")), key("", "S", tr("Shuffle")), key(tr("View"), "F", tr("Full screen"))]));
