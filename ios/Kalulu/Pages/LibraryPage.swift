@@ -7,6 +7,7 @@ struct LibraryPage: View {
     @State private var width: CGFloat = 393
     /// La casella che si sta spostando e di quanto.
     @State private var held: (at: Int, by: CGSize)?
+    @State private var scroll = ScrollPosition(edge: .top)
 
     var body: some View {
         // Con scaricati, mi piace e brani si vedono i brani.
@@ -29,11 +30,15 @@ struct LibraryPage: View {
             .padding(.vertical, 8)
             .padding(.bottom, 72)
         }
+        .scrollPosition($scroll)
+        .onChange(of: nav.tops) { if nav.tab == .library { withAnimation(.snappy) { scroll.scrollTo(edge: .top) } } }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .refreshable { await reloadPage() }
         .page(colors)
         .searchable(text: query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: tr("Search your library"))
         .navigationTitle(tr("Your library"))
+        // Il titolo grande sta nella riga dei tasti.
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button(tr("Import playlists"), systemImage: "square.and.arrow.down") { K.imports.open() }

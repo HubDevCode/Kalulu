@@ -57,56 +57,6 @@ private struct Logo: View {
     }
 }
 
-/// I tasti per accedere, nella configurazione iniziale. Chi è collegato si scollega dalle impostazioni, non per sbaglio da qui.
-struct AccountsButtons: View {
-    @Environment(\.colors) private var colors
-
-    var body: some View {
-        VStack(spacing: 10) {
-            ForEach(Service.main) { one in
-                key(one) {
-                    HStack(spacing: 14) {
-                        Logo(name: one.logo)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(one.name).font(.system(size: 17, weight: .semibold))
-                            Text(one.who.isEmpty ? tr("Not signed in") : one.who).font(.footnote).opacity(0.8)
-                        }
-                        Spacer(minLength: 0)
-                        if one.who.isEmpty { Text(tr("Sign in")).font(.subheadline.weight(.semibold)) } else { Image(systemName: "checkmark") }
-                    }
-                    .padding(.horizontal, 18)
-                    .frame(minHeight: 64)
-                }
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
-                ForEach(Service.others) { one in
-                    key(one) {
-                        VStack(spacing: 6) {
-                            Logo(name: one.logo, size: 22)
-                            Text(one.who.isEmpty ? one.name : one.who).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                        }
-                        .padding(.horizontal, 6)
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                    }
-                }
-            }
-        }
-    }
-
-    private func key<Label: View>(_ one: Service, @ViewBuilder _ label: () -> Label) -> some View {
-        let on = !one.who.isEmpty
-        return Button { if !on { one.open() } } label: {
-            label()
-                .foregroundStyle(on ? colors.onPrimary : colors.onSurface)
-                .background(on ? colors.primary : colors.container, in: .rect(cornerRadius: on ? Radius.large : Radius.small))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(on ? one.name + ": " + one.who : one.name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
 /// Chi sei, gli accessi e le pagine che ti riguardano.
 struct AccountSheet: View {
     @Environment(\.colors) private var colors

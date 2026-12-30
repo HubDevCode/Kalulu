@@ -156,16 +156,20 @@ struct ScanView: View {
     }
 
     var body: some View {
-        let height = min(420, max(120, tall - 300))
-        VStack(spacing: 16) {
+        let height = min(420, max(120, tall - 280))
+        let width = max(260, height * 0.82)
+        VStack(spacing: 12) {
             VStack(spacing: 4) {
                 Text(title).font(.system(size: 22, weight: .bold)).foregroundStyle(colors.onSurface).accessibilityAddTraits(.isHeader)
                 if !note.isEmpty { Text(note).font(.system(size: 14)).foregroundStyle(colors.onSurfaceVariant) }
             }
             .multilineTextAlignment(.center)
             .padding(.horizontal, 24)
-            Finder().frame(width: max(260, height * 0.82), height: height)
-            ScanBars()
+            VStack(spacing: 5) {
+                // Mai a filo dei bordi dello schermo.
+                Finder().frame(maxWidth: width).frame(height: height).padding(.horizontal, 32)
+                ScanBars()
+            }
             ways
         }
         .frame(maxHeight: .infinity)
@@ -178,7 +182,7 @@ struct ScanView: View {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     if failed { WideButton(tr("Try again"), icon: "camera.fill", main: true) { K.scan.start() } }
-                    WideButton(tr("Choose an image"), icon: "photo") { K.scan.choose() }.disabled(K.scan.phase == 1)
+                    WideButton(tr("Choose an image"), icon: "photo", main: !failed) { K.scan.choose() }.disabled(K.scan.phase == 1).opacity(K.scan.phase == 1 ? 0.5 : 1)
                 }
                 WideButton(tr("Listen instead"), icon: "mic.fill") {
                     K.scan.leave()
@@ -225,6 +229,7 @@ private struct ScanBars: View {
 
     var body: some View {
         let (searching, moving) = (K.scan.phase == 1, K.scan.live || K.scan.phase == 1)
+        let ink = searching ? colors.primary : K.scan.phase == 2 ? colors.outlineVariant : colors.onSurface
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { clock in
             let time = clock.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
             HStack(spacing: 5) {
@@ -232,7 +237,7 @@ private struct ScanBars: View {
                     let turn: Double = time * (searching ? 8.7 : 3.1) + Double(i) * 1.17
                     let beat: Double = moving ? 0.5 + 0.5 * sin(turn) : 0.6
                     let far: Double = 1 - Double(abs(i - 5)) / 6.5
-                    Capsule().fill(searching ? colors.primary : colors.onSurface).frame(width: 4, height: 4 + 25 * far * (0.45 + 0.55 * beat))
+                    Capsule().fill(ink).frame(width: 4, height: 4 + 25 * far * (0.45 + 0.55 * beat))
                 }
             }
             .frame(height: 30)

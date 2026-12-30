@@ -40,6 +40,7 @@
 "Analyzing…" = "Analyzing…";
 "Animations, visualizer and DJ Mixer: everything Kalulu can do." = "Animations, visualizer and DJ Mixer: everything Kalulu can do.";
 "Another app" = "Another app";
+"Another country…" = "Another country…";
 "App icon" = "App icon";
 "App password" = "App password";
 "Approve" = "Approve";
@@ -47,6 +48,7 @@
 "Artists" = "Artists";
 "As long as the phrase" = "As long as the phrase";
 "Ask your friend for the 8-character code." = "Ask your friend for the 8-character code.";
+"Audio quality" = "Audio quality";
 "Author" = "Author";
 "Auto-scroll" = "Auto-scroll";
 "Automatic" = "Automatic";
@@ -89,6 +91,7 @@
 "Close" = "Close";
 "Color %@" = "Color %@";
 "Colors" = "Colors";
+"Complete" = "Complete";
 "Computer" = "Computer";
 "Confirm on" = "Confirm on";
 "Connect" = "Connect";
@@ -240,6 +243,7 @@
 "Kalulu · free software, GPL-3.0" = "Kalulu · free software, GPL-3.0";
 "Keep listening" = "Keep listening";
 "Kick" = "Kick";
+"Language" = "Language";
 "Last import" = "Last import";
 "Latest" = "Latest";
 "Leave and listen on my own" = "Leave and listen on my own";
@@ -289,6 +293,7 @@
 "Maximum speed change" = "Maximum speed change";
 "Menu" = "Menu";
 "Merge with what I have" = "Merge with what I have";
+"Minimal" = "Minimal";
 "Minutes" = "Minutes";
 "Mix length" = "Mix length";
 "Mix mid-song too" = "Mix mid-song too";
@@ -406,6 +411,7 @@
 "Recognition error" = "Recognition error";
 "Recognize a song" = "Recognize a song";
 "Recognized songs" = "Recognized songs";
+"Recommendations and charts from" = "Recommendations and charts from";
 "Remove" = "Remove";
 "Remove downloads" = "Remove downloads";
 "Remove from history" = "Remove from history";
@@ -466,6 +472,7 @@
 "Show less" = "Show less";
 "Show more" = "Show more";
 "Show others" = "Show others";
+"Shrink the cover" = "Shrink the cover";
 "Shuffle" = "Shuffle";
 "Sign in" = "Sign in";
 "Sign in to see your playlists" = "Sign in to see your playlists";
@@ -598,6 +605,7 @@
 "You'll be signed out of your YouTube Music account on this device. Local and downloaded content stays available." = "You'll be signed out of your YouTube Music account on this device. Local and downloaded content stays available.";
 "YouTube version" = "YouTube version";
 "Your" = "Your";
+"Your artist" = "Your artist";
 "Your current library and settings will be replaced with those in the backup." = "Your current library and settings will be replaced with those in the backup.";
 "Your files" = "Your files";
 "Your habits" = "Your habits";
@@ -605,6 +613,7 @@
 "Your listening" = "Your listening";
 "Your plays go to the profile" = "Your plays go to the profile";
 "Your plays on teal.fm are public: anyone can read them." = "Your plays on teal.fm are public: anyone can read them.";
+"Your song" = "Your song";
 "and the night answers me" = "and the night answers me";
 "end of queue" = "end of queue";
 "end of song" = "end of song";

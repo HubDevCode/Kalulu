@@ -1,26 +1,9 @@
 import SwiftUI
 
-struct LyricsSheet: View {
-    @State private var tools = false
-
-    var body: some View {
-        SheetPage(title: tr("Lyrics"), detents: [.large]) {
-            LyricsView()
-                .toolbar {
-                    if !K.look.hideControls {
-                        ToolbarItem(placement: .primaryAction) { Button(tr("Lyrics settings"), systemImage: "textformat.size") { tools = true } }
-                    }
-                }
-                .sheet(isPresented: $tools) { LyricsTools() }
-        }
-        // Coperto dal testo, il Canvas si ferma.
-        .onAppear { K.nav.lyrics = true }
-        .onDisappear { K.nav.lyrics = false }
-    }
-}
-
 /// Il testo che segue la musica. Che cosa è acceso e a che punto si è lo dice il motore.
 struct LyricsView: View {
+    /// Dentro alla scheda del lettore: tirato giù quando è già in cima, la chiude.
+    var pulls = false
     @Environment(\.colors) private var colors
     /// Chi scorre col dito guarda dove vuole finché non chiede di tornare.
     @State private var free = false
@@ -77,7 +60,11 @@ struct LyricsView: View {
             }
             .scrollIndicators(.hidden)
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.14), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            .onScrollPhaseChange { _, phase in if phase == .interacting, K.lyrics.synced { free = true } }
+            .onScrollPhaseChange { old, phase, now in
+                if phase == .interacting, K.lyrics.synced { free = true }
+                let top = now.geometry.contentOffset.y + now.geometry.contentInsets.top
+                if pulls, old == .interacting, top < -70 { K.nav.lyrics = false }
+            }
             .onAppear { follow(scroll, calm: true) }
             .onChange(of: lyrics.line) { follow(scroll) }
             .onChange(of: free) { follow(scroll) }

@@ -309,6 +309,29 @@ fn follow(clip: &Clip, map: &[Segment], height: u32, beat: &Beat, stop: &Arc<Ato
     Ok(())
 }
 
+/// La prima immagine del filmato, già ritagliata, e il filmato ritagliato senza rifarlo se si può. Stanno accanto
+/// all'originale, così contano nello stesso spazio e si buttano insieme.
+#[cfg(feature = "vetro")]
+fn lock_parts(film: &std::path::Path, shape: f64) -> Option<(PathBuf, Option<PathBuf>)> {
+    let (frame, cut) = (film.with_extension("jpg"), film.with_extension("cut.mp4"));
+    // L'ultimo uso decide chi si butta per primo.
+    let kept = |path: &PathBuf| std::fs::File::options().append(true).open(path).is_ok_and(|f| f.set_modified(std::time::SystemTime::now()).is_ok());
+    if !kept(&frame) {
+        let picture = Film::open(&film.to_string_lossy(), &[], CANVAS).ok()?.next().ok()??;
+        let whole = image::RgbImage::from_raw(picture.width, picture.height, picture.pixels)?;
+        let (w, h) = kalulu_visuals::middle(picture.width, picture.height, shape);
+        let part = image::imageops::crop_imm(&whole, (picture.width - w) / 2, (picture.height - h) / 2, w, h).to_image();
+        part.save(&frame).ok()?;
+    }
+    if !kept(&cut) {
+        let made = kalulu_visuals::cut(&std::fs::read(film).ok()?, shape);
+        if made.is_none_or(|made| std::fs::write(&cut, made).is_err()) {
+            return Some((frame, None));
+        }
+    }
+    Some((frame, Some(cut)))
+}
+
 impl Engine {
     /// Dalla copertina al videoclip e ritorno. Vale anche per i brani dopo, finché non si torna indietro.
     pub(super) fn set_video(&self, on: bool) {
@@ -440,6 +463,8 @@ impl Engine {
     }
 
     pub(super) fn show_clip(&self) {
+        #[cfg(feature = "vetro")]
+        self.lock_film();
         let Some(app) = self.app.upgrade() else { return };
         // Il Canvas è lo sfondo del player aperto; nel pannello di lato c'è solo la copertina.
         let wide = app.global::<Nav>().get_expanded();
@@ -490,6 +515,51 @@ impl Engine {
         reel.canvas = clip.source != Source::AppleMusic;
         self.reel.replace(Some(reel));
         self.pace_reel(&app, self.state.borrow().playing);
+    }
+
+    /// Il filmato per la schermata di blocco dell'iPhone. Lì il player non si vede: si cerca a parte, una volta per
+    /// brano, con le stesse fonti scelte nelle impostazioni.
+    #[cfg(feature = "vetro")]
+    fn lock_film(&self) {
+        use std::sync::atomic::AtomicU64;
+        thread_local!(static LAST: RefCell<(String, Vec<Source>)> = Default::default());
+        static TURN: AtomicU64 = AtomicU64::new(0);
+        let state = self.state.borrow().clone();
+        let song = state.song.clone().filter(|s| !s.is_podcast());
+        let mut sources = song.as_ref().map(|_| self.used().motion.sources()).unwrap_or_default();
+        sources.retain(|s| *s != Source::MusicVideo);
+        let wanted = (song.as_ref().map(|s| s.id.clone()).unwrap_or_default(), sources.clone());
+        if LAST.with_borrow(|l| *l == wanted) {
+            return;
+        }
+        // Fermo non si cerca: se ne riparla quando parte.
+        if !state.playing && !sources.is_empty() {
+            TURN.fetch_add(1, Relaxed);
+            LAST.take();
+            return;
+        }
+        LAST.set(wanted);
+        let turn = TURN.fetch_add(1, Relaxed) + 1;
+        let Some(song) = song.filter(|_| !sources.is_empty()) else {
+            kalulu_phone::ask("film", "{}");
+            return;
+        };
+        let visuals = self.visuals.clone();
+        std::thread::spawn(move || {
+            // Saltando da un brano all'altro non si scarica niente.
+            std::thread::sleep(Duration::from_secs(2));
+            let still = || TURN.load(Relaxed) == turn;
+            if !still() {
+                return;
+            }
+            // Le proporzioni le dice iOS; niente se adesso non è il caso, per esempio col risparmio energetico.
+            let Some(shape) = kalulu_phone::ask("film-shape", "").parse::<f64>().ok().filter(|s| *s > 0.0) else { return };
+            let Some(film) = visuals.saved_from(&song, &sources).filter(|_| still()) else { return };
+            let Some((frame, cut)) = lock_parts(&film, shape) else { return };
+            if still() {
+                kalulu_phone::ask("film", &serde_json::json!({ "id": song.id, "film": film, "frame": frame, "cut": cut }).to_string());
+            }
+        });
     }
 
     /// Immagine e filmato grandi in cima alla pagina di un artista.

@@ -65,7 +65,7 @@ struct SongRow: View {
                     .foregroundStyle(current ? colors.onPrimaryContainer : colors.onSurface)
                     .lineLimit(K.look.longTitles ? 3 : 1)
                 HStack(spacing: 4) {
-                    if song.spotify { Image(systemName: "dot.radiowaves.up.forward").font(.system(size: 11)).accessibilityLabel("Spotify") }
+                    if song.spotify { Image("logo-spotify").resizable().scaledToFit().frame(width: 13, height: 13).accessibilityLabel("Spotify") }
                     Text(song.artist).lineLimit(1)
                 }
                 .font(.system(size: 13))
@@ -115,6 +115,26 @@ struct SongRow: View {
                 if pull < -70 { K.player.enqueue(song.raw) }
                 withAnimation(.spring(duration: 0.35)) { pull = 0 }
             }
+    }
+}
+
+/// Il campo di vetro per cercare dentro a una pagina.
+struct FindField: View {
+    let hint: String
+    @Binding var text: String
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(colors.onSurfaceVariant).accessibilityHidden(true)
+            TextField(hint, text: $text).foregroundStyle(colors.onSurface).submitLabel(.search).autocorrectionDisabled()
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(colors.onSurfaceVariant) }.buttonStyle(.plain).accessibilityLabel(tr("Clear"))
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .glass()
     }
 }
 

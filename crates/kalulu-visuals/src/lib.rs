@@ -3,12 +3,14 @@
 
 mod apple;
 mod canvas;
+mod cut;
 mod names;
 mod plan;
 mod web;
 
 pub use apple::{ArtistArt, Cover, Size, Unavailable};
 pub use canvas::Query;
+pub use cut::{cut, middle};
 
 use apple::Apple;
 use canvas::Canvas;
@@ -446,11 +448,21 @@ impl Visuals {
 
     /// Il filmato da far girare dietro a un brano qualunque, già scaricato: il Canvas, o la copertina animata.
     pub fn backdrop_of(&self, song: &Song) -> Option<PathBuf> {
-        let account = self.0.spotify.lock().unwrap().clone();
-        let canvas = self.0.canvas.find(&query(song), account.as_ref()).ok().flatten();
-        canvas.and_then(|url| self.save(&url)).or_else(|| {
-            let cover = self.cover(song)?;
-            self.save(&cover.tall.unwrap_or(cover.url))
+        self.saved_from(song, &[Source::SpotifyCanvas, Source::AppleMusic])
+    }
+
+    /// Il primo filmato che si trova tra queste fonti, già scaricato. I videoclip si guardano solo dalla rete.
+    pub fn saved_from(&self, song: &Song, sources: &[Source]) -> Option<PathBuf> {
+        sources.iter().find_map(|source| match source {
+            Source::SpotifyCanvas => {
+                let account = self.0.spotify.lock().unwrap().clone();
+                self.save(&self.0.canvas.find(&query(song), account.as_ref()).ok()??)
+            }
+            Source::AppleMusic => {
+                let cover = self.cover(song)?;
+                self.save(&cover.tall.unwrap_or(cover.url))
+            }
+            Source::MusicVideo => None,
         })
     }
 
@@ -570,11 +582,11 @@ fn query(song: &Song) -> Query {
     }
 }
 
-/// Solo i nostri filmati, dal più vecchio.
+/// Solo i nostri filmati e le loro prime immagini, dal più vecchio.
 fn files(folder: &Path) -> Vec<(SystemTime, u64, PathBuf)> {
     let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
     let mut files: Vec<_> = entries
-        .filter(|e| e.path().extension().is_some_and(|x| x == "mp4"))
+        .filter(|e| e.path().extension().is_some_and(|x| x == "mp4" || x == "jpg"))
         .filter_map(|e| {
             let info = e.metadata().ok()?;
             Some((info.modified().ok()?, info.len(), e.path()))

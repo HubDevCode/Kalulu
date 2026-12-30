@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// La barra in basso, il mini lettore e ciò che ci si apre sopra. Barra, campo di ricerca e mini lettore sono quelli
-/// di iOS 26: il vetro, lo stringersi scorrendo e il fondersi tra loro li fa il sistema.
+/// La barra in basso, il mini lettore e ciò che ci si apre sopra. Nella Cerca la barra è quella di iOS 26, col campo
+/// dentro; altrove è la nostra (`Bar`), lunga come il mini lettore, che lì può essere più alto.
 struct Root: View {
     @Environment(\.colors) private var colors
     @Environment(Nav.self) private var nav
@@ -18,15 +18,16 @@ struct Root: View {
             Tab(tr("Search"), systemImage: "magnifyingglass", value: Tabs.search, role: .search) { Stack(tab: .search) { SearchPage() } }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory(isEnabled: player.song != nil) {
-            MiniPlayer { open = true }
-                .matchedTransitionSource(id: "player", in: room)
+        .tabViewBottomAccessory(isEnabled: player.song != nil && nav.native) {
+            MiniPlayer(size: .slot) { open = true }
+                .matchedTransitionSource(id: "slot", in: room)
         }
+        .overlay { dock }
         .overlay { Drawer() }
         .overlay(alignment: .top) { Message() }
         .fullScreenCover(isPresented: $open) {
             PlayerPage()
-                .navigationTransition(.zoom(sourceID: "player", in: room))
+                .navigationTransition(.zoom(sourceID: nav.native ? "slot" : "mini", in: room))
                 .sheets(when: true)
                 .overlay(alignment: .top) { Message() }
         }
@@ -35,22 +36,26 @@ struct Root: View {
         .modifier(Followed())
         .onChange(of: open) { nav.player = open }
         .onChange(of: nav.player) { open = nav.player }
+        .onChange(of: nav.tab) { nav.small = false }
+        .onChange(of: nav.paths) { nav.small = false }
         .sensoryFeedback(.selection, trigger: nav.tab)
     }
-}
 
-/// Le finestre dal basso si aprono da chi sta più in alto: la pagina, il lettore o la configurazione iniziale.
-private struct Sheets: ViewModifier {
-    let when: Bool
-    @Environment(Nav.self) private var nav
-
-    func body(content: Content) -> some View {
-        content.sheet(item: Binding { when ? nav.sheet : nil } set: { if when { nav.sheet = $0 } }) { SheetView(sheet: $0) }
+    /// Attaccata al fondo dello schermo, anche sotto alla tastiera.
+    private var dock: some View {
+        let shown = !nav.native && !nav.picking
+        return VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            if shown {
+                Bar(room: room) { open = true }
+                    .padding(.bottom, BarSize.bottom)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(edges: .bottom)
+        .animation(.easeInOut(duration: 0.25), value: shown)
     }
-}
-
-extension View {
-    func sheets(when: Bool) -> some View { modifier(Sheets(when: when)) }
 }
 
 /// Le pagine che coprono tutto. Se ci sono lo dice il motore.
@@ -107,8 +112,11 @@ struct Stack<Content: View>: View {
 
     var body: some View {
         NavigationStack(path: Binding { nav.paths[tab] ?? [] } set: { nav.paths[tab] = $0 }) {
-            content.navigationDestination(for: Page.self) { PageView(page: $0) }
+            content
+                .modifier(Floor(native: tab == .search))
+                .navigationDestination(for: Page.self) { PageView(page: $0).modifier(Floor(native: false)) }
         }
+        .toolbarVisibility(tab == .search && nav.paths[tab]?.isEmpty ?? true ? .automatic : .hidden, for: .tabBar)
     }
 }
 
@@ -139,7 +147,6 @@ struct SheetView: View {
         switch sheet {
         case .menu: MenuSheet()
         case .queue: QueueSheet()
-        case .lyrics: LyricsSheet()
         case .lyricsTools: LyricsTools()
         case .newPlaylist: NewPlaylistSheet()
         case .recognized: RecognizedSheet()
@@ -181,67 +188,131 @@ private struct Message: View {
     }
 }
 
-/// Il menu laterale: una lastra di vetro che entra da sinistra.
+/// Il menu laterale: una lastra di vetro tutt'uno col bordo sinistro, da cima a fondo. Si apre e si chiude col dito.
 private struct Drawer: View {
     @Environment(\.colors) private var colors
     @Environment(Nav.self) private var nav
+    /// Quanto lo ha spostato il dito, e dove finirebbe lasciandolo andare.
     @State private var pull: CGFloat = 0
+    @State private var going: CGFloat = 0
+    @GestureState private var held = false
+    /// Una voce toccata mentre si trascina non si apre.
+    @State private var dragged = Date.distantPast
+
+    private static let spring = Animation.spring(duration: 0.4, bounce: 0.1)
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            if nav.drawer {
-                Color.black.opacity(0.35).ignoresSafeArea().onTapGesture(perform: close).transition(.opacity)
-                    .accessibilityLabel(tr("Close"))
-                    .accessibilityAddTraits(.isButton)
-                panel
-                    .frame(width: 304)
-                    .glass(colors.surface.opacity(0.55), touch: false, in: .rect(cornerRadius: Radius.sheet))
-                    .padding(8)
-                    .offset(x: min(0, pull))
-                    .gesture(DragGesture().onChanged { pull = $0.translation.width }.onEnded { move in
-                        if move.predictedEndTranslation.width < -120 { close() }
-                        withAnimation(.snappy) { pull = 0 }
-                    })
-                    .transition(.move(edge: .leading))
+        GeometryReader { area in
+            let wide = min(320, area.size.width * 0.8)
+            let seen = min(wide, max(0, (nav.drawer ? wide : 0) + pull))
+            ZStack(alignment: .leading) {
+                if !nav.drawer, nav.paths[nav.tab]?.isEmpty ?? true {
+                    Color.clear.frame(width: 16).contentShape(.rect).gesture(drag).accessibilityHidden(true)
+                }
+                if nav.drawer || pull > 0 {
+                    Color.black.opacity(0.45 * seen / wide)
+                        .onTapGesture { nav.drawer = false }
+                        .simultaneousGesture(drag)
+                        .transition(.opacity)
+                        .accessibilityLabel(tr("Close"))
+                        .accessibilityAddTraits(.isButton)
+                    panel(area.safeAreaInsets)
+                        .frame(width: wide)
+                        .background { slab }
+                        .offset(x: seen - wide)
+                        .simultaneousGesture(drag)
+                        .transition(.move(edge: .leading))
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityAction(.escape) { nav.drawer = false }
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .ignoresSafeArea()
+            .onChange(of: held) { if !held { settle(wide) } }
         }
-        .animation(.spring(duration: 0.38, bounce: 0.12), value: nav.drawer)
+        .animation(Self.spring, value: nav.drawer)
+        .sensoryFeedback(.selection, trigger: nav.drawer)
     }
 
-    private func close() { nav.drawer = false }
+    /// Il vetro continua oltre allo schermo: a sinistra non si vede dove finisce.
+    private var slab: some View {
+        let shape = UnevenRoundedRectangle(bottomTrailingRadius: 40, topTrailingRadius: 40, style: .continuous)
+        return Color.clear
+            .glassEffect(.regular.tint(colors.surface.opacity(0.6)), in: shape)
+            .overlay {
+                LinearGradient(colors: [colors.primaryContainer.opacity(0.5), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3))
+                    .clipShape(shape)
+            }
+            .padding(.leading, -40)
+    }
 
-    private var panel: some View {
+    private var drag: some Gesture {
+        // Si misura sullo schermo, non sul menu che si sposta.
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .updating($held) { _, held, _ in held = true }
+            .onChanged { move in
+                let by = move.translation
+                // In su e in giù scorrono le voci.
+                guard pull != 0 || abs(by.width) > abs(by.height) else { return }
+                (pull, going, dragged) = (by.width, move.predictedEndTranslation.width, .now)
+            }
+    }
+
+    /// Anche se il gesto lo interrompe iOS, il menu non resta a metà.
+    private func settle(_ wide: CGFloat) {
+        guard pull != 0 else { return }
+        let end = (nav.drawer ? wide : 0) + going
+        withAnimation(Self.spring) {
+            nav.drawer = end > wide / 2
+            (pull, going) = (0, 0)
+        }
+    }
+
+    private func panel(_ edges: EdgeInsets) -> some View {
         VStack(spacing: 0) {
-            Button { nav.drawer = false; nav.sheet = .dialog(.account) } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    AccountFace(size: 64)
-                    Image("logo").renderingMode(.template).resizable().scaledToFit().frame(height: 20).foregroundStyle(colors.onSurface)
-                    Text(who).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant)
+            Button { choose { nav.drawer = false; nav.sheet = .dialog(.account) } } label: {
+                HStack(spacing: 14) {
+                    AccountFace(size: 58)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Wordmark(height: 21)
+                        Text(who).font(.system(size: 14)).foregroundStyle(colors.onSurfaceVariant).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(LinearGradient(colors: [colors.primaryContainer.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom))
+                .padding(.horizontal, 20)
+                .padding(.top, edges.top + 10)
+                .padding(.bottom, 14)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Kalulu, " + who)
+            .accessibilityAddTraits(.isButton)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(K.spots.groups, id: \.title) { group in
-                        Text(group.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(colors.primary).padding(.leading, 16).padding(.top, 14).padding(.bottom, 4)
+                        Text(group.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(colors.primary).padding(.leading, 16).padding(.top, 14).padding(.bottom, 4)
+                            .accessibilityAddTraits(.isHeader)
                         ForEach(group.rows, id: \.id) { row($0) }
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .padding(.bottom, 12)
             }
+            .scrollBounceBehavior(.basedOnSize)
             HStack {
                 Text("Kalulu \(K.nav.version) · open source").font(.system(size: 12)).foregroundStyle(colors.onSurfaceVariant)
                 Spacer()
-                RoundButton(tr("Edit"), icon: "pencil", size: 38) { nav.open(.prefs("spots")) }
+                RoundButton(tr("Edit"), icon: "pencil", size: 40) { nav.open(.prefs("spots")) }
             }
-            .padding(14)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, max(16, edges.bottom))
         }
-        .clipShape(.rect(cornerRadius: Radius.sheet))
+    }
+
+    private func choose(_ action: () -> Void) {
+        if dragged.timeIntervalSinceNow < -0.25 { action() }
     }
 
     private var who: String {
@@ -252,9 +323,9 @@ private struct Drawer: View {
     private func row(_ spot: K.Spot) -> some View {
         let top = nav.paths[nav.tab]?.isEmpty ?? true
         let here = top && (spot.id == "home" && nav.tab == .home || spot.id == "search" && nav.tab == .search || spot.id == "library" && nav.tab == .library)
-        return Button { nav.visit(spot.id) } label: {
+        return Button { choose { nav.visit(spot.id) } } label: {
             HStack(spacing: 14) {
-                Image(systemName: SpotIcon.name(spot.id)).font(.system(size: 17)).frame(width: 26)
+                SpotIcon(id: spot.id, size: 24)
                 Text(spot.text).font(.system(size: 15, weight: here ? .bold : .medium))
                 Spacer(minLength: 0)
             }

@@ -79,7 +79,11 @@ final class Playing {
     /// Le «Varie» scelte nelle impostazioni: `bluetooth` riprende collegando le cuffie.
     var choices: [String: Any] = [:]
     private var state: [String: Any] = [:]
+    /// Quando il motore ha detto a che punto è il brano.
+    private var since = Date.now
     private var cover: (address: String, picture: MPMediaItemArtwork?) = ("", nil)
+    /// Il Canvas di un brano: il lavoro che lo prepara e, quando è pronto, ciò che si dà a iOS.
+    private var moving: (id: String, job: Task<Void, Never>?, art: MPMediaItemAnimatedArtwork?) = ("", nil, nil)
     /// Ci ha fermati una chiamata: quando finisce si riprende.
     private var silenced = false
 
@@ -106,6 +110,7 @@ final class Playing {
         on(keys.previousTrackCommand) { _ in "previous" }
         on(keys.changePlaybackPositionCommand) { ($0 as? MPChangePlaybackPositionCommandEvent).map { "seek:\(Int(max(0, $0.positionTime) * 1000))" } }
         on(keys.likeCommand) { _ in "like" }
+        keys.likeCommand.localizedTitle = tr("Like")
 
         let news = NotificationCenter.default
         news.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
@@ -149,18 +154,41 @@ final class Playing {
     }
 
     func show(_ now: [String: Any]) {
-        state = now
+        // Solo se riparte da ferma: durante una chiamata può arrivare ancora qualcosa di prima della pausa.
+        if !playing, now["playing"] as? Bool == true { silenced = false }
+        (state, since) = (now, .now)
+        if let id = now["id"] as? String, id != moving.id { film([:]) }
+        draw()
+    }
+
+    /// Il filmato arriva dopo, già scaricato dal motore. Senza niente si torna alla copertina ferma.
+    func film(_ film: [String: Any]) {
+        moving.job?.cancel()
+        moving = (film["id"] as? String ?? "", nil, nil)
+        guard !moving.id.isEmpty else { return draw() }
+        let paths = ["film", "cut", "frame"].map { (film[$0] as? String).map(Phone.file) }
+        moving.job = Task {
+            guard let whole = paths[0], let frame = paths[2], let art = await Animated.art(whole, cut: paths[1], frame: frame), !Task.isCancelled else { return }
+            moving.art = art
+            draw()
+        }
+    }
+
+    private func draw() {
+        let now = state
         let center = MPNowPlayingInfoCenter.default()
         guard let title = now["title"] as? String else {
             (center.nowPlayingInfo, center.playbackState) = (nil, .stopped)
             return
         }
-        if playing { silenced = false }
         func seconds(_ key: String) -> Double { (now[key] as? NSNumber)?.doubleValue ?? 0 }
         let runs = playing && now["waiting"] as? Bool != true
+        let (length, start) = (seconds("duration") / 1000, seconds("position") / 1000)
+        // Si ridisegna anche quando arrivano copertina e filmato: intanto il brano è andato avanti.
+        let place = runs ? start + Date.now.timeIntervalSince(since) : start
         var all: [String: Any] = [
             MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: now["artist"] as? String ?? "", MPMediaItemPropertyAlbumTitle: now["album"] as? String ?? "",
-            MPMediaItemPropertyPlaybackDuration: seconds("duration") / 1000, MPNowPlayingInfoPropertyElapsedPlaybackTime: seconds("position") / 1000,
+            MPMediaItemPropertyPlaybackDuration: length, MPNowPlayingInfoPropertyElapsedPlaybackTime: length > 0 ? min(place, length) : place,
             MPNowPlayingInfoPropertyPlaybackRate: runs ? 1.0 : 0.0, MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
@@ -170,6 +198,7 @@ final class Playing {
             fetch(address)
         }
         if let picture = cover.picture { all[MPMediaItemPropertyArtwork] = picture }
+        if let art = moving.art, moving.id == now["id"] as? String, let kind = Animated.kind { all[kind.key] = art }
         (center.nowPlayingInfo, center.playbackState) = (all, playing ? .playing : .paused)
         MPRemoteCommandCenter.shared().likeCommand.isActive = now["liked"] as? Bool ?? false
     }
@@ -181,7 +210,7 @@ final class Playing {
             guard let image = await Covers.shared.picture(address, side: 720), cover.address == address else { return }
             // iOS la chiede da un thread suo.
             cover.picture = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
-            show(state)
+            draw()
         }
     }
 }

@@ -1,32 +1,47 @@
 import SwiftUI
 
-/// Il mini lettore: sta nel posto che iOS 26 gli tiene sopra alla barra, e scorrendo ci si infila dentro.
-/// Le scelte sono quelle di `mini.slint`: espressivo, moderno o vintage, coi loro tasti e sfondi.
+/// Il mini lettore: una pastiglia di vetro vero sopra alla barra, col velo della copertina. Nella Cerca sta nel posto
+/// che iOS gli tiene. Le scelte sono quelle di `mini.slint`: espressivo, moderno o vintage, coi loro tasti e sfondi.
 struct MiniPlayer: View {
+    /// Alto sopra alla nostra barra, piccolo quando la barra si stringe, o nel posto di iOS che il vetro ce l'ha già.
+    enum Size { case tall, small, slot }
+
+    let size: Size
     let open: () -> Void
     @Environment(\.colors) private var colors
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @Environment(Player.self) private var player
     @State private var pull = CGSize.zero
 
-    private var small: Bool { placement == .inline }
-    private var ink: Color { Color(hex: K.mini.ink) }
+    private var tall: Bool { size == .tall }
+    /// C'è posto solo per il titolo e un tasto.
+    private var small: Bool { size == .small || size == .slot && placement == .inline }
+    /// Sul vetro si legge col colore del testo; sugli altri sfondi, sempre scuri, col bianco.
+    private var ink: Color { K.mini.flat ? colors.onSurface : .white }
+    /// Il velo: il colore della copertina dentro a quello delle caselle, così sopra si legge sempre.
+    private var veil: Color { colors.container.mix(with: colors.primaryContainer, by: 0.35) }
+
+    private var shape: AnyShape {
+        K.mini.kind == .vintage && tall ? AnyShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) : AnyShape(Capsule())
+    }
 
     var body: some View {
         if let song = player.song {
-            HStack(spacing: 10) {
+            HStack(spacing: tall ? 12 : 10) {
                 art(song)
                 words(song)
                 Spacer(minLength: 0)
                 keys
             }
-            .padding(.leading, small ? 8 : 10)
-            .padding(.trailing, 8)
+            .padding(.leading, tall ? 9 : 8)
+            .padding(.trailing, tall ? 12 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { back(song) }
             .overlay(alignment: .bottom) { if K.mini.kind == .vintage { line } }
+            .clipShape(shape)
+            .modifier(Pane(on: size != .slot, tint: K.mini.flat ? veil.opacity(0.7) : .black.opacity(0.4), shape: shape))
+            .contentShape(shape)
             .offset(pull)
-            .contentShape(.rect)
             .onTapGesture(perform: open)
             .gesture(drag)
             .animation(.snappy, value: song.id)
@@ -36,9 +51,9 @@ struct MiniPlayer: View {
     }
 
     private func words(_ song: Song) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(song.title).font(.system(size: small ? 13 : 15, weight: K.mini.kind == .vintage ? .bold : .semibold)).foregroundStyle(ink)
-            if !small { Text(under(song)).font(.system(size: 12)).foregroundStyle(ink.opacity(0.7)) }
+        VStack(alignment: .leading, spacing: tall ? 2 : 0) {
+            Text(song.title).font(.system(size: small ? 13 : tall ? 16 : 15, weight: K.mini.kind == .vintage ? .bold : .semibold)).foregroundStyle(ink)
+            if !small { Text(under(song)).font(.system(size: tall ? 13 : 12)).foregroundStyle(ink.opacity(0.75)) }
         }
         .lineLimit(1)
         .id(song.id)
@@ -50,24 +65,38 @@ struct MiniPlayer: View {
         return K.devices.elsewhere.isEmpty ? song.artist : trf("On %@", K.devices.elsewhere)
     }
 
+    /// Tra il vetro e i comandi. Gli sfondi scelti lasciano trasparire il vetro.
     @ViewBuilder
     private func back(_ song: Song) -> some View {
         let tint = Color(hex: song.tint)
         if K.mini.flat {
-            Color(hex: K.mini.fill).opacity(0.5)
+            ZStack {
+                if size == .slot { veil.opacity(0.5) }
+                if K.mini.expressive, !K.mini.ring { gone }
+            }
         } else if K.mini.back == .blurred {
-            Haze().overlay(.black.opacity(0.45))
+            Haze().overlay(.black.opacity(0.45)).opacity(0.85)
         } else if K.mini.back == .gradient {
-            LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.4), .black], startPoint: .leading, endPoint: .trailing).overlay(.black.opacity(0.15))
+            LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.4), .black], startPoint: .leading, endPoint: .trailing).overlay(.black.opacity(0.15)).opacity(0.8)
         } else {
-            Color.black
+            Color.black.opacity(0.8)
         }
+    }
+
+    /// L'avanzamento dell'espressivo senza anello: il velo si colora fin dove si è arrivati.
+    private var gone: some View {
+        TimelineView(.animation(minimumInterval: 0.25, paused: !K.player.playing)) { clock in
+            GeometryReader { area in
+                colors.primary.opacity(0.2).frame(width: area.size.width * player.progress(at: clock.date))
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     // MARK: La copertina
 
     private func art(_ song: Song) -> some View {
-        let size: CGFloat = small ? 30 : 38
+        let size: CGFloat = small ? 32 : tall ? 46 : 36
         let kind = K.mini.kind
         let plays = kind == .modern || kind == .expressive && K.mini.tapCover
         return ZStack {
@@ -87,7 +116,13 @@ struct MiniPlayer: View {
             case .vintage:
                 Sleeve(song: song).frame(width: size, height: size).clipShape(.rect(cornerRadius: 8))
             case .expressive:
-                spun(song).frame(width: size, height: size).overlay { if K.player.waiting { Loading(size: 22, ink: K.mini.ring ? .white : ink) } }
+                spun(song).frame(width: size, height: size)
+                    .overlay {
+                        if K.player.waiting {
+                            Circle().fill(.black.opacity(0.4))
+                            Loading(size: size * 0.55, ink: .white)
+                        }
+                    }
                 if K.mini.ring, K.player.seconds > 0 { ring.frame(width: size + 6, height: size + 6) }
             }
         }
@@ -157,7 +192,7 @@ struct MiniPlayer: View {
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .frame(width: min(156, CGFloat(many) * 40 - 6), height: 34)
+                .frame(width: min(tall ? 172 : 156, CGFloat(many) * (side + 6) - 6), height: side)
             }
         case .modern:
             if !small {
@@ -171,6 +206,8 @@ struct MiniPlayer: View {
         }
     }
 
+    /// Quanto è grande un tasto.
+    private var side: CGFloat { tall ? 40 : 34 }
     private var many: Int { [K.mini.keyPrevious, K.mini.keyPlay, K.mini.keyNext, K.mini.keyAdd, K.mini.keyFollow, K.mini.keyLike].filter { $0 }.count }
 
     @ViewBuilder
@@ -178,7 +215,7 @@ struct MiniPlayer: View {
         let strong = K.mini.kind == .expressive
         // Sulla copertina dell'espressivo l'attesa si vede già.
         if K.player.waiting, !strong {
-            Loading(size: 28, ink: ink).frame(width: 34, height: 34)
+            Loading(size: 28, ink: ink).frame(width: side, height: side)
         } else {
             key(PlayKey.label, PlayKey.icon, main: strong) { K.mini.pressPlay() }
         }
@@ -202,13 +239,12 @@ struct MiniPlayer: View {
     private func key(_ label: String, _ icon: String, main: Bool = false, on: Bool = true, tint: Color? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: side * 0.42, weight: .bold))
                 .foregroundStyle(main ? colors.onPrimary : tint ?? ink)
-                .frame(width: 34, height: 34)
-                .background(main ? colors.primary : ink.opacity(0.1), in: .circle)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.plain)
+        // Come in Material 3: il tasto che suona è squadrato, in pausa è tondo.
+        .buttonStyle(Morphing(side: side, fill: main ? colors.primary : ink.opacity(0.12), square: main && K.player.playing))
         .disabled(!on)
         .opacity(on ? 1 : 0.38)
         .accessibilityLabel(label)
@@ -242,6 +278,33 @@ struct MiniPlayer: View {
                 }
                 withAnimation(.spring(duration: 0.35)) { pull = .zero }
             }
+    }
+}
+
+/// Il vetro, dove non lo mette iOS.
+private struct Pane: ViewModifier {
+    let on: Bool
+    let tint: Color
+    let shape: AnyShape
+
+    func body(content: Content) -> some View {
+        if on { content.glass(tint, in: shape) } else { content }
+    }
+}
+
+/// Un tasto che premuto si squadra, con un piccolo rimbalzo.
+private struct Morphing: ButtonStyle {
+    let side: CGFloat
+    let fill: Color
+    let square: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let tight = square != configuration.isPressed
+        return configuration.label
+            .frame(width: side, height: side)
+            .background(fill, in: .rect(cornerRadius: tight ? side * 0.3 : side / 2))
+            .contentShape(.rect)
+            .animation(.spring(duration: 0.35, bounce: 0.4), value: tight)
     }
 }
 

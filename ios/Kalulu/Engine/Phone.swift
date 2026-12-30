@@ -37,6 +37,8 @@ enum Phone {
         case "ear-open": return Ear.shared.open(rate: Double(text) ?? 48000) ? "ok" : nil
         case "ear-close": Ear.shared.close()
         case "now": let now = fields(text); main { Playing.shared.show(now) }
+        case "film-shape": return Animated.shape
+        case "film": let film = fields(text); main { Playing.shared.film(film) }
         case "choices": let now = fields(text); main { Playing.shared.choices = now }
         case "icon": main { icon(text) }
         case "awake": main { UIApplication.shared.isIdleTimerDisabled = on }

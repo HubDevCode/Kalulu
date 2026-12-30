@@ -246,7 +246,7 @@ fn tell(deck: &devices::Deck, player: &sound::Player, data: &Data, events: &Rece
         ask(
             "now",
             &json!({
-                "title": now.song.title, "artist": now.song.artist_names(), "album": now.song.album.as_ref().map_or("", |a| &a.name),
+                "id": now.song.id, "title": now.song.title, "artist": now.song.artist_names(), "album": now.song.album.as_ref().map_or("", |a| &a.name),
                 "cover": cover.strip_prefix("file://").unwrap_or(&cover), "duration": now.duration, "position": position.ms,
                 "playing": now.playing, "waiting": now.waiting, "liked": now.liked,
                 "remote": now.remote.is_some(), "volume": now.remote,

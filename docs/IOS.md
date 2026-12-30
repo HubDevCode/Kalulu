@@ -16,9 +16,27 @@ La Kalulu vera, con lo stesso motore in Rust delle altre versioni e la grafica r
 - [x] 10. Insieme, equalizzatore, mixer DJ, dispositivi, timer, velocità
 - [x] 11. Account, condivisione, aggiornamenti, copie di riserva
 - [x] 12. Tutte le impostazioni e la prima configurazione
-- [ ] 13. Compilare su macOS: SwiftUI su Linux si controlla solo nella sintassi
-- [ ] 14. Aprirla nel simulatore e guardare le schermate
-- [ ] 15. Provarla su un iPhone vero
+- [x] 13. Compilare su macOS: SwiftUI su Linux si controlla solo nella sintassi
+- [x] 14. Aprirla nel simulatore e guardare le schermate (41 pagine, 30/12/2026)
+- [ ] 15. Ritocchi chiesti dopo le schermate, qui sotto
+- [ ] 16. Provarla su un iPhone vero
+
+### Ritocchi del 30/12/2026
+
+- [ ] Prima configurazione completa come su Android (filo del coniglio, disegni), coi comandi in vetro; niente pulsanti sopra le scelte
+- [ ] Home: logo e saluto al centro e interi, icone in alto rifatte
+- [ ] Barra in basso centrata o lunga come quando c'è il mini lettore; quella della Cerca resta com'è
+- [ ] Mini lettore più alto e di vetro
+- [ ] Menu laterale attaccato a sinistra, in alto e in basso, tondo solo a destra; logo e account accanto alla faccia
+- [ ] Cerca: coi risultati spariscono titolo e cronologia, filtri subito in alto
+- [ ] Libreria: icone in alto sulla riga del titolo
+- [ ] Finestre dal basso attaccate al bordo, senza angoli tondi sotto
+- [ ] Lettore: testo in basso unito al bordo, come una finestra che spunta; onda di Material 3 nel cursore, copertina 3D
+- [ ] Forme di Material 3 per gli artisti
+- [ ] Icona vera di Spotify in Importa
+- [ ] Schermata di blocco col Canvas, come Apple Music
+- [ ] Difetti visti: testo piccolo fermo sui puntini, titolo della coda tagliato, playlist ferma sul caricamento, nomi in inglese in libreria e podcast
+- [ ] Foto di ciò che mancava: copertina, copertina 3D, Canvas, coniglio che si muove, scanner, cronologia piena, riepilogo, tema chiaro
 
 ## Costruirla
 
@@ -41,7 +59,7 @@ La storia locale contiene file che online non devono finire (`concept/`, `docs/S
 | `ios/Kalulu/Pages`, `Player`, `Settings` | Le pagine |
 
 - **Chi decide**: il motore. Swift mostra `K.*` e ne chiama i comandi; `Nav` tiene le pile di pagine e segue quella del motore.
-- **Vetro**: barra, campo di ricerca, mini lettore, finestre e barre in alto sono quelli di iOS. I comandi di Kalulu usano `Style/Glass.swift`. Le liste restano piene: il vetro sta su ciò che galleggia.
+- **Vetro**: nella Cerca barra e campo sono quelli di iOS; altrove barra (`App/Bar.swift`), mini lettore e finestre dal basso (`Style/BottomSheet.swift`) sono nostri, perché quelli di iOS non si possono allargare né attaccare al bordo. I comandi di Kalulu usano `Style/Glass.swift`. Le liste restano piene: il vetro sta su ciò che galleggia.
 - **Percorsi**: a partire dalla cartella dell'app, che iOS rinomina a ogni aggiornamento.
 - **Testi**: in inglese dentro a `tr()` e `trf()`, meglio se gli stessi di Slint. Poi si lancia `strumenti/ios-lingue.py`; quelli solo di iPhone stanno in `ios/lingue/it.po`.
 - **Icone e copertine**: le rifà `strumenti/ios-icone.py`.

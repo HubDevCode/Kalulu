@@ -16,6 +16,12 @@ OUT = ROOT / "ios/Kalulu/Assets.xcassets"
 RES = ROOT / "android/res"
 ASSETS = ROOT / "crates/kalulu-app/assets"
 NAMES = ["natale", "ritratto", "fedele", "cuffie", "equalizzatore", "biscotto", "kappa", "nota", "primopiano", "classica"]
+# I posti di `ui/spots.slint`, con lo stesso disegno.
+SPOTS = {
+    "home": "home", "search": "search", "radio": "radio", "podcasts": "podcast", "queue": "queue", "dj": "dj", "equalizer": "equalizer",
+    "history": "history", "together": "group", "stats": "visualizer", "library": "library", "downloads": "download", "local": "phone",
+    "sleep": "sleep", "devices": "cast", "visualizer": "video", "import": "import", "services": "link", "settings": "settings", "menu": "menu",
+}
 INFO = {"author": "xcode", "version": 1}
 A = "{http://schemas.android.com/apk/res/android}"
 # Le icone di Android sono larghe 108 e se ne vedono 72: su iPhone si prende quel riquadro.
@@ -67,9 +73,16 @@ def icon(name, to):
     subprocess.run(["magick", *(back or [to]), "-alpha", "off", "-strip", f"PNG24:{to}"], check=True)
 
 
+def symbol(name, source):
+    """Un disegno di un colore solo, che prende quello di chi lo usa."""
+    folder = OUT / f"{name}.imageset"
+    if folder.exists():
+        shutil.rmtree(folder)
+    write(folder, {"images": [{"filename": source.name, "idiom": "universal"}], "properties": {"preserves-vector-representation": True, "template-rendering-intent": "template"}})
+    shutil.copy(source, folder)
+
+
 def main():
-    if OUT.exists():
-        shutil.rmtree(OUT)
     write(OUT, {})
     for name in NAMES:
         folder = OUT / ("AppIcon.appiconset" if name == "natale" else f"icona-{name}.appiconset")
@@ -82,9 +95,9 @@ def main():
         folder = OUT / f"{file.stem}.imageset"
         write(folder, {"images": [{"filename": "copertina.png", "idiom": "universal"}]})
         subprocess.run(["magick", file, "-strip", folder / "copertina.png"], check=True)
-    logo = OUT / "logo.imageset"
-    write(logo, {"images": [{"filename": "logo.png", "idiom": "universal"}], "properties": {"template-rendering-intent": "template"}})
-    shutil.copy(ASSETS / "logo.png", logo / "logo.png")
+    symbol("logo", ASSETS / "logo.svg")
+    for name, drawing in SPOTS.items():
+        symbol(f"posto-{name}", ASSETS / f"icons/{drawing}.svg")
     accent = {"color-space": "srgb", "components": {"red": "0x7A", "green": "0x5A", "blue": "0xF0", "alpha": "1.000"}}
     write(OUT / "AccentColor.colorset", {"colors": [{"idiom": "universal", "color": accent}]})
 

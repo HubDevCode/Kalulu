@@ -67,7 +67,7 @@ struct ImportsPage: View {
         let signed = !K.accounts.spotify.isEmpty
         let without = K.accounts.spotifyOff
         if !without {
-            ImportLine(title: "Spotify", note: signed ? tr("Connected") : tr("Sign in to see your playlists"), icon: "dot.radiowaves.up.forward", ink: Color(hex: 0x1ED760), first: true, leads: true) {
+            ImportLine(title: "Spotify", note: signed ? tr("Connected") : tr("Sign in to see your playlists"), logo: "logo-spotify", ink: Color(hex: 0x1ED760), first: true, leads: true) {
                 if signed { return imports.spotify() }
                 waiting = true
                 K.accounts.error = ""
@@ -210,6 +210,8 @@ private struct ImportLine: View {
     let title: String
     let note: String
     var icon = ""
+    /// Il marchio di un servizio, al posto dell'icona.
+    var logo = ""
     var ink: Color?
     var song: Song?
     var first = false
@@ -254,7 +256,10 @@ private struct ImportLine: View {
                 Artwork(song: song, size: 52)
             } else {
                 RoundedRectangle(cornerRadius: 12).fill(colors.containerHighest)
-                Image(systemName: icon).font(.system(size: 20)).foregroundStyle(ink ?? colors.onSurface)
+                Group {
+                    if logo.isEmpty { Image(systemName: icon).font(.system(size: 20)) } else { Image(logo).resizable().scaledToFit().frame(width: 30, height: 30) }
+                }
+                .foregroundStyle(ink ?? colors.onSurface)
             }
             if picked {
                 RoundedRectangle(cornerRadius: 12).fill(colors.primary)

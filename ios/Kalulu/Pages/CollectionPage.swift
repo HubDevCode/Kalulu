@@ -6,6 +6,11 @@ struct CollectionPage: View {
     @Environment(\.colors) private var colors
     @Environment(Nav.self) private var nav
 
+    /// È quella che si guarda, in cima alla pila della scheda aperta.
+    private var front: Bool { nav.paths[nav.tab]?.last == .collection(item) }
+
+    private struct Place: Equatable { let front, here: Bool }
+
     var body: some View {
         // Il motore tiene aperta una raccolta sola: ciò che dice vale se è questa.
         let here = K.nav.item.song.id == item.id
@@ -13,7 +18,14 @@ struct CollectionPage: View {
             if here, K.podcasts.inside { PodcastContent(item: Song(K.nav.item)) } else { Opened(item: here ? Song(K.nav.item) : item, here: here) }
         }
         .page(colors)
-        .onAppear { nav.arrived(at: item) }
+        // Aprendone un'altra, iOS può far ricomparire per un attimo quelle sotto: il motore segue solo quella in cima.
+        .onChange(of: front, initial: true) { if front { nav.arrived(at: item) } }
+        // Se il motore è rimasto altrove glielo si richiede, senza lasciare la pagina ad aspettare per sempre.
+        .task(id: Place(front: front, here: here)) {
+            guard front, !here else { return }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { nav.arrived(at: item) }
+        }
     }
 }
 
@@ -54,7 +66,6 @@ private struct Opened: View {
             }
             if picking { ToolbarItemGroup(placement: .bottomBar) { chosen } }
         }
-        .toolbarVisibility(picking ? .hidden : .automatic, for: .tabBar)
     }
 
     // MARK: Testata
@@ -170,16 +181,7 @@ private struct Opened: View {
 
     private var tools: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(colors.onSurfaceVariant)
-                TextField(tr("Search in here"), text: query).foregroundStyle(colors.onSurface).submitLabel(.search).autocorrectionDisabled()
-                if !K.catalog.query.isEmpty {
-                    Button { query.wrappedValue = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(colors.onSurfaceVariant) }.buttonStyle(.plain).accessibilityLabel(tr("Clear"))
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .glass()
+            FindField(hint: tr("Search in here"), text: query)
             Menu {
                 Picker(tr("Sort"), selection: sort) {
                     Text(tr("Original order")).tag(0)

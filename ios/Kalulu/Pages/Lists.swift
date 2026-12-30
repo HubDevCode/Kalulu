@@ -4,10 +4,15 @@ import SwiftUI
 struct HistoryPage: View {
     @Environment(\.colors) private var colors
     @Environment(Nav.self) private var nav
+    /// La testata è passata dietro alla barra.
+    @State private var covered = false
     private var past: K.Past { K.past }
+    private let tall: CGFloat = 290
 
     var body: some View {
         ScrollView {
+            hero
+            tools
             LazyVStack(alignment: .leading, spacing: 3) {
                 if past.days.isEmpty {
                     if past.loading {
@@ -38,18 +43,16 @@ struct HistoryPage: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.bottom, 24)
         }
-        .page(colors)
         .refreshable { await reloadPage() }
-        .searchable(text: query, prompt: tr("Search your history"))
-        .navigationTitle(tr("History"))
-        .navigationSubtitle(total)
+        .ignoresSafeArea(edges: .top)
+        .scrollDismissesKeyboard(.immediately)
+        .onScrollGeometryChange(for: Bool.self) { [tall] in $0.contentOffset.y + $0.contentInsets.top > tall - 110 } action: { _, past in covered = past }
+        .page(colors)
+        .navigationTitle(covered ? tr("History") : "")
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                sorts
-                Button(tr("Select several plays"), systemImage: past.picking ? "checkmark.circle.fill" : "checkmark.circle") { pick(!past.picking) }
-            }
             if past.picking {
                 ToolbarItemGroup(placement: .bottomBar) {
                     Button(tr("Done"), systemImage: "xmark") { pick(false) }
@@ -61,12 +64,51 @@ struct HistoryPage: View {
                 }
             }
         }
-        .toolbarVisibility(past.picking ? .hidden : .automatic, for: .tabBar)
         .onAppear {
             nav.arrived(.history)
             past.load()
         }
         .onDisappear { if past.picking { pick(false) } }
+    }
+
+    // MARK: Testata
+
+    /// Le copertine degli ultimi ascolti, inclinate, che si perdono nella pagina.
+    private var hero: some View {
+        colors.glow
+            .containerRelativeFrame(.horizontal)
+            .frame(height: tall)
+            .overlay { Collage(songs: past.covers.boxes) }
+            .clipped()
+            .visualEffect { [tall] cover, area in
+                let y = -area.frame(in: .scrollView).minY
+                return cover
+                    .scaleEffect(y < 0 ? 1 - y / tall : 1, anchor: .bottom)
+                    .offset(y: max(0, y) * 0.5)
+            }
+            .overlay {
+                LinearGradient(stops: [
+                    .init(color: colors.surface.opacity(0.45), location: 0), .init(color: colors.surface.opacity(0.55), location: 0.45),
+                    .init(color: colors.surface.opacity(0.92), location: 0.84), .init(color: colors.surface, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("History")).font(.system(size: 38, weight: .heavy)).foregroundStyle(colors.onSurface).accessibilityAddTraits(.isHeader)
+                    Text(total).font(.system(size: 14)).foregroundStyle(colors.onSurface.opacity(0.8))
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+            }
+    }
+
+    private var tools: some View {
+        HStack(spacing: 8) {
+            FindField(hint: tr("Search your history"), text: query)
+            sorts
+            RoundButton(tr("Select several plays"), icon: "checkmark.circle", on: past.picking) { pick(!past.picking) }
+        }
+        .padding(.horizontal, 16)
     }
 
     private var query: Binding<String> {
@@ -87,7 +129,7 @@ struct HistoryPage: View {
 
     /// Scelto di nuovo lo stesso ordine, si capovolge.
     private var sorts: some View {
-        Menu(tr("Sort"), systemImage: "arrow.up.arrow.down") {
+        Menu {
             let names = [tr("Date played"), tr("Title"), tr("Artist"), tr("Time played")]
             ForEach(names.indices, id: \.self) { i in
                 Button {
@@ -98,12 +140,43 @@ struct HistoryPage: View {
                     if past.sort == i { Label(names[i], systemImage: past.reverse ? "arrow.up" : "arrow.down") } else { Text(names[i]) }
                 }
             }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .semibold)).foregroundStyle(colors.onSurface).frame(width: 44, height: 44)
         }
+        .glass(past.sort > 0 ? colors.secondaryContainer : nil, in: Circle())
+        .accessibilityLabel(tr("Sort"))
     }
 
     private func pick(_ on: Bool) {
         past.pickNone()
         withAnimation(.snappy) { past.picking = on }
+    }
+}
+
+/// Tre file di copertine storte, che si ripetono finché serve.
+private struct Collage: View {
+    let songs: [Song]
+    private let side: CGFloat = 118
+
+    var body: some View {
+        if !songs.isEmpty {
+            VStack(spacing: 10) {
+                ForEach(0..<3, id: \.self) { row in
+                    HStack(spacing: 10) {
+                        ForEach(0..<5, id: \.self) { column in
+                            Cover(song: songs[(row * 5 + column) % songs.count], side: side)
+                                .frame(width: side, height: side)
+                                .clipShape(.rect(cornerRadius: Radius.small))
+                        }
+                    }
+                    .offset(x: row % 2 == 0 ? -24 : 24)
+                }
+            }
+            .fixedSize()
+            .rotationEffect(.degrees(-7))
+            .scaleEffect(1.16)
+            .accessibilityHidden(true)
+        }
     }
 }
 

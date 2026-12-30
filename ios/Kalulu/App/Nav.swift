@@ -9,7 +9,7 @@ enum Page: Hashable {
 
 /// Le finestre che salgono dal basso. Quelle del motore (`K.nav.dialog`) sono tutte `dialog`.
 enum Sheet: Identifiable, Hashable {
-    case menu, queue, lyrics, lyricsTools, newPlaylist, recognized
+    case menu, queue, lyricsTools, newPlaylist, recognized
     case dialog(K.Dialog)
 
     var id: Self { self }
@@ -17,30 +17,13 @@ enum Sheet: Identifiable, Hashable {
 
 enum Tabs: Hashable { case home, library, search }
 
-/// Le icone di iOS per i posti di `spots.slint`.
-enum SpotIcon {
-    static func name(_ id: String) -> String {
-        switch id {
-        case "home": "house.fill"
-        case "search": "magnifyingglass"
-        case "radio": "dot.radiowaves.left.and.right"
-        case "podcasts": "mic.fill"
-        case "queue": "list.bullet"
-        case "dj": "headphones"
-        case "equalizer": "slider.vertical.3"
-        case "history": "clock.arrow.circlepath"
-        case "together": "person.2.fill"
-        case "stats": "chart.bar.fill"
-        case "library": "square.stack.fill"
-        case "downloads": "arrow.down.circle.fill"
-        case "local": "iphone"
-        case "sleep": "moon.fill"
-        case "devices": "airplayaudio"
-        case "visualizer": "waveform"
-        case "import": "square.and.arrow.down"
-        case "services": "link"
-        default: "gearshape.fill"
-        }
+/// Il disegno di un posto di `spots.slint`, lo stesso che usa Kalulu dappertutto.
+struct SpotIcon: View {
+    let id: String
+    var size: CGFloat = 24
+
+    var body: some View {
+        Image("posto-" + id).renderingMode(.template).resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
     }
 }
 
@@ -54,6 +37,11 @@ final class Nav {
     var drawer = false
     /// Il lettore a tutto schermo.
     var player = false
+    /// La barra si è stretta, scorrendo in giù.
+    var small = false
+    /// Quante volte si è chiesto di tornare in cima.
+    var tops = 0
+    @ObservationIgnored private var run: CGFloat = 0
     @ObservationIgnored private var asked: [(place: String, at: Date)] = []
 
     /// Apre una pagina nella scheda in cui si è, chiudendo ciò che le sta sopra.
@@ -71,6 +59,26 @@ final class Nav {
         closeAll()
         paths[tab] = []
         self.tab = tab
+    }
+
+    /// Nella prima pagina della Cerca la barra è quella di iOS, col campo dentro.
+    var native: Bool { tab == .search && paths[.search]?.isEmpty ?? true }
+
+    /// Si stanno scegliendo dei brani: in basso ci sono i loro comandi.
+    var picking: Bool {
+        switch paths[tab]?.last {
+        case .collection: K.catalog.picking
+        case .history: K.past.picking
+        default: false
+        }
+    }
+
+    /// Scendendo la barra si stringe, risalendo un po' o tornando in cima si riapre.
+    func scrolled(from old: CGFloat, to new: CGFloat) {
+        let by = new - old
+        run = by * run < 0 ? by : run + by
+        let now = new < 12 ? false : run > 36 ? true : run < -36 ? false : small
+        if now != small { small = now }
     }
 
     private func closeAll() { (sheet, drawer, player) = (nil, false, false) }

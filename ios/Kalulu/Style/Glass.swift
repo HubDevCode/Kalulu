@@ -12,31 +12,14 @@ extension View {
         scrollContentBackground(.hidden)
             .background(colors.surface.ignoresSafeArea())
     }
-
-    /// Le finestre dal basso: il vetro lo mette iOS, qui solo la tinta della copertina.
-    func sheetStyle(_ detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
-        modifier(SheetStyle(detents: detents))
-    }
-}
-
-private struct SheetStyle: ViewModifier {
-    let detents: Set<PresentationDetent>
-    @Environment(\.colors) private var colors
-
-    func body(content: Content) -> some View {
-        content
-            .scrollContentBackground(.hidden)
-            .containerBackground(.clear, for: .navigation)
-            .presentationDetents(detents)
-            .presentationDragIndicator(.visible)
-            .tint(colors.primary)
-    }
 }
 
 /// Un tasto tondo di vetro.
 struct RoundButton: View {
     let label: String
     let icon: String
+    /// L'icona è un posto di Kalulu (`SpotIcon`) e non un simbolo di iOS.
+    private var spot = false
     var size: CGFloat = 44
     var on = false
     let action: () -> Void
@@ -46,10 +29,14 @@ struct RoundButton: View {
         (self.label, self.icon, self.size, self.on, self.action) = (label, icon, size, on, action)
     }
 
+    init(_ label: String, spot: String, size: CGFloat = 44, action: @escaping () -> Void) {
+        self.init(label, icon: spot, size: size, action: action)
+        self.spot = true
+    }
+
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: size * 0.4, weight: .semibold))
+            drawing
                 .foregroundStyle(on ? colors.onPrimary : colors.onSurface)
                 .frame(width: size, height: size)
                 .contentTransition(.symbolEffect(.replace))
@@ -58,6 +45,10 @@ struct RoundButton: View {
         .glass(on ? colors.primary : nil, in: Circle())
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private var drawing: some View {
+        if spot { SpotIcon(id: icon, size: size * 0.54) } else { Image(systemName: icon).font(.system(size: size * 0.4, weight: .semibold)) }
     }
 }
 

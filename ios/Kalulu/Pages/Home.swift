@@ -3,6 +3,7 @@ import SwiftUI
 struct HomePage: View {
     @Environment(\.colors) private var colors
     @Environment(Nav.self) private var nav
+    @State private var scroll = ScrollPosition(edge: .top)
 
     var body: some View {
         let shelves = K.catalog.shelves
@@ -19,28 +20,59 @@ struct HomePage: View {
             }
             .padding(.vertical, 12)
         }
+        .scrollPosition($scroll)
         .refreshable { await reloadPage() }
+        .safeAreaBar(edge: .top, spacing: 0) { Header() }
         .page(colors)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(tr("Menu"), systemImage: "line.3.horizontal") { nav.drawer = true }
+        .navigationTitle(tr("Home"))
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .onChange(of: nav.tops) { if nav.tab == .home { withAnimation(.snappy) { scroll.scrollTo(edge: .top) } } }
+        .onAppear { nav.arrived(.home) }
+    }
+}
+
+/// Il logo col saluto al centro dello schermo, il menu a sinistra e le icone scelte a destra. La barra di iOS sposterebbe
+/// il logo per far posto alle icone.
+private struct Header: View {
+    @Environment(\.colors) private var colors
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        let spots = K.spots.icons
+        // Al massimo sono tre: allora si stringono, e il vetro le unisce in una goccia sola.
+        let many = spots.count > 2
+        ZStack {
+            VStack(spacing: 5) {
+                Wordmark(height: 17)
+                Text(K.nav.greeting).font(.system(size: 13, weight: .medium)).foregroundStyle(colors.onSurfaceVariant)
             }
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 1) {
-                    Image("logo").renderingMode(.template).resizable().scaledToFit().frame(height: 18).foregroundStyle(colors.onSurface)
-                    Text(K.nav.greeting).font(.system(size: 12)).foregroundStyle(colors.onSurfaceVariant)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Kalulu, " + K.nav.greeting)
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                ForEach(K.spots.icons, id: \.id) { spot in
-                    Button(spot.text, systemImage: SpotIcon.name(spot.id)) { nav.visit(spot.id) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Kalulu, " + K.nav.greeting)
+            .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 0) {
+                RoundButton(tr("Menu"), spot: "menu", size: 42) { nav.drawer = true }
+                Spacer(minLength: 0)
+                GlassEffectContainer(spacing: many ? 12 : 4) {
+                    HStack(spacing: many ? 0 : 8) {
+                        ForEach(spots, id: \.id) { spot in
+                            RoundButton(spot.text, spot: spot.id, size: many ? 38 : 42) { nav.visit(spot.id) }
+                        }
+                    }
                 }
             }
         }
-        .toolbarTitleDisplayMode(.inline)
-        .onAppear { nav.arrived(.home) }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+    }
+}
+
+/// La scritta «Kalulu».
+struct Wordmark: View {
+    let height: CGFloat
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        Image("logo").renderingMode(.template).resizable().scaledToFit().frame(height: height).foregroundStyle(colors.onSurface)
     }
 }
 

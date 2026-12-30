@@ -11,15 +11,23 @@ struct SearchPage: View {
     var body: some View {
         // Mentre ascolta, inquadra o mostra che cosa ha trovato, tutto il posto è suo.
         let away = K.catalog.hearing > 0 || K.scan.open || K.match.state > 0
+        // Coi risultati titolo e cronologia lasciano il posto ai filtri.
+        let finding = !K.catalog.typed.isEmpty && !away
+        let filtered = finding && K.catalog.resultsTitle.isEmpty
         Group {
-            if K.catalog.typed.isEmpty || away { Listener(away: away, recalling: typing) } else { Found() }
+            if finding { Found() } else { Listener(away: away, recalling: typing) }
         }
         .page(colors)
-        .navigationTitle(tr("Search"))
+        .navigationTitle(finding ? "" : tr("Search"))
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(tr("Recognized songs"), systemImage: "clock.arrow.circlepath") { nav.sheet = .recognized }
+            if filtered {
+                // I filtri hanno già il loro margine: quello della barra si toglie. Nasconderla non si può, il campo è suo.
+                ToolbarItem(placement: .principal) { Kinds().padding(.horizontal, -16) }
+            } else if !finding {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(tr("Recognized songs"), systemImage: "clock.arrow.circlepath") { nav.sheet = .recognized }
+                }
             }
         }
         .toolbarVisibility(away ? .hidden : .automatic, for: .navigationBar)
@@ -47,6 +55,16 @@ struct SearchPage: View {
         guard text != K.catalog.typed else { return }
         K.catalog.typed = text
         K.catalog.search(text)
+    }
+}
+
+/// Che cosa si cerca: tutto, brani, video, album…
+private struct Kinds: View {
+    var body: some View {
+        Chips(options: K.catalog.kinds.enumerated().map { Choice($0.offset, $0.element) }, chosen: Binding { K.catalog.kind } set: {
+            K.catalog.kind = $0
+            K.catalog.search(K.catalog.typed)
+        })
     }
 }
 
@@ -86,11 +104,8 @@ private struct Found: View {
         let words = K.catalog.suggestions.filter { $0 != K.catalog.typed }
         ScrollView {
             VStack(spacing: 16) {
-                if pasted { header(results) } else {
-                    Chips(options: K.catalog.kinds.enumerated().map { Choice($0.offset, $0.element) }, chosen: kind)
-                    // I suggerimenti stanno sopra ai risultati: quelli di iOS li coprirebbero.
-                    if !words.isEmpty { Words(words: words, icon: "magnifyingglass") }
-                }
+                // I suggerimenti stanno sopra ai risultati: quelli di iOS li coprirebbero.
+                if pasted { header(results) } else if !words.isEmpty { Words(words: words, icon: "magnifyingglass") }
                 if !K.catalog.linkProblem.isEmpty {
                     Nothing(title: K.catalog.linkProblem)
                 } else if results.isEmpty {
@@ -100,16 +115,10 @@ private struct Found: View {
                     if pasted, results.count > 1, results[i].kind == .song { K.catalog.playResults(i) } else { nav.tap(results[i]) }
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
         }
         .scrollDismissesKeyboard(.immediately)
-    }
-
-    private var kind: Binding<Int> {
-        Binding { K.catalog.kind } set: {
-            K.catalog.kind = $0
-            K.catalog.search(K.catalog.typed)
-        }
     }
 
     @ViewBuilder private var nothing: some View {

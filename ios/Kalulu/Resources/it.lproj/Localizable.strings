@@ -40,6 +40,7 @@
 "Analyzing…" = "Analisi…";
 "Animations, visualizer and DJ Mixer: everything Kalulu can do." = "Animazioni, visualizer e DJ Mixer: tutto ciò che Kalulu sa fare.";
 "Another app" = "Altra app";
+"Another country…" = "Altro paese…";
 "App icon" = "Icona dell'app";
 "App password" = "Password per le app";
 "Approve" = "Approva";
@@ -47,6 +48,7 @@
 "Artists" = "Artisti";
 "As long as the phrase" = "Lungo quanto la frase";
 "Ask your friend for the 8-character code." = "Chiedi al tuo amico il codice da 8 caratteri.";
+"Audio quality" = "Qualità audio";
 "Author" = "Autore";
 "Auto-scroll" = "Scorrimento automatico";
 "Automatic" = "Automatica";
@@ -89,6 +91,7 @@
 "Close" = "Chiudi";
 "Color %@" = "Colore %@";
 "Colors" = "Colori";
+"Complete" = "Completa";
 "Computer" = "Computer";
 "Confirm on" = "Conferma anche su";
 "Connect" = "Connetti";
@@ -240,6 +243,7 @@
 "Kalulu · free software, GPL-3.0" = "Kalulu · software libero, GPL-3.0";
 "Keep listening" = "Continua ad ascoltare";
 "Kick" = "Espelli";
+"Language" = "Lingua";
 "Last import" = "Ultima importazione";
 "Latest" = "Ultimo";
 "Leave and listen on my own" = "Esci e ascoltala da solo";
@@ -289,6 +293,7 @@
 "Maximum speed change" = "Cambio di velocità massimo";
 "Menu" = "Menu";
 "Merge with what I have" = "Unisci a quello che ho";
+"Minimal" = "Minimale";
 "Minutes" = "Minuti";
 "Mix length" = "Durata del mix";
 "Mix mid-song too" = "Mixa anche a metà canzone";
@@ -406,6 +411,7 @@
 "Recognition error" = "Errore di riconoscimento";
 "Recognize a song" = "Riconosci un brano";
 "Recognized songs" = "Brani riconosciuti";
+"Recommendations and charts from" = "Consigli e classifiche da";
 "Remove" = "Togli";
 "Remove downloads" = "Togli gli scarichi";
 "Remove from history" = "Togli dalla cronologia";
@@ -466,6 +472,7 @@
 "Show less" = "Mostra meno";
 "Show more" = "Mostra di più";
 "Show others" = "Mostra altri";
+"Shrink the cover" = "Rimpicciolisci la copertina";
 "Shuffle" = "Casuale";
 "Sign in" = "Accedi";
 "Sign in to see your playlists" = "Accedi per vedere le tue playlist";
@@ -598,6 +605,7 @@
 "You'll be signed out of your YouTube Music account on this device. Local and downloaded content stays available." = "Verrai disconnesso dal tuo account YouTube Music su questo dispositivo. I contenuti locali e scaricati rimarranno disponibili.";
 "YouTube version" = "Versione di YouTube";
 "Your" = "Il tuo";
+"Your artist" = "Il tuo artista";
 "Your current library and settings will be replaced with those in the backup." = "La libreria e le impostazioni di adesso verranno sostituite con quelle della copia.";
 "Your files" = "I tuoi file";
 "Your habits" = "Le tue abitudini";
@@ -605,6 +613,7 @@
 "Your listening" = "I tuoi ascolti";
 "Your plays go to the profile" = "Gli ascolti finiscono sul profilo";
 "Your plays on teal.fm are public: anyone can read them." = "Gli ascolti su teal.fm sono pubblici: li può leggere chiunque.";
+"Your song" = "Il tuo brano";
 "and the night answers me" = "e la notte mi risponde";
 "end of queue" = "fine coda";
 "end of song" = "fine brano";

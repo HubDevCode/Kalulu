@@ -105,17 +105,8 @@ struct PodcastsPage: View {
     }
 
     private var search: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(colors.onSurfaceVariant).accessibilityHidden(true)
-            TextField(tr("Search episodes"), text: Binding { podcasts.keptQuery } set: { look($0) }).foregroundStyle(colors.onSurface).submitLabel(.search)
-            if !podcasts.keptQuery.isEmpty {
-                Button { look("") } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(colors.onSurfaceVariant) }.accessibilityLabel(tr("Clear"))
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .glass()
-        .padding(.horizontal, 16)
+        FindField(hint: tr("Search episodes"), text: Binding { podcasts.keptQuery } set: { look($0) })
+            .padding(.horizontal, 16)
     }
 
     private func look(_ words: String) {
@@ -209,7 +200,7 @@ private struct EpisodeList: View {
             }
         }
         .padding(.horizontal, 16)
-        .sheet(item: $read) { one in
+        .bottomSheet(item: $read) { one in
             EpisodeDetails(episode: one.episode) {
                 read = nil
                 play(one.id)

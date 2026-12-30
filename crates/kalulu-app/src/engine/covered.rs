@@ -42,7 +42,7 @@ pub(super) fn special(id: &str, count: Option<usize>) -> Found {
     let (id, title, about, _) = collection(id).copied().unwrap_or((LIKED, "", "", ""));
     Found::Playlist(yt::Playlist {
         id: id.into(),
-        title: title.into(),
+        title: tr(title).into(),
         thumbnail: built_in(id),
         subtitle: Some(match count {
             Some(n) => format!("{} · {}", tr(about), lists::quantity(n)),

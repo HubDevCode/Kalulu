@@ -3,7 +3,7 @@ import SwiftUI
 /// Una finestra dal basso col titolo e la crocetta di iOS.
 struct SheetPage<Content: View>: View {
     let title: String
-    var detents: Set<PresentationDetent> = [.medium, .large]
+    var detents: Set<SheetHeight> = [.medium, .large]
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
 
@@ -13,8 +13,11 @@ struct SheetPage<Content: View>: View {
                 .navigationTitle(title)
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+                // Il fondo è il vetro della finestra.
+                .containerBackground(.clear, for: .navigation)
         }
-        .sheetStyle(detents)
+        .padding(.top, 12)
+        .sheetHeights(detents)
     }
 }
 
@@ -90,7 +93,8 @@ struct MenuSheet: View {
             .padding(16)
             .padding(.top, 12)
         }
-        .sheetStyle()
+        .scrollIndicators(.hidden)
+        .sheetHeights([.medium, .large])
     }
 
     private var head: some View {
@@ -213,6 +217,7 @@ struct QueueSheet: View {
     @Environment(\.colors) private var colors
     /// Una copia: spostata una riga resta lì mentre il motore la sposta davvero.
     @State private var rows: [Placed] = []
+    @State private var editing = EditMode.inactive
 
     var body: some View {
         SheetPage(title: tr("Queue"), detents: [.large]) {
@@ -231,14 +236,21 @@ struct QueueSheet: View {
                 .overlay { if K.player.songs.isEmpty { Nothing(title: tr("The queue is empty: pick a song and it fills up by itself")) } }
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button(tr("Now playing"), systemImage: "scope") { withAnimation { show(scroll) } }.disabled(rows.isEmpty)
-                        Button(tr("Shuffle"), systemImage: "shuffle") { K.player.toggleShuffle() }
-                            .tint(K.player.shuffle ? colors.primary : colors.onSurfaceVariant)
-                            .accessibilityAddTraits(K.player.shuffle ? .isSelected : [])
-                        Button(tr("Clear queue"), systemImage: "trash") { K.player.clear() }.disabled(K.player.upcoming == 0)
-                        EditButton()
+                        if editing.isEditing {
+                            Button(tr("Done"), systemImage: "checkmark") { withAnimation { editing = .inactive } }
+                        } else {
+                            Button(tr("Shuffle"), systemImage: "shuffle") { K.player.toggleShuffle() }
+                                .tint(K.player.shuffle ? colors.primary : colors.onSurfaceVariant)
+                                .accessibilityAddTraits(K.player.shuffle ? .isSelected : [])
+                            Menu(tr("More"), systemImage: "ellipsis") {
+                                Button(tr("Now playing"), systemImage: "scope") { withAnimation { show(scroll) } }.disabled(rows.isEmpty)
+                                Button(tr("Edit"), systemImage: "pencil") { withAnimation { editing = .active } }.disabled(rows.isEmpty)
+                                Button(tr("Clear queue"), systemImage: "trash", role: .destructive) { K.player.clear() }.disabled(K.player.upcoming == 0)
+                            }
+                        }
                     }
                 }
+                .environment(\.editMode, $editing)
                 .onChange(of: K.player.songs, initial: true) { withAnimation(rows.isEmpty ? nil : .snappy) { rows = placed(K.player.songs.boxes) } }
                 .task { show(scroll) }
             }

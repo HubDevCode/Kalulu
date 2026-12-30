@@ -549,13 +549,20 @@ struct RestoringView: View {
             Text(tr("Looking for your backups…")).fontWeight(.semibold).foregroundStyle(colors.primary)
         } else if restoring.copies.isEmpty {
             Text(restoring.looked ? tr("There are no backups in this folder.") : tr("I didn't find any backups on my own. If you have one, show me where it is."))
-                .foregroundStyle(colors.onSurface).multilineTextAlignment(.center)
+                .foregroundStyle(colors.onSurface).frame(maxWidth: .infinity, alignment: .leading)
         } else { copies }
-        HStack(spacing: 10) {
-            WideButton(tr("Look in a folder"), icon: "magnifyingglass", fills: true) { K.restoring.folder() }
-            WideButton(tr("Choose a file"), icon: "folder", fills: true) { K.restoring.other() }
+        // Uno accanto all'altro se le scritte ci stanno intere.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { places }
+            VStack(spacing: 10) { places }
         }
         .disabled(restoring.busy)
+    }
+
+    @ViewBuilder
+    private var places: some View {
+        WideButton(tr("Look in a folder"), icon: "magnifyingglass", fills: true) { K.restoring.folder() }
+        WideButton(tr("Choose a file"), icon: "folder", fills: true) { K.restoring.other() }
     }
 
     @ViewBuilder
@@ -582,7 +589,7 @@ struct RestoringView: View {
                 Spacer(minLength: 0)
             }
             .padding(16)
-            .background(main ? colors.primary : colors.onSurface.opacity(0.06), in: .rect(cornerRadius: Radius.medium))
+            .background(main ? colors.primary : starting ? colors.containerHighest : colors.onSurface.opacity(0.06), in: .rect(cornerRadius: Radius.medium))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

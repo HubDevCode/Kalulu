@@ -19,7 +19,7 @@ struct PlayerPage: View {
         .animation(.easeInOut(duration: 0.3), value: K.show.full)
         .environment(\.colors, dark ? look.night : look.palette)
         .environment(\.colorScheme, dark ? .dark : scheme)
-        .interactiveDismissDisabled(K.cinema.open || K.show.full)
+        .interactiveDismissDisabled(K.cinema.open || K.show.full || K.nav.lyrics)
         // Finita la coda, o aperta un'altra pagina dal motore, il lettore se ne va.
         .onChange(of: player.song == nil) { _, empty in if empty { dismiss() } }
         .onChange(of: K.nav.expanded) { _, up in if !up { dismiss() } }
@@ -37,6 +37,10 @@ private struct PlayerStage: View {
     /// Quanto è largo lo schermo: tanto corre una copertina per andarsene.
     @State private var wide: CGFloat = 400
     @State private var touches = 0
+    /// Quanto prende in basso la barra di sistema.
+    @State private var low: CGFloat = 34
+    /// Dove sta la copertina sullo schermo, piccola o grande: da lì parte quella ingrandita.
+    @State private var place = CGRect.zero
 
     /// Di quanto il dito ha spostato un brano. Arrivato quello nuovo non vale più.
     private struct Pull {
@@ -78,20 +82,23 @@ private struct PlayerStage: View {
                         Transport().padding(.top, 10)
                         if !K.devices.elsewhere.isEmpty { RemoteVolume().padding(.top, 12) }
                         bottom.padding(.top, 16)
-                        lyrics.padding(.top, 14)
+                        // Qui sopra si affaccia il testo.
+                        Color.clear.frame(height: max(0, peek - low)).padding(.top, 12)
                     }
                     .transition(.opacity.combined(with: .offset(y: 30)))
                 }
             }
-            .padding(.bottom, bare ? 12 : 0)
+            .padding(.bottom, bare ? max(0, 32 - low) : 0)
             .padding(.horizontal, 20)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { low = $0 }
             .background {
                 ZStack {
                     if filmed { CanvasBack(song: song, other: beside(song), shift: pull.of(song)).transition(.opacity) } else { Backdrop(song: song).transition(.opacity) }
                 }
                 .ignoresSafeArea()
             }
+            .overlay { if !bare { LyricsDrawer(peek: peek).transition(.opacity.combined(with: .offset(y: 100))) } }
             .animation(.easeInOut(duration: 0.3), value: filmed)
             .animation(.easeInOut(duration: 0.3), value: bare)
             .statusBarHidden(bare)
@@ -102,8 +109,9 @@ private struct PlayerStage: View {
                 if !Task.isCancelled { strip(true) }
             }
             .onChange(of: song.id) { pull = Pull() }
-            .overlay { if K.tilt.open { Zoomed(song: song) } }
+            .overlay { if K.tilt.open { Zoomed(song: song, from: seat.frame, round: seat.round) } }
             .persistentSystemOverlays(.hidden)
+            .onDisappear { if K.nav.lyrics { K.nav.lyrics = false } }
         }
     }
 
@@ -114,7 +122,10 @@ private struct PlayerStage: View {
         let on: Bool
     }
 
-    private var quiet: Bool { filmed && K.player.playing && !bare && !K.show.full && !K.tilt.open && nav.sheet == nil }
+    private var quiet: Bool { filmed && K.player.playing && !bare && !K.show.full && !K.tilt.open && !K.nav.lyrics && nav.sheet == nil }
+
+    /// Quanto spunta il testo: sotto alla riga basta il posto della barra di sistema.
+    private var peek: CGFloat { K.look.lyricsLabel ? max(88, 68 + low) : max(66, 54 + low) }
 
     private func strip(_ on: Bool) { K.player.canvasBare = on }
 
@@ -159,6 +170,7 @@ private struct PlayerStage: View {
             .onTapGesture(perform: zoom)
             .gesture(change(song), isEnabled: K.mini.swipeCover)
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place = $0 }
         // Trascinata, la copertina nuova è già al suo posto.
         .animation(pull.by == 0 ? .spring(duration: 0.45) : nil, value: song.id)
         .accessibilityElement(children: K.player.videoOn ? .contain : .ignore)
@@ -170,16 +182,30 @@ private struct PlayerStage: View {
 
     private func zoom() {
         guard K.look.coverZoom, !(K.player.videoOn && K.player.video.shown) else { return }
-        withAnimation(.spring(duration: 0.45, bounce: 0.2)) { K.tilt.open = true }
+        K.tilt.open = true
     }
+
+    /// Da dove parte la copertina ingrandita: dal vinile parte il tondo al centro.
+    private var seat: (frame: CGRect, round: CGFloat) {
+        if filmed { return (place, small) }
+        let side = min(place.width, place.height)
+        let vinyl = K.look.cover == .vinyl
+        let size = side * (vinyl ? 0.86 * 0.44 : 0.94)
+        let middle = CGPoint(x: place.midX - (vinyl ? side * 0.04 : 0), y: place.midY)
+        return (CGRect(x: middle.x - size / 2, y: middle.y - size / 2, width: size, height: size), vinyl ? size / 2 : Radius.sheet)
+    }
+
+    /// Gli angoli della copertina piccola accanto al titolo.
+    private var small: CGFloat { K.look.rounder ? 22 : 12 }
 
     @ViewBuilder
     private func cover(_ song: Song, _ side: CGFloat, live: Bool = false) -> some View {
         if K.look.cover == .vinyl {
             Vinyl(song: song, live: live).frame(width: side * 0.86, height: side * 0.86).offset(x: -side * 0.04)
+        } else if live, K.look.coverLive {
+            LiveCard(song: song, side: side * 0.94, still: pull.by != 0)
         } else {
             Face(song: song, side: 360).frame(width: side * 0.94, height: side * 0.94).clipShape(.rect(cornerRadius: Radius.sheet))
-                .modifier(Leaning(on: live && K.look.coverLive))
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
         }
     }
@@ -228,18 +254,18 @@ private struct PlayerStage: View {
     private func titles(_ song: Song) -> some View {
         HStack(spacing: 10) {
             if filmed {
-                Button { if K.look.coverZoom { withAnimation(.spring(duration: 0.45, bounce: 0.2)) { K.tilt.open = true } } } label: {
-                    Cover(song: song, side: 60).frame(width: 56, height: 56).clipShape(.rect(cornerRadius: Radius.medium))
+                Button { if K.look.coverZoom { K.tilt.open = true } } label: {
+                    Cover(song: song, side: 60).frame(width: 56, height: 56).clipShape(.rect(cornerRadius: small))
                 }
                 .buttonStyle(.plain)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place = $0 }
                 .accessibilityLabel(tr("Enlarge the cover"))
                 .padding(.trailing, 2)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(song.title).font(.system(size: 24, weight: .bold)).foregroundStyle(colors.onSurface).lineLimit(1).minimumScaleFactor(0.75)
+                Marquee(text: song.title, size: 24, ink: colors.onSurface)
                 Singer(size: 16, ink: colors.primary)
             }
-            Spacer(minLength: 0)
             if !bare {
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
@@ -271,30 +297,6 @@ private struct PlayerStage: View {
             }
         }
     }
-
-    /// Il testo che si affaccia dal fondo: si tocca o si tira su.
-    private var lyrics: some View {
-        let place = K.lyrics.align == 0 ? Alignment.leading : K.lyrics.align == 1 ? .center : .trailing
-        return Button { nav.sheet = .lyrics } label: {
-            VStack(spacing: 4) {
-                Capsule().fill(colors.onSecondaryContainer.opacity(0.5)).frame(width: 32, height: 4)
-                if K.look.lyricsLabel { Text(tr("Lyrics")).font(.system(size: 12, weight: .semibold)).opacity(0.75).frame(maxWidth: .infinity, alignment: place) }
-                Text(Sung.strip).font(.system(size: 16, weight: .bold)).lineLimit(1).contentTransition(.opacity).frame(maxWidth: .infinity, alignment: place)
-            }
-            .animation(.easeInOut(duration: 0.25), value: Sung.strip)
-            .foregroundStyle(colors.onSecondaryContainer)
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 14)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .top)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .glass(colors.secondaryContainer.opacity(0.8), in: .rect(cornerRadius: Radius.panel))
-        .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.height < -30 { nav.sheet = .lyrics } })
-        .accessibilityLabel(tr("Lyrics"))
-        .accessibilityValue(Sung.strip)
-    }
 }
 
 // MARK: I pezzi
@@ -309,8 +311,16 @@ enum Sung {
 
     /// Vuota prima della prima parola.
     static var line: String { K.lyrics.synced ? words(K.lyrics.line) : "" }
-    /// Quella in fondo al lettore: c'è sempre, o dice perché il testo non c'è.
-    static var strip: String { K.lyrics.verses.isEmpty ? K.lyrics.note : words(max(0, K.lyrics.line)) }
+    /// Quella in fondo al lettore: c'è sempre, o dice perché il testo non c'è. L'introduzione di un brano è una pausa anche
+    /// lei: lì, e da fermi, invece dei puntini si legge la riga che sta per arrivare.
+    static var strip: String {
+        let (verses, at) = (K.lyrics.verses, max(0, K.lyrics.line))
+        guard verses.indices.contains(at) else { return K.lyrics.note }
+        guard verses[at].gap else { return verses[at].text }
+        let begun = verses[..<at].contains { !$0.gap }
+        if begun, K.player.playing { return words(at) }
+        return verses[at...].first { !$0.gap }?.text ?? words(at)
+    }
 }
 
 /// Va a capo, e il posto di due righe c'è sempre: così il resto non balla.
@@ -419,17 +429,6 @@ struct Spun<Content: View>: View {
                 turned = angle(now).truncatingRemainder(dividingBy: 360)
                 since = on ? now : nil
             }
-    }
-}
-
-/// Si inclina col telefono: i gradi li dice il motore, che ascolta i sensori solo quando serve.
-private struct Leaning: ViewModifier {
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .rotation3DEffect(.degrees(on ? K.tilt.y : 0), axis: (x: 0, y: 1, z: 0))
-            .rotation3DEffect(.degrees(on ? K.tilt.x : 0), axis: (x: 1, y: 0, z: 0))
     }
 }
 
@@ -564,12 +563,7 @@ struct Vinyl: View {
     /// Sul vinile, che resta piatto, scorre solo la luce.
     private struct Gleam: View {
         var body: some View {
-            let band: Double = 0.5 + K.tilt.y * 0.024 - K.tilt.x * 0.015
-            let middle = min(0.95, max(0.05, band))
-            LinearGradient(stops: [
-                .init(color: .clear, location: max(0, middle - 0.22)), .init(color: .white.opacity(0.25), location: middle), .init(color: .clear, location: min(1, middle + 0.22)),
-            ], startPoint: UnitPoint(x: 0, y: 0.25), endPoint: UnitPoint(x: 1, y: 0.75))
-            .allowsHitTesting(false)
+            Glint(band: 0.5 + K.tilt.y * 0.024 - K.tilt.x * 0.015, before: 0.22, after: 0.22, strength: 0.25)
         }
     }
 
@@ -616,41 +610,6 @@ struct Vinyl: View {
                 content.frame(width: area.size.width * 2, height: area.size.height * 2).position(x: area.size.width / 2, y: area.size.height / 2)
             }
         }
-    }
-}
-
-/// La copertina ingrandita, che si inclina col telefono e sotto al dito, con la luce che ci scorre sopra.
-private struct Zoomed: View {
-    let song: Song
-    @State private var lean = CGSize.zero
-
-    private func close() { withAnimation(.spring(duration: 0.4)) { K.tilt.open = false } }
-
-    var body: some View {
-        let (x, y) = (K.tilt.x - lean.height / 8, K.tilt.y + lean.width / 8)
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea().onTapGesture(perform: close)
-            GeometryReader { area in
-                let side = max(0, min(area.size.width, area.size.height) - 40)
-                Face(song: song, side: 360)
-                    .frame(width: side, height: side)
-                    .overlay {
-                        LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .offset(x: y * 16, y: x * -16)
-                            .blendMode(.plusLighter)
-                    }
-                    .clipShape(.rect(cornerRadius: Radius.sheet))
-                    .rotation3DEffect(.degrees(y), axis: (x: 0, y: 1, z: 0))
-                    .rotation3DEffect(.degrees(x), axis: (x: 1, y: 0, z: 0))
-                    .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
-                    .position(x: area.size.width / 2, y: area.size.height / 2)
-                    .gesture(DragGesture().onChanged { lean = $0.translation }.onEnded { _ in withAnimation(.spring(duration: 0.6, bounce: 0.4)) { lean = .zero } })
-                    .onTapGesture(perform: close)
-            }
-        }
-        .transition(.opacity.combined(with: .scale(scale: 0.9)))
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, close)
     }
 }
 
@@ -719,35 +678,29 @@ struct Transport: View {
     }
 }
 
-/// La barra del tempo: un'onda che scorre finché suona e si distende in pausa.
+/// La barra del tempo: l'onda di Material 3, che scorre finché suona e si distende in pausa o sotto al dito, con un
+/// pomello di vetro che toccandolo diventa una lente.
 struct Timeline: View {
     @Environment(\.colors) private var colors
+    @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(Player.self) private var player
     /// Dove tiene il dito, da 0 a 1.
     @State private var held: Double?
-    @State private var height = 1.0
+
+    /// Quanto è largo il pomello da fermo: la barra comincia e finisce a metà di lui.
+    private static let knob = 10.0
 
     var body: some View {
-        let wavy = K.look.wavy && !K.look.minimal
-        TimelineView(.animation(minimumInterval: wavy ? nil : 0.2, paused: !player.playing)) { clock in
-            let progress = held ?? player.progress(at: clock.date)
+        let wavy = K.look.wavy && !K.look.minimal && !calm
+        let waves = wavy && player.playing && held == nil
+        // Trenta disegni al secondo bastano all'onda; senza, cinque. Fermo, o coperto dal testo, nessuno.
+        TimelineView(.animation(minimumInterval: wavy ? 1.0 / 30 : 0.2, paused: !player.playing || K.nav.lyrics)) { clock in
+            // Da fermo l'ora del fotogramma è vecchia.
+            let progress = held ?? player.progress(at: player.playing ? clock.date : .now)
             HStack(spacing: 10) {
                 time(progress * player.length)
-                GeometryReader { area in
-                    Bar(progress: progress, height: wavy ? height : 0, phase: clock.date.timeIntervalSinceReferenceDate * 40, thick: K.look.thickness, ink: K.look.mono ? colors.onSurface : colors.primary, rest: colors.secondaryContainer)
-                        .contentShape(.rect)
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged {
-                                held = min(1, max(0, $0.location.x / area.size.width))
-                                if !K.player.dragging { K.player.dragging = true }
-                            }
-                            .onEnded { _ in
-                                K.player.dragging = false
-                                if let held { player.seek(held * player.length) }
-                                held = nil
-                            })
-                }
-                .frame(height: 32)
+                GeometryReader { area in bar(progress, waves, clock.date, Double(area.size.width), area.size.height / 2) }
+                    .frame(height: 32)
                 time(Double(K.player.seconds))
             }
             .accessibilityElement()
@@ -755,8 +708,45 @@ struct Timeline: View {
             .accessibilityValue(clock_(progress * player.length))
             .accessibilityAdjustableAction { K.player.jump($0 == .increment ? 10 : -10) }
         }
-        .onChange(of: player.playing, initial: true) { _, on in withAnimation(.easeInOut(duration: 0.4)) { height = on ? 1 : 0 } }
         .sensoryFeedback(.selection, trigger: held == nil)
+    }
+
+    private func bar(_ progress: Double, _ waves: Bool, _ now: Date, _ wide: Double, _ middle: CGFloat) -> some View {
+        let ink = K.look.mono ? colors.onSurface : colors.primary
+        let x = Self.knob / 2 + max(0, wide - Self.knob) * progress
+        let touched = held != nil
+        return Bar(x: x, swell: waves ? 1 : 0, gap: touched ? 0 : 10, phase: now.timeIntervalSinceReferenceDate * 40, thick: K.look.thickness, ink: ink, rest: colors.secondaryContainer)
+            .animation(.easeOut(duration: 0.4), value: waves)
+            .animation(.easeOut(duration: 0.2), value: touched)
+            .contentShape(.rect)
+            .gesture(drag(wide))
+            .overlay { Knob(touched: touched, ink: ink).position(x: x, y: middle).allowsHitTesting(false) }
+    }
+
+    private func drag(_ wide: Double) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { move in
+                held = min(1, max(0, (Double(move.location.x) - Self.knob / 2) / max(1, wide - Self.knob)))
+                if !K.player.dragging { K.player.dragging = true }
+            }
+            .onEnded { _ in
+                K.player.dragging = false
+                if let held { player.seek(held * player.length) }
+                held = nil
+            }
+    }
+
+    private struct Knob: View {
+        let touched: Bool
+        let ink: Color
+
+        var body: some View {
+            let glass = touched ? Glass.clear.tint(ink.opacity(0.25)) : Glass.regular.tint(ink)
+            Color.clear
+                .frame(width: touched ? 46 : CGFloat(Timeline.knob), height: touched ? 30 : 24)
+                .glassEffect(glass, in: .capsule)
+                .animation(.spring(duration: 0.35, bounce: 0.4), value: touched)
+        }
     }
 
     /// `clock` qui dentro è l'ora del fotogramma.
@@ -767,36 +757,43 @@ struct Timeline: View {
     }
 
     private struct Bar: View, Animatable {
-        let progress: Double
-        var height: Double
+        let x: Double
+        /// Quanto è alta l'onda, da 0 a 1.
+        var swell: Double
+        /// Quanto spazio c'è attorno al pomello: sotto alla lente la barra è intera.
+        var gap: Double
         let phase, thick: Double
         let ink, rest: Color
 
-        var animatableData: Double {
-            get { height }
-            set { height = newValue }
+        var animatableData: AnimatablePair<Double, Double> {
+            get { AnimatablePair(swell, gap) }
+            set { (swell, gap) = (newValue.first, newValue.second) }
         }
 
         var body: some View {
             Canvas { context, size in
-                let (x, middle, shift) = (Double(size.width) * progress, Double(size.height) / 2, phase.truncatingRemainder(dividingBy: 40))
+                let (wide, middle, shift) = (Double(size.width), Double(size.height) / 2, phase.truncatingRemainder(dividingBy: 40))
                 let style = StrokeStyle(lineWidth: thick, lineCap: .round, lineJoin: .round)
-                if x - 8 > 2 {
+                let (end, next) = (x - gap, x + gap)
+                if end > thick {
                     let wave = Path { path in
-                        for at in stride(from: thick / 2, through: x - 8, by: 2) {
+                        for at in stride(from: thick / 2, through: end, by: 2) {
                             // Vicino alle estremità l'onda si spegne.
-                            let edge: Double = min(1, at / 12, max(0, x - 8 - at) / 12)
+                            let edge: Double = min(1, at / 12, max(0, end - at) / 12)
                             let turn: Double = (at + shift) / 40 * 2 * Double.pi
-                            let to = CGPoint(x: at, y: middle + sin(turn) * 3 * height * edge)
+                            let to = CGPoint(x: at, y: middle + sin(turn) * 3 * swell * edge)
                             if path.isEmpty { path.move(to: to) } else { path.addLine(to: to) }
                         }
                     }
                     context.stroke(wave, with: .color(ink), style: style)
                 }
-                if x + 8 < size.width - thick {
-                    context.stroke(Path { $0.move(to: CGPoint(x: x + 8, y: middle)); $0.addLine(to: CGPoint(x: size.width - thick / 2, y: middle)) }, with: .color(rest), style: style)
+                if next < wide - thick {
+                    let line = Path { path in
+                        path.move(to: CGPoint(x: next, y: middle))
+                        path.addLine(to: CGPoint(x: wide - thick / 2, y: middle))
+                    }
+                    context.stroke(line, with: .color(rest), style: style)
                 }
-                context.fill(Path(roundedRect: CGRect(x: x - 2, y: middle - 10, width: 4, height: 20), cornerRadius: 2), with: .color(ink))
             }
         }
     }
