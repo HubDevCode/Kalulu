@@ -493,17 +493,13 @@ impl Engine {
     }
 
     /// Immagine e filmato grandi in cima alla pagina di un artista.
+    /// L'immagine che c'è già resta finché non ne arriva una migliore.
     pub(super) fn show_portrait(&self, name: Option<&str>, turn: u64) {
-        self.portrait.take();
         self.artist_reel.take();
-        self.ui(|app| {
-            let catalog = app.global::<Catalog>();
-            catalog.set_portrait(Default::default());
-            catalog.set_portrait_veil(Default::default());
-            catalog.set_portrait_haze(Default::default());
-            catalog.set_portrait_drawn(false);
-            catalog.set_film(Default::default());
-        });
+        self.ui(|app| app.global::<Catalog>().set_film(Default::default()));
+        if name.is_none() {
+            self.forget_portrait();
+        }
         let wanted: Settings = self.used().motion;
         let Some(name) = name.filter(|_| wanted.artist_images || wanted.artist_videos) else { return };
         let (visuals, name) = (self.visuals.clone(), name.to_owned());
@@ -522,21 +518,65 @@ impl Engine {
         });
     }
 
-    /// L'immagine in cima alla pagina. Quella di prima resta finché non arriva la nuova.
+    /// Si apre un'altra pagina: l'immagine di prima non c'entra più.
+    pub(super) fn forget_portrait(&self) {
+        self.portrait.take();
+        self.portrait_rank.set(0);
+        self.ui(|app| {
+            let catalog = app.global::<Catalog>();
+            catalog.set_portrait(Default::default());
+            catalog.set_portrait_veil(Default::default());
+            catalog.set_portrait_haze(Default::default());
+            catalog.set_portrait_drawn(false);
+        });
+    }
+
+    /// L'immagine in cima alla pagina. Quella di prima resta finché non arriva la nuova, e se la nuova non
+    /// arriva mai resta per sempre.
     pub(super) fn show_hero(&self, url: Option<&str>) {
         let Some(url) = url.filter(|u| !u.is_empty()) else { return };
-        self.covers.borrow_mut().ask(url, HERO, true);
-        self.portrait.replace(Some(url.into()));
-        self.ui(|app| app.global::<Catalog>().set_portrait_drawn(url.starts_with(crate::covers::BUILT_IN)));
+        if !self.portrait.borrow().iter().any(|u| u == url) {
+            self.portrait.borrow_mut().push(url.into());
+        }
+        {
+            // L'ultima chiesta passa davanti: prima quella leggera, che si vede già bene, poi quella piena.
+            let mut covers = self.covers.borrow_mut();
+            if !crate::still() {
+                covers.ask(url, HERO, true);
+            }
+            covers.ask(url, HERO_FIRST, true);
+        }
+        if self.portrait_rank.get() == 0 {
+            self.ui(|app| app.global::<Catalog>().set_portrait_drawn(url.starts_with(crate::covers::BUILT_IN)));
+        }
         self.portrait_arrived();
     }
 
     pub(super) fn portrait_arrived(&self) {
-        if let Some(url) = &*self.portrait.borrow()
-            && let Some(cover) = self.covers.borrow().get(url, HERO)
-        {
+        let (all, covers) = (self.portrait.borrow(), self.covers.borrow());
+        let best = all.iter().enumerate().rev().find_map(|(i, url)| {
+            let full = covers.get(url, HERO).map(|c| (i * 2 + 2, url, c));
+            full.or_else(|| covers.get(url, HERO_FIRST).map(|c| (i * 2 + 1, url, c)))
+        });
+        let Some((rank, url, cover)) = best else {
+            // Intanto lo sfondo è la copertina della scheda, sfocata.
+            if !all.is_empty() && self.portrait_rank.get() == 0 && !crate::still() {
+                self.ui(|app| {
+                    let catalog = app.global::<Catalog>();
+                    if catalog.get_portrait_haze().size().width == 0
+                        && let Some(soft) = crate::covers::soft(&app.global::<Nav>().get_item().song.cover)
+                    {
+                        catalog.set_portrait_haze(soft);
+                    }
+                });
+            }
+            return;
+        };
+        if rank > self.portrait_rank.get() {
+            self.portrait_rank.set(rank);
             self.ui(|app| {
                 let catalog = app.global::<Catalog>();
+                catalog.set_portrait_drawn(url.starts_with(crate::covers::BUILT_IN));
                 catalog.set_portrait(cover.image.clone());
                 catalog.set_portrait_veil(cover.veil.clone().unwrap_or_default());
                 catalog.set_portrait_haze(cover.haze.clone().unwrap_or_default());

@@ -216,6 +216,8 @@ pub(super) struct Choices {
     pub hide_controls: bool,
     pub lyrics_label: bool,
     pub rise_fade: bool,
+    /// I pannelli che salgono dal basso arrivano fino ai bordi.
+    pub flush: bool,
     pub mini: super::mini::Mini,
     /// Le voci messe o tolte nel menu laterale e le icone in alto sul telefono.
     pub spots: spots::Chosen,
@@ -343,6 +345,7 @@ impl Default for Choices {
             hide_controls: false,
             lyrics_label: false,
             rise_fade: false,
+            flush: false,
             mini: Default::default(),
             spots: Default::default(),
             top_icons: spots::icons(),
@@ -549,6 +552,7 @@ impl Engine {
         look.set_hide_controls(c.hide_controls);
         look.set_lyrics_label(c.lyrics_label);
         look.set_rise_fade(c.rise_fade);
+        look.set_flush(c.flush);
         super::mini::fill(app, &c.mini);
         spots::fill(app, &c.spots, &c.top_icons);
         app.global::<Sound>().set_visualizer(c.visualizer);

@@ -271,9 +271,9 @@ component Sheet inherits Rectangle {
     background: #000000.with-alpha(root.shown * 50%);
     TouchArea { enabled: root.open; clicked => { root.open = false; } }
     card := Rectangle {
-        // Un po' staccato dai bordi.
-        x: 10px;
-        width: root.width - 20px;
+        // Un po' staccato dai bordi, o preciso: si sceglie nelle impostazioni.
+        x: Look.aside;
+        width: root.width - Look.aside * 2;
         y: root.height - root.peek - root.trip * root.shown;
         height: root.tall;
         border-top-left-radius: Theme.large;
@@ -335,7 +335,7 @@ export component MobilePlayer inherits Rectangle {
     property <bool> square: Look.square;
     property <length> cover: min(hole.height - 14px, root.width * 50%);
     // I tasti ai lati della striscia del testo, e dove comincia lei.
-    property <length> flank: root.square ? 56px : 10px;
+    property <length> flank: root.square ? 56px : Look.aside;
     // La riga del testo finisce a 68: sotto basta il posto della barra di sistema.
     property <length> strip: root.square ? 42px + Look.bottom : root.wide ? 44px + Look.bottom : Look.lyrics-label ? max(88px, 68px + Look.bottom) : max(66px, 54px + Look.bottom);
     // Toccando il Canvas i comandi si chiudono verso il basso e il titolo scende con loro, come in Meld.

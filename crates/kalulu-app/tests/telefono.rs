@@ -324,6 +324,50 @@ fn il_dito() {
     nav.invoke_go(page);
     phone.rest(500);
 
+    // I pannelli dal basso: staccati di qualche pixel, o precisi al bordo.
+    let at = |x: usize, y: usize| { let p = phone.pixels()[y * 412 + x]; (p.r, p.g, p.b) };
+    for flush in [false, true] {
+        look.set_flush(flush);
+        nav.set_expanded(true);
+        phone.rest(900);
+        phone.shot(&format!("bordi-{flush}-player"));
+        nav.set_queue(true);
+        phone.rest(700);
+        phone.shot(&format!("bordi-{flush}-coda"));
+        assert_eq!(at(3, 700) == at(16, 700), flush, "la coda");
+        nav.set_queue(false);
+        nav.set_expanded(false);
+        phone.rest(900);
+        nav.set_dialog(kalulu_app::Dialog::Tempo);
+        phone.rest(700);
+        phone.shot(&format!("bordi-{flush}-finestra"));
+        // Anche nella striscia sotto, quella della barra di Android.
+        assert_eq!((at(3, 850) == at(16, 850), at(3, 905) == at(16, 905)), (flush, flush), "la finestra");
+        nav.set_dialog(kalulu_app::Dialog::None);
+        phone.rest(600);
+        nav.set_toast("Aggiunto alla coda".into());
+        nav.set_toasts(nav.get_toasts() + 1);
+        phone.rest(500);
+        phone.shot(&format!("bordi-{flush}-avviso"));
+        nav.set_toast("".into());
+        phone.rest(500);
+        app.global::<Catalog>().set_picking(true);
+        nav.set_page(Page::Collection);
+        phone.rest(500);
+        phone.shot(&format!("bordi-{flush}-scelta"));
+        app.global::<Catalog>().set_picking(false);
+        nav.set_page(Page::Home);
+        phone.rest(400);
+    }
+    look.set_flush(false);
+
+    // Il menu di lato: fascia e gruppi dal bordo sinistro alla stessa linea a destra.
+    nav.set_drawer(true);
+    phone.rest(800);
+    phone.shot("menu-continuo");
+    nav.set_drawer(false);
+    phone.rest(600);
+
     // Il gesto Indietro lasciato a metà: il sistema si prende il dito, e i fogli dal basso restano dove sono.
     nav.set_expanded(true);
     phone.rest(600);

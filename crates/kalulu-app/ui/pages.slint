@@ -347,7 +347,7 @@ component Hero inherits Rectangle {
     property <image> picture: root.strip ? Catalog.portrait-veil : Catalog.portrait;
     property <bool> film: Catalog.film.width > 0;
     clip: true;
-    // Finché non arriva quella grande si vede la copertina piccola.
+    // Finché non arriva quella grande si vede la copertina sfocata: stirata sarebbe sgranata.
     stage := Rectangle {
         y: -root.gone * root.height * 28%;
         width: 100%; height: root.height;
@@ -355,8 +355,6 @@ component Hero inherits Rectangle {
         transform-scale: 1 + root.gone * 0.04;
         background: Catalog.portrait-drawn ? @linear-gradient(180deg, Theme.surface.mix(song.tint, 45%) 0%, Theme.surface.mix(song.tint, 68%) 45%, Theme.surface.mix(song.tint, 93%) 80%, Theme.surface 100%) : @linear-gradient(145deg, song.tint 0%, song.shade 100%);
         clip: true;
-        // Dietro a un disegno basta il suo colore: stirato farebbe solo macchie.
-        if song.cover.width > 0 && Catalog.portrait-haze.width == 0 && !Look.minimal && !Catalog.portrait-drawn: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; opacity: 0.5; }
         if Catalog.portrait-haze.width > 0 && !Catalog.portrait-drawn: Image { width: 100%; height: 100%; source: Catalog.portrait-haze; image-fit: cover; }
         if root.picture.width > 0 && !root.film && !Catalog.portrait-drawn: Image {
             property <float> tall: self.source.height / self.source.width;
@@ -561,15 +559,19 @@ export component CollectionPage inherits Rectangle {
     Confetti { x: 0; y: 0; width: 100%; height: 420px; count: Catalog.cheers; }
     if Catalog.picking: Rectangle {
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - 12px - Look.under;
-        width: min(root.width - 16px, tools.preferred-width);
+        property <bool> flush: Look.compact && Look.flush;
+        y: root.height - self.height - (self.flush ? 0px : 12px) - Look.under;
+        width: self.flush ? root.width : min(root.width - 16px, tools.preferred-width);
         height: 56px;
         border-radius: 28px;
+        border-bottom-left-radius: self.flush ? 0px : 28px;
+        border-bottom-right-radius: self.border-bottom-left-radius;
         background: Theme.container-highest;
         drop-shadow-blur: 18px;
         drop-shadow-color: #00000080;
         TouchArea { }
         tools := HorizontalLayout {
+            alignment: Look.compact && Look.flush ? space-between : stretch;
             padding: 8px;
             padding-left: Look.compact ? 14px : 22px;
             spacing: Look.compact ? 0px : 4px;

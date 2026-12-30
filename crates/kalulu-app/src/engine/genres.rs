@@ -62,13 +62,13 @@ impl Engine {
     }
 
     fn show_genre(&self, id: &str, picture: &str) {
-        self.covers.borrow_mut().ask(picture, SMALL, false);
+        self.covers.borrow_mut().ask(picture, self.card_side(), false);
         self.ui(|app| {
             let genres = app.global::<Catalog>().get_genres();
             for i in 0..genres.row_count() {
                 if let Some(mut item) = genres.row_data(i).filter(|g| g.song.id == id) {
                     item.song.art = picture.into();
-                    item.song.cover = Default::default();
+                    (item.song.cover, item.song.sharp) = Default::default();
                     self.paint(&mut item.song);
                     genres.set_row_data(i, item);
                 }

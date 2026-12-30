@@ -197,7 +197,7 @@ impl Engine {
         let title = if card.kind == CardKind::Liked { tr("Spotify favorites") } else { &card.name };
         let art = self.own_cover(&id).or_else(|| card.image.clone());
         if let Some(url) = &art {
-            self.covers.borrow_mut().ask(url, SMALL, false);
+            self.covers.borrow_mut().ask(url, self.card_side(), false);
         }
         let song = Song { spotify: true, ..self.look(&id, title, note, art.as_deref()) };
         self.cards.borrow_mut().insert(id, card.clone());

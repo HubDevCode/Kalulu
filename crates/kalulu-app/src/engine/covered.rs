@@ -120,6 +120,7 @@ impl Engine {
             let open = nav.get_item();
             if open.song.id == id {
                 let item = self.dressed(&open);
+                self.forget_portrait();
                 self.show_hero(Some(&item.song.art));
                 nav.set_item(item);
             }
@@ -137,8 +138,8 @@ impl Engine {
         if let Some(art) = art
             && art != item.song.art.as_str()
         {
-            self.covers.borrow_mut().ask(&art, SMALL, true);
-            (item.song.art, item.song.cover) = (art.into(), Default::default());
+            self.covers.borrow_mut().ask(&art, self.card_side(), true);
+            (item.song.art, item.song.cover, item.song.sharp) = (art.into(), Default::default(), Default::default());
             self.paint(&mut item.song);
         }
         item

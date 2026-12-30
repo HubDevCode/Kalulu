@@ -2413,6 +2413,22 @@ msgid "Let long song titles in lists wrap up to 3 lines instead of being cut off
 msgstr "Consenti ai titoli dei brani lunghi negli elenchi di andare a capo fino a 3 righe invece di venire troncati"
 
 #: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Panels from the bottom"
+msgstr "Pannelli dal basso"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Menus, queue, lyrics, dialogs and messages that rise from the bottom of the screen: detached from the edges or right up against them"
+msgstr "Menu, coda, testi, finestre e avvisi che salgono dal fondo dello schermo: staccati dai bordi o precisi al bordo"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Detached"
+msgstr "Staccati"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Aligned to the edges"
+msgstr "Allineati ai bordi"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Library"
 msgstr "Libreria"
 

@@ -122,6 +122,8 @@ export struct Song {
     // Indirizzo della copertina, e l'immagine quando è arrivata.
     art: string,
     cover: image,
+    // La stessa più grande, per le schede sugli schermi fitti; vuota se non serve o non è arrivata.
+    sharp: image,
     // Durata, come 3:45.
     length: string,
     // Viene da Spotify.
@@ -188,6 +190,15 @@ export global Look {
     out property <length> rail: root.square ? 56px : 0px;
     out property <length> head: root.square ? 48px : 64px;
     out property <length> nudge: (root.head - 40px) / 2;
+    // Il menu di lato: di quanto fascia e gruppi si fermano prima del bordo destro, e quanto è tondo lì l'angolo.
+    out property <length> pane-gap: 8px;
+    out property <length> pane-corner: 12px;
+    // I pannelli che salgono dal basso: allineati ai bordi dello schermo, o staccati di qualche pixel.
+    in property <bool> flush;
+    out property <length> aside: root.flush ? 0px : 10px;
+    // Quanti pixel veri ci sono in uno dell'interfaccia; cambia con lo schermo e con la densità scelta.
+    in-out property <float> dense: 1;
+    callback rescaled();
     // L'app per Android, e come chiamare l'apparecchio su cui gira.
     in property <bool> phone;
     // L'icona scelta, per la finestra.

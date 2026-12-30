@@ -303,7 +303,7 @@ impl Engine {
     pub(super) fn show_match(&self, found: Recognized, resolving: bool) {
         let id = found.video_id.clone().filter(|_| !resolving).unwrap_or_default();
         if let Some(url) = &found.cover {
-            self.covers.borrow_mut().ask(url, SMALL, true);
+            self.covers.borrow_mut().ask(url, self.card_side(), true);
         }
         let mut song = match song_of(&found).filter(|_| !resolving) {
             Some(song) => self.song(&self.hummed.borrow().iter().find(|(one, _)| one.id == song.id).map_or(song, |(one, _)| one.clone())),
@@ -311,7 +311,7 @@ impl Engine {
         };
         // Resta la copertina chiesta qui sopra: quella del brano di YouTube Music può essere un'altra.
         if let Some(url) = found.cover.as_deref().filter(|url| song.art != *url) {
-            (song.art, song.cover) = (url.into(), Default::default());
+            (song.art, song.cover, song.sharp) = (url.into(), Default::default(), Default::default());
             self.paint(&mut song);
         }
         self.ui(|app| {

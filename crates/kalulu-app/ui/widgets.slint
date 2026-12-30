@@ -189,6 +189,8 @@ export component PlayButton inherits Rectangle {
 // Copertina d'esempio: sfumatura e iniziale finché non arrivano le immagini vere.
 export component Art inherits Rectangle {
     in property <Song> song;
+    // Quella piccola basta fin qui: oltre, lo schermo la ingrandirebbe.
+    property <image> picture: song.sharp.width > 0 && root.width / 1phx > 236 ? song.sharp : song.cover;
     border-radius: Theme.thumb;
     clip: true;
     // Sotto a una copertina non si vedono: non si disegnano.
@@ -201,7 +203,7 @@ export component Art inherits Rectangle {
         border-radius: self.width / 2;
         background: song.tint.brighter(35%).with-alpha(35%);
     }
-    if song.cover.width > 0: Image { width: 100%; height: 100%; source: song.cover; image-fit: cover; }
+    if song.cover.width > 0: Image { width: 100%; height: 100%; source: root.picture; image-fit: cover; }
 }
 
 // Un artista, nella sua forma di Material 3.
@@ -214,7 +216,7 @@ export component ArtistArt inherits Rectangle {
         fill: @linear-gradient(145deg, song.tint 0%, song.shade 100%);
     }
     if song.cover.width == 0 && song.title != "": Icon { width: root.width * 40%; height: self.width; source: @image-url("../assets/icons/note.svg"); tint: white.with-alpha(60%); }
-    if song.cover.width > 0: Image { width: 100%; height: 100%; source: Wave.artist(song.cover, song.id); }
+    if song.cover.width > 0: Image { width: 100%; height: 100%; source: Wave.artist(song.sharp.width > 0 && root.width / 1phx > 236 ? song.sharp : song.cover, song.id); }
 }
 
 export component Vinyl inherits Rectangle {

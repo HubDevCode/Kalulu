@@ -50,7 +50,7 @@ mod tour;
 mod trail;
 mod words;
 
-use crate::covers::{Covers, HERO, LARGE, SMALL};
+use crate::covers::{Covers, HERO, HERO_FIRST, LARGE, SMALL};
 use crate::*;
 use chrono::Timelike;
 use kalulu_data::Data;
@@ -233,7 +233,11 @@ pub struct Engine {
     video: RefCell<Option<Arc<AtomicBool>>>,
     beat: motion::Beat,
     /// L'immagine e il filmato in cima alla pagina di un artista.
-    portrait: RefCell<Option<String>>,
+    portrait: RefCell<Vec<String>>,
+    /// Quale si vede, contando anche la misura: non si torna mai a una peggiore.
+    portrait_rank: Cell<usize>,
+    /// Quanti pixel veri ci sono in uno dell'interfaccia.
+    dense: Cell<f32>,
     artist_reel: RefCell<Option<motion::Reel>>,
     remote: kalulu_remote::Remote,
     /// Fino a quando cercare TV e casse per un programma che le ha chieste, anche a elenco chiuso.
@@ -618,6 +622,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         video: Default::default(),
         beat: Arc::new(Mutex::new((0, Instant::now(), false))),
         portrait: Default::default(),
+        portrait_rank: Default::default(),
+        dense: Cell::new(app.global::<Look>().get_dense()),
         artist_reel: Default::default(),
         remote,
         look_around: Default::default(),
@@ -978,6 +984,7 @@ fn connect(app: &App) {
             }
         })
     });
+    app.global::<Look>().on_rescaled(|| with(|e| e.rescaled()));
     nav.on_show_artists(|item| with(|e| e.show_artists_of(&item)));
     nav.on_show_artist(|song| {
         with(|e| {
@@ -1638,6 +1645,11 @@ impl Engine {
     /// Mette al loro posto le copertine appena arrivate.
     fn covers_arrived(&self) {
         let (any, more) = self.covers.borrow_mut().collect();
+        // Quelle che la rete ha perso si richiedono fra un po'.
+        let again = self.covers.borrow_mut().again_in();
+        if let Some(wait) = again {
+            Timer::single_shot(wait, || with(|e| e.covers.borrow_mut().again()));
+        }
         if more {
             Timer::single_shot(if crate::still() { COVERS_WAIT } else { Duration::from_millis(50) }, || with(|e| e.covers_arrived()));
         }
@@ -1690,13 +1702,21 @@ impl Engine {
 
     /// Vero se è cambiato qualcosa.
     fn paint(&self, song: &mut Song) -> bool {
-        if song.cover.size().width > 0 {
+        let side = self.card_side();
+        let (plain, sharp) = (song.cover.size().width == 0, side > SMALL && song.sharp.size().width == 0);
+        if song.art.is_empty() || !(plain || sharp) {
             return false;
         }
         let covers = self.covers.borrow();
-        let Some(cover) = covers.get(&song.art, SMALL) else { return false };
-        (song.cover, song.tint, song.shade) = (cover.image.clone(), cover.tint, cover.shade);
-        true
+        let small = covers.get(&song.art, SMALL).filter(|_| plain);
+        let large = covers.get(&song.art, side).filter(|_| sharp);
+        if let Some(cover) = small {
+            (song.cover, song.tint, song.shade) = (cover.image.clone(), cover.tint, cover.shade);
+        }
+        if let Some(cover) = large {
+            song.sharp = cover.image.clone();
+        }
+        small.is_some() || large.is_some()
     }
 
     // Da YouTube all'interfaccia
@@ -1732,7 +1752,7 @@ impl Engine {
         let key = key(found);
         let art = self.art_of(found);
         if let Some(url) = &art {
-            self.covers.borrow_mut().ask(url, SMALL, false);
+            self.covers.borrow_mut().ask(url, self.card_side(), false);
         }
         if let Found::Song(s) = found {
             return Item { kind: Kind::Song, song: self.song(s) };
@@ -1874,7 +1894,7 @@ impl Engine {
             repaint(&row.items, |item| {
                 let had = item.song.cover.size().width > 0 && !item.song.art.is_empty();
                 if had {
-                    item.song.cover = Default::default();
+                    (item.song.cover, item.song.sharp) = Default::default();
                 }
                 had
             });
@@ -1893,9 +1913,36 @@ impl Engine {
 
     /// Chiede le copertine che mancano a una riga della home.
     fn want(&self, row: &HomeShelf) {
+        let side = self.card_side();
         let mut covers = self.covers.borrow_mut();
         let all = row.items.iter().map(|i| i.song).chain(row.pictured.then(|| row.thumb.clone()));
-        all.filter(|s| s.cover.size().width == 0).for_each(|s| covers.ask(&s.art, SMALL, false));
+        all.filter(|s| s.cover.size().width == 0 || (side > SMALL && s.sharp.size().width == 0)).for_each(|s| covers.ask(&s.art, side, false));
+    }
+
+    /// Il lato delle copertine nelle schede, che dipende da quanto è fitto lo schermo.
+    fn card_side(&self) -> u32 {
+        crate::covers::card_side(self.dense.get(), crate::still())
+    }
+
+    /// Lo schermo è cambiato: le schede già pronte chiedono la copertina alla misura nuova.
+    fn rescaled(&self) {
+        self.ui(|app| self.dense.set(app.global::<Look>().get_dense()));
+        let side = self.card_side();
+        if side == SMALL {
+            return;
+        }
+        self.ui(|app| {
+            let (catalog, nav) = (app.global::<Catalog>(), app.global::<Nav>());
+            let far = self.home_far.borrow();
+            let shelves = catalog.get_shelves();
+            let near = shelves.iter().enumerate().filter(|(i, _)| !far.contains(i)).map(|(_, r)| r.items);
+            let lists = [app.global::<Library>().get_items(), catalog.get_genres(), catalog.get_results(), catalog.get_podcasts()];
+            let related = catalog.get_related();
+            let all = near.chain(related.iter().map(|r| r.items)).chain(lists);
+            let arts: Vec<_> = all.flat_map(|items| items.iter().map(|i| i.song.art).collect::<Vec<_>>()).chain([nav.get_item().song.art]).collect();
+            let mut covers = self.covers.borrow_mut();
+            arts.iter().for_each(|art| covers.ask(art, side, false));
+        });
     }
 
     fn home_shelf(&self, shelf: &kalulu_home::Shelf) -> HomeShelf {
@@ -2128,6 +2175,7 @@ impl Engine {
         });
         self.show_portrait(None, turn);
         self.covers.borrow_mut().forget_heroes();
+        self.covers.borrow_mut().step_back();
         self.show_hero(Some(&item.song.art));
         self.forget_order();
         self.show_saved();

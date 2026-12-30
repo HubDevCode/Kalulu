@@ -12,12 +12,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-/// Lato delle copertine nelle liste e nelle schede.
+/// Lato delle copertine nelle liste, e nelle schede degli schermi poco fitti.
 pub const SMALL: u32 = 226;
+/// Le misure delle schede sugli schermi fitti, dalla più piccola.
+const CARDS: [u32; 3] = [SMALL, 360, 480];
 /// Lato della copertina del brano in ascolto.
 pub const LARGE: u32 = 640;
 /// L'immagine in cima a una pagina: larga fino a qui, con le sue proporzioni.
-pub const HERO: u32 = 1400;
+pub const HERO: u32 = 2400;
+/// La stessa più leggera: arriva prima, e nell'app minimale è l'unica.
+pub const HERO_FIRST: u32 = 720;
+/// Quella grande si tiene al massimo così: larga, e alta.
+const HERO_SHOWN: (u32, u32) = (2000, 1400);
 /// Più larga di così si taglia ai lati, o la sfumatura dei bordi resterebbe fuori.
 const WIDEST: f32 = 2.0;
 /// La parte di ogni lato che svanisce.
@@ -25,16 +31,19 @@ const VEIL: f32 = 0.12;
 /// Lato dell'immagine sfocata.
 const HAZE: u32 = 72;
 const WORKERS: usize = if cfg!(target_os = "android") { 3 } else { 6 };
+/// Quante volte si chiede un'immagine che la rete ha perso, e quanto si aspetta la prima.
+const TRIES: u32 = 4;
+const WAIT: Duration = Duration::from_secs(2);
 /// Nell'app minimale: meno fili, meno immagini in memoria e più piccole.
 const WORKERS_LIGHT: usize = 2;
-const MEMORY_LIGHT: usize = 150;
+const MEMORY_LIGHT: usize = 200;
 const LARGE_LIGHT: u32 = 420;
-const HERO_LIGHT: u32 = 720;
 /// Quante ne arrivano sullo schermo in una volta.
 const AT_ONCE: usize = 6;
 const AT_ONCE_LIGHT: usize = 16;
 const MAX_BYTES: u64 = 10 << 20;
-const MEMORY_LIMIT: usize = 400;
+/// Contate in copertine piccole: una grande vale per quante ce ne stanno dentro.
+const MEMORY_LIMIT: usize = 500;
 /// Le copertine che stanno dentro al programma, come `interna:radio`.
 pub const BUILT_IN: &str = "interna:";
 /// Quattro copertine in una: gli indirizzi, uno per riga.
@@ -79,12 +88,24 @@ struct Loaded {
     pixels: Option<SharedPixelBuffer<Rgb8Pixel>>,
     haze: Option<SharedPixelBuffer<Rgb8Pixel>>,
     veil: Option<SharedPixelBuffer<slint::Rgba8Pixel>>,
+    /// La copia per le liste, da una copertina da scheda: così non si scarica due volte.
+    small: Option<SharedPixelBuffer<Rgb8Pixel>>,
     tint: Rgb,
+    /// Non è arrivata per colpa della rete: vale la pena richiederla.
+    lost: bool,
+}
+
+impl Loaded {
+    fn nothing(key: Key, lost: bool) -> Self {
+        Self { key, pixels: None, haze: None, veil: None, small: None, tint: Rgb::new(0, 0, 0), lost }
+    }
 }
 
 #[derive(Default)]
 struct Queue {
     todo: VecDeque<Key>,
+    /// Quelle della pagina di prima: si prendono quando non c'è altro.
+    later: VecDeque<Key>,
     done: Vec<Loaded>,
 }
 
@@ -96,6 +117,10 @@ pub struct Covers {
     order: VecDeque<Key>,
     /// Chieste, e quelle che non esistono: non si richiedono.
     asked: HashSet<Key>,
+    /// Perse per strada, da richiedere; quante volte ci si è già provato; se si sta già aspettando.
+    lost: Vec<Key>,
+    tries: HashMap<Key, u32>,
+    waiting: bool,
     /// Vedi [`Covers::hold`].
     held: bool,
 }
@@ -152,8 +177,9 @@ impl Covers {
                 crate::phone::step_aside();
                 loop {
                     let key = {
-                        let mut q = queue.1.wait_while(queue.0.lock().unwrap(), |q| q.todo.is_empty()).unwrap();
-                        q.todo.pop_front().unwrap()
+                        let mut q = queue.1.wait_while(queue.0.lock().unwrap(), |q| q.todo.is_empty() && q.later.is_empty()).unwrap();
+                        let q = &mut *q;
+                        q.todo.pop_front().or_else(|| q.later.pop_front()).unwrap()
                     };
                     let loaded = load(&agent, &dir, Some(&tints), key);
                     let mut q = queue.0.lock().unwrap();
@@ -166,7 +192,7 @@ impl Covers {
                 }
             });
         }
-        Self { dir, queue, ready: HashMap::new(), order: VecDeque::new(), asked: HashSet::new(), held: false }
+        Self { dir, queue, ready: HashMap::new(), order: VecDeque::new(), asked: HashSet::new(), lost: Vec::new(), tries: HashMap::new(), waiting: false, held: false }
     }
 
     pub fn folder(&self) -> PathBuf {
@@ -204,8 +230,18 @@ impl Covers {
 
     /// Dimentica le testate: pesano molto e se ne guarda una alla volta.
     pub fn forget_heroes(&mut self) {
-        self.ready.retain(|key, _| key.1 != HERO);
-        self.asked.retain(|key| key.1 != HERO);
+        self.ready.retain(|key, _| !is_hero(key.1));
+        self.asked.retain(|key| !is_hero(key.1));
+        self.tries.retain(|key, _| !is_hero(key.1));
+        // Nemmeno quelle ancora in coda servono più: con una rete lenta ritarderebbero le altre.
+        self.queue.0.lock().unwrap().todo.retain(|key| !is_hero(key.1));
+    }
+
+    /// Si apre una pagina: le copertine chieste finora lasciano il passo alle sue.
+    pub fn step_back(&mut self) {
+        let mut q = self.queue.0.lock().unwrap();
+        let q = &mut *q;
+        q.later.append(&mut q.todo);
     }
 
     /// Dimentica tutte quelle grandi: cambiando peso all'app si rifanno alla misura nuova.
@@ -224,14 +260,35 @@ impl Covers {
         };
         let mut any = false;
         for l in done {
+            let (tint, shade) = (Color::from_rgb_u8(l.tint.red, l.tint.green, l.tint.blue), Color::from_rgb_u8(l.tint.red / 4, l.tint.green / 4, l.tint.blue / 4));
+            if let Some(small) = l.small {
+                let key = (l.key.0.clone(), SMALL);
+                self.asked.insert(key.clone());
+                self.order.push_back(key.clone());
+                self.ready.insert(key, Cover { image: Image::from_rgb8(small), tint, shade, haze: None, mist: None, veil: None });
+                any = true;
+            }
+            if l.lost {
+                let tries = self.tries.entry(l.key.clone()).or_default();
+                *tries += 1;
+                if *tries < TRIES {
+                    self.lost.push(l.key);
+                } else {
+                    // Per adesso basta; chi la vorrà ancora la richiederà.
+                    self.tries.remove(&l.key);
+                    self.asked.remove(&l.key);
+                }
+                continue;
+            }
+            self.tries.remove(&l.key);
             if let Some(pixels) = l.pixels {
                 let cover = Cover {
                     image: Image::from_rgb8(pixels),
                     mist: l.haze.as_ref().map(|h| Image::from_rgba8(misty(h))),
                     haze: l.haze.map(Image::from_rgb8),
                     veil: l.veil.map(Image::from_rgba8),
-                    tint: Color::from_rgb_u8(l.tint.red, l.tint.green, l.tint.blue),
-                    shade: Color::from_rgb_u8(l.tint.red / 4, l.tint.green / 4, l.tint.blue / 4),
+                    tint,
+                    shade,
                 };
                 self.order.push_back(l.key.clone());
                 self.ready.insert(l.key, cover);
@@ -243,13 +300,37 @@ impl Covers {
         (any, more)
     }
 
-    /// Ne tiene al massimo `most`, le più nuove.
+    /// Fra quanto richiamare [`Covers::again`], se qualcosa si è perso e non si sta già aspettando.
+    pub fn again_in(&mut self) -> Option<Duration> {
+        if self.lost.is_empty() || self.waiting {
+            return None;
+        }
+        self.waiting = true;
+        let most = self.lost.iter().filter_map(|key| self.tries.get(key)).max().copied().unwrap_or(1);
+        Some(WAIT * (1 << most.saturating_sub(1)))
+    }
+
+    /// Rimette in coda quelle perse, se servono ancora.
+    pub fn again(&mut self) {
+        self.waiting = false;
+        let lost = std::mem::take(&mut self.lost);
+        let mut q = self.queue.0.lock().unwrap();
+        q.todo.extend(lost.into_iter().filter(|key| self.asked.contains(key)));
+        self.queue.1.notify_all();
+    }
+
+    /// Ne tiene al massimo `most`, le più nuove, contate in copertine piccole.
     pub fn keep(&mut self, most: usize) {
-        while self.ready.len() > most
+        let weight = |cover: &Cover| (cover.image.size().width * cover.image.size().height).div_ceil(SMALL * SMALL) as usize;
+        let mut total: usize = self.ready.values().map(weight).sum();
+        while total > most
             && let Some(key) = self.order.pop_front()
         {
             // Una richiesta di nuovo ha il suo posto più avanti.
-            if !self.order.contains(&key) && self.ready.remove(&key).is_some() {
+            if !self.order.contains(&key)
+                && let Some(gone) = self.ready.remove(&key)
+            {
+                total -= weight(&gone);
                 self.asked.remove(&key);
             }
         }
@@ -270,10 +351,11 @@ fn load(agent: &ureq::Agent, dir: &Path, tints: Option<&Tints>, key: Key) -> Loa
     if let Some(urls) = key.0.strip_prefix(MOSAIC) {
         let part = if key.1 >= LARGE { LARGE } else { key.1 };
         let mut whole = image::RgbImage::new(part, part);
-        let mut any = false;
+        let (mut any, mut lost) = (false, false);
         for (i, url) in urls.lines().take(4).enumerate() {
             // Alla misura delle liste: di solito è già sul disco.
             let one = load(agent, dir, tints, (url.into(), if key.1 >= LARGE { LARGE } else { SMALL }));
+            lost |= one.lost;
             let Some(p) = one.pixels else { continue };
             let raw = p.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
             let Some(one) = image::RgbImage::from_raw(p.width(), p.height(), raw) else { continue };
@@ -282,70 +364,138 @@ fn load(agent: &ureq::Agent, dir: &Path, tints: Option<&Tints>, key: Key) -> Loa
             any = true;
         }
         if !any {
-            return Loaded { key, pixels: None, haze: None, veil: None, tint: Rgb::new(0, 0, 0) };
+            return Loaded::nothing(key, lost);
         }
         return finish(tints, key, image::DynamicImage::ImageRgb8(whole));
     }
     if let Some(picture) = built_in(&key.0).and_then(|b| image::load_from_memory(b).ok()) {
         return finish(tints, key, picture);
     }
-    let mut hasher = DefaultHasher::new();
-    key.hash(&mut hasher);
-    let file = dir.join(format!("{:016x}", hasher.finish()));
+    let file = file_of(dir, &key);
     let own = local(&key.0);
     let stored = std::fs::read(own.unwrap_or(&file)).ok();
     let fresh = stored.is_none();
     if own.is_some() && fresh {
-        return Loaded { key, pixels: None, haze: None, veil: None, tint: Rgb::new(0, 0, 0) };
+        return Loaded::nothing(key, false);
     }
-    let data = stored.or_else(|| {
-        let mut response = agent.get(sized(&key.0, key.1)).call().ok()?;
-        response.body_mut().with_config().limit(MAX_BYTES).read_to_vec().ok()
-    });
-    let picture = data.as_ref().and_then(|d| image::load_from_memory(d).ok());
-    if picture.is_none() && !fresh && own.is_none() {
-        std::fs::remove_file(&file).ok();
+    let stored = stored.and_then(|d| image::load_from_memory(&d).ok());
+    if own.is_some() {
+        return stored.map_or_else(|| Loaded::nothing(key.clone(), false), |picture| finish(tints, key.clone(), picture));
     }
-    let Some(picture) = picture else {
-        return Loaded { key, pixels: None, haze: None, veil: None, tint: Rgb::new(0, 0, 0) };
+    // Prima si chiedeva l'immagine intera, e di una larga arrivava una striscia bassa: quelle si riscaricano.
+    if let Some(picture) = stored.as_ref().filter(|p| !strip(p, &key)) {
+        return finish(tints, key, picture.clone());
+    }
+    let (mut found, mut lost) = (None, false);
+    for address in addresses(&key.0, key.1) {
+        match fetch(agent, &address) {
+            Ok(data) => {
+                let Ok(picture) = image::load_from_memory(&data) else { continue };
+                let tall = |p: &image::DynamicImage| p.width().min(p.height());
+                if found.as_ref().is_none_or(|old| tall(&picture) > tall(old)) {
+                    std::fs::write(&file, data).ok();
+                    found = Some(picture);
+                }
+                // Per una testata si parte dalla più grande; per una scheda basta che non si ingrandisca troppo.
+                if is_hero(key.1) || found.as_ref().is_some_and(|p| tall(p) * 4 >= key.1 * 3) {
+                    break;
+                }
+            }
+            Err(network) => lost |= network,
+        }
+    }
+    let Some(picture) = found.or(stored) else {
+        if !fresh {
+            std::fs::remove_file(&file).ok();
+        }
+        // Senza rete la scheda si accontenta di quella delle liste, se era già sul disco.
+        let spare = (key.1 > SMALL && key.1 < LARGE).then(|| (key.0.clone(), SMALL));
+        let spare = spare.and_then(|small| Some((image::load_from_memory(&std::fs::read(file_of(dir, &small)).ok()?).ok()?, small)));
+        let spare = spare.map(|(picture, small)| finish(tints, small, picture));
+        return match spare {
+            Some(one) => Loaded { small: one.pixels, tint: one.tint, ..Loaded::nothing(key, lost) },
+            None => Loaded::nothing(key, lost),
+        };
     };
-    if let (true, Some(data)) = (fresh, &data) {
-        std::fs::write(&file, data).ok();
-    }
     finish(tints, key, picture)
+}
+
+fn file_of(dir: &Path, key: &Key) -> PathBuf {
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    dir.join(format!("{:016x}", hasher.finish()))
+}
+
+/// I byte di un indirizzo. L'errore dice se è colpa della rete, e quindi se riprovare ha senso.
+fn fetch(agent: &ureq::Agent, address: &str) -> Result<Vec<u8>, bool> {
+    let mut response = agent.get(address).call().map_err(|e| match e {
+        ureq::Error::StatusCode(code) => code == 408 || code == 429 || code >= 500,
+        _ => true,
+    })?;
+    response.body_mut().with_config().limit(MAX_BYTES).read_to_vec().map_err(|e| !matches!(e, ureq::Error::BodyExceedsLimit(_)))
+}
+
+/// Un'immagine larga tenuta troppo bassa per il quadrato che deve riempire.
+fn strip(picture: &image::DynamicImage, key: &Key) -> bool {
+    let (wide, tall) = (picture.width(), picture.height());
+    !is_hero(key.1) && resizable(&key.0) && wide != tall && wide.min(tall) < key.1
+}
+
+fn is_hero(side: u32) -> bool {
+    side == HERO || side == HERO_FIRST
+}
+
+/// Il lato delle copertine nelle schede: la misura più piccola che lo schermo non deve ingrandire troppo.
+pub fn card_side(dense: f32, light: bool) -> u32 {
+    let need = dense * if cfg!(target_os = "android") { 152.0 } else { 176.0 };
+    let side = CARDS.into_iter().find(|side| *side as f32 * 1.1 >= need).unwrap_or(CARDS[2]);
+    if light { side.min(CARDS[1]) } else { side }
+}
+
+/// Una copia piccola e sfocata, per lo sfondo di una pagina che aspetta la sua immagine.
+pub fn soft(cover: &Image) -> Option<Image> {
+    let from = cover.to_rgb8()?;
+    let raw = from.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+    let picture = image::RgbImage::from_raw(from.width(), from.height(), raw).filter(|p| p.width() > 0)?;
+    Some(Image::from_rgb8(hazed(&picture)))
+}
+
+fn hazed(picture: &image::RgbImage) -> SharedPixelBuffer<Rgb8Pixel> {
+    let soft = image::imageops::blur(&image::imageops::thumbnail(picture, HAZE, HAZE), HAZE as f32 / 12.0);
+    SharedPixelBuffer::clone_from_slice(soft.as_raw(), HAZE, HAZE)
 }
 
 /// Dall'immagine letta a quella pronta per lo schermo.
 fn finish(tints: Option<&Tints>, key: Key, picture: image::DynamicImage) -> Loaded {
     let light = crate::still();
-    let hero = if light { HERO_LIGHT } else { HERO };
-    let ready = if key.1 == HERO {
+    let ready = if is_hero(key.1) {
+        let (most_wide, most_tall) = if key.1 == HERO { HERO_SHOWN } else { (HERO_FIRST, HERO_FIRST) };
         let widest = (picture.height() as f32 * WIDEST) as u32;
         let spare = picture.width().saturating_sub(widest);
         let cut = picture.crop_imm(spare / 2, 0, picture.width() - spare, picture.height());
         // Quelle piccole le ingrandisce lo schermo.
-        if cut.width() > hero { cut.resize(hero, hero, image::imageops::FilterType::Triangle) } else { cut }
+        if cut.width() > most_wide || cut.height() > most_tall { cut.resize(most_wide, most_tall, image::imageops::FilterType::Triangle) } else { cut }
     } else {
         let side = if light { key.1.min(LARGE_LIGHT) } else { key.1 };
         picture.resize_to_fill(side, side, image::imageops::FilterType::Triangle)
     };
     let ready = ready.into_rgb8();
-    let find = || main_color(&ready, light);
+    // Da una da scheda nasce anche quella delle liste, e il colore è lo stesso.
+    let small = (key.1 > SMALL && key.1 < LARGE).then(|| image::imageops::resize(&ready, SMALL, SMALL, image::imageops::FilterType::Triangle));
+    let find = || main_color(small.as_ref().unwrap_or(&ready), light);
     let tint = match tints {
         Some(tints) => {
             let mut hasher = DefaultHasher::new();
-            key.hash(&mut hasher);
+            if small.is_some() { (key.0.as_str(), SMALL).hash(&mut hasher) } else { key.hash(&mut hasher) }
             tints.of(hasher.finish(), find)
         }
         None => find(),
     };
     let pixels = SharedPixelBuffer::clone_from_slice(ready.as_raw(), ready.width(), ready.height());
-    let haze = (key.1 >= LARGE && !light).then(|| {
-        let soft = image::imageops::blur(&image::imageops::thumbnail(&ready, HAZE, HAZE), HAZE as f32 / 12.0);
-        SharedPixelBuffer::clone_from_slice(soft.as_raw(), HAZE, HAZE)
-    });
-    let veil = (key.1 == HERO).then(|| veiled(&ready));
-    Loaded { key, pixels: Some(pixels), haze, veil, tint }
+    let haze = (key.1 >= LARGE && !light).then(|| hazed(&ready));
+    let veil = is_hero(key.1).then(|| veiled(&ready));
+    let small = small.map(|s| SharedPixelBuffer::clone_from_slice(s.as_raw(), SMALL, SMALL));
+    Loaded { key, pixels: Some(pixels), haze, veil, small, tint, lost: false }
 }
 
 /// L'immagine coi lati che svaniscono: sotto si vede quella sfocata.
@@ -391,11 +541,29 @@ fn main_color(picture: &image::RgbImage, quick: bool) -> Rgb {
 
 /// L'indirizzo della copertina alla misura voluta; quelle dei video ne hanno una sola.
 pub(crate) fn sized(url: &str, side: u32) -> String {
-    let resizable = url.contains("googleusercontent.com/") || url.contains("ggpht.com/");
+    // Le copertine sono quadrate: senza la «p» di un'immagine larga arriverebbe una striscia bassa.
+    let square = if is_hero(side) { "" } else { "-p" };
     match url.rfind('=') {
-        Some(at) if resizable && !url[at..].contains('/') => format!("{}=w{side}-h{side}-l90-rj", &url[..at]),
+        Some(at) if resizable(url) && !url[at..].contains('/') => format!("{}=w{side}-h{side}{square}-l90-rj", &url[..at]),
         _ => url.into(),
     }
+}
+
+fn resizable(url: &str) -> bool {
+    url.contains("googleusercontent.com/") || url.contains("ggpht.com/")
+}
+
+/// Dove cercarla, in ordine. Di un video ci sono più misure, ma le più grandi non sempre.
+fn addresses(url: &str, side: u32) -> Vec<String> {
+    let own = sized(url, side);
+    let video = url.split_once("ytimg.com/vi/").and_then(|(_, rest)| rest.split('/').next()).filter(|id| !id.is_empty());
+    let Some(id) = video.filter(|_| side > SMALL) else { return vec![own] };
+    let names: &[&str] = if side == HERO { &["maxresdefault", "hq720"] } else { &["hq720"] };
+    let mut all: Vec<String> = names.iter().map(|name| format!("https://i.ytimg.com/vi/{id}/{name}.jpg")).collect();
+    all.retain(|address| *address != own);
+    // Quella intera pesa: per una scheda si prende solo se la sua è troppo piccola.
+    if side == HERO { all.push(own) } else { all.insert(0, own) }
+    all
 }
 
 pub fn clear(dir: &Path) {
@@ -437,10 +605,98 @@ mod tests {
     fn asks_for_the_right_size() {
         assert_eq!(
             sized("https://lh3.googleusercontent.com/abc=w60-h60-l90-rj", 226),
-            "https://lh3.googleusercontent.com/abc=w226-h226-l90-rj"
+            "https://lh3.googleusercontent.com/abc=w226-h226-p-l90-rj"
         );
+        assert_eq!(sized("https://lh3.googleusercontent.com/abc=s0", HERO), "https://lh3.googleusercontent.com/abc=w2400-h2400-l90-rj");
         let video = "https://i.ytimg.com/vi/abc/hq720.jpg?sqp=xyz";
         assert_eq!(sized(video, 226), video);
+        assert_eq!(addresses(video, SMALL), [video]);
+        assert_eq!(addresses(video, 480), [video, "https://i.ytimg.com/vi/abc/hq720.jpg"]);
+        assert_eq!(addresses(video, HERO), ["https://i.ytimg.com/vi/abc/maxresdefault.jpg", "https://i.ytimg.com/vi/abc/hq720.jpg", video]);
+    }
+
+    #[test]
+    fn the_open_page_comes_first() {
+        let dir = std::env::temp_dir().join(format!("kalulu-turni-{}", std::process::id()));
+        let mut covers = Covers::new(dir.clone(), || {});
+        // Una coda senza nessuno che la svuota.
+        covers.queue = Default::default();
+        covers.ask("https://prova/home", SMALL, false);
+        covers.step_back();
+        covers.ask("https://prova/pagina", SMALL, false);
+        let q = covers.queue.0.lock().unwrap();
+        assert_eq!((q.todo[0].0.as_str(), q.later[0].0.as_str()), ("https://prova/pagina", "https://prova/home"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn cards_follow_the_density_of_the_screen() {
+        assert_eq!([1.0, 1.25, 1.5, 2.0, 3.0, 4.0].map(|d| card_side(d, false)), [226, 226, 360, 360, 480, 480]);
+        assert_eq!((card_side(3.0, true), card_side(1.0, true)), (360, 226));
+    }
+
+    #[test]
+    fn a_card_brings_the_small_one_too() {
+        let picture = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(600, 600, image::Rgb([200, 30, 30])));
+        let one = finish(None, ("https://prova/a".into(), 480), picture.clone());
+        assert_eq!((one.pixels.unwrap().width(), one.small.unwrap().width()), (480, SMALL));
+        let hero = finish(None, ("https://prova/a".into(), HERO_FIRST), image::DynamicImage::new_rgb8(2400, 1350));
+        assert_eq!((hero.pixels.unwrap().width(), hero.veil.is_some(), hero.small.is_none()), (720, true, true));
+        let hero = finish(None, ("https://prova/a".into(), HERO), image::DynamicImage::new_rgb8(2400, 1350));
+        assert_eq!(hero.pixels.unwrap().width(), 2000);
+    }
+
+    /// Con la rete vera: `cargo test -- --ignored real_pictures`.
+    #[test]
+    #[ignore]
+    fn real_pictures_fill_their_square() {
+        let dir = std::env::temp_dir().join(format!("kalulu-vere-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).build().into();
+        // Una foto larga di un artista, e il video di un brano.
+        let wide = "https://lh3.googleusercontent.com/JFI6JZrS-Lco4UdpqDfHY5Wgwy51VXWxmNdI7bCBU5CDlIpN6WWyisZ7MGlpjbrxEGYMFpsqoR_UwcE=s0";
+        let video = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg";
+        for (url, side) in [(wide, SMALL), (wide, 480), (wide, HERO_FIRST), (wide, HERO), (video, 480), (video, HERO)] {
+            let key: Key = (url.into(), side);
+            // Quella bassa di prima, già sul disco, va sostituita.
+            if side == 480 && url == wide {
+                image::RgbImage::new(480, 270).save_with_format(file_of(&dir, &key), image::ImageFormat::Png).unwrap();
+            }
+            let one = load(&agent, &dir, None, key.clone());
+            let pixels = one.pixels.expect("non arriva");
+            let stored = image::load_from_memory(&std::fs::read(file_of(&dir, &key)).unwrap()).unwrap();
+            println!("{side}: scaricata {}x{} in {} byte, mostrata {}x{}", stored.width(), stored.height(), std::fs::metadata(file_of(&dir, &key)).unwrap().len(), pixels.width(), pixels.height());
+            assert!(is_hero(side) || stored.height() * 4 >= side * 3, "{side}: ingrandita da {}", stored.height());
+        }
+        // Senza rete la scheda si tiene quella delle liste.
+        let gone: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_nanos(1))).build().into();
+        let one = load(&gone, &dir, None, (wide.into(), 360));
+        assert!(one.lost && one.pixels.is_none() && one.small.is_some(), "senza rete la scheda resta vuota");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn what_the_network_loses_is_asked_again_but_not_forever() {
+        let dir = std::env::temp_dir().join(format!("kalulu-perse-{}", std::process::id()));
+        let mut covers = Covers::new(dir.clone(), || {});
+        let key: Key = ("https://prova/persa".into(), SMALL);
+        covers.asked.insert(key.clone());
+        let mut waits = Vec::new();
+        for _ in 0..TRIES {
+            covers.queue.0.lock().unwrap().done.push(Loaded::nothing(key.clone(), true));
+            covers.collect();
+            waits.extend(covers.again_in().map(|w| w.as_secs()));
+            assert!(covers.again_in().is_none(), "si aspetta due volte");
+            // Senza `again`: rimetterla in coda la farebbe cercare davvero.
+            (covers.waiting, covers.lost) = (false, Vec::new());
+        }
+        assert_eq!((waits, covers.asked.contains(&key)), (vec![2, 4, 8], false));
+        // Quella che non esiste invece non si richiede.
+        covers.asked.insert(key.clone());
+        covers.queue.0.lock().unwrap().done.push(Loaded::nothing(key.clone(), false));
+        covers.collect();
+        assert!(covers.again_in().is_none() && covers.asked.contains(&key));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -504,7 +760,7 @@ mod tests {
         for i in 0..MEMORY_LIMIT + 10 {
             covers.asked.insert(key(i));
             let pixels = Some(SharedPixelBuffer::new(1, 1));
-            covers.queue.0.lock().unwrap().done.push(Loaded { key: key(i), pixels, haze: None, veil: None, tint: Rgb::new(0, 0, 0) });
+            covers.queue.0.lock().unwrap().done.push(Loaded { key: key(i), pixels, haze: None, veil: None, small: None, tint: Rgb::new(0, 0, 0), lost: false });
             covers.collect();
         }
         let has = |i: usize| (covers.get(&key(i).0, SMALL).is_some(), covers.asked.contains(&key(i)));

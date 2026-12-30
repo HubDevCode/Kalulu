@@ -137,6 +137,13 @@ impl Engine {
                 tr("Let long song titles in lists wrap up to 3 lines instead of being cut off"),
                 c.long_titles,
                 |s, on| s.choices.long_titles = on,
+            ), Row::choice(
+                "sheets",
+                tr("Panels from the bottom"),
+                tr("Menus, queue, lyrics, dialogs and messages that rise from the bottom of the screen: detached from the edges or right up against them"),
+                &[tr("Detached"), tr("Aligned to the edges")],
+                i32::from(c.flush),
+                |s, i| s.choices.flush = i == 1,
             )]),
             group(tr("Library"), vec![Row::choice(
                 "columns",
