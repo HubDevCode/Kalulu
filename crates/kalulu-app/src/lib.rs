@@ -159,6 +159,13 @@ fn recolor(app: &App, tint: Color) {
     refresh(app);
 }
 
+/// Il tema chiaro o quello scuro, per le schermate di prova.
+#[doc(hidden)]
+pub fn sample_light(app: &App, light: bool) {
+    theme::set_tone(theme::Tone { mode: if light { 1 } else { 2 }, matugen: false, material_you: true, dynamic: true, seed: 0, palette: 0 });
+    refresh(app);
+}
+
 /// Rifà i colori con le scelte di adesso, sfumando da quelli che si vedono.
 fn refresh(app: &App) {
     let theme = app.global::<Theme>();

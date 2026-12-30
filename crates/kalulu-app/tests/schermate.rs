@@ -523,7 +523,13 @@ fn schermate() {
     window.set_size(PhysicalSize::new(412, 1300));
     shot("mobile-menu-laterale-alto");
     window.set_size(PhysicalSize::new(412, 915));
+    // Col tema chiaro il logo dev'essere scuro.
+    kalulu_app::sample_light(&app, true);
+    shot("mobile-menu-laterale-chiaro");
     nav.set_drawer(false);
+    nav.invoke_go(kalulu_app::Page::Home);
+    shot("mobile-home-chiara");
+    kalulu_app::sample_light(&app, false);
     prefs.set_open(true);
     shot("mobile-impostazioni-pagina");
     prefs.set_page("".into());
