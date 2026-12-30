@@ -470,7 +470,12 @@ component Biography inherits VerticalLayout {
             color: Theme.on-surface-variant;
         }
     }
-    if root.cut: HorizontalLayout { alignment: start; Button { text: root.long ? @tr("Show less") : @tr("Show more"); tonal: true; icon: root.long ? @image-url("../assets/icons/up.svg") : @image-url("../assets/icons/down.svg"); clicked => { root.long = !root.long; } } }
+    // Sempre presente e largo zero: la larghezza della pagina non deve dipendere da quanto è lungo il testo.
+    Rectangle {
+        min-width: 0px; preferred-width: 0px;
+        height: root.cut ? 40px : 0px;
+        if root.cut: Button { x: 0; y: 0; width: self.preferred-width; text: root.long ? @tr("Show less") : @tr("Show more"); tonal: true; icon: root.long ? @image-url("../assets/icons/up.svg") : @image-url("../assets/icons/down.svg"); clicked => { root.long = !root.long; } }
+    }
 }
 
 // Album, playlist, artista e genere, con la testata di Meld, i comandi e i brani.

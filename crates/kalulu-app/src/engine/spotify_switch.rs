@@ -27,7 +27,7 @@ impl Engine {
             // Le liste tenute scaricate possono avere brani nuovi.
             self.spotify_downloads.start();
         } else {
-            self.shelves.borrow_mut().cards.clear();
+            self.forget_cards();
             self.show_home();
             self.show_cells();
             self.ui(|app| {

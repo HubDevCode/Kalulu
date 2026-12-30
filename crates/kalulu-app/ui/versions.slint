@@ -56,21 +56,9 @@ component VersionRow inherits Rectangle {
     }
 }
 
-export component VersionsDialog inherits VerticalLayout {
-    in property <length> room;
+// Il link scritto a mano, e il ritorno alla scelta automatica.
+component ByHand inherits VerticalLayout {
     spacing: Look.square ? 10px : 14px;
-    Muted { text: Versions.wanted; wrap: word-wrap; }
-    if Versions.problem != "": Label { text: Versions.problem; wrap: word-wrap; color: Theme.tertiary; }
-    if Versions.busy: HorizontalLayout { height: 96px; alignment: center; VerticalLayout { alignment: center; LoadingShape { } } }
-    if !Versions.busy && Versions.rows.length == 0 && Versions.problem == "": Muted { height: 72px; horizontal-alignment: center; vertical-alignment: center; text: @tr("No results"); }
-    if !Versions.busy && Versions.rows.length > 0: Flickable {
-        height: min(max(root.room, 134px), list.preferred-height);
-        content-height: list.preferred-height;
-        list := VerticalLayout {
-            spacing: 3px;
-            for one[i] in Versions.rows: VersionRow { version: one; first: i == 0; last: i == Versions.rows.length - 1; clicked => { Versions.choose(i); } listen => { Versions.listen(i); } }
-        }
-    }
     HorizontalLayout {
         spacing: 8px;
         Field { hint: @tr("Paste a YouTube link"); text <=> Versions.link; accepted => { if !Versions.busy { Versions.paste(self.text); } } }
@@ -83,4 +71,25 @@ export component VersionsDialog inherits VerticalLayout {
         icon: @image-url("../assets/icons/refresh.svg");
         clicked => { Versions.automatic(); }
     }
+}
+
+export component VersionsDialog inherits VerticalLayout {
+    in property <length> room;
+    property <bool> inside: Look.square && !Versions.busy && Versions.rows.length > 0;
+    spacing: Look.square ? 10px : 14px;
+    Muted { text: Versions.wanted; wrap: word-wrap; }
+    if Versions.problem != "": Label { text: Versions.problem; wrap: word-wrap; color: Theme.tertiary; }
+    if Versions.busy: HorizontalLayout { height: 96px; alignment: center; VerticalLayout { alignment: center; LoadingShape { } } }
+    if !Versions.busy && Versions.rows.length == 0 && Versions.problem == "": Muted { height: 72px; horizontal-alignment: center; vertical-alignment: center; text: @tr("No results"); }
+    if !Versions.busy && Versions.rows.length > 0: Flickable {
+        height: min(max(root.room + (root.inside ? 60px : 0px), 134px), list.preferred-height);
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: 3px;
+            for one[i] in Versions.rows: VersionRow { version: one; first: i == 0; last: i == Versions.rows.length - 1; clicked => { Versions.choose(i); } listen => { Versions.listen(i); } }
+            if root.inside: ByHand { padding-top: 8px; padding-bottom: 8px; }
+        }
+    }
+    // Sullo schermo quadrato stanno in fondo all'elenco e scorrono con lui.
+    if !root.inside: ByHand { }
 }

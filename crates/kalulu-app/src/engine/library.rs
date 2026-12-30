@@ -513,6 +513,11 @@ impl Engine {
         (first, fixed.into_iter().chain(rest).collect())
     }
 
+    /// Via le schede di Spotify già lette.
+    pub(super) fn forget_cards(&self) {
+        self.shelves.borrow_mut().cards.clear();
+    }
+
     /// Una lista di Spotify è partita: si ricorda quando, per l'ordine «Ascoltati di recente».
     pub(super) fn list_started(&self, source: &Source) {
         if self.saved.borrow().choices.pause_history {

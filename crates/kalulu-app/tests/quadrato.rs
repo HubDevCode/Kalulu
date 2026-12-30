@@ -223,6 +223,19 @@ fn schermo_quadrato() {
         nav.set_dialog(dialog);
         phone.shot(&format!("riquadro-{name}"));
     }
+    // Le finestre per la versione di YouTube e per riaprire una copia.
+    let versions = app.global::<kalulu_app::Versions>();
+    let rows: Vec<_> = player.get_songs().iter().take(4).enumerate().map(|(i, song)| kalulu_app::ImportRow { song, picked: i == 0, ..Default::default() }).collect();
+    versions.set_wanted("Which one is right? You had: Slow Waves · Marea · 3:24".into());
+    versions.set_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    versions.set_manual(true);
+    for (name, dialog) in [("versioni", Dialog::Version), ("ripristino", Dialog::Backup)] {
+        nav.set_dialog(dialog);
+        phone.rest(500);
+        phone.shot(name);
+    }
+    nav.set_dialog(Dialog::None);
+    phone.rest(500);
     app.global::<Lyrics>().set_from(2);
     nav.set_dialog(Dialog::Verses);
     kalulu_app::sample_share(&app, false);

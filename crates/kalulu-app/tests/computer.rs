@@ -1,6 +1,6 @@
 //! Il mouse sul computer: ciò che sul telefono si fa col dito. Senza finestra né rete.
 
-use kalulu_app::{App, Catalog, Cinema, CoverStyle, Fresh, Library, Look, Lyrics, Mini, MiniKind, Nav, Page, Player, Verse};
+use kalulu_app::{App, Dialog, Catalog, Cinema, CoverStyle, Fresh, Library, Look, Lyrics, Mini, MiniKind, Nav, Page, Player, Verse};
 use i_slint_core::accessibility::AccessibleStringProperty;
 use i_slint_core::item_tree::ItemRc;
 use i_slint_core::lengths::LogicalPoint;
@@ -243,6 +243,20 @@ fn il_mouse() {
     mouse.rest(300);
     assert!(!look.get_compact());
     small_lyrics(&app, &mouse);
+
+    // Le finestre per la versione di YouTube e per riaprire una copia.
+    let versions = app.global::<kalulu_app::Versions>();
+    let rows: Vec<_> = player.get_songs().iter().take(4).enumerate().map(|(i, song)| kalulu_app::ImportRow { song, picked: i == 0, ..Default::default() }).collect();
+    versions.set_wanted("Which one is right? You had: Slow Waves · Marea · 3:24".into());
+    versions.set_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    versions.set_manual(true);
+    for (name, dialog) in [("versioni", Dialog::Version), ("ripristino", Dialog::Backup)] {
+        nav.set_dialog(dialog);
+        mouse.rest(500);
+        mouse.shot(name);
+    }
+    nav.set_dialog(Dialog::None);
+    mouse.rest(500);
 
     // La pastiglia nella barra: di lato cambia brano, un tratto corto no; in su e col clic apre il player, in giù chiude.
     let heard = Rc::new(RefCell::new(Vec::new()));

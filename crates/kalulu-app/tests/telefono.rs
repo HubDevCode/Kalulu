@@ -1,6 +1,6 @@
 //! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
 
-use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside, Mini, MiniKind, MiniBack, Catalog};
+use kalulu_app::{App, Dialog, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside, Mini, MiniKind, MiniBack, Catalog};
 use i_slint_core::input::TouchPhase;
 use i_slint_core::lengths::LogicalPoint;
 use i_slint_core::platform::InternalEvent;
@@ -247,6 +247,20 @@ fn il_dito() {
     phone.shot("mini-niente");
     assert!(look.get_under() < 100.0, "senza musica il mini player c'è ancora");
     player.set_songs(songs);
+    phone.rest(500);
+
+    // Le finestre per la versione di YouTube e per riaprire una copia.
+    let versions = app.global::<kalulu_app::Versions>();
+    let rows: Vec<_> = player.get_songs().iter().take(4).enumerate().map(|(i, song)| kalulu_app::ImportRow { song, picked: i == 0, ..Default::default() }).collect();
+    versions.set_wanted("Which one is right? You had: Slow Waves · Marea · 3:24".into());
+    versions.set_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    versions.set_manual(true);
+    for (name, dialog) in [("versioni", Dialog::Version), ("ripristino", Dialog::Backup)] {
+        nav.set_dialog(dialog);
+        phone.rest(500);
+        phone.shot(name);
+    }
+    nav.set_dialog(Dialog::None);
     phone.rest(500);
 
     // Il nome dell'artista nel player grande: si preme dalla prima all'ultima lettera, corto o lungo che sia.
