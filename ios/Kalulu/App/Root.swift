@@ -10,6 +10,8 @@ struct Root: View {
     @State private var open = false
     @Namespace private var room
 
+    private struct Whose: Equatable { let native: Bool; let tab: Tabs; let song: Bool }
+
     var body: some View {
         @Bindable var nav = nav
         TabView(selection: $nav.tab) {
@@ -17,7 +19,15 @@ struct Root: View {
             Tab(tr("Library"), systemImage: "square.stack.fill", value: Tabs.library) { Stack(tab: .library) { LibraryPage() } }
             Tab(tr("Search"), systemImage: "magnifyingglass", value: Tabs.search, role: .search) { Stack(tab: .search) { SearchPage() } }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(nav.native ? .onScrollDown : .never)
+        // iOS la costruisce, e a volte la rifà, un momento dopo: si ripete.
+        .task(id: Whose(native: nav.native, tab: nav.tab, song: player.song != nil)) {
+            for wait in [0, 60, 300, 1000] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                if Task.isCancelled { return }
+                SystemBar.show(nav.native)
+            }
+        }
         .tabViewBottomAccessory(isEnabled: player.song != nil && nav.native) {
             MiniPlayer(size: .slot) { open = true }
                 .matchedTransitionSource(id: "slot", in: room)
@@ -114,9 +124,8 @@ struct Stack<Content: View>: View {
         NavigationStack(path: Binding { nav.paths[tab] ?? [] } set: { nav.paths[tab] = $0 }) {
             content
                 .modifier(Floor(native: tab == .search))
-                .navigationDestination(for: Page.self) { PageView(page: $0).modifier(Floor(native: false)) }
+                .navigationDestination(for: Page.self) { PageView(page: $0).toolbarTitleDisplayMode(.inline).modifier(Floor(native: false)) }
         }
-        .toolbarVisibility(tab == .search && nav.paths[tab]?.isEmpty ?? true ? .automatic : .hidden, for: .tabBar)
     }
 }
 

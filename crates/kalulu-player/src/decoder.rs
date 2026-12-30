@@ -39,9 +39,8 @@ struct Input {
 }
 
 pub(crate) const EOF: c_int = ff::KALULU_EOF;
-/// `AVERROR(EAGAIN)` e `AVERROR(EIO)` su Linux.
-const AGAIN: c_int = -11;
-const IO: c_int = -5;
+pub(crate) const AGAIN: c_int = ff::KALULU_AGAIN;
+const IO: c_int = ff::KALULU_IO;
 
 unsafe extern "C" fn read(opaque: *mut c_void, buf: *mut u8, size: c_int) -> c_int {
     // SAFETY: `opaque` è l'`Input` di `Decoder::open`, vivo quanto il contesto; FFmpeg garantisce `size` byte.

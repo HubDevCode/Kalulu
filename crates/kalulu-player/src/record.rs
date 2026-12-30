@@ -2,13 +2,12 @@
 //! processore video (MediaCodec), su Linux quello che offre la FFmpeg del sistema, su Windows x264.
 
 use kalulu_lang::tr;
-use crate::decoder::{EOF, Error, RATE, ff, message};
+use crate::decoder::{AGAIN, EOF, Error, RATE, ff, message};
 use kalulu_dj::Frame;
 use std::ffi::{CStr, CString, c_int};
 use std::path::Path;
 use std::ptr;
 
-const AGAIN: c_int = -11;
 const BILINEAR: c_int = 2;
 /// Quanti istanti tiene un pacchetto AAC.
 const BLOCK: usize = 1024;

@@ -1,12 +1,10 @@
 //! I filmati senza audio che si vedono al posto della copertina: da un file o dalla rete.
 
 use kalulu_lang::tr;
-use crate::decoder::{EOF, Error, ff, message};
+use crate::decoder::{AGAIN, EOF, Error, ff, message};
 use std::ffi::{CString, c_int};
 use std::ptr;
 
-/// `AVERROR(EAGAIN)` su Linux.
-const AGAIN: c_int = -11;
 /// `SWS_BILINEAR`.
 const BILINEAR: c_int = 2;
 /// Microsecondi senza ricevere niente prima di rinunciare.

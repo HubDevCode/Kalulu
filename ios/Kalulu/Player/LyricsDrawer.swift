@@ -131,7 +131,7 @@ private struct LyricsStrip: View {
         VStack(spacing: 0) {
             Capsule().fill(colors.onSecondaryContainer.opacity(0.4)).frame(width: 32, height: 4).padding(.top, 8)
             if K.look.lyricsLabel { Text(tr("Lyrics")).font(.system(size: 14, weight: .semibold)).opacity(0.75).frame(maxWidth: .infinity, alignment: place).padding(.top, 7) }
-            Text(line).font(.system(size: 18, weight: .bold)).lineLimit(1).contentTransition(.opacity).frame(maxWidth: .infinity, alignment: place).padding(.top, K.look.lyricsLabel ? 4 : 11)
+            Text(line).font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65).contentTransition(.opacity).frame(maxWidth: .infinity, alignment: place).padding(.top, K.look.lyricsLabel ? 4 : 11)
         }
         .animation(.easeInOut(duration: 0.25), value: line)
         .foregroundStyle(colors.onSecondaryContainer)

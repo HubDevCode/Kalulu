@@ -100,7 +100,7 @@ enum Prova {
             K.nav.dialog = .none
             await pause(1.5)
             nav.player = true
-            (K.player.canvasWanted, K.player.canvas) = (true, picture)
+            (K.player.canvasWanted, K.player.canvasHold, K.player.canvas) = (true, true, picture)
             say("canvas \(picture.shown), acceso \(K.player.canvasOn)")
             await shot("canvas", wait: 2)
             K.player.canvas = Picture()
@@ -166,7 +166,7 @@ enum Prova {
         await pause(wait)
         say("foto \(name)")
         let done = (UserDefaults.standard.string(forKey: "foto") ?? "") + "/" + name + ".fatta"
-        for _ in 0..<150 where !FileManager.default.fileExists(atPath: done) { await pause(0.2) }
+        for _ in 0..<450 where !FileManager.default.fileExists(atPath: done) { await pause(0.2) }
     }
 
     private static func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

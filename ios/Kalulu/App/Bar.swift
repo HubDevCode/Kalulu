@@ -9,19 +9,32 @@ enum BarSize {
     static let small: CGFloat = 48
     static let mini: CGFloat = 64
 
-    /// Quanto dello schermo, in basso, è di iOS.
-    private static var edge: CGFloat {
+    /// Dal fondo dello schermo.
+    static var bottom: CGFloat {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return scene?.keyWindow?.safeAreaInsets.bottom ?? 34
+        return scene?.keyWindow?.safeAreaInsets.bottom ?? 34 > 0 ? 21 : 12
     }
 
-    /// Dal fondo dello schermo.
-    static var bottom: CGFloat { edge > 0 ? 21 : 12 }
+    /// Il posto da lasciare in fondo alle pagine, oltre a quello che iOS tiene per la sua barra, alta uguale.
+    static func room(mini song: Bool) -> CGFloat { song ? mini + gap : 0 }
+}
 
-    /// Il posto da lasciare in fondo alle pagine, oltre a quello di iOS.
-    static func room(mini song: Bool) -> CGFloat {
-        let bar = bottom + tall + gap - edge
-        return song ? bar + mini + gap : bar
+/// La barra di iOS c'è sempre, ma fuori dalla Cerca non si vede: a toglierla del tutto, tornando, il campo della ricerca
+/// finirebbe in cima alla pagina e non più dentro alla barra.
+@MainActor
+enum SystemBar {
+    static func show(_ on: Bool) {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        for bar in windows.compactMap({ $0.rootViewController.flatMap(find) }) {
+            bar.isUserInteractionEnabled = on
+            bar.accessibilityElementsHidden = !on
+            UIView.animate(withDuration: 0.2) { bar.alpha = on ? 1 : 0 }
+        }
+    }
+
+    private static func find(_ from: UIViewController) -> UITabBar? {
+        if let tabs = from as? UITabBarController { return tabs.tabBar }
+        return from.children.lazy.compactMap(find).first
     }
 }
 
@@ -144,7 +157,6 @@ struct Floor: ViewModifier {
         } else {
             content
                 .safeAreaBar(edge: .bottom, spacing: 0) { Color.clear.frame(height: height).allowsHitTesting(false).accessibilityHidden(true) }
-                .toolbarVisibility(.hidden, for: .tabBar)
                 .onScrollGeometryChange(for: CGFloat.self, of: Self.depth) { old, new in nav.scrolled(from: old, to: new) }
                 // Con la tastiera su la barra è sotto.
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
