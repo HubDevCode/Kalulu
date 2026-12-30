@@ -10,6 +10,8 @@ type Point = (f32, f32);
 const EDGE: [f32; 3] = [0.36, 0.97, 0.8];
 /// Quanto si allarga la curva attorno a un punto.
 const BEND: f32 = 0.38;
+/// Fin dove può scendere il filo.
+const LOWEST: f32 = 0.98;
 /// In quanti pezzi si disegna ogni tratto.
 const PIECES: usize = 18;
 
@@ -111,7 +113,8 @@ impl Thread {
                 let t = step as f32 / PIECES as f32;
                 let u = 1.0 - t;
                 let mix = |a: f32, b: f32, c: f32, d: f32| u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d;
-                let next = (mix(b.0, from.0, to.0, c.0), mix(b.1, from.1, to.1, c.1));
+                // In basso la curva scenderebbe un poco sotto alla finestra.
+                let next = (mix(b.0, from.0, to.0, c.0), mix(b.1, from.1, to.1, c.1).min(size.1 * LOWEST));
                 let (last, done) = points[points.len() - 1];
                 points.push((next, done + (next.0 - last.0).hypot(next.1 - last.1)));
             }
