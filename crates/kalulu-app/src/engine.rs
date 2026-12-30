@@ -477,6 +477,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let crashes = kalulu_desktop::Crashes::new(data_dir.join("errori"));
     crashes.install(env!("CARGO_PKG_VERSION"));
     let (pairs, clients) = (data_dir.join("dispositivi.json"), data_dir.join("programmi.json"));
+    let speakers = data_dir.join("sendspin.json");
 
     let youtube = YouTube::new(saved.choices.locale(), Some(cache.join("youtube")));
     youtube.warm();
@@ -619,7 +620,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     minimal::settle(saved.choices.minimal);
     let engine = Rc::new(Engine {
         deck: Deck::new(player.clone(), connect_to),
-        caster: kalulu_cast::Caster::new(player.clone(), kalulu_cast::DEFAULT_PORT),
+        caster: kalulu_cast::Caster::new(player.clone(), kalulu_cast::DEFAULT_PORT, Some(speakers)),
         seen_devices: Default::default(),
         visuals,
         reel: Default::default(),

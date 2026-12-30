@@ -1,6 +1,8 @@
 //! Quello che hanno in comune i protocolli.
 
+use crate::Problem;
 use kalulu_lang::tr;
+use kalulu_player::Cue;
 use std::io;
 use std::time::{Duration, Instant};
 
@@ -83,6 +85,8 @@ impl Now {
 /// Un collegamento aperto. Un errore vuol dire che si è perso, tranne in `load`, che si può riprovare
 /// finché [`Session::is_alive`].
 pub trait Session: Send {
+    /// Il brano intero, prima di [`Session::load`]: serve a chi manda il suono invece dell'indirizzo.
+    fn prepare(&mut self, _: &Cue) {}
     /// Aspetta che l'apparecchio accetti il brano. `stop` dice se intanto non serve più.
     fn load(
         &mut self,
@@ -100,6 +104,10 @@ pub trait Session: Send {
     fn now(&self) -> &Now;
     fn is_alive(&self) -> bool {
         true
+    }
+    /// Perché si è perso.
+    fn problem(&self) -> Problem {
+        Problem::PlaybackFailed
     }
 }
 

@@ -1091,7 +1091,8 @@ impl Core {
     }
 }
 
-fn host_name() -> String {
+/// Il nome di questo dispositivo in rete.
+pub fn host_name() -> String {
     #[cfg(windows)]
     let name = kalulu_windows::computer_name();
     // Su Android il nome non si legge: lo scrive l'app all'avvio.

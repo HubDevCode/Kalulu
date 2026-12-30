@@ -1,7 +1,7 @@
-//! La ricerca di TV e casse: mDNS per Google Cast, FCast e Sonos, SSDP per DLNA.
+//! La ricerca di TV e casse: mDNS per Google Cast, FCast, Sonos e Sendspin, SSDP per DLNA.
 
 use crate::dlna::{self, Description, is_local};
-use crate::{Device, Protocol};
+use crate::{Device, Protocol, sendspin};
 use mdns_sd::{ResolvedService, ServiceDaemon, ServiceEvent};
 use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
@@ -13,10 +13,12 @@ use url::Url;
 const INTERVAL: Duration = Duration::from_secs(15);
 const ANSWERS: Duration = Duration::from_secs(3);
 const MAX_RENDERERS: usize = 32;
-const SERVICES: [(&str, Protocol); 3] = [
+const SERVICES: [(&str, Protocol); 5] = [
     ("_googlecast._tcp.local.", Protocol::GoogleCast),
     ("_fcast._tcp.local.", Protocol::Fcast),
     ("_sonos._tcp.local.", Protocol::Sonos),
+    ("_sendspin._tcp.local.", Protocol::Sendspin),
+    ("_sendspin-server._tcp.local.", Protocol::SendspinServer),
 ];
 const TARGETS: [&str; 2] = [
     "urn:schemas-upnp-org:device:MediaRenderer:1",
@@ -132,7 +134,8 @@ fn read(service: &ResolvedService, protocol: Protocol) -> Option<Device> {
     addresses.sort();
     let full = service.get_fullname();
     let name = full.split_once("._").map_or(full, |(name, _)| name);
-    let (friendly, location) = (property("fn"), property("location"));
+    let (friendly, location) = if protocol.is_sendspin() { ("name", "path") } else { ("fn", "location") };
+    let (friendly, location) = (property(friendly), property(location));
     describe(
         name,
         protocol,
@@ -165,7 +168,12 @@ fn describe(
     };
     if protocol != Protocol::Sonos {
         let host = v4.chain(addresses).copied().find(|a| is_local(*a))?;
-        return Some(device(host, port, None));
+        // Per Sendspin è il percorso del collegamento, e deve esserci.
+        let path = location.filter(|_| protocol.is_sendspin());
+        if protocol.is_sendspin() && !path.as_deref().is_some_and(sendspin::is_path) {
+            return None;
+        }
+        return Some(device(host, port, path));
     }
     let hosts: Vec<IpAddr> = v4.copied().filter(|a| is_local(*a)).collect();
     let location = match location.filter(|l| !l.trim().is_empty()) {
@@ -342,6 +350,11 @@ mod tests {
         );
         let tv = tv.unwrap();
         assert_eq!((&*tv.name, tv.host, tv.port), ("Living room", all[1], 8009));
+        let speaker = |path: Option<&str>| describe("Cucina", Protocol::Sendspin, &all, 8928, None, path.map(String::from));
+        assert_eq!(speaker(Some("/sendspin")).unwrap().description.unwrap(), "/sendspin");
+        for path in [None, Some(""), Some("sendspin"), Some("//altrove/x"), Some("/a?b"), Some("/a b"), Some("/%2")] {
+            assert!(speaker(path).is_none(), "{path:?}");
+        }
         let sonos = |location: Option<&str>| {
             let location = location.map(String::from);
             describe("RINCON", Protocol::Sonos, &all, 1443, None, location)
