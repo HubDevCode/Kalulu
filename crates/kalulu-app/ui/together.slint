@@ -16,6 +16,10 @@ export global Together {
     in property <string> code;
     // Il codice a gruppi di quattro, da leggere.
     in property <string> shown;
+    // Lo stesso invito da inquadrare, un pixel per quadretto.
+    in property <image> qr;
+    // Il codice arrivato da un link o da un QR.
+    in property <string> invite;
     // Com'è il collegamento, in una riga.
     in property <string> note;
     // Il server non risponde più e bisogna riprovare a mano.
@@ -183,6 +187,9 @@ component NameRow inherits VerticalLayout {
 component CodeCells inherits VerticalLayout {
     in-out property <string> text <=> input.text;
     callback accepted;
+    property <string> invite: Together.invite;
+    init => { if root.invite != "" { input.text = root.invite; } }
+    changed invite => { if root.invite != "" { input.text = root.invite; } }
     property <int> count: input.text.character-count;
     spacing: 6px;
     cells := Rectangle {
@@ -266,6 +273,17 @@ component CodeCard inherits Outlined {
         spacing: 8px;
         Muted { text: @tr("Room code"); horizontal-alignment: center; }
         Text { text: Together.shown; horizontal-alignment: center; font-family: "monospace"; font-size: 32px; font-weight: 700; letter-spacing: 3px; color: Theme.primary; }
+        if Together.qr.width > 0: HorizontalLayout {
+            alignment: center;
+            padding-top: 4px;
+            Rectangle {
+                width: 196px; height: 196px;
+                border-radius: 20px;
+                background: white;
+                Image { width: 180px; height: 180px; source: Together.qr; image-rendering: pixelated; accessible-role: image; accessible-label: @tr("QR code to join this room"); }
+            }
+        }
+        if Together.qr.width > 0: Muted { text: @tr("Scan it with the camera in Kalulu's Search to join"); wrap: word-wrap; horizontal-alignment: center; }
         HorizontalLayout {
             alignment: center;
             spacing: 8px;

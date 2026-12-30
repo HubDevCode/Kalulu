@@ -49,7 +49,7 @@ impl Web {
         Ok(web)
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     pub(crate) fn len(&self) -> u64 {
         self.len
     }

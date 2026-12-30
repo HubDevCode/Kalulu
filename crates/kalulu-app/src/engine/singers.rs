@@ -43,23 +43,66 @@ fn key_of(artist: &yt::ArtistRef) -> String {
     artist.id.clone().filter(|id| !id.is_empty()).unwrap_or_else(|| artist.name.clone())
 }
 
+/// Ognuno una volta, senza quelli senza nome.
+fn once_each(artists: &[yt::ArtistRef]) -> Vec<yt::ArtistRef> {
+    let mut all: Vec<yt::ArtistRef> = Vec::new();
+    for artist in artists.iter().filter(|a| !a.name.trim().is_empty()) {
+        if !all.iter().any(|a| key_of(a) == key_of(artist)) {
+            all.push(artist.clone());
+        }
+    }
+    all
+}
+
+/// Gli artisti di Spotify: il loro codice qui non vale, la pagina si cerca col nome.
+fn named(artists: &[kalulu_spotify::model::Artist]) -> Vec<yt::ArtistRef> {
+    once_each(&artists.iter().map(|a| yt::ArtistRef { id: None, name: a.name.clone() }).collect::<Vec<_>>())
+}
+
 impl Engine {
     /// Quelli del brano in ascolto, ognuno una volta.
     fn singers(&self) -> Vec<yt::ArtistRef> {
-        let state = self.state.borrow();
-        let mut all: Vec<yt::ArtistRef> = Vec::new();
-        for artist in state.song.iter().flat_map(|s| &s.artists).filter(|a| !a.name.trim().is_empty()) {
-            if !all.iter().any(|a| key_of(a) == key_of(artist)) {
-                all.push(artist.clone());
-            }
+        self.state.borrow().song.as_ref().map(|s| once_each(&s.artists)).unwrap_or_default()
+    }
+
+    /// Quelli di un brano o di un album qualunque, premendo il nome lì accanto.
+    pub(super) fn show_artists_of(self: &Rc<Self>, item: &Item) {
+        if self.state.borrow().song.as_ref().is_some_and(|s| s.id == item.song.id.as_str()) {
+            return self.ask_singer();
         }
-        all
+        let place = self.place(item);
+        match &place {
+            // Di quelli di Spotify basta il nome: non serve cercare anche il brano.
+            Place::Track(track) => self.choose_singer(named(&track.artists)),
+            Place::Here(Found::Song(song) | Found::Episode(song)) if song.is_podcast() => self.act_episode(Action::Podcast, song.clone()),
+            Place::Here(Found::Song(song) | Found::Episode(song)) => self.choose_singer(once_each(&song.artists)),
+            Place::Here(Found::Album(album)) if !album.artists.is_empty() => self.choose_singer(once_each(&album.artists)),
+            _ => self.choose_singer(self.singers_inside(item)),
+        }
+    }
+
+    /// Di un album senza artisti si guarda il primo brano, se è quello aperto.
+    fn singers_inside(&self, item: &Item) -> Vec<yt::ArtistRef> {
+        let opened = self.opened.borrow();
+        let here = self.app.upgrade().is_some_and(|app| app.global::<Nav>().get_item().song.id == item.song.id);
+        if !here {
+            return Vec::new();
+        }
+        match (opened.tracks.first(), opened.songs.first()) {
+            (Some(track), _) => named(&track.artists),
+            (None, Some(song)) => once_each(&song.artists),
+            (None, None) => Vec::new(),
+        }
     }
 
     fn ask_singer(self: &Rc<Self>) {
-        let all = self.singers();
+        self.choose_singer(self.singers());
+    }
+
+    fn choose_singer(self: &Rc<Self>, all: Vec<yt::ArtistRef>) {
+        self.singing.replace(all.clone());
         match all.as_slice() {
-            [] => {}
+            [] => self.toast(tr("I can't find this artist's page")),
             [one] => self.open_singer(&key_of(one)),
             _ => self.show_singers(&all),
         }
@@ -117,7 +160,7 @@ impl Engine {
     }
 
     fn open_singer(self: &Rc<Self>, key: &str) {
-        let Some(artist) = self.singers().into_iter().find(|a| key_of(a) == key) else { return };
+        let Some(artist) = self.singing.borrow().iter().find(|a| key_of(a) == key).cloned() else { return };
         self.ui(|app| app.global::<Nav>().set_dialog(Dialog::None));
         if let Some(id) = artist.id.filter(|id| !id.is_empty()) {
             return self.show(Found::Artist(yt::Artist { id, title: artist.name, ..Default::default() }));

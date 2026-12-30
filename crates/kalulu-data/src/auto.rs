@@ -1,7 +1,7 @@
 //! La copia automatica: ogni giorno, settimana o mese, tenendo solo le ultime.
 
 use crate::backup::BackupError;
-use crate::{Data, civil, now_ms};
+use crate::{Data, civil, days_from_civil, now_ms};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -9,8 +9,12 @@ use std::time::{Duration, SystemTime};
 
 const DAY: i64 = 86_400_000;
 const RETRY: i64 = 5 * 60_000;
-const KEPT: usize = 10;
+/// Quante copie automatiche si tengono.
+pub const KEPT: usize = 10;
 const PREFIX: &str = "kalulu-backup";
+/// Le copie fatte prima di un ripristino non contano tra quelle automatiche, e non ne fanno sparire nessuna.
+const SAFETY: &str = "kalulu-before-restore";
+const SAFETY_KEPT: usize = 3;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Frequency {
@@ -42,14 +46,58 @@ pub fn backup_name(prefix: &str, ms: i64) -> String {
     format!("{prefix}-{year:04}{month:02}{day:02}-{h:02}{m:02}{s:02}")
 }
 
-/// Le copie automatiche nella cartella, dalla più recente.
-fn copies(dir: &Path) -> Vec<PathBuf> {
+/// Una copia da cui si può ripartire.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedCopy {
+    pub path: PathBuf,
+    /// Quando è stata fatta, in millisecondi.
+    pub at: i64,
+    pub size: u64,
+    /// Fatta da sola prima di un ripristino.
+    pub safety: bool,
+}
+
+/// Quando è stata fatta una copia, dal suo nome, e se è una di quelle prima di un ripristino.
+pub fn copy_time(name: &str) -> Option<(i64, bool)> {
+    let name = name.strip_suffix(".zip")?;
+    let (safety, rest) = match name.strip_prefix(SAFETY) {
+        Some(rest) => (true, rest),
+        None => (false, name.strip_prefix(PREFIX)?),
+    };
+    let (day, time) = rest.strip_prefix('-')?.split_once('-')?;
+    if day.len() != 8 || time.len() != 6 || !day.bytes().chain(time.bytes()).all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let number = |text: &str| text.parse::<u32>().ok();
+    let (month, date) = (number(&day[4..6])?, number(&day[6..])?);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&date) {
+        return None;
+    }
+    let seconds = number(&time[..2])? * 3600 + number(&time[2..4])? * 60 + number(&time[4..])?;
+    Some((days_from_civil(number(&day[..4])?.into(), month, date) * DAY + i64::from(seconds) * 1000, safety))
+}
+
+/// Tutte le copie fatte da Kalulu in questa cartella, dalla più recente.
+pub fn saved_copies(dir: &Path) -> Vec<SavedCopy> {
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut all: Vec<_> = files
+        .filter_map(|f| {
+            let (at, safety) = copy_time(&f.file_name().to_string_lossy())?;
+            Some(SavedCopy { path: f.path(), at, size: f.metadata().ok()?.len(), safety })
+        })
+        .collect();
+    all.sort_by_key(|c| std::cmp::Reverse(c.at));
+    all
+}
+
+/// Le copie nella cartella che cominciano così, dalla più recente.
+fn copies(dir: &Path, prefix: &str) -> Vec<PathBuf> {
     let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
     let mut all: Vec<(SystemTime, PathBuf)> = files
         .filter(|f| {
             let name = f.file_name();
             let name = name.to_string_lossy();
-            name.starts_with(PREFIX) && name.ends_with(".zip")
+            name.starts_with(prefix) && name.ends_with(".zip")
         })
         .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.path())))
         .collect();
@@ -114,9 +162,14 @@ impl AutoBackup {
         self.commands.send(frequency).ok();
     }
 
+    /// Dove stanno le copie.
+    pub fn folder(&self) -> &Path {
+        &self.dir
+    }
+
     /// Le copie che ci sono, dalla più recente; si riaprono con [`Data::restore`].
     pub fn copies(&self) -> Vec<PathBuf> {
-        copies(&self.dir)
+        copies(&self.dir, PREFIX)
     }
 }
 
@@ -125,8 +178,30 @@ fn make(data: &Data, dir: &Path, settings: &str, now: i64) -> Result<PathBuf, Ba
     let path = dir.join(format!("{}.zip", backup_name(PREFIX, now)));
     data.backup(&path, settings)?;
     data.put("backup", "last", &now)?;
-    for old in copies(dir).into_iter().skip(KEPT) {
+    for old in copies(dir, PREFIX).into_iter().skip(KEPT) {
         std::fs::remove_file(old)?;
+    }
+    Ok(path)
+}
+
+/// Una copia dei dati di adesso, da fare prima di cambiarli. `open` è quella che si sta leggendo: non si tocca.
+pub(crate) fn safety_copy(data: &Data, dir: &Path, settings: &str, open: &Path) -> Result<PathBuf, BackupError> {
+    std::fs::create_dir_all(dir)?;
+    let mut now = now_ms();
+    let path = loop {
+        let path = dir.join(format!("{}.zip", backup_name(SAFETY, now)));
+        if !path.exists() {
+            break path;
+        }
+        now += 1000;
+    };
+    data.backup(&path, settings)?;
+    let same = |old: &Path| matches!((old.canonicalize(), open.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    for old in copies(dir, SAFETY).into_iter().skip(SAFETY_KEPT) {
+        if !same(&old) {
+            // Una vecchia che non si lascia togliere non è un motivo per fermarsi: quella nuova c'è.
+            std::fs::remove_file(old).ok();
+        }
     }
     Ok(path)
 }
@@ -144,6 +219,24 @@ mod tests {
         // L'orologio tornato indietro non fa ripartire le copie.
         assert!(!Frequency::Monthly.due(5000, 1000));
         assert_eq!(backup_name("x", 1_709_210_096_789), "x-20240229-123456");
+    }
+
+    #[test]
+    fn il_nome_dice_quando() {
+        let at = 1_709_210_096_000;
+        assert_eq!(copy_time(&format!("{}.zip", backup_name(PREFIX, at))), Some((at, false)));
+        assert_eq!(copy_time(&format!("{}.zip", backup_name(SAFETY, at))), Some((at, true)));
+        for wrong in ["kalulu-2026-12-30.zip", "kalulu-backup-20261330-101010.zip", "kalulu-backup-2026123à-10101.zip", "kalulu-backup-20261230-101010", "mia.zip"] {
+            assert_eq!(copy_time(wrong), None, "{wrong}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        for (prefix, ms) in [(PREFIX, at), (SAFETY, at + DAY), (PREFIX, at + 2 * DAY)] {
+            std::fs::write(dir.path().join(format!("{}.zip", backup_name(prefix, ms))), "x").unwrap();
+        }
+        std::fs::write(dir.path().join("mia.zip"), "x").unwrap();
+        let all: Vec<_> = saved_copies(dir.path()).into_iter().map(|c| (c.at, c.safety, c.size)).collect();
+        assert_eq!(all, [(at + 2 * DAY, false, 1), (at + DAY, true, 1), (at, false, 1)]);
+        assert!(saved_copies(&dir.path().join("niente")).is_empty());
     }
 
     #[test]

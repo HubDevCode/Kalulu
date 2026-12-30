@@ -202,5 +202,5 @@ function disegnaConiglio(c, x, y, l, colore, ...come) {
   c.restore();
 }
 
-Object.assign(window.K, { TAU, FORME, raggi, riquadro, traccia, poligono, carica, coniglio, disegnaConiglio, rgb, mescola, scritta, luce, scena, inquadra });
+Object.assign(window.K, { PEZZI: { ORECCHIO, ARCO, NASO, OCCHIO, BOCCA, LINGUA, RIGA, STRIZZA }, TAU, FORME, raggi, riquadro, traccia, poligono, carica, coniglio, disegnaConiglio, rgb, mescola, scritta, luce, scena, inquadra });
 })();

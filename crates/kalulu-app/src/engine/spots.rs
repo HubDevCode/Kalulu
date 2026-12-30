@@ -19,7 +19,7 @@ pub(super) const ALL: [(&str, &str, &str); 19] = [
     ("stats", mark("Your listening"), mark("Your music")),
     ("library", mark("Playlists and albums"), mark("Library")),
     ("downloads", mark("Downloaded"), mark("Library")),
-    ("local", if cfg!(target_os = "android") { mark("On this phone") } else { mark("On this computer") }, mark("Library")),
+    ("local", if cfg!(phone) { mark("On this phone") } else { mark("On this computer") }, mark("Library")),
     ("sleep", mark("Sleep timer"), mark("Tools")),
     ("devices", mark("Devices"), mark("Tools")),
     ("visualizer", "Visualizer", mark("Tools")),
@@ -59,9 +59,14 @@ pub(super) fn place(icons: &mut Vec<String>, at: usize, id: Option<&str>) {
     }
 }
 
+/// Nell'app minimale visualizer e DJ non ci sono.
+fn off(id: &str) -> bool {
+    crate::still() && ["visualizer", "dj"].contains(&id)
+}
+
 pub(super) fn fill(app: &App, chosen: &Chosen, icons: &[String]) {
     let mut groups: Vec<(&str, Vec<Spot>)> = Vec::new();
-    for (id, _, group) in ALL.iter().filter(|s| shown(chosen, s.0)) {
+    for (id, _, group) in ALL.iter().filter(|s| shown(chosen, s.0) && !off(s.0)) {
         let Some(spot) = spot(id) else { continue };
         match groups.iter_mut().find(|g| g.0 == tr(group)) {
             Some(g) => g.1.push(spot),
@@ -70,7 +75,7 @@ pub(super) fn fill(app: &App, chosen: &Chosen, icons: &[String]) {
     }
     let spots = app.global::<Spots>();
     spots.set_groups(list(groups.into_iter().map(|(title, rows)| SpotGroup { title: title.into(), rows: list(rows) }).collect()));
-    spots.set_icons(list(icons.iter().filter_map(|id| spot(id)).take(ICONS).collect()));
+    spots.set_icons(list(icons.iter().filter(|id| !off(id)).filter_map(|id| spot(id)).take(ICONS).collect()));
 }
 
 #[cfg(test)]

@@ -20,6 +20,19 @@ impl Platform for Headless {
     }
 }
 
+/// Ciò che vedrebbe la fotocamera davanti a un codice di Spotify.
+fn framed_code() -> slint::Image {
+    let bars = kalulu_codes::heights(26560102031);
+    let mut picture = slint::SharedPixelBuffer::<Rgb8Pixel>::new(720, 1280);
+    for (i, pixel) in picture.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = ((i % 720) as f32 / 1.6 - 25.0, (i / 720) as f32 / 1.6 - 350.0);
+        let bar = bars.iter().enumerate().any(|(i, h)| (x - 103.36 - 12.42 * i as f32).abs() < 3.36 && (y - 50.0).abs() < 5.5 + 3.5 * f32::from(*h));
+        let inside = (0.0..400.0).contains(&x) && (0.0..100.0).contains(&y);
+        *pixel = if bar || (inside && (x - 50.0).hypot(y - 50.0) < 30.0) { Rgb8Pixel::new(255, 255, 255) } else if inside { Rgb8Pixel::new(29, 120, 84) } else { Rgb8Pixel::new(90, 84, 110) };
+    }
+    slint::Image::from_rgb8(picture)
+}
+
 #[test]
 fn schermate() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -230,6 +243,18 @@ fn schermate() {
     found.set_message("Impossibile identificare questo brano.".into());
     shot("cerca-non-trovato");
     found.set_state(0);
+    let scan = app.global::<kalulu_app::Scan>();
+    scan.set_open(true);
+    scan.set_live(true);
+    scan.set_has_torch(true);
+    scan.set_picture(framed_code());
+    shot("cerca-codice");
+    scan.set_live(false);
+    scan.set_phase(2);
+    scan.set_message("Spotify doesn't know this code. Try again with better light.".into());
+    shot("cerca-codice-errore");
+    scan.set_phase(0);
+    scan.set_open(false);
     for (name, phase, loud) in [("ascolta", 1, 0.7), ("riconosce", 2, 0.0)] {
         app.global::<Catalog>().set_hearing(phase);
         app.global::<Catalog>().set_loudness(loud);
@@ -280,6 +305,29 @@ fn schermate() {
         nav.set_dialog(dialog);
         shot(&format!("riquadro-{name}"));
     }
+    // I modi di abbinarsi a una cassa Sendspin o a Music Assistant.
+    let devices = app.global::<kalulu_app::Devices>();
+    let pair = |kind: &str| {
+        let text = match kind {
+            "show-token" => format!("SP:0{}", "A7K2".repeat(26)),
+            "show-code" => "123-456".into(),
+            _ => String::new(),
+        };
+        let rejected = kind == "code";
+        devices.set_pairing(kalulu_app::Pairing { kind: kind.into(), name: "Cucina".into(), text: text.into(), digits: 6, rejected, ..Default::default() });
+    };
+    nav.set_dialog(Dialog::Devices);
+    for kind in ["wait", "code", "token", "show-code", "show-token", "input"] {
+        pair(kind);
+        shot(&format!("abbinamento-{kind}"));
+    }
+    window.set_size(PhysicalSize::new(412, 915));
+    for kind in ["code", "show-token"] {
+        pair(kind);
+        shot(&format!("abbinamento-telefono-{kind}"));
+    }
+    window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
+    pair("");
     app.global::<kalulu_app::Lyrics>().set_from(2);
     nav.set_dialog(Dialog::Verses);
     shot("riquadro-parole");
@@ -413,8 +461,6 @@ fn schermate() {
     nav.invoke_go(Page::Search);
     let catalog = app.global::<Catalog>();
     look.set_phone(true);
-    catalog.set_humming(true);
-    shot("mobile-canticchia");
     catalog.set_hearing(1);
     catalog.set_loudness(0.7);
     shot("mobile-canticchia-ascolta");
@@ -427,12 +473,28 @@ fn schermate() {
     found.set_others(slint::ModelRc::new(slint::VecModel::from(songs[1..].iter().enumerate().map(near).collect::<Vec<_>>())));
     found.set_state(1);
     shot("mobile-canticchia-trovato");
+    found.set_state(0);
+    scan.set_open(true);
+    scan.set_live(true);
+    for (name, size) in [("mobile", (412, 915)), ("mobile-basso", (360, 640)), ("quadrato", (480, 480))] {
+        window.set_size(PhysicalSize::new(size.0, size.1));
+        shot(&format!("{name}-codice"));
+        scan.set_live(false);
+        scan.set_phase(2);
+        shot(&format!("{name}-codice-errore"));
+        scan.set_live(true);
+        scan.set_phase(0);
+    }
+    scan.set_open(false);
+    scan.set_live(false);
     window.set_size(PhysicalSize::new(1440, 900));
     look.set_phone(false);
     shot("canticchia-trovato");
+    found.set_unsure(true);
+    shot("canticchia-forse");
+    found.set_unsure(false);
     found.set_state(0);
     shot("canticchia");
-    catalog.set_humming(false);
     nav.invoke_go(Page::Home);
     window.set_size(PhysicalSize::new(412, 2000));
     shot("mobile-home-intera");
@@ -461,7 +523,13 @@ fn schermate() {
     window.set_size(PhysicalSize::new(412, 1300));
     shot("mobile-menu-laterale-alto");
     window.set_size(PhysicalSize::new(412, 915));
+    // Col tema chiaro il logo dev'essere scuro.
+    kalulu_app::sample_light(&app, true);
+    shot("mobile-menu-laterale-chiaro");
     nav.set_drawer(false);
+    nav.invoke_go(kalulu_app::Page::Home);
+    shot("mobile-home-chiara");
+    kalulu_app::sample_light(&app, false);
     prefs.set_open(true);
     shot("mobile-impostazioni-pagina");
     prefs.set_page("".into());
@@ -537,7 +605,7 @@ fn schermate() {
     player.set_canvas(Default::default());
     nav.set_lyrics(false);
     nav.set_setup(true);
-    nav.set_setup_step(3);
+    nav.set_setup_step(4);
     shot("mobile-configurazione");
     nav.set_setup(false);
     // Lo schermo più piccolo da reggere.

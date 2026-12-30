@@ -133,6 +133,16 @@ impl Votes {
         self.queue(song, if liked { Choice::Like } else { Choice::None })
     }
 
+    /// "Mi piace" già salvati qui con la loro data, che i servizi collegati non sanno ancora. Parte prima il primo.
+    pub fn announce(&self, songs: &[Song]) -> Result<()> {
+        for song in songs {
+            (self.0.on_vote)(&song.id, true);
+            self.remember(song, Choice::Like)?;
+        }
+        self.flush_later();
+        Ok(())
+    }
+
     /// Tanti "mi piace" insieme; il primo resta in cima. Dà quanti sono nuovi.
     pub fn like_all(&self, songs: &[Song]) -> Result<usize> {
         let (mut new, mut seen) = (0, HashSet::new());
@@ -407,6 +417,21 @@ mod tests {
         votes.sync().unwrap();
         assert_eq!(liked(&data), "a");
         assert_eq!(fake.sent.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn quelli_arrivati_da_una_copia_non_spariscono() {
+        let (votes, fake, data) = scene();
+        let new = songs("ab");
+        for (i, song) in new.iter().enumerate() {
+            data.set_liked_at(song, Some(10 + i as i64)).unwrap();
+        }
+        votes.announce(&new).unwrap();
+        *fake.out.lock().unwrap() = false;
+        votes.sync().unwrap();
+        let all = data.liked_songs(Sort::Added).unwrap();
+        assert_eq!(all.iter().map(|s| s.liked_at).collect::<Vec<_>>(), [Some(11), Some(10)]);
+        assert_eq!(fake.sent.lock().unwrap().len(), 2);
     }
 
     #[test]

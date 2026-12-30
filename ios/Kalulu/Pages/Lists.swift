@@ -1,292 +1,194 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
-struct RadioPage: View {
+/// Ciò che si è ascoltato, giorno per giorno.
+struct HistoryPage: View {
     @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @Environment(Library.self) private var library
+    @Environment(Nav.self) private var nav
+    private var past: K.Past { K.past }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
-                Panel(padding: 20) {
-                    HStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(tr("Your radio")).font(.system(size: 26, weight: .heavy))
-                            Text(tr("Starts from what you listen to and never ends")).font(.subheadline).opacity(0.8)
-                            WideButton(tr("Start"), icon: "play.fill", main: true) { if let song = player.song ?? DemoEngine.songs.first { player.radio(from: song) } }.padding(.top, 8)
-                        }
-                        Spacer(minLength: 0)
-                        Image("library_cover_radio").resizable().frame(width: 96, height: 96).clipShape(Cookie(sides: 8, depth: 0.085))
+            LazyVStack(alignment: .leading, spacing: 3) {
+                if past.days.isEmpty {
+                    if past.loading {
+                        LoadingShape().frame(maxWidth: .infinity).padding(.top, 80)
+                    } else {
+                        Nothing(title: past.query.isEmpty ? tr("No plays yet") : tr("No plays match these words"))
                     }
-                    .foregroundStyle(colors.onSurface)
                 }
-                .padding(.horizontal, 16)
-                Heading(tr("From a song"))
-                Carousel(items: DemoEngine.songs)
-                Heading(tr("From an artist"))
-                Carousel(items: library.items.filter { $0.kind == .artist })
-                Heading(tr("Genres and moods"))
-                Carousel(items: library.genres)
+                ForEach(past.days, id: \.title) { day in
+                    Section {
+                        ForEach(day.rows, id: \.key) { one in
+                            HeardRow(one: one, first: one.key == day.rows.first?.key, last: one.key == day.rows.last?.key)
+                        }
+                    } header: {
+                        if !day.title.isEmpty {
+                            Text(day.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.primary)
+                                .padding(.leading, 4).padding(.top, 14).padding(.bottom, 3)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
+                if past.hasMore, past.query.isEmpty, !past.days.isEmpty {
+                    Group {
+                        if past.loading { LoadingShape() } else { WideButton(tr("Show others"), icon: "chevron.down") { past.more() } }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 16)
+                }
             }
+            .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
         .page(colors)
-        .navigationTitle(tr("Radio"))
+        .refreshable { await reloadPage() }
+        .searchable(text: query, prompt: tr("Search your history"))
+        .navigationTitle(tr("History"))
+        .navigationSubtitle(total)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                sorts
+                Button(tr("Select several plays"), systemImage: past.picking ? "checkmark.circle.fill" : "checkmark.circle") { pick(!past.picking) }
+            }
+            if past.picking {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button(tr("Done"), systemImage: "xmark") { pick(false) }
+                    Spacer()
+                    Text(past.picked == 1 ? tr("1 selected") : "\(past.picked) " + tr("selected")).font(.system(size: 14, weight: .semibold)).fixedSize()
+                    Spacer()
+                    Button(tr("All"), systemImage: "checklist.checked") { past.pickAll() }
+                    Button(tr("Remove from history"), systemImage: "trash", role: .destructive) { past.removePicked() }.disabled(past.picked == 0)
+                }
+            }
+        }
+        .toolbarVisibility(past.picking ? .hidden : .automatic, for: .tabBar)
+        .onAppear {
+            nav.arrived(.history)
+            past.load()
+        }
+        .onDisappear { if past.picking { pick(false) } }
+    }
+
+    private var query: Binding<String> {
+        Binding { past.query } set: {
+            guard $0 != past.query else { return }
+            past.query = $0
+            past.arrange()
+        }
+    }
+
+    private var total: String {
+        switch past.total {
+        case 0: past.loading ? "" : tr("The songs you play last end up here")
+        case 1: tr("1 play")
+        default: "\(past.total)" + (past.hasMore ? tr("+ plays") : " " + tr("plays"))
+        }
+    }
+
+    /// Scelto di nuovo lo stesso ordine, si capovolge.
+    private var sorts: some View {
+        Menu(tr("Sort"), systemImage: "arrow.up.arrow.down") {
+            let names = [tr("Date played"), tr("Title"), tr("Artist"), tr("Time played")]
+            ForEach(names.indices, id: \.self) { i in
+                Button {
+                    past.reverse = past.sort == i ? !past.reverse : false
+                    past.sort = i
+                    past.arrange()
+                } label: {
+                    if past.sort == i { Label(names[i], systemImage: past.reverse ? "arrow.up" : "arrow.down") } else { Text(names[i]) }
+                }
+            }
+        }
+    }
+
+    private func pick(_ on: Bool) {
+        past.pickNone()
+        withAnimation(.snappy) { past.picking = on }
     }
 }
 
-struct HistoryPage: View {
-    @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @State private var days: [Day]?
-    @State private var text = ""
-    @State private var sort = 0
-    @State private var asking = false
+/// Un ascolto. Se è scelto lo sa il motore.
+private struct HeardRow: View {
+    let one: K.Played
+    let first: Bool
+    let last: Bool
+    @State private var picked = false
+
+    private struct Turn: Equatable { let picking: Bool; let made: Int }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                if let days {
-                    if shown.isEmpty { Nothing(title: text.isEmpty ? tr("No plays yet") : tr("No plays match these words")) }
-                    ForEach(shown) { day in
-                        VStack(alignment: .leading, spacing: 6) {
-                            if !day.id.isEmpty { Text(day.id).font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.primary).padding(.horizontal, 20) }
-                            VStack(spacing: 3) {
-                                ForEach(Array(day.rows.enumerated()), id: \.element.id) { i, one in
-                                    SongRow(song: one.song, first: i == 0, last: i == day.rows.count - 1, note: one.when, remove: { drop(one, days) }) { player.play(day.rows.map(\.song), at: i) }
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                        }
-                    }
-                } else {
-                    LoadingShape().frame(maxWidth: .infinity).padding(.top, 80)
-                }
-            }
-            .padding(.vertical, 12)
+        let picking = K.past.picking
+        SongRow(song: Song(one.song), first: first, last: last, note: one.when, picked: picking ? picked : nil) {
+            if picking { K.past.pick(one.key) } else { K.past.play(one.key) }
         }
-        .page(colors)
-        .searchable(text: $text, prompt: tr("Search your history"))
-        .navigationTitle(tr("History"))
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu(tr("Sort"), systemImage: "arrow.up.arrow.down") {
-                    Picker(tr("Sort"), selection: $sort.animation(.snappy)) {
-                        Text(tr("Date played")).tag(0)
-                        Text(tr("Title")).tag(1)
-                        Text(tr("Artist")).tag(2)
-                    }
-                    Button(tr("Clear listening history"), systemImage: "trash", role: .destructive) { asking = true }
-                }
-            }
+        .accessibilityAddTraits(picking && picked ? .isSelected : [])
+        .task(id: Turn(picking: picking, made: K.past.picksMade)) {
+            picked = picking ? await K.past.isPicked(one.key, K.past.picksMade) : false
         }
-        .confirmationDialog(tr("Clear listening history"), isPresented: $asking, titleVisibility: .visible) {
-            Button(tr("Clear"), role: .destructive) { withAnimation(.snappy) { days = [] } }
-        }
-        .task { if days == nil { days = await player.engine.history() } }
-    }
-
-    private var shown: [Day] {
-        let days = (self.days ?? []).compactMap { day -> Day? in
-            let rows = day.rows.filter { text.isEmpty || ($0.song.title + " " + $0.song.artist).localizedStandardContains(text) }
-            return rows.isEmpty ? nil : Day(id: day.id, rows: rows)
-        }
-        guard sort > 0, !days.isEmpty else { return days }
-        let all = days.flatMap(\.rows).sorted { a, b in
-            (sort == 1 ? a.song.title.localizedStandardCompare(b.song.title) : a.song.artist.localizedStandardCompare(b.song.artist)) == .orderedAscending
-        }
-        return [Day(id: "", rows: all)]
-    }
-
-    private func drop(_ one: Played, _ all: [Day]) {
-        withAnimation(.snappy) { days = all.map { Day(id: $0.id, rows: $0.rows.filter { $0.id != one.id }) } }
     }
 }
 
 struct DownloadsPage: View {
     @Environment(\.colors) private var colors
-    @Environment(Library.self) private var library
-    @Environment(Player.self) private var player
-    @State private var paused = false
+    @Environment(Nav.self) private var nav
+    private var lists: K.Lists { K.lists }
 
     var body: some View {
-        let songs = DemoEngine.songs.filter { library.isDownloaded($0) }
         ScrollView {
-            VStack(spacing: 20) {
+            LazyVStack(spacing: 20) {
                 Panel {
                     HStack(spacing: 14) {
-                        Image("library_cover_downloaded").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: Radius.small))
+                        Image("library_cover_downloaded").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: Radius.small)).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(trf("%@ songs", songs.count)).font(.system(size: 20, weight: .bold)).foregroundStyle(colors.onSurface)
-                            Text(trf("%@ on this phone", "214 MB")).font(.subheadline).foregroundStyle(colors.onSurfaceVariant)
+                            Text("\(lists.ready.count) " + (lists.ready.count == 1 ? tr("song") : tr("songs"))).font(.system(size: 20, weight: .bold)).foregroundStyle(colors.onSurface)
+                            Text(lists.space).font(.subheadline).foregroundStyle(colors.onSurfaceVariant)
                         }
                         Spacer()
-                        RoundButton(tr("Play all"), icon: "play.fill", size: 50, on: true) { player.play(songs) }
+                        if !lists.ready.isEmpty { RoundButton(tr("Play all"), icon: "play.fill", size: 50, on: true) { lists.play(0) } }
                     }
                 }
                 .padding(.horizontal, 16)
-                if !library.loading.isEmpty {
-                    Heading(title: tr("In progress")) {
-                        RoundButton(paused ? tr("Resume") : tr("Pause"), icon: paused ? "play.fill" : "pause.fill", size: 38) { withAnimation(.snappy) { paused.toggle() } }
-                    }
-                    VStack(spacing: 3) {
-                        ForEach(library.loading) { one in
-                            HStack(spacing: 12) {
-                                Artwork(song: one.song, size: 48)
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(one.song.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.onSurface)
-                                    if let failed = one.failed { Text(failed).font(.system(size: 13)).foregroundStyle(.red) } else { ProgressView(value: one.progress).opacity(paused ? 0.4 : 1) }
-                                }
-                                RoundButton(tr("Cancel"), icon: "xmark", size: 34) { withAnimation(.snappy) { library.cancelLoading(one.song) } }
-                            }
-                            .padding(10)
-                            .background(colors.container, in: .rect(cornerRadius: Radius.small))
-                        }
-                    }
-                    .padding(.horizontal, 16)
+                if !lists.loading.isEmpty { loading }
+                if !lists.ready.isEmpty {
+                    SongList(songs: lists.ready.boxes) { lists.play($0) }
+                } else if lists.loading.isEmpty {
+                    Nothing(title: tr("Nothing downloaded yet"), note: tr("Download a song from its menu to play it offline"))
                 }
-                if songs.isEmpty { Nothing(title: tr("Nothing downloaded yet")) } else { Heading(tr("Ready")); SongList(songs: songs) }
             }
             .padding(.vertical, 12)
         }
         .page(colors)
         .navigationTitle(tr("Downloaded"))
+        .onAppear { nav.arrived(.downloads) }
     }
-}
 
-/// La musica che è già sul telefono: i file aggiunti dall'app File.
-struct LocalPage: View {
-    @Environment(\.colors) private var colors
-    @Environment(Nav.self) private var nav
-    @State private var choosing = false
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Image("library_cover_local_phone").resizable().frame(width: 160, height: 160).clipShape(.rect(cornerRadius: Radius.sheet)).padding(.top, 32)
-                Text(tr("Your files, without an account")).font(.system(size: 22, weight: .bold)).foregroundStyle(colors.onSurface)
-                Text(tr("Add songs from the Files app: they stay on this phone.")).foregroundStyle(colors.onSurfaceVariant)
-                WideButton(tr("Add songs"), icon: "plus", main: true) { choosing = true }
+    private var loading: some View {
+        VStack(spacing: 12) {
+            Heading(title: tr("In progress")) {
+                RoundButton(lists.paused ? tr("Resume") : tr("Pause"), icon: lists.paused ? "play.fill" : "pause.fill", size: 38) { lists.pause() }
             }
-            .multilineTextAlignment(.center)
-            .padding(24)
-            .frame(maxWidth: .infinity)
+            LazyVStack(spacing: 3) { ForEach(lists.loading, id: \.song.id) { row($0) } }.padding(.horizontal, 16)
+            if lists.loading.contains(where: { !$0.failed.isEmpty }) {
+                WideButton(tr("Retry the failed ones"), icon: "arrow.clockwise") { lists.retry() }
+            }
         }
-        .page(colors)
-        .navigationTitle(tr("On this phone"))
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.audio], allowsMultipleSelection: true) { _ in nav.say(tr("Local files arrive with the engine")) }
+        .animation(.snappy, value: lists.loading.count)
     }
-}
 
-struct PodcastsPage: View {
-    @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @Environment(Nav.self) private var nav
-    @State private var shows: Shows?
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                if let shows {
-                    Carousel(items: shows.lists)
-                    if !shows.going.isEmpty {
-                        Heading(tr("Keep listening"))
-                        ForEach(shows.going) { EpisodeRow(episode: $0) }
-                    }
-                    Heading(tr("Your shows"))
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 12) { ForEach(shows.shows) { show in ShowTile(show: show) } }.padding(.horizontal, 16)
-                    }
-                    .scrollIndicators(.hidden)
-                    Heading(tr("New episodes"))
-                    LazyVStack(spacing: 8) { ForEach(shows.episodes) { EpisodeRow(episode: $0) } }
-                    Heading(tr("Channels"))
-                    Carousel(items: shows.channels)
+    private func row(_ one: K.Loading) -> some View {
+        HStack(spacing: 12) {
+            Artwork(song: Song(one.song), size: 48)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(one.song.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.onSurface).lineLimit(1)
+                if one.failed.isEmpty {
+                    ProgressView(value: min(1, max(0, one.progress))).opacity(lists.paused ? 0.4 : 1).animation(.easeOut(duration: 0.3), value: one.progress)
                 } else {
-                    LoadingShape().padding(.top, 80)
+                    Text(one.failed).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant)
                 }
             }
-            .padding(.vertical, 12)
+            RoundButton(tr("Cancel"), icon: "xmark", size: 34) { lists.cancel(one.song.id) }
         }
-        .page(colors)
-        .navigationTitle(tr("Podcasts"))
-        .task { if shows == nil { shows = await player.engine.podcasts() } }
-    }
-
-    private struct ShowTile: View {
-        let show: Song
-        @Environment(\.colors) private var colors
-        @Environment(Nav.self) private var nav
-
-        var body: some View {
-            Button { nav.open(.show(show)) } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Cover(song: show).frame(width: 148, height: 148).clipShape(.rect(cornerRadius: Radius.medium))
-                    Text(show.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.onSurface)
-                    Text(show.artist).font(.system(size: 12)).foregroundStyle(colors.onSurfaceVariant)
-                }
-                .lineLimit(1)
-                .frame(width: 148, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-}
-
-private struct EpisodeRow: View {
-    let episode: Episode
-    @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-
-    var body: some View {
-        Panel {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    Cover(song: episode.song).frame(width: 56, height: 56).clipShape(.rect(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(episode.song.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.onSurface).lineLimit(2)
-                        Text(episode.stats).font(.system(size: 12)).foregroundStyle(colors.onSurfaceVariant)
-                    }
-                    Spacer(minLength: 0)
-                    RoundButton(tr("Play"), icon: episode.played ? "checkmark" : "play.fill", size: 42, on: !episode.played) { player.play([episode.song]) }
-                }
-                Text(episode.about).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant).lineLimit(2)
-                if episode.part > 0, !episode.played { ProgressView(value: episode.part) }
-            }
-        }
-        .opacity(episode.played ? 0.65 : 1)
-        .contextMenu { SongMenu(song: episode.song) }
-        .padding(.horizontal, 16)
-    }
-}
-
-struct ShowPage: View {
-    let show: Song
-    @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @Environment(Library.self) private var library
-    @State private var episodes: [Episode] = []
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Cover(song: show).frame(width: 200, height: 200).clipShape(.rect(cornerRadius: Radius.sheet)).shadow(color: Color(hex: show.tint).opacity(0.4), radius: 30)
-                Text(show.title).font(.system(size: 30, weight: .heavy)).foregroundStyle(colors.onSurface)
-                Text(show.artist).foregroundStyle(colors.primary)
-                GlassEffectContainer(spacing: 10) {
-                    HStack(spacing: 10) {
-                        WideButton(library.isLiked(show) ? tr("Following") : tr("Follow"), icon: library.isLiked(show) ? "checkmark" : "plus") { withAnimation(.snappy) { library.like(show) } }
-                        WideButton(tr("Play"), icon: "play.fill", main: true) { player.play(episodes.map(\.song)) }
-                    }
-                }
-                LazyVStack(spacing: 8) { ForEach(episodes) { EpisodeRow(episode: $0) } }.padding(.top, 8)
-            }
-            .padding(.vertical, 12)
-        }
-        .background(alignment: .top) { LinearGradient(colors: [colors.glow, colors.surface], startPoint: .top, endPoint: .bottom).frame(height: 420).ignoresSafeArea() }
-        .page(colors)
-        .toolbarTitleDisplayMode(.inline)
-        .task { episodes = await player.engine.podcasts().episodes }
+        .padding(10)
+        .background(colors.container, in: .rect(cornerRadius: Radius.small))
     }
 }

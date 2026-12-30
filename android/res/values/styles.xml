@@ -1,8 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="crema">#f5ede2</color>
+    <!-- I fondi con cui si apre l'app; gli stessi di `theme::ground` in Rust. Il saluto parte da qui e sfuma. -->
+    <color name="chiaro">#faf8fc</color>
+    <color name="scuro">#121115</color>
+    <color name="nero">#000000</color>
+    <color name="sistema">@color/chiaro</color>
+    <!-- «Kalulu» è scuro perché l'app nasce scura; gli altri li sceglie `Main.ground`. -->
     <style name="Kalulu" parent="@android:style/Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@color/crema</item>
+        <item name="android:windowBackground">@color/scuro</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Kalulu.Sistema" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/sistema</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Kalulu.Chiaro" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/chiaro</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Kalulu.Nero" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/nero</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

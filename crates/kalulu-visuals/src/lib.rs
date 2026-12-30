@@ -287,6 +287,12 @@ impl Visuals {
         *self.0.spotify.lock().unwrap() = spotify;
     }
 
+    /// Ricerca i filmati del brano di adesso: serve quando cambia dove si possono prendere.
+    pub fn again(&self) {
+        let song = self.0.song.lock().unwrap().clone();
+        self.start(song);
+    }
+
     /// Il brano da mostrare; `None` quando il player non si vede, per non usare la rete.
     pub fn show(&self, song: Option<&Song>) {
         if self.0.song.lock().unwrap().as_ref().map(|s| &s.id) != song.map(|s| &s.id) {

@@ -4,7 +4,7 @@ members = ["crates/*"]
 exclude = ["vendor"]
 
 [workspace.package]
-version = "3.2.0"
+version = "3.4.0"
 edition = "2024"
 license = "GPL-3.0-only"
 
@@ -42,6 +42,16 @@ opt-level = 2
 [profile.release]
 lto = "thin"
 strip = true
+
+# Le prove: come la release ma senza LTO, che si rifaceva da capo per ogni programma. Sta in `target/prove`, a parte:
+# `cargo test --profile prove`. Ciò che si pubblica usa sempre `release`.
+[profile.prove]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+# È quasi tutta grafica generata, da compilare in fretta: chi la disegna resta ottimizzato.
+[profile.prove.package.kalulu-app]
+opt-level = 1
 
 # L'APK: veloce come la release ma senza la LTO, che chiede troppa memoria.
 [profile.android]

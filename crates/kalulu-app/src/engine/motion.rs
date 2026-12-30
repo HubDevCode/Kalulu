@@ -192,6 +192,10 @@ pub(super) fn connect(app: &App) {
     let motion = app.global::<Motion>();
     motion.on_changed_options(|| {
         with(|e| {
+            // Quelli di adesso sono spenti per forza: non sono una scelta.
+            if e.minimal() {
+                return;
+            }
             e.ui(|app| {
                 let motion = app.global::<Motion>();
                 let settings = &mut e.saved.borrow_mut().motion;
@@ -210,10 +214,10 @@ pub(super) fn connect(app: &App) {
     app.global::<Player>().on_toggle_canvas(|| with(|e| e.toggle_canvas()));
     // Il videoclip a tutto schermo: il telefono si gira di lato, sul computer si allarga la finestra.
     app.global::<crate::Cinema>().on_turn(|on| {
-        #[cfg(target_os = "android")]
+        #[cfg(phone)]
         kalulu_phone::ask("turn", if on { "1" } else { "" });
         with(|e| {
-            #[cfg(not(target_os = "android"))]
+            #[cfg(not(phone))]
             e.set_full(on);
             e.show_motion();
         });
@@ -308,12 +312,15 @@ fn follow(clip: &Clip, map: &[Segment], height: u32, beat: &Beat, stop: &Arc<Ato
 impl Engine {
     /// Dalla copertina al videoclip e ritorno. Vale anche per i brani dopo, finché non si torna indietro.
     pub(super) fn set_video(&self, on: bool) {
-        self.watching.set(on && self.saved.borrow().motion.videos);
+        self.watching.set(on && self.used().motion.videos);
         self.show_video(true);
         self.show_motion();
     }
 
     fn toggle_canvas(self: &Rc<Self>) {
+        if self.minimal() {
+            return self.tell_minimal();
+        }
         let on = !self.saved.borrow().motion.canvas;
         self.asked_canvas.set(on);
         self.film(|f| {
@@ -331,7 +338,7 @@ impl Engine {
         let Some(app) = self.app.upgrade() else { return };
         let player = app.global::<Player>();
         let song = state.song.clone().filter(|s| !kalulu_youtube::elsewhere::is_unknown(&s.id) && !s.is_podcast());
-        player.set_has_video(song.is_some() && self.saved.borrow().motion.videos);
+        player.set_has_video(song.is_some() && self.used().motion.videos);
         let wanted = song.filter(|_| self.watching.get());
         let id = wanted.as_ref().map(|s| s.id.clone()).unwrap_or_default();
         if *self.watched.borrow() == id {
@@ -393,7 +400,7 @@ impl Engine {
     }
 
     pub(super) fn fill_motion(&self, app: &App) {
-        let (motion, saved) = (app.global::<Motion>(), self.saved.borrow().motion.clone());
+        let (motion, saved) = (app.global::<Motion>(), self.used().motion);
         motion.set_covers(saved.covers);
         motion.set_videos(saved.canvas);
         app.global::<Player>().set_canvas_wanted(saved.canvas);
@@ -419,7 +426,7 @@ impl Engine {
         self.pace_reel(&app, state.playing);
         let player = app.global::<Player>();
         if theme::set_over_film(app.global::<Nav>().get_expanded() && player.get_canvas_on() || app.global::<crate::Cinema>().get_open()) {
-            recolor(&app, player.get_song().tint);
+            refresh(&app);
         }
     }
 
@@ -486,18 +493,14 @@ impl Engine {
     }
 
     /// Immagine e filmato grandi in cima alla pagina di un artista.
+    /// L'immagine che c'è già resta finché non ne arriva una migliore.
     pub(super) fn show_portrait(&self, name: Option<&str>, turn: u64) {
-        self.portrait.take();
         self.artist_reel.take();
-        self.ui(|app| {
-            let catalog = app.global::<Catalog>();
-            catalog.set_portrait(Default::default());
-            catalog.set_portrait_veil(Default::default());
-            catalog.set_portrait_haze(Default::default());
-            catalog.set_portrait_drawn(false);
-            catalog.set_film(Default::default());
-        });
-        let wanted: Settings = self.saved.borrow().motion.clone();
+        self.ui(|app| app.global::<Catalog>().set_film(Default::default()));
+        if name.is_none() {
+            self.forget_portrait();
+        }
+        let wanted: Settings = self.used().motion;
         let Some(name) = name.filter(|_| wanted.artist_images || wanted.artist_videos) else { return };
         let (visuals, name) = (self.visuals.clone(), name.to_owned());
         work(move || visuals.artist(&name).ok().flatten(), move |e, art| {
@@ -515,21 +518,65 @@ impl Engine {
         });
     }
 
-    /// L'immagine in cima alla pagina. Quella di prima resta finché non arriva la nuova.
+    /// Si apre un'altra pagina: l'immagine di prima non c'entra più.
+    pub(super) fn forget_portrait(&self) {
+        self.portrait.take();
+        self.portrait_rank.set(0);
+        self.ui(|app| {
+            let catalog = app.global::<Catalog>();
+            catalog.set_portrait(Default::default());
+            catalog.set_portrait_veil(Default::default());
+            catalog.set_portrait_haze(Default::default());
+            catalog.set_portrait_drawn(false);
+        });
+    }
+
+    /// L'immagine in cima alla pagina. Quella di prima resta finché non arriva la nuova, e se la nuova non
+    /// arriva mai resta per sempre.
     pub(super) fn show_hero(&self, url: Option<&str>) {
         let Some(url) = url.filter(|u| !u.is_empty()) else { return };
-        self.covers.borrow_mut().ask(url, HERO, true);
-        self.portrait.replace(Some(url.into()));
-        self.ui(|app| app.global::<Catalog>().set_portrait_drawn(url.starts_with(crate::covers::BUILT_IN)));
+        if !self.portrait.borrow().iter().any(|u| u == url) {
+            self.portrait.borrow_mut().push(url.into());
+        }
+        {
+            // L'ultima chiesta passa davanti: prima quella leggera, che si vede già bene, poi quella piena.
+            let mut covers = self.covers.borrow_mut();
+            if !crate::still() {
+                covers.ask(url, HERO, true);
+            }
+            covers.ask(url, HERO_FIRST, true);
+        }
+        if self.portrait_rank.get() == 0 {
+            self.ui(|app| app.global::<Catalog>().set_portrait_drawn(url.starts_with(crate::covers::BUILT_IN)));
+        }
         self.portrait_arrived();
     }
 
     pub(super) fn portrait_arrived(&self) {
-        if let Some(url) = &*self.portrait.borrow()
-            && let Some(cover) = self.covers.borrow().get(url, HERO)
-        {
+        let (all, covers) = (self.portrait.borrow(), self.covers.borrow());
+        let best = all.iter().enumerate().rev().find_map(|(i, url)| {
+            let full = covers.get(url, HERO).map(|c| (i * 2 + 2, url, c));
+            full.or_else(|| covers.get(url, HERO_FIRST).map(|c| (i * 2 + 1, url, c)))
+        });
+        let Some((rank, url, cover)) = best else {
+            // Intanto lo sfondo è la copertina della scheda, sfocata.
+            if !all.is_empty() && self.portrait_rank.get() == 0 && !crate::still() {
+                self.ui(|app| {
+                    let catalog = app.global::<Catalog>();
+                    if catalog.get_portrait_haze().size().width == 0
+                        && let Some(soft) = crate::covers::soft(&app.global::<Nav>().get_item().song.cover)
+                    {
+                        catalog.set_portrait_haze(soft);
+                    }
+                });
+            }
+            return;
+        };
+        if rank > self.portrait_rank.get() {
+            self.portrait_rank.set(rank);
             self.ui(|app| {
                 let catalog = app.global::<Catalog>();
+                catalog.set_portrait_drawn(url.starts_with(crate::covers::BUILT_IN));
                 catalog.set_portrait(cover.image.clone());
                 catalog.set_portrait_veil(cover.veil.clone().unwrap_or_default());
                 catalog.set_portrait_haze(cover.haze.clone().unwrap_or_default());

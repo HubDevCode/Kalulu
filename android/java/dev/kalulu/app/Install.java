@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -96,6 +97,13 @@ public final class Install extends BroadcastReceiver {
                     .putExtra("ready", job.optString("ready"))
                     .putExtra("tap", job.optString("tap"))
                     .putExtra("channel", job.optString("channel"));
+            // Android chiude Kalulu e non lo riapre: ci pensa Updated, con questi testi.
+            context.getSharedPreferences("aggiornamento", Context.MODE_PRIVATE).edit()
+                    .putBoolean("riapri", !alone)
+                    .putString("title", job.optString("done"))
+                    .putString("text", job.optString("open"))
+                    .putString("channel", job.optString("channel"))
+                    .commit();
             // Android ci scrive dentro l'esito.
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             session.commit(PendingIntent.getBroadcast(context, id, back, flags).getIntentSender());
@@ -159,6 +167,28 @@ public final class Install extends BroadcastReceiver {
         Intent open = new Intent(context, Main.class).setAction(Main.UPDATES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent tap = PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         notice(context, say.optString("channel"), say.optString("title"), say.optString("text"), tap);
+    }
+
+    /** Kalulu è appena stato aggiornato: lo si riapre se Android lo permette, altrimenti basta toccare l'avviso. */
+    static void done(Context context) {
+        SharedPreferences left = context.getSharedPreferences("aggiornamento", Context.MODE_PRIVATE);
+        if (!left.getBoolean("riapri", false)) {
+            return;
+        }
+        left.edit().remove("riapri").commit();
+        Intent open = new Intent(context, Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent tap = PendingIntent.getActivity(context, 3, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        notice(context, left.getString("channel", "Kalulu"), left.getString("title", "Kalulu"), left.getString("text", ""), tap);
+        try {
+            context.startActivity(open);
+        } catch (RuntimeException e) {
+            android.util.Log.w("Kalulu", "riapertura", e);
+        }
+    }
+
+    /** L'avviso non serve più: Kalulu è aperto. */
+    static void seen(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(NOTICE);
     }
 
     private static void notice(Context context, String channel, String title, String text, PendingIntent tap) {

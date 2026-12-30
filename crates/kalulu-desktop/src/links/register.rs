@@ -62,7 +62,7 @@ fn data() -> Option<std::path::PathBuf> {
 }
 
 /// L'icona scelta, se è già stata messa da parte.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn icon() -> Option<std::path::PathBuf> {
     data().map(|d| d.join(ICON)).filter(|i| i.is_file())
 }

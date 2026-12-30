@@ -1,96 +1,76 @@
 import SwiftUI
 
-/// Un album, un artista o una playlist: la copertina alta in cima, che scorrendo resta indietro e svanisce.
+/// Un album, un artista, una playlist o un genere: la copertina alta in cima, che scorrendo resta indietro e svanisce.
 struct CollectionPage: View {
     let item: Song
     @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @Environment(Library.self) private var library
     @Environment(Nav.self) private var nav
-    @State private var content: Contents?
-    @State private var text = ""
-    @State private var sort = 0
-    @State private var picks: Set<String>?
-    @State private var all = false
-    @State private var scrolled: CGFloat = 0
-    @State private var party = 0
 
     var body: some View {
+        // Il motore tiene aperta una raccolta sola: ciò che dice vale se è questa.
+        let here = K.nav.item.song.id == item.id
+        Group {
+            if here, K.podcasts.inside { PodcastContent(item: Song(K.nav.item)) } else { Opened(item: here ? Song(K.nav.item) : item, here: here) }
+        }
+        .page(colors)
+        .onAppear { nav.arrived(at: item) }
+    }
+}
+
+private struct Opened: View {
+    let item: Song
+    let here: Bool
+    @Environment(\.colors) private var colors
+    /// L'immagine è passata dietro alla barra.
+    @State private var covered = false
+
+    private var artist: Bool { item.kind == .artist }
+    private var songs: [Song] { here ? K.catalog.songs.boxes : [] }
+    private var picking: Bool { here && K.catalog.picking }
+    /// Senza un'immagine non serve tutto quel posto.
+    private var tall: CGFloat { item.art.isEmpty && !(here && K.catalog.portrait.shown) ? 280 : 440 }
+
+    var body: some View {
+        let songs = self.songs
         ScrollView {
             VStack(spacing: 20) {
                 hero
-                actions
-                if let content {
-                    tools
-                    let songs = shown(content.songs)
-                    let few = item.kind == .artist && !all && text.isEmpty ? Array(songs.prefix(5)) : songs
-                    if item.kind == .artist { Heading(tr("Most played songs")) }
-                    list(few)
-                    if few.count < songs.count {
-                        WideButton(tr("Show more"), icon: "chevron.down") { withAnimation(.snappy) { all = true } }
-                    }
-                    ForEach(content.related) { ShelfView(shelf: $0) }
-                } else {
-                    LoadingShape().padding(40)
-                }
+                actions(playable: !songs.isEmpty)
+                if !here || K.catalog.loading { LoadingShape().padding(40) }
+                if here { inside(songs) }
             }
             .padding(.bottom, 24)
         }
+        .refreshable { await reloadPage() }
         .ignoresSafeArea(edges: .top)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in scrolled = y }
-        .page(colors)
-        .overlay { Confetti(bursts: party) }
-        .navigationTitle(scrolled > 330 ? item.title : "")
+        .scrollDismissesKeyboard(.immediately)
+        .onScrollGeometryChange(for: Bool.self) { [tall] in $0.contentOffset.y + $0.contentInsets.top > tall - 110 } action: { _, past in covered = past }
+        .overlay { Confetti(on: here) }
+        .navigationTitle(covered ? item.title : "")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button(tr("Share"), systemImage: "square.and.arrow.up") { nav.sheet = .share(item) }
-                Menu(tr("More"), systemImage: "ellipsis") {
-                    SongMenu(song: item)
-                    Button(tr("Select songs"), systemImage: "checkmark.circle") { withAnimation(.snappy) { picks = [] } }
-                }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(tr("More"), systemImage: "ellipsis") { K.nav.openMenuAt(item.item, 0, 0) }
             }
-            if let picks {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button(tr("Cancel"), systemImage: "xmark") { withAnimation(.snappy) { self.picks = nil } }
-                    Spacer()
-                    Text(trf("%@ selected", picks.count)).font(.system(size: 14, weight: .semibold)).fixedSize()
-                    Spacer()
-                    Button(tr("Play next"), systemImage: "text.line.first.and.arrowtriangle.forward") { finish { player.next($0) } }
-                    Button(tr("Add to queue"), systemImage: "text.append") { finish { player.enqueue($0) } }
-                    Button(tr("Download"), systemImage: "arrow.down.circle") { finish { for song in $0 { library.download(song) } } }
-                }
-            }
+            if picking { ToolbarItemGroup(placement: .bottomBar) { chosen } }
         }
-        .toolbarVisibility(picks == nil ? .automatic : .hidden, for: .tabBar)
-        .task { if content == nil { content = await player.engine.collection(item) } }
+        .toolbarVisibility(picking ? .hidden : .automatic, for: .tabBar)
     }
 
-    private func finish(_ use: ([Song]) -> Void) {
-        use((content?.songs ?? []).filter { picks?.contains($0.id) == true })
-        withAnimation(.snappy) { picks = nil }
-    }
-
-    private func shown(_ songs: [Song]) -> [Song] {
-        let songs = text.isEmpty ? songs : songs.filter { ($0.title + " " + $0.artist).localizedStandardContains(text) }
-        return switch sort {
-        case 1: songs.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        case 2: songs.sorted { $0.artist.localizedStandardCompare($1.artist) == .orderedAscending }
-        case 3: songs.sorted { $0.seconds < $1.seconds }
-        default: songs
-        }
-    }
+    // MARK: Testata
 
     private var hero: some View {
-        Cover(song: item)
+        let tall = self.tall
+        return HeroPicture(song: item, here: here)
             .containerRelativeFrame(.horizontal)
-            .frame(height: 440)
+            .frame(height: tall)
+            .clipped()
             .visualEffect { cover, area in
                 let y = -area.frame(in: .scrollView).minY
                 return cover
-                    .scaleEffect(y < 0 ? 1 - y / 440 : 1 + min(0.04, y / 440 * 0.04), anchor: y < 0 ? .bottom : .center)
+                    .scaleEffect(y < 0 ? 1 - y / tall : 1 + min(0.04, y / tall * 0.04), anchor: y < 0 ? .bottom : .center)
                     .offset(y: max(0, y) * 0.28)
-                    .opacity(1 - min(1, max(0, y) / 440) * 0.72)
+                    .opacity(1 - min(1, max(0, y) / tall) * 0.72)
             }
             .overlay {
                 LinearGradient(stops: [
@@ -102,76 +82,264 @@ struct CollectionPage: View {
                 VStack(spacing: 6) {
                     Text(item.title).font(.system(size: 40, weight: .heavy)).foregroundStyle(colors.onSurface).minimumScaleFactor(0.6).lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
-                    Text(item.artist).font(.system(size: 16, weight: .medium)).foregroundStyle(colors.primary)
-                    if let content { Text(content.note).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant) }
+                    subtitle
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
             }
     }
 
-    private var actions: some View {
-        let saved = library.isLiked(item)
-        let follows = item.kind == .artist
-        return GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                RoundButton(saved ? tr("Saved") : follows ? tr("Follow") : tr("Save"), icon: saved ? "checkmark" : follows ? "person.badge.plus" : "plus", size: 48, on: saved) {
-                    if follows, !saved { party += 1 }
-                    withAnimation(.snappy) { library.like(item) }
+    /// Di un album si può andare a chi l'ha fatto.
+    @ViewBuilder private var subtitle: some View {
+        let words = Text(item.artist).font(.system(size: 15, weight: .medium))
+        if item.kind == .album {
+            Button { K.nav.showArtists(item.item) } label: { words.foregroundStyle(colors.primary) }.buttonStyle(.plain)
+        } else {
+            words.foregroundStyle(colors.onSurfaceVariant)
+        }
+    }
+
+    private func actions(playable: Bool) -> some View {
+        let saved = K.catalog.saved
+        let save = artist ? (saved ? tr("Following") : tr("Follow")) : saved ? tr("Saved") : tr("Save")
+        let icon = saved ? "checkmark" : artist ? "person.badge.plus" : "plus"
+        return GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                if here, K.catalog.canSave {
+                    // Un genere non ha brani da far partire: resta solo questo, con la sua scritta.
+                    if playable {
+                        RoundButton(save, icon: icon, size: 48, on: saved) { K.catalog.save() }
+                    } else {
+                        WideButton(save, icon: icon, main: !saved) { K.catalog.save() }
+                    }
                 }
-                WideButton(tr("Play"), icon: "play.fill", main: true) { if let content { player.play(shown(content.songs)) } }
-                WideButton(tr("Shuffle"), icon: "shuffle") { if let content { player.play(content.songs.shuffled()) } }
-                RoundButton(tr("Download"), icon: library.isDownloaded(item) ? "checkmark.circle.fill" : "arrow.down", size: 48) { library.download(item) }
+                if playable {
+                    WideButton(tr("Play"), icon: "play.fill", main: true) { K.catalog.play(0) }
+                    RoundButton(tr("Shuffle"), icon: "shuffle", size: 48) { act(.shuffle) }
+                    RoundButton(tr("Radio"), icon: "dot.radiowaves.left.and.right", size: 48) { act(.radio) }
+                    download
+                }
             }
         }
         .padding(.horizontal, 16)
-        .sensoryFeedback(.success, trigger: party)
+    }
+
+    private func act(_ action: K.Action) {
+        K.nav.subject = item.item
+        K.nav.act(action)
+    }
+
+    private var download: some View {
+        let (kept, part) = (K.lists.openedKept, K.lists.openedProgress)
+        let going = kept && part > 0 && part < 1
+        return RoundButton(kept ? tr("Remove downloads") : tr("Download"), icon: kept && !going ? "checkmark" : "arrow.down", size: 48, on: kept && !going) { K.lists.saveOpened() }
+            .overlay {
+                if going { Circle().trim(from: 0, to: part).stroke(colors.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)).padding(1.5).allowsHitTesting(false) }
+            }
+            .animation(.snappy, value: part)
+            .accessibilityValue(going ? "\(Int(part * 100))%" : "")
+    }
+
+    // MARK: Contenuto
+
+    @ViewBuilder private func inside(_ songs: [Song]) -> some View {
+        let (loading, query) = (K.catalog.loading, K.catalog.query)
+        if !K.catalog.error.isEmpty { Nothing(title: K.catalog.error) }
+        if !artist, !loading, songs.count > 4 || !query.isEmpty { tools }
+        if songs.isEmpty, !query.isEmpty, !loading { Nothing(title: tr("Not here")) }
+        if artist, !songs.isEmpty { Heading(tr("Top songs")) }
+        list(songs)
+        if K.catalog.hasMore { WideButton(tr("Show others"), icon: "chevron.down") { K.catalog.more() } }
+        ForEach(Array(K.catalog.related.enumerated()), id: \.offset) { _, row in
+            VStack(spacing: 12) {
+                if !row.title.isEmpty { Heading(row.title) }
+                Carousel(items: row.items.boxes)
+            }
+        }
+        if !K.catalog.biography.isEmpty { Biography(text: K.catalog.biography) }
+    }
+
+    private func list(_ songs: [Song]) -> some View {
+        LazyVStack(spacing: 3) {
+            ForEach(placed(songs)) { one in
+                ChosenRow(song: one.song, at: one.at, last: one.at == songs.count - 1 && !K.catalog.hasMore)
+            }
+        }
+        .padding(.horizontal, 16)
     }
 
     private var tools: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(colors.onSurfaceVariant)
-                TextField(tr("Search here"), text: $text).foregroundStyle(colors.onSurface).submitLabel(.search)
-                if !text.isEmpty {
-                    Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(colors.onSurfaceVariant) }.accessibilityLabel(tr("Clear"))
+                TextField(tr("Search in here"), text: query).foregroundStyle(colors.onSurface).submitLabel(.search).autocorrectionDisabled()
+                if !K.catalog.query.isEmpty {
+                    Button { query.wrappedValue = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(colors.onSurfaceVariant) }.buttonStyle(.plain).accessibilityLabel(tr("Clear"))
                 }
             }
             .padding(.horizontal, 14)
             .frame(height: 44)
             .glass()
             Menu {
-                Picker(tr("Sort"), selection: $sort.animation(.snappy)) {
+                Picker(tr("Sort"), selection: sort) {
                     Text(tr("Original order")).tag(0)
                     Text(tr("Title")).tag(1)
                     Text(tr("Artist")).tag(2)
                     Text(tr("Duration")).tag(3)
                 }
+                Toggle(tr("Reverse order"), isOn: reverse)
             } label: {
                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .semibold)).foregroundStyle(colors.onSurface).frame(width: 44, height: 44)
             }
-            .glass(sort > 0 ? colors.secondaryContainer : nil, in: Circle())
+            .glass(K.catalog.sort > 0 || K.catalog.reverse ? colors.secondaryContainer : nil, in: Circle())
             .accessibilityLabel(tr("Sort"))
+            RoundButton(tr("Select several songs"), icon: "checkmark.circle", on: K.catalog.picking) {
+                if K.catalog.picking { K.catalog.pickNone() }
+                withAnimation(.snappy) { K.catalog.picking.toggle() }
+            }
         }
         .padding(.horizontal, 16)
     }
 
-    private func list(_ songs: [Song]) -> some View {
-        LazyVStack(spacing: 3) {
-            ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
-                SongRow(song: song, first: i == 0, last: i == songs.count - 1, picked: picks.map { $0.contains(song.id) }) {
-                    if picks == nil { return player.play(songs, at: i) }
-                    if picks?.remove(song.id) == nil { picks?.insert(song.id) }
-                }
+    private var query: Binding<String> {
+        Binding { K.catalog.query } set: {
+            guard $0 != K.catalog.query else { return }
+            K.catalog.query = $0
+            K.catalog.arrange()
+        }
+    }
+
+    private var sort: Binding<Int> {
+        Binding { K.catalog.sort } set: {
+            K.catalog.sort = $0
+            K.catalog.reverse = false
+            K.catalog.arrange()
+        }
+    }
+
+    private var reverse: Binding<Bool> {
+        Binding { K.catalog.reverse } set: {
+            K.catalog.reverse = $0
+            K.catalog.arrange()
+        }
+    }
+
+    // MARK: Brani scelti
+
+    @ViewBuilder private var chosen: some View {
+        let count = K.catalog.picked
+        Button(tr("Done"), systemImage: "xmark") {
+            K.catalog.pickNone()
+            withAnimation(.snappy) { K.catalog.picking = false }
+        }
+        Spacer()
+        Text(count == 1 ? tr("1 selected") : trf("%@ selected", count)).font(.system(size: 14, weight: .semibold)).fixedSize()
+        Spacer()
+        Button(tr("All"), systemImage: "checklist.checked") { K.catalog.pickAll() }
+        Button(tr("Add to a playlist"), systemImage: "text.badge.plus") { K.catalog.pickedToPlaylist() }.disabled(count == 0)
+        Menu(tr("More"), systemImage: "ellipsis") {
+            Button(tr("Play next"), systemImage: "text.line.first.and.arrowtriangle.forward") { K.catalog.actPicked(.playNext) }
+            Button(tr("Add to queue"), systemImage: "text.append") { K.catalog.actPicked(.enqueue) }
+            Button(tr("Like"), systemImage: "heart") { K.catalog.actPicked(.like) }
+            Button(tr("Download"), systemImage: "arrow.down.circle") { K.catalog.actPicked(.download) }
+            if K.catalog.own {
+                Button(tr("Remove from playlist"), systemImage: "minus.circle", role: .destructive) { K.catalog.actPicked(.remove) }
             }
         }
-        .padding(.horizontal, 16)
+        .disabled(count == 0)
+    }
+}
+
+/// L'immagine in cima: il filmato dell'artista, quella grande, o intanto la copertina. Sta da sola perché il filmato
+/// cambia a ogni fotogramma.
+private struct HeroPicture: View {
+    let song: Song
+    let here: Bool
+
+    var body: some View {
+        let (film, portrait) = (K.catalog.film, K.catalog.portrait)
+        // Un disegno si vede intero, coi suoi colori attorno.
+        let drawn = here && K.catalog.portraitDrawn && !film.shown
+        Color.clear
+            .overlay {
+                if drawn {
+                    LinearGradient(colors: [Color(hex: song.tint), Color(hex: song.shade)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                } else if here, film.shown {
+                    PictureView(picture: film)
+                } else if here, portrait.shown {
+                    PictureView(picture: portrait)
+                } else {
+                    Cover(song: song, side: 400)
+                }
+            }
+            .overlay {
+                if drawn {
+                    Group {
+                        if portrait.shown { PictureView(picture: portrait) } else { Cover(song: song, side: 200) }
+                    }
+                    .frame(width: 200, height: 200)
+                    .clipShape(.rect(cornerRadius: Radius.large))
+                    .shadow(color: .black.opacity(0.4), radius: 24, y: 10)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Un brano della raccolta. Se è scelto lo sa il motore, e lo si richiede a ogni scelta.
+private struct ChosenRow: View {
+    let song: Song
+    let at: Int
+    let last: Bool
+    @State private var picked = false
+
+    private struct Asked: Equatable { let picking: Bool; let made: Int }
+
+    var body: some View {
+        let picking = K.catalog.picking
+        SongRow(song: song, first: at == 0, last: last, picked: picking ? picked : nil) {
+            guard picking else { return K.catalog.play(at) }
+            picked.toggle()
+            K.catalog.pick(song.id)
+        }
+        .accessibilityAddTraits(picking && picked ? .isSelected : [])
+        .task(id: Asked(picking: picking, made: K.catalog.picksMade)) {
+            guard picking else { return picked = false }
+            let now = await K.catalog.isPicked(song.id, K.catalog.picksMade)
+            if !Task.isCancelled { picked = now }
+        }
+    }
+}
+
+/// Chi è l'artista: poche righe, il resto a richiesta.
+private struct Biography: View {
+    let text: String
+    @Environment(\.colors) private var colors
+    @State private var long = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Heading(tr("Biography"))
+            Text(text)
+                .font(.system(size: 14))
+                .foregroundStyle(colors.onSurfaceVariant)
+                .lineLimit(long || text.count <= 280 ? nil : 5)
+                .textSelection(.enabled)
+                .padding(.horizontal, 16)
+            // Poco più lunga del riquadro non ha niente da nascondere.
+            if text.count > 280 {
+                WideButton(long ? tr("Show less") : tr("Show more"), icon: long ? "chevron.up" : "chevron.down") { withAnimation(.snappy) { long.toggle() } }
+                    .padding(.horizontal, 16)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 /// I coriandoli quando si segue un artista.
 private struct Confetti: View {
-    let bursts: Int
+    /// Quelli di un'altra pagina non contano.
+    let on: Bool
     @Environment(\.colors) private var colors
     @State private var since: Date?
 
@@ -201,7 +369,9 @@ private struct Confetti: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onChange(of: bursts) {
+        .sensoryFeedback(.success, trigger: since) { _, now in now != nil }
+        .onChange(of: K.catalog.cheers) {
+            guard on else { return }
             let now = Date.now
             since = now
             Task {

@@ -12,7 +12,7 @@ fastrand = "2"
 if-addrs = "0.15"
 kalulu-player = { path = "../kalulu-player" }
 kalulu-youtube.workspace = true
-mdns-sd = "0.21"
+kalulu-bonjour = { path = "../kalulu-bonjour" }
 ring = "0.17"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"

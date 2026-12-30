@@ -7,9 +7,9 @@ use super::reel::Reel;
 use kalulu_share::{self as studio, Family, Piece, Placed, Spot, Style};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 use std::sync::atomic::AtomicU64;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(phone)))]
 use std::io::Write;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(phone)))]
 use std::process::{Command, Stdio};
 
 /// Larghezza degli stili in piccolo, dell'anteprima e dell'immagine vera.
@@ -133,15 +133,15 @@ fn destination(to: i32, text: &str, address: &str) -> String {
 
 /// Apre un indirizzo col programma del computer.
 pub(super) fn open_outside(address: &str) -> bool {
-    #[cfg(target_os = "android")]
+    #[cfg(phone)]
     return !kalulu_phone::ask("open", address).is_empty();
     #[cfg(windows)]
     return kalulu_windows::open(address);
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(phone)))]
     launch(address)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(phone)))]
 fn launch(address: &str) -> bool {
     match Command::new("xdg-open").arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
         Ok(mut child) => {
@@ -152,7 +152,7 @@ fn launch(address: &str) -> bool {
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(phone)]
 fn copy_picture(png: &[u8]) -> bool {
     crate::phone::give_picture("copy-picture", png)
 }
@@ -165,7 +165,7 @@ fn copy_picture(png: &[u8]) -> bool {
 }
 
 /// Mette un'immagine negli appunti, con lo strumento che c'è.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(phone)))]
 fn copy_picture(png: &[u8]) -> bool {
     let tools: [(&str, &[&str]); 2] = [("wl-copy", &["--type", "image/png"]), ("xclip", &["-selection", "clipboard", "-t", "image/png"])];
     tools.iter().any(|(tool, options)| {
@@ -191,7 +191,7 @@ fn short_title<'a>(title: &'a str, artist: &str) -> &'a str {
 }
 
 /// Il codice da inquadrare, un pixel per quadretto.
-fn code(text: &str) -> Option<Image> {
+pub(crate) fn code(text: &str) -> Option<Image> {
     let code = qrcode::QrCode::new(text).ok()?;
     let (side, cells) = (code.width(), code.to_colors());
     let edge = side + 4;
@@ -621,7 +621,7 @@ impl Engine {
         drop(s);
         let sung = self.sung_lines(poster.at, style.seconds);
         std::thread::spawn(move || {
-            #[cfg(target_os = "android")]
+            #[cfg(phone)]
             crate::phone::step_aside();
             if !first {
                 // Mentre si trascina un cursore non serve.
@@ -985,13 +985,13 @@ impl Engine {
         if self.is_film() { self.film_to_phone(story) } else { self.to_phone(story) }
     }
 
-    fn to_phone(&self, #[cfg_attr(not(target_os = "android"), expect(unused))] story: bool) {
+    fn to_phone(&self, #[cfg_attr(not(phone), expect(unused))] story: bool) {
         let turn = self.sharing.borrow().turn;
         self.real_poster(move |e, picture| {
             if e.sharing.borrow().turn != turn {
                 return;
             }
-            #[cfg(target_os = "android")]
+            #[cfg(phone)]
             if crate::phone::give_picture(if story { "share-story" } else { "share-file" }, &png(&picture)) {
                 return;
             }

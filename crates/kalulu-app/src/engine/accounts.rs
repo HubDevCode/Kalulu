@@ -3,7 +3,7 @@
 use kalulu_lang::{tr, trf};
 use super::*;
 use kalulu_core::VotesOptions;
-use kalulu_data::Frequency;
+use kalulu_data::{BackupError, Frequency, Way};
 use kalulu_services::lastfm::Keys;
 use kalulu_services::scrobble::{Account as Scrobble, Service};
 use kalulu_spotify::{Link, Session};
@@ -152,6 +152,8 @@ pub(super) struct Choices {
     pub notify_updates: bool,
     /// Solo sul telefono: si installano da soli quando non suona niente.
     pub install_updates: bool,
+    /// Si è andati nelle impostazioni di Android a consentire le installazioni: al ritorno l'aggiornamento parte.
+    pub update_waits: bool,
     /// 0 bassa, 1 automatica, 2 alta.
     pub quality: i32,
     /// SponsorBlock nei podcast, e con `sponsor_music` anche nei brani.
@@ -166,8 +168,13 @@ pub(super) struct Choices {
     pub report: bool,
     /// 0 mai, 1 ogni giorno, 2 ogni settimana, 3 ogni mese.
     pub auto_backup: i32,
+    /// Dove portare anche le copie automatiche; sul telefono è un indirizzo di Android. Vuota, da nessuna parte.
+    pub backup_folder: String,
+    pub backup_folder_name: String,
 
     // Aspetto
+    /// Niente di ciò che pesa: che cosa si spegne lo dice `minimal.rs`.
+    pub minimal: bool,
     /// 0 come il sistema, 1 chiaro, 2 scuro, 3 nero puro.
     pub mode: i32,
     pub matugen: bool,
@@ -212,6 +219,8 @@ pub(super) struct Choices {
     pub hide_controls: bool,
     pub lyrics_label: bool,
     pub rise_fade: bool,
+    /// I pannelli che salgono dal basso arrivano fino ai bordi.
+    pub flush: bool,
     pub mini: super::mini::Mini,
     /// Le voci messe o tolte nel menu laterale e le icone in alto sul telefono.
     pub spots: spots::Chosen,
@@ -248,6 +257,10 @@ pub(super) struct Choices {
     pub folder: String,
 
     // Servizi
+    /// Spento, l'accesso resta ma Kalulu non mostra niente di Spotify e non gli chiede niente.
+    pub use_spotify: bool,
+    /// Le cose di Spotify in mezzo alle altre della libreria; spento, solo col loro filtro.
+    pub spotify_in_library: bool,
     pub spotify_home: bool,
     pub spotify_only: bool,
     /// I servizi cinesi accesi, e quelli che riempiono Home e ricerca al posto di YouTube Music.
@@ -278,7 +291,7 @@ pub(super) struct Phone {
     pub awake: i32,
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(phone))]
 impl Choices {
     pub fn has_tray(&self) -> bool {
         self.tray_icon.unwrap_or(true)
@@ -292,6 +305,7 @@ impl Default for Choices {
             check_updates: true,
             notify_updates: true,
             install_updates: false,
+            update_waits: false,
             quality: 1,
             sponsor: false,
             sponsor_music: false,
@@ -302,6 +316,9 @@ impl Default for Choices {
             hide_searches: false,
             report: true,
             auto_backup: 0,
+            backup_folder: String::new(),
+            backup_folder_name: String::new(),
+            minimal: false,
             mode: 2,
             matugen: false,
             material_you: true,
@@ -337,6 +354,7 @@ impl Default for Choices {
             hide_controls: false,
             lyrics_label: false,
             rise_fade: false,
+            flush: false,
             mini: Default::default(),
             spots: Default::default(),
             top_icons: spots::icons(),
@@ -360,6 +378,8 @@ impl Default for Choices {
             audio_cache: 1024,
             image_cache: 256,
             folder: String::new(),
+            use_spotify: true,
+            spotify_in_library: true,
             spotify_home: true,
             spotify_only: false,
             china: Vec::new(),
@@ -415,7 +435,7 @@ impl Choices {
         kalulu_home::Options {
             filter: self.filter.clone(),
             classic_picks: self.classic_radio,
-            spotify: self.spotify_home,
+            spotify: self.use_spotify && self.spotify_home,
             spotify_only: self.spotify_only,
             alone: !self.china_only().is_empty(),
             from_listening: self.from_listening,
@@ -521,7 +541,7 @@ pub(super) fn connect(app: &App) {
 
 impl Engine {
     pub(super) fn fill_options(&self, app: &App) {
-        let saved = self.saved.borrow();
+        let saved = self.used();
         let c = &saved.choices;
         let look = app.global::<Look>();
         look.set_backdrop(c.backdrop);
@@ -543,16 +563,18 @@ impl Engine {
         look.set_hide_controls(c.hide_controls);
         look.set_lyrics_label(c.lyrics_label);
         look.set_rise_fade(c.rise_fade);
+        look.set_flush(c.flush);
         super::mini::fill(app, &c.mini);
         spots::fill(app, &c.spots, &c.top_icons);
         app.global::<Sound>().set_visualizer(c.visualizer);
         self.fill_show(app);
         let tone = theme::Tone { mode: c.mode, matugen: c.matugen, material_you: c.material_you, dynamic: c.dynamic, seed: c.seed, palette: c.palette };
         if theme::set_tone(tone) {
-            recolor(app, app.global::<Player>().get_song().tint);
+            refresh(app);
+            #[cfg(phone)]
+            kalulu_phone::ask("ground", &c.mode.to_string());
         }
         self.set_density(app, c.density);
-        drop(saved);
         self.show_accounts();
     }
 
@@ -574,6 +596,8 @@ impl Engine {
     pub(super) fn use_choices(&self) {
         let saved = self.saved.borrow().clone();
         let c = &saved.choices;
+        // Prima di tutto il resto: da spento non deve partire più niente.
+        let switched = self.switch_spotify(c.use_spotify);
         self.online.set_preferences(c.preferences());
         *self.filter.lock().unwrap() = c.filter.clone();
         self.home.set_options(c.home());
@@ -581,9 +605,12 @@ impl Engine {
         self.use_translator();
         self.remote.set_filter(c.filter.clone());
         self.votes.set_options(c.votes());
-        #[cfg(target_os = "android")]
-        super::pocket::explain(&c.phone);
-        #[cfg(not(target_os = "android"))]
+        #[cfg(phone)]
+        {
+            super::pocket::explain(&c.phone);
+            super::pocket::leap(c);
+        }
+        #[cfg(not(phone))]
         {
             self.show_icon();
             self.keep_awake();
@@ -592,9 +619,12 @@ impl Engine {
         self.likes.set_options(c.likes());
         self.listening.set_options(c.listening(self.access.scrobble()));
         self.covers.borrow().set_limit(u64::from(c.image_cache) << 20);
-        self.visuals.set_settings(saved.motion.clone());
+        self.visuals.set_settings(self.used().motion);
         if self.youtube.locale() != c.locale() {
             self.youtube.set_locale(c.locale());
+        }
+        if switched {
+            self.spotify_switched();
         }
     }
 
@@ -605,7 +635,7 @@ impl Engine {
         let name = |lastfm: bool| -> SharedString {
             let found = secrets.scrobble.iter().find_map(|a| match &a.service {
                 Service::LastFm { name, .. } if lastfm => Some(name),
-                Service::ListenBrainz { name, .. } if !lastfm => Some(name),
+                Service::ListenBrainz { name, .. } if !lastfm && prefs::service_name(&a.service).0 == "ListenBrainz" => Some(name),
                 _ => None,
             });
             found.map(String::as_str).unwrap_or_default().into()
@@ -618,7 +648,15 @@ impl Engine {
             app.global::<Stats>().set_can_lastfm(!name(true).is_empty());
             accounts.set_lastfm(name(true));
             accounts.set_listenbrainz(name(false));
+            let other = |which: &str| -> SharedString { secrets.scrobble.iter().map(|a| prefs::service_name(&a.service)).find(|s| s.0 == which).map(|s| s.1).unwrap_or_default().into() };
+            accounts.set_sonosphere(other("Sonosphere"));
+            accounts.set_teal(other("teal.fm"));
+            let china = |service| -> SharedString { secrets.china.iter().find(|c| c.0 == service).map(|c| c.1.name.as_str()).unwrap_or_default().into() };
+            accounts.set_netease(china(kalulu_cina::Service::NetEase));
+            accounts.set_qqmusic(china(kalulu_cina::Service::Qq));
+            accounts.set_spotify_off(self.spotify.is_off());
             accounts.set_spotify_note(match (&likes.result, likes.syncing) {
+                _ if self.spotify.is_off() => tr("Off").into(),
                 (Some(Err(_)), _) => tr("no answer, I'll try again later").into(),
                 (_, true) if likes.import_total > 0 => {
                     trf!("syncing likes: {} of {}", likes.import_done, likes.import_total).into()
@@ -690,7 +728,7 @@ impl Engine {
 
     pub(super) fn logged_in(&self) {
         self.waiting(false, "");
-        self.visuals.set_spotify(self.spotify.is_logged_in().then(|| self.spotify.clone()));
+        self.visuals.set_spotify(self.spotify.has_account().then(|| self.spotify.clone()));
         self.tell_account();
         self.ui(|app| app.global::<Nav>().set_dialog(Dialog::None));
         self.show_accounts();
@@ -711,6 +749,7 @@ impl Engine {
                         s.spotify_name = if name.is_empty() { user.id } else { name };
                         s.spotify_photo = user.image;
                     });
+                    e.want_spotify();
                     e.reader.library.reset();
                     e.likes.set_link(e.access.link());
                     e.logged_in();
@@ -896,6 +935,7 @@ impl Engine {
                 self.access.change(|s| (s.spotify_name, s.spotify_photo) = Default::default());
                 self.reader.library.reset();
                 self.likes.set_link(Link::Disconnected);
+                self.want_spotify();
                 self.load_home(true);
                 self.load_library();
             }
@@ -966,21 +1006,33 @@ impl Engine {
         );
     }
 
-    pub(super) fn restore(&self) {
-        let data = self.data.clone();
+    pub(super) fn restore_from(&self, path: PathBuf, way: Way) {
+        let settings = serde_json::to_string(&*self.saved.borrow()).unwrap_or_default();
+        let (data, copies) = (self.data.clone(), self.auto_backup.folder().to_path_buf());
+        self.toast(tr("Restoring the backup…"));
         work(
             move || {
-                let files = crate::FileDialog::new().set_title(tr("Restore a backup"));
-                let path = files.add_filter(tr("Kalulu and Meld backups"), &["zip", "backup"]).add_filter(tr("All files"), &["*"]).pick_file()?;
-                Some(data.restore(&path).map_err(|e| e.to_string()))
+                data.restore_safely(&path, way, &copies, &settings).map_err(|why| match why {
+                    BackupError::Safety(why) => trf!("Nothing was changed: your current data couldn't be saved first. {why}", why = why),
+                    why => trf!("Couldn't read the backup: {why}", why = why),
+                })
             },
-            |e, result| {
+            move |e, result| {
                 let restored = match result {
-                    Some(Ok(restored)) => restored,
-                    Some(Err(why)) => return e.toast(&trf!("Couldn't read the backup: {why}", why = why)),
-                    None => return,
+                    Ok(restored) => restored,
+                    Err(why) => return e.toast(&why),
                 };
-                if let Some(saved) = restored.settings.as_deref().and_then(|s| serde_json::from_str::<Saved>(s).ok()) {
+                // Unendo non ci sono: restano quelle di adesso.
+                if let Some(mut saved) = restored.settings.as_deref().and_then(|s| serde_json::from_str::<Saved>(s).ok()) {
+                    {
+                        // La cartella delle copie è di questo dispositivo, non di quello da cui viene la copia.
+                        let now = &e.saved.borrow().choices;
+                        (saved.choices.backup_folder, saved.choices.backup_folder_name) = (now.backup_folder.clone(), now.backup_folder_name.clone());
+                        // Una copia di quando erano spente non spegne quelle automatiche.
+                        if saved.choices.auto_backup == 0 {
+                            saved.choices.auto_backup = now.auto_backup;
+                        }
+                    }
                     // Una copia vecchia non sa del giro: vale ciò che si è già visto qui.
                     let tour_seen = saved.tour_seen || e.saved.borrow().tour_seen;
                     e.saved.replace(Saved { setup_done: true, tour_seen, ..saved });
@@ -989,11 +1041,41 @@ impl Engine {
                     e.apply_soon(0);
                     e.refresh_prefs();
                 }
+                if let Some(aliases) = log("artist names", e.data.aliases()) {
+                    e.aliases.replace(aliases);
+                }
                 e.load_edits();
+                e.home.contents_changed();
                 e.load_home(false);
                 e.load_library();
                 e.show_downloads();
-                e.toast(&trf!("Restored {} songs and {} playlists", restored.songs, restored.playlists));
+                e.ui(|app| match app.global::<Nav>().get_page() {
+                    Page::History => app.global::<crate::Past>().invoke_load(),
+                    Page::Stats => app.global::<crate::Stats>().invoke_load(),
+                    _ => {}
+                });
+                // Una copia di Meld non ha le scelte di Kalulu: la configurazione va avanti dalla pagina dopo.
+                e.ui(|app| {
+                    let nav = app.global::<Nav>();
+                    if restored.from_meld && nav.get_setup() {
+                        nav.set_setup_step(nav.get_setup_step() + 1);
+                    }
+                });
+                let (songs, playlists, likes) = (restored.songs, restored.playlists, restored.likes);
+                if !likes.is_empty() {
+                    // Sono già qui: restano da dire ai servizi collegati, sennò al prossimo confronto sparirebbero.
+                    let votes = e.votes.clone();
+                    std::thread::spawn(move || {
+                        log("likes", votes.announce(&likes));
+                    });
+                }
+                if way == Way::Replace {
+                    e.toast(&trf!("Restored {} songs and {} playlists", songs, playlists));
+                } else if songs + playlists == 0 {
+                    e.toast(tr("Backup merged: there were no new songs or playlists"));
+                } else {
+                    e.toast(&trf!("Backup merged: {} new songs and {} new playlists", songs, playlists));
+                }
             },
         );
     }

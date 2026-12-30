@@ -14,10 +14,15 @@
     <!-- Questi si chiedono solo quando servono. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!-- Per mandare una storia direttamente a Instagram bisogna poter vedere se c'è. -->
@@ -61,6 +66,25 @@
                 <data android:host="m.youtube.com" />
                 <data android:host="youtube.com" />
                 <data android:host="youtu.be" />
+            </intent-filter>
+            <!-- Gli inviti di Ascolta insieme. Il sito dice che siamo noi (`sito/.well-known/assetlinks.json`): si aprono qui senza chiedere. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="kalulu.vercel.app" />
+                <data android:pathPrefix="/insieme" />
+            </intent-filter>
+            <!-- Gli inviti fatti con Meld e Metrolist: il loro sito non è nostro, li si può scegliere a mano. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="metrolist.cc" />
+                <data android:pathPrefix="/listen" />
+                <data android:pathPrefix="/party" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -216,6 +240,13 @@
         <receiver
             android:name=".Install"
             android:exported="false" />
+        <receiver
+            android:name=".Updated"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name=".Shared"
             android:authorities="dev.kalulu.app.condivisi"

@@ -1,7 +1,23 @@
+#[path = "ponte.rs"]
+mod ponte;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `phone` vale per Android e per l'app disegnata da altri, che oggi è quella per iPhone: è lo stesso Kalulu del
+    // telefono, con le stesse domande a chi lo ospita. `vetro` solo per la seconda.
+    println!("cargo::rustc-check-cfg=cfg(phone)");
+    let glass = std::env::var_os("CARGO_FEATURE_VETRO").is_some();
+    if glass || std::env::var("CARGO_CFG_TARGET_OS")? == "android" {
+        println!("cargo::rustc-cfg=phone");
+    }
     // Gli stessi file di traduzione li legge `kalulu-lang` per i testi che nascono da Rust.
     let config = slint_build::CompilerConfiguration::new().with_bundled_translations("../../lang").with_default_translation_context(slint_build::DefaultTranslationContext::None);
-    slint_build::compile_with_config("ui/app.slint", config)?;
+    slint_build::compile_with_config(if glass { "ui/vetro.slint" } else { "ui/app.slint" }, config)?;
+    if glass {
+        println!("cargo::rerun-if-changed=ponte.rs");
+        println!("cargo::rerun-if-changed=ponte_swift.rs");
+        println!("cargo::rerun-if-changed=ui");
+        ponte::write(std::path::Path::new("ui"), &std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("ponte.rs"), std::path::Path::new("../../ios/Kalulu/Engine/K.swift"))?;
+    }
     if std::env::var("CARGO_CFG_TARGET_OS")? == "windows" {
         windows_resources()?;
     }

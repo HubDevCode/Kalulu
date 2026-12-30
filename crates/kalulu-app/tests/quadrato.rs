@@ -129,13 +129,10 @@ fn schermo_quadrato() {
     phone.tap(28.0, middle - 27.0);
     assert_eq!(nav.get_page(), Page::Search);
     phone.shot("cerca");
-    app.global::<Catalog>().set_humming(true);
-    phone.shot("canticchia");
     app.global::<Catalog>().set_hearing(1);
     phone.rest(500);
     phone.shot("canticchia-ascolta");
     app.global::<Catalog>().set_hearing(0);
-    app.global::<Catalog>().set_humming(false);
     phone.tap(28.0, middle + 27.0);
     assert_eq!(nav.get_page(), Page::Library);
     phone.shot("libreria");
@@ -226,6 +223,27 @@ fn schermo_quadrato() {
         nav.set_dialog(dialog);
         phone.shot(&format!("riquadro-{name}"));
     }
+    // Le finestre per la versione di YouTube e per riaprire una copia.
+    let versions = app.global::<kalulu_app::Versions>();
+    let rows: Vec<_> = player.get_songs().iter().take(4).enumerate().map(|(i, song)| kalulu_app::ImportRow { song, picked: i == 0, ..Default::default() }).collect();
+    versions.set_wanted("Which one is right? You had: Slow Waves · Marea · 3:24".into());
+    versions.set_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    versions.set_manual(true);
+    let restoring = app.global::<kalulu_app::Restoring>();
+    let copy = |i: i32| kalulu_app::BackupCopy { title: format!("{}/12/2026, 10:19", 30 - i).into(), note: if i == 1 { "Before a restore · 12 MB" } else { "Automatic backup · 12 MB" }.into(), safety: i == 1 };
+    restoring.set_copies(slint::ModelRc::new(slint::VecModel::from_iter((0..10).map(copy))));
+    restoring.set_picking(true);
+    nav.set_dialog(Dialog::Backup);
+    phone.rest(500);
+    phone.shot("copie");
+    restoring.set_picking(false);
+    for (name, dialog) in [("versioni", Dialog::Version), ("ripristino", Dialog::Backup)] {
+        nav.set_dialog(dialog);
+        phone.rest(500);
+        phone.shot(name);
+    }
+    nav.set_dialog(Dialog::None);
+    phone.rest(500);
     app.global::<Lyrics>().set_from(2);
     nav.set_dialog(Dialog::Verses);
     kalulu_app::sample_share(&app, false);
@@ -240,8 +258,9 @@ fn schermo_quadrato() {
     phone.shot("impostazioni");
     prefs.set_open(false);
     nav.set_setup(true);
-    for step in 0..app.global::<Start>().get_steps().row_count().min(8) as i32 {
+    for step in 0..app.global::<Start>().get_steps().row_count() as i32 {
         nav.set_setup_step(step);
+        phone.rest(1000);
         phone.shot(&format!("configurazione-{}", step + 1));
     }
     nav.set_setup(false);

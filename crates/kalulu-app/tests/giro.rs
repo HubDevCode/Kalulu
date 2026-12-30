@@ -19,9 +19,26 @@ fn the_tour_follows_the_setup() {
     stage.window.set_size(slint::PhysicalSize::new(1280, 800));
     let (nav, tour, look) = (app.global::<Nav>(), app.global::<Tour>(), app.global::<Look>());
     assert!(nav.get_setup() && !tour.get_open(), "il giro non aspetta la configurazione");
+    // La configurazione: le copertine vere arrivano, e ogni pagina si vede.
+    nav.set_starting(false);
+    let start = app.global::<kalulu_app::Start>();
+    let ready = || start.get_covers().iter().filter(|s| s.cover.size().width > 0).count();
+    stage.wait("le copertine dei dischi", 40, || ready() == start.get_covers().row_count());
+    assert_eq!(start.get_covers().row_count(), 30);
+    for step in 0..start.get_steps().row_count() as i32 {
+        nav.set_setup_step(step);
+        stage.rest(1000);
+        stage.shot(&format!("giro-configurazione-{}", step + 1));
+    }
+    // Un colore toccato vale subito, anche se prima veniva da altro.
+    assert_eq!(start.get_seed(), -1);
+    start.invoke_paint(3);
+    stage.rest(1200);
+    assert_eq!((start.get_seed(), saved()["choices"]["material_you"].clone()), (3, false.into()));
     nav.set_setup(false);
     nav.invoke_setup_done();
-    assert!(tour.get_open() && tour.get_steps().row_count() == 4);
+    assert_eq!(start.get_covers().row_count(), 0, "finita, le copertine restano in memoria");
+    assert!(tour.get_open() && tour.get_steps().row_count() == 5);
     assert_eq!(saved()["tour_seen"], false, "chi chiude adesso non lo ritrova");
 
     // La schermata nasce al primo disegno.
@@ -64,10 +81,10 @@ fn the_tour_follows_the_setup() {
     look.set_asleep(false);
     arrives("ripresa");
 
-    for _ in 0..3 {
+    for _ in 0..4 {
         tour.invoke_go(1);
     }
-    assert!(tour.get_open() && tour.get_step() == 3);
+    assert!(tour.get_open() && tour.get_step() == 4);
     tour.invoke_go(1);
     assert!(!tour.get_open());
     assert_eq!(saved()["tour_seen"], true);

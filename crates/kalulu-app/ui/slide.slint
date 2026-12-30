@@ -167,8 +167,8 @@ export component StageKeys inherits HorizontalLayout {
     }
     property <bool> still: !Player.video-on && !Player.canvas-alone;
     spacing: 6px;
-    ModeButton { label: "Canvas"; first: true; last: true; on: Player.canvas-wanted; icon: @image-url("../assets/icons/image.svg"); clicked => { Player.toggle-canvas(); } }
-    HorizontalLayout {
+    if !Look.minimal: ModeButton { label: "Canvas"; first: true; last: true; on: Player.canvas-wanted; icon: @image-url("../assets/icons/image.svg"); clicked => { Player.toggle-canvas(); } }
+    if !Look.minimal: HorizontalLayout {
         spacing: 2px;
         ModeButton { label: @tr("Cover"); first: true; on: root.still && Look.cover == CoverStyle.rounded; icon: @image-url("../assets/icons/note.svg"); clicked => { root.put(CoverStyle.rounded); } }
         ModeButton { label: @tr("Vinyl"); last: !Player.has-video; on: root.still && Look.cover == CoverStyle.vinyl; icon: @image-url("../assets/icons/album.svg"); clicked => { root.put(CoverStyle.vinyl); } }

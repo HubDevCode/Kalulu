@@ -401,6 +401,10 @@ msgid "Token copied: don't give it to anyone"
 msgstr "Token copiato: non darlo a nessuno"
 
 #: crates/kalulu-app/src/engine/accounts.rs
+msgid "Off"
+msgstr "Disattivata"
+
+#: crates/kalulu-app/src/engine/accounts.rs
 msgid "no answer, I'll try again later"
 msgstr "non risponde, riprovo più tardi"
 
@@ -457,16 +461,12 @@ msgid "Couldn't save the backup: {why}"
 msgstr "Non riesco a salvare la copia: {why}"
 
 #: crates/kalulu-app/src/engine/accounts.rs
-msgid "Restore a backup"
-msgstr "Riprendi una copia"
+msgid "Restoring the backup…"
+msgstr "Ripristino del backup…"
 
 #: crates/kalulu-app/src/engine/accounts.rs
-msgid "Kalulu and Meld backups"
-msgstr "Copie di Kalulu e di Meld"
-
-#: crates/kalulu-app/src/engine/accounts.rs
-msgid "All files"
-msgstr "Tutti i file"
+msgid "Nothing was changed: your current data couldn't be saved first. {why}"
+msgstr "Non è cambiato niente: non si è riusciti a salvare prima i dati di adesso. {why}"
 
 #: crates/kalulu-app/src/engine/accounts.rs
 msgid "Couldn't read the backup: {why}"
@@ -475,6 +475,14 @@ msgstr "Non riesco a leggere la copia: {why}"
 #: crates/kalulu-app/src/engine/accounts.rs
 msgid "Restored {} songs and {} playlists"
 msgstr "Ripresi {} brani e {} playlist"
+
+#: crates/kalulu-app/src/engine/accounts.rs
+msgid "Backup merged: there were no new songs or playlists"
+msgstr "Backup unito: non c'erano brani o playlist nuovi"
+
+#: crates/kalulu-app/src/engine/accounts.rs
+msgid "Backup merged: {} new songs and {} new playlists"
+msgstr "Backup unito: {} brani nuovi e {} playlist nuove"
 
 #: crates/kalulu-app/src/engine/china.rs
 msgid "All"
@@ -543,6 +551,50 @@ msgstr "Scarico {}"
 #: crates/kalulu-app/src/engine/chosen.rs
 msgid "Removed {}"
 msgstr "Tolti {}"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Folder for the backups"
+msgstr "Cartella per le copie"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Android won't let it be written"
+msgstr "Android non lo lascia scrivere"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "I couldn't save the backup in your folder. Choose it again in settings"
+msgstr "Non sono riuscito a salvare la copia nella tua cartella. Sceglila di nuovo nelle impostazioni"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Before a restore"
+msgstr "Prima di un ripristino"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Automatic backup"
+msgstr "Backup automatico"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "In your folder"
+msgstr "Nella tua cartella"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Restore a backup"
+msgstr "Riprendi una copia"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Kalulu and Meld backups"
+msgstr "Copie di Kalulu e di Meld"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "All files"
+msgstr "Tutti i file"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "the file isn't there anymore"
+msgstr "il file non c'è più"
+
+#: crates/kalulu-app/src/engine/copies.rs
+msgid "Automatic backup is on: one copy a day, in your folder too"
+msgstr "Copia automatica accesa: una al giorno, anche nella tua cartella"
 
 #: crates/kalulu-app/src/engine/corner.rs
 msgid "Kalulu is still open"
@@ -688,6 +740,14 @@ msgstr "Rimetti quella di prima"
 msgid "Couldn't read this image"
 msgstr "Non riesco a leggere questa immagine"
 
+#: crates/kalulu-app/src/engine/desk/remix.rs
+msgid "Remix ready: {}"
+msgstr "Remix pronto: {}"
+
+#: crates/kalulu-app/src/engine/desk/remix.rs
+msgid "The remix didn't work: {}"
+msgstr "Il remix non è riuscito: {}"
+
 #: crates/kalulu-app/src/engine/desktop.rs
 msgid "Report copied"
 msgstr "Resoconto copiato"
@@ -711,6 +771,10 @@ msgstr "Perché"
 #: crates/kalulu-app/src/engine/devices.rs
 msgid "It won't start on the other device"
 msgstr "Sull'altro dispositivo non parte"
+
+#: crates/kalulu-app/src/engine/devices.rs
+msgid "Sendspin server"
+msgstr "Server Sendspin"
 
 #: crates/kalulu-app/src/engine/devices.rs
 msgid "Play a song, then choose where to hear it"
@@ -741,6 +805,10 @@ msgid "The device can't get the song: it's usually the firewall, port 57643"
 msgstr "L'apparecchio non riesce a prendere il brano: di solito è il firewall, porta 57643"
 
 #: crates/kalulu-app/src/engine/devices.rs
+msgid "The speaker is busy with another player"
+msgstr "La cassa sta già suonando per qualcun altro"
+
+#: crates/kalulu-app/src/engine/devices.rs
 msgid "Another device is already in control"
 msgstr "Un altro dispositivo comanda già"
 
@@ -767,6 +835,10 @@ msgstr "L'altro dispositivo non risponde"
 #: crates/kalulu-app/src/engine/devices.rs
 msgid "Open it on the other device first"
 msgstr "Aprilo prima sull'altro dispositivo"
+
+#: crates/kalulu-app/src/engine/devices.rs
+msgid "Code copied"
+msgstr "Codice copiato"
 
 #: crates/kalulu-app/src/engine/devices.rs
 msgid "Write the address like 192.168.1.5:4000"
@@ -873,16 +945,16 @@ msgid "Couldn't listen: check the microphone"
 msgstr "Non riesco ad ascoltare: controlla il microfono"
 
 #: crates/kalulu-app/src/engine/hearing.rs
+msgid "I don't know this one. Move closer to the music, or hum the best known part."
+msgstr "Questa non la conosco. Avvicinati alla musica, o canticchia il pezzo più famoso."
+
+#: crates/kalulu-app/src/engine/hearing.rs
 msgid "Couldn't identify this song. Try again with a clearer part or a higher volume."
 msgstr "Impossibile identificare questo brano. Riprova con una parte più chiara o a volume più alto."
 
 #: crates/kalulu-app/src/engine/hearing.rs
 msgid "Couldn't reach the recognition service. Check your connection and try again."
 msgstr "Impossibile raggiungere il servizio di riconoscimento. Controlla la connessione e riprova."
-
-#: crates/kalulu-app/src/engine/hearing.rs
-msgid "I don't know this tune. Hum the best known part, close to the microphone."
-msgstr "Non conosco questo motivo. Canticchia la parte più famosa, vicino al microfono."
 
 #: crates/kalulu-app/src/engine/imports.rs
 msgid "Open a playlist"
@@ -1188,6 +1260,10 @@ msgstr "Scarichi tolti"
 msgid "Finding the songs and downloading them"
 msgstr "Cerco i brani e li scarico"
 
+#: crates/kalulu-app/src/engine/minimal.rs
+msgid "It's off in the minimal app: turn that off in Appearance"
+msgstr "Nell'app minimale è spento: la si toglie da Aspetto"
+
 #: crates/kalulu-app/src/engine/motion.rs
 msgid "not downloaded"
 msgstr "non scaricato"
@@ -1304,6 +1380,22 @@ msgstr "giorni"
 msgid "Removed from your history"
 msgstr "Tolto dalla cronologia"
 
+#: crates/kalulu-app/src/engine/pasted.rs
+msgid "Kalulu can't open this link. It opens songs, albums, artists and playlists from YouTube Music, Spotify and Apple Music, and invitations to listen together."
+msgstr "Kalulu non può aprire questo link. Apre brani, album, artisti e playlist di YouTube Music, Spotify e Apple Music, e gli inviti ad ascoltare insieme."
+
+#: crates/kalulu-app/src/engine/pasted.rs
+msgid "No results"
+msgstr "Nessun risultato"
+
+#: crates/kalulu-app/src/engine/pasted.rs
+msgid "None of these songs are on YouTube Music"
+msgstr "Nessuno di questi brani è su YouTube Music"
+
+#: crates/kalulu-app/src/engine/pasted.rs
+msgid "{found} of {total} songs"
+msgstr "{found} brani su {total}"
+
 #: crates/kalulu-app/src/engine/places.rs
 msgid "Kalulu can only read the music on your phone if you allow it"
 msgstr "Kalulu può leggere la musica del telefono solo se glielo permetti"
@@ -1311,6 +1403,30 @@ msgstr "Kalulu può leggere la musica del telefono solo se glielo permetti"
 #: crates/kalulu-app/src/engine/places.rs
 msgid "Inside the folder"
 msgstr "Dentro la cartella"
+
+#: crates/kalulu-app/src/engine/places.rs
+msgid "Monthly listeners: {n}"
+msgstr "Ascoltatori al mese: {n}"
+
+#: crates/kalulu-app/src/engine/places.rs
+msgid "Singles and EPs"
+msgstr "Singoli ed EP"
+
+#: crates/kalulu-app/src/engine/places.rs
+msgid "Compilations"
+msgstr "Raccolte"
+
+#: crates/kalulu-app/src/engine/places.rs
+msgid "Artist playlists"
+msgstr "Playlist dell'artista"
+
+#: crates/kalulu-app/src/engine/places.rs
+msgid "Featured on"
+msgstr "Presente nelle playlist"
+
+#: crates/kalulu-app/src/engine/places.rs
+msgid "Appears on"
+msgstr "Compare in"
 
 #: crates/kalulu-app/src/engine/places.rs
 msgid "Similar artists"
@@ -1347,6 +1463,10 @@ msgstr "Su YouTube Music non lo trovo"
 #: crates/kalulu-app/src/engine/pocket.rs
 msgid "I can't listen without the microphone"
 msgstr "Senza il microfono non posso ascoltare"
+
+#: crates/kalulu-app/src/engine/pocket.rs
+msgid "Without the camera you can still choose an image with the code"
+msgstr "Anche senza fotocamera puoi scegliere un'immagine con il codice"
 
 #: crates/kalulu-app/src/engine/pocket.rs
 msgid "I can't see the music on your phone without permission"
@@ -2377,6 +2497,14 @@ msgid "Appearance"
 msgstr "Aspetto"
 
 #: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Minimal app"
+msgstr "App minimale"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "No animations, effects, videos, visualizer or DJ Mixer: Kalulu uses as little processor and memory as it can. Your other choices come back when you turn it off"
+msgstr "Niente animazioni, effetti, video, visualizer e DJ Mixer: Kalulu usa meno processore e memoria che può. Spegnendola tornano le tue scelte di prima"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Theme"
 msgstr "Tema"
 
@@ -2387,6 +2515,22 @@ msgstr "Titoli dei brani su più righe"
 #: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Let long song titles in lists wrap up to 3 lines instead of being cut off"
 msgstr "Consenti ai titoli dei brani lunghi negli elenchi di andare a capo fino a 3 righe invece di venire troncati"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Panels from the bottom"
+msgstr "Pannelli dal basso"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Menus, queue, lyrics, dialogs and messages that rise from the bottom of the screen: detached from the edges or right up against them"
+msgstr "Menu, coda, testi, finestre e avvisi che salgono dal fondo dello schermo: staccati dai bordi o precisi al bordo"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Detached"
+msgstr "Staccati"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Aligned to the edges"
+msgstr "Allineati ai bordi"
 
 #: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Library"
@@ -2869,10 +3013,6 @@ msgid "Turkey"
 msgstr "Turchia"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Off"
-msgstr "Disattivata"
-
-#: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Unlimited"
 msgstr "Illimitata"
 
@@ -3229,10 +3369,6 @@ msgid "Backup and restore"
 msgstr "Backup e ripristino"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Automatic backup"
-msgstr "Backup automatico"
-
-#: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Frequency"
 msgstr "Frequenza"
 
@@ -3253,6 +3389,26 @@ msgid "Monthly"
 msgstr "Mensile"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "Also save to a folder"
+msgstr "Salva anche in una cartella"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "The backups stay there even if you uninstall Kalulu"
+msgstr "Le copie restano lì anche se disinstalli Kalulu"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "I couldn't write to {folder}: choose it again"
+msgstr "Non sono riuscito a scrivere in {folder}: sceglila di nuovo"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "Stop saving to the folder"
+msgstr "Non salvare più nella cartella"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
+msgid "The backups already there stay"
+msgstr "Le copie che ci sono già restano"
+
+#: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Manual backup"
 msgstr "Backup manuale"
 
@@ -3269,12 +3425,8 @@ msgid "Restore backup"
 msgstr "Ripristina backup"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Meld's backups work too"
-msgstr "Anche quelli fatti con Meld"
-
-#: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Your current library and settings will be replaced with those in the backup."
-msgstr "La libreria e le impostazioni di adesso verranno sostituite con quelle della copia."
+msgid "From an automatic backup or a file. Meld's work too"
+msgstr "Da una copia automatica o da un file. Vanno bene anche quelle di Meld"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Import"
@@ -3329,8 +3481,8 @@ msgid "Watch the tour again"
 msgstr "Rivedi il giro"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
-msgid "Four short clips: accounts, importing, covers and Canvas"
-msgstr "Quattro filmati brevi: account, importazione, copertine e Canvas"
+msgid "Five short clips: accounts, importing, search, covers and Canvas"
+msgstr "Cinque filmati brevi: account, importazione, ricerca, copertine e Canvas"
 
 #: crates/kalulu-app/src/engine/prefs/rest.rs
 msgid "Diagnostics"
@@ -3369,6 +3521,14 @@ msgid "Remote API"
 msgstr "API remota"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Use Spotify in Kalulu"
+msgstr "Usa Spotify in Kalulu"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Turned off, Kalulu shows nothing from Spotify and asks it nothing. You stay signed in"
+msgstr "Da spento Kalulu non mostra niente di Spotify e non gli chiede niente. L'accesso resta"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Sign out of Spotify"
 msgstr "Esci da Spotify"
 
@@ -3383,6 +3543,14 @@ msgstr "Collega account"
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Sign in to Spotify to find your playlists, albums and liked songs"
 msgstr "Entra in Spotify per ritrovare playlist, album e brani che ti piacciono"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Spotify in the library list"
+msgstr "Spotify nella lista della libreria"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Turned off, its playlists, albums and artists only show with the Spotify filter"
+msgstr "Da spento, le sue playlist, i suoi album e i suoi artisti si vedono solo col filtro Spotify"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Show Spotify on Home"
@@ -3495,6 +3663,30 @@ msgstr "Da 1024 a 65535"
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "The port must be between 1024 and 65535"
 msgstr "La porta va da 1024 a 65535"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Permissions"
+msgstr "Permessi"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "They apply to every connected program."
+msgstr "Valgono per tutti i programmi collegati."
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Allow deleting"
+msgstr "Consenti di cancellare"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Playlists, downloads, history and sound profiles. What is deleted can't always be recovered"
+msgstr "Playlist, scaricamenti, cronologia e profili del suono. Ciò che si cancella non sempre si può recuperare"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "Allow the microphone"
+msgstr "Consenti il microfono"
+
+#: crates/kalulu-app/src/engine/prefs/services.rs
+msgid "To recognize the music around you, or what the computer is playing"
+msgstr "Per riconoscere la musica attorno a te, o quella che suona il computer"
 
 #: crates/kalulu-app/src/engine/prefs/services.rs
 msgid "Address"
@@ -4005,100 +4197,80 @@ msgid "No log entries yet"
 msgstr "Ancora nessun log"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Welcome to Kalulu"
-msgstr "Benvenuto in Kalulu"
+msgid "Hi, I'm Kalulu"
+msgstr "Ciao, sono Kalulu"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "A few choices, each with a preview, and you're off. You can change them anytime in settings."
-msgstr "Qualche scelta, con l'anteprima di ognuna, e si comincia. Puoi cambiarle quando vuoi dalle impostazioni."
+msgid "All the music you love, in one place. This takes a minute."
+msgstr "Tutta la musica che ami, in un posto solo. Ci mettiamo un minuto."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "What music should I show you?"
-msgstr "Che musica ti mostro?"
+msgid "Have we met before?"
+msgstr "Ci conosciamo già?"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The language of the app, and the language and country of titles, recommendations and charts."
-msgstr "Lingua e paese di titoli, consigli e classifiche. I menu di Kalulu per ora sono solo in italiano."
+msgid "If you had Kalulu or Meld, pick up where you left off: tap a backup and everything comes back."
+msgstr "Se avevi Kalulu o Meld riparti da dove eri rimasto: tocca una copia e torna tutto."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Pick your colors"
-msgstr "Scegli i colori"
+msgid "Many sources, one thread"
+msgstr "Tante fonti, un solo filo"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Light or dark, with the colors of the cover you're playing or the one you like best."
-msgstr "Chiaro o scuro, con i colori della copertina che ascolti o con quello che preferisci tu."
+msgid "YouTube Music, your Spotify playlists, your files and your podcasts play together."
+msgstr "YouTube Music, le tue playlist di Spotify, i file e i podcast suonano insieme."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The player's style"
-msgstr "Lo stile del lettore"
+msgid "A name born as a joke"
+msgstr "Un nome nato per scherzo"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Tap the options and watch it change."
-msgstr "Tocca le scelte e guarda come cambia."
+msgid "We were talking about the idea with friends and someone said “Kalulu”, like the footballer who played for Milan. Much later the translator told us that in Nyanja it means rabbit. And here it is."
+msgstr "Parlavamo dell'idea tra amici e qualcuno disse «Kalulu», come il calciatore che giocava nel Milan. Tempo dopo il traduttore ci ha svelato che in lingua nyanja vuol dire coniglio. Eccolo qui."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Canvas and animated covers"
-msgstr "Canvas e copertine animate"
+msgid "It goes where you go"
+msgstr "Ti segue dove vai"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The clips that move behind the song. They use more data than a still cover."
-msgstr "I filmati che si muovono dietro al brano. Usano più dati di una copertina ferma."
+msgid "Pause on your phone and pick up on your computer. Or open a room and listen with your friends, at the same instant."
+msgstr "Metti in pausa sul telefono e riprendi sul computer. O apri una stanza e ascolta con gli amici, nello stesso istante."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The visualizer"
-msgstr "Il visualizer"
+msgid "What language do we speak?"
+msgstr "Che lingua parliamo?"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The scene that moves to the beat."
-msgstr "La scena che si muove a tempo con la musica."
+msgid "The language of the app, and the country of recommendations and charts."
+msgstr "La lingua dell'app, e il paese dei consigli e delle classifiche."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The lyrics"
-msgstr "I testi"
+msgid "Make it yours"
+msgstr "Fallo tuo"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "How the words light up as they're sung."
-msgstr "Come si accendono le parole mentre si cantano."
+msgid "From one song to the next"
+msgstr "Da un brano all'altro"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "How do you go from one song to the next?"
-msgstr "Come passi da un brano all'altro?"
+msgid "With the DJ Mixer Kalulu joins the songs on the beat, by itself."
+msgstr "Col DJ Mixer Kalulu unisce i brani a tempo, da solo."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The DJ Mixer picks the right moment and joins the two songs on the beat."
-msgstr "Il DJ Mixer sceglie il punto giusto e unisce i due brani a tempo."
+msgid "Plug in your accounts"
+msgstr "Attacca i tuoi account"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "How do you want to listen?"
-msgstr "Come vuoi ascoltare"
+msgid "Only if you want to: Kalulu plays without them too."
+msgstr "Solo se vuoi: Kalulu suona anche senza."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Quality, volume and what happens when the queue ends."
-msgstr "Qualità, volume e che cosa succede quando finisce la coda."
+msgid "The thread is plugged in"
+msgstr "Il filo è attaccato"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Your habits"
-msgstr "Le tue abitudini"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "What opens first and how Kalulu behaves when you're not looking."
-msgstr "Che cosa si apre per primo e come si comporta Kalulu quando non lo guardi."
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Your accounts"
-msgstr "I tuoi account"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "They're optional: you can listen without signing in."
-msgstr "Sono facoltativi: la musica si ascolta anche senza accedere."
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "You're all set"
-msgstr "È tutto pronto"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Setup complete. Start listening."
-msgstr "Configurazione completata. Comincia ad ascoltare."
+msgid "Enjoy the music. You can change everything else in settings, whenever you like."
+msgstr "Buon ascolto. Tutto il resto si cambia quando vuoi dalle impostazioni."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
 msgid "Install Kalulu"
@@ -4107,18 +4279,6 @@ msgstr "Installa Kalulu"
 #: crates/kalulu-app/src/engine/prefs/setup.rs
 msgid "One click, and Kalulu is on your computer like any other app."
 msgstr "Un clic e Kalulu è sul tuo computer come tutte le altre app."
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Content language"
-msgstr "Lingua dei contenuti"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The song's clip instead of the background"
-msgstr "Il filmato del brano al posto dello sfondo"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Canvas only"
-msgstr "Solo Canvas"
 
 #: crates/kalulu-app/src/engine/prefs.rs
 msgid "Interface"
@@ -4325,10 +4485,6 @@ msgid "{name} can't join your rooms anymore"
 msgstr "{name} non può più entrare nelle tue stanze"
 
 #: crates/kalulu-app/src/engine/rooms.rs
-msgid "Code copied"
-msgstr "Codice copiato"
-
-#: crates/kalulu-app/src/engine/rooms.rs
 msgid "Invite copied: send it to whoever you like"
 msgstr "Invito copiato: mandalo a chi vuoi"
 
@@ -4415,6 +4571,30 @@ msgstr "In attesa dell'approvazione dell'host…"
 #: crates/kalulu-app/src/engine/rooms.rs
 msgid "Sending the join request…"
 msgstr "Invio della richiesta di partecipazione…"
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "Choose an image"
+msgstr "Scegli un'immagine"
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "There's no code Kalulu can read in this image, or it's too small"
+msgstr "In questa immagine non c'è un codice che Kalulu sa leggere, o è troppo piccolo"
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "Couldn't open the camera. You can choose an image with the code."
+msgstr "Non riesco ad aprire la fotocamera. Puoi scegliere un'immagine con il codice."
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "Opening the code…"
+msgstr "Apro il codice…"
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "This code doesn't lead to music: Kalulu opens songs, albums, artists and playlists"
+msgstr "Questo codice non porta a della musica: Kalulu apre brani, album, artisti e playlist"
+
+#: crates/kalulu-app/src/engine/scanning.rs
+msgid "Spotify doesn't know this code. Try again with better light."
+msgstr "Spotify non conosce questo codice. Riprova con più luce."
 
 #: crates/kalulu-app/src/engine/share.rs
 msgid "Image copied"
@@ -4621,6 +4801,18 @@ msgid "Open Playlists and albums, then the arrow at the top right. Paste a link,
 msgstr "Apri Playlist e album, poi la freccia in alto a destra. Incolla un link, apri un file o collega Spotify: i brani li trova Kalulu."
 
 #: crates/kalulu-app/src/engine/tour.rs
+msgid "Heard it? Seen it? Find it"
+msgstr "Sentita o vista, si trova"
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "In Search, tap the rabbit and let it hear the music, or hum the song. Have a Spotify code? Tap the button below and point the camera at it."
+msgstr "In Cerca tocca il coniglio e fagli sentire la musica, o canticchiala. Hai un codice Spotify? Tocca il tasto sotto e inquadralo."
+
+#: crates/kalulu-app/src/engine/tour.rs
+msgid "In Search, click the rabbit and let it hear the music, or hum the song. Have a Spotify code? Show it to the webcam or choose an image."
+msgstr "In Cerca fai clic sul coniglio e fagli sentire la musica, o canticchiala. Hai un codice Spotify? Mostralo alla webcam o scegli un’immagine."
+
+#: crates/kalulu-app/src/engine/tour.rs
 msgid "Cover, vinyl or Canvas"
 msgstr "Copertina, vinile o Canvas"
 
@@ -4685,6 +4877,10 @@ msgid "Kalulu {} is available"
 msgstr "È uscito Kalulu {}"
 
 #: crates/kalulu-app/src/engine/updating.rs
+msgid "First Android has to let Kalulu install updates, only this once. Tap Allow, turn on the switch and come back: the update starts by itself."
+msgstr "Prima Android deve permettere a Kalulu di installare gli aggiornamenti: serve solo questa volta. Tocca Consenti, accendi l'interruttore e torna qui: l'aggiornamento parte da solo."
+
+#: crates/kalulu-app/src/engine/updating.rs
 msgid "You have {}"
 msgstr "Tu hai la {}"
 
@@ -4707,6 +4903,10 @@ msgstr "Guarda se c'è una versione più nuova"
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Restart"
 msgstr "Riavvia"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Allow"
+msgstr "Consenti"
 
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "Try again"
@@ -4751,6 +4951,10 @@ msgstr "Tocca per confermare l'aggiornamento di Android"
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "App updates"
 msgstr "Aggiornamenti dell'app"
+
+#: crates/kalulu-app/src/engine/updating.rs
+msgid "Tap to open it again"
+msgstr "Tocca per riaprirlo"
 
 #: crates/kalulu-app/src/engine/updating.rs
 msgid "The installer didn't open."
@@ -4872,6 +5076,18 @@ msgstr "Tocca per scaricare e installare l'aggiornamento"
 msgid "Open Kalulu to see what's new"
 msgstr "Apri Kalulu per vedere le novità"
 
+#: crates/kalulu-app/src/engine/versions.rs
+msgid "This song doesn't come from a Spotify list"
+msgstr "Questo brano non viene da una lista di Spotify"
+
+#: crates/kalulu-app/src/engine/versions.rs
+msgid "From the next time, {title} plays this version"
+msgstr "Dalla prossima volta {title} suona questa versione"
+
+#: crates/kalulu-app/src/engine/versions.rs
+msgid "{title} is back to the automatic choice"
+msgstr "{title} è tornato alla scelta automatica"
+
 #: crates/kalulu-app/src/engine/words.rs
 msgid "No lyrics for this song"
 msgstr "Nessun testo per questo brano"
@@ -4909,6 +5125,30 @@ msgid "The music had stopped when Kalulu closed"
 msgstr "La musica si era fermata chiudendo Kalulu"
 
 #: crates/kalulu-app/src/engine.rs
+msgid "On, but it only works for music playing on this device"
+msgstr "Acceso, ma vale solo per la musica che suona su questo dispositivo"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On: it starts with the next song"
+msgstr "Acceso: comincia col prossimo brano"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On: listening to the song to find the right moments"
+msgstr "Acceso: sto ascoltando il brano per trovare i momenti giusti"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On: this song is better left alone"
+msgstr "Acceso: questo brano sta meglio com'è"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "On, in this song: {}"
+msgstr "Acceso, in questo brano: {}"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "In the next mix: {}"
+msgstr "Nel prossimo passaggio: {}"
+
+#: crates/kalulu-app/src/engine.rs
 msgid "Only on a computer: the phone can't handle it"
 msgstr "Solo sul computer: il telefono non ce la fa"
 
@@ -4941,6 +5181,22 @@ msgid "For mashups turn on \"Separate vocals and backing\" below: here's this on
 msgstr "Per il mashup accendi \"Voce e base separate\" qui sotto: intanto ecco questo"
 
 #: crates/kalulu-app/src/engine.rs
+msgid "The device you're listening on plays the songs by itself, so they can't be mixed. Mixes work on this device, on Music Assistant and on Sendspin speakers"
+msgstr "L'apparecchio da cui ascolti suona i brani da solo, quindi non si possono mescolare. I mix funzionano su questo dispositivo, su Music Assistant e sulle casse Sendspin"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "These two songs are from the same album: they follow each other without a mix"
+msgstr "Questi due brani sono dello stesso album: si susseguono senza mix"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "Getting the next song ready: the transition is about to appear"
+msgstr "Sto preparando il prossimo brano: la transizione sta per apparire"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "The transition appears once the current song and the next one have been analyzed"
+msgstr "La transizione compare quando il brano in ascolto e il prossimo sono stati analizzati"
+
+#: crates/kalulu-app/src/engine.rs
 msgid "Match {}%"
 msgstr "Affinità {} %"
 
@@ -4959,6 +5215,10 @@ msgstr "Separo voce e base…"
 #: crates/kalulu-app/src/engine.rs
 msgid "Couldn't separate vocals and backing"
 msgstr "Voce e base non riuscite"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "Autopilot on"
+msgstr "Pilota automatico acceso"
 
 #: crates/kalulu-app/src/engine.rs
 msgid "Listening to the next songs…"
@@ -5015,10 +5275,6 @@ msgstr "Altro da Spotify"
 #: crates/kalulu-app/src/engine.rs
 msgid "Other versions"
 msgstr "Altre versioni"
-
-#: crates/kalulu-app/src/engine.rs
-msgid "Monthly listeners: {n}"
-msgstr "Ascoltatori al mese: {n}"
 
 #: crates/kalulu-app/src/engine.rs
 msgid "Crossfade"
@@ -5087,6 +5343,74 @@ msgstr "Per vedere questa raccolta collega l'account Google dalle impostazioni"
 #: crates/kalulu-app/src/engine.rs
 msgid "YouTube Music isn't answering as expected: {error}"
 msgstr "YouTube Music non risponde come previsto: {error}"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "rising filter"
+msgstr "filtro che sale"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "opening filter"
+msgstr "filtro che si apre"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "single roll"
+msgstr "rullata semplice"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "two-speed roll"
+msgstr "rullata a due velocità"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "three-speed roll"
+msgstr "rullata a tre velocità"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "chopped sound"
+msgstr "suono a scatti"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "a moment of silence"
+msgstr "attimo di vuoto"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "echo"
+msgstr "eco"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "reverb"
+msgstr "riverbero"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "flanger"
+msgstr "flanger"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "phaser"
+msgstr "phaser"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "bass drop-out"
+msgstr "via i bassi"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "no drums"
+msgstr "via la batteria"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "voice alone"
+msgstr "solo voce"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "reverse"
+msgstr "al contrario"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "spinback"
+msgstr "vinile indietro"
+
+#: crates/kalulu-app/src/engine.rs
+msgid "vinyl stop"
+msgstr "vinile che si ferma"
 
 #: crates/kalulu-app/src/fonts.rs
 msgid "the file is too large"
@@ -5181,6 +5505,14 @@ msgid "Go to podcast"
 msgstr "Vedi podcast"
 
 #: crates/kalulu-app/src/menu.rs
+msgid "Choose the YouTube version"
+msgstr "Scegli la versione di YouTube"
+
+#: crates/kalulu-app/src/menu.rs
+msgid "If the wrong song plays"
+msgstr "Se parte il brano sbagliato"
+
+#: crates/kalulu-app/src/menu.rs
 msgid "Quality, file and song code"
 msgstr "Qualità, file e codice del brano"
 
@@ -5231,10 +5563,6 @@ msgstr "Android non dà una cartella"
 #: crates/kalulu-app/src/phone.rs
 msgid "the place is gone"
 msgstr "il posto non c'è più"
-
-#: crates/kalulu-app/src/phone.rs
-msgid "Android won't let it be written"
-msgstr "Android non lo lascia scrivere"
 
 #: crates/kalulu-app/src/visualizer.rs
 msgid "Bars"
@@ -5489,12 +5817,20 @@ msgid "Repeat"
 msgstr "Ripeti"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
+msgid "Alt Shift B"
+msgstr "Alt Maiusc B"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Up"
 msgstr "Alza"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Down"
 msgstr "Abbassa"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
+msgid "M, Ctrl Shift ↓"
+msgstr "M, Ctrl Maiusc ↓"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Mute"
@@ -5505,8 +5841,20 @@ msgid "Large player"
 msgstr "Player grande"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
+msgid "Q, Alt Shift Q"
+msgstr "Q, Alt Maiusc Q"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Lyrics over the video"
 msgstr "Testo sul video"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
+msgid "Alt Shift H"
+msgstr "Alt Maiusc H"
+
+#: crates/kalulu-desktop/src/shortcuts.rs
+msgid "Alt Shift 0"
+msgstr "Alt Maiusc 0"
 
 #: crates/kalulu-desktop/src/shortcuts.rs
 msgid "Shortcuts"
@@ -5687,6 +6035,10 @@ msgstr "Musica"
 #: crates/kalulu-player/src/output/wasapi.rs
 msgid "Windows audio isn't responding"
 msgstr "l'audio di Windows non risponde"
+
+#: crates/kalulu-player/src/player/console.rs
+msgid "Separate voice and music is off in the DJ settings"
+msgstr "Voce e base separate è spento nelle impostazioni del DJ"
 
 #: crates/kalulu-player/src/player.rs
 msgid "There are no other songs"
@@ -6129,6 +6481,10 @@ msgid "Classic"
 msgstr "Classica"
 
 #: crates/kalulu-spotify/src/api.rs
+msgid "{what}: unreadable answer"
+msgstr "{what}: risposta illeggibile"
+
+#: crates/kalulu-spotify/src/api.rs
 msgid "the created playlist has no code"
 msgstr "la playlist creata non ha un codice"
 
@@ -6143,10 +6499,6 @@ msgstr "{operation}: nessun codice noto è accettato"
 #: crates/kalulu-spotify/src/api.rs
 msgid "{what}: error {status}"
 msgstr "{what}: errore {status}"
-
-#: crates/kalulu-spotify/src/api.rs
-msgid "{what}: unreadable answer"
-msgstr "{what}: risposta illeggibile"
 
 #: crates/kalulu-spotify/src/auth.rs
 msgid "the token returned error {status}"
@@ -6179,6 +6531,10 @@ msgstr "Mix di {artist}"
 #: crates/kalulu-spotify/src/model.rs
 msgid "Spotify isn't connected"
 msgstr "Spotify non è collegato"
+
+#: crates/kalulu-spotify/src/model.rs
+msgid "Spotify is turned off in Kalulu's settings"
+msgstr "Spotify è spento nelle impostazioni di Kalulu"
 
 #: crates/kalulu-spotify/src/model.rs
 msgid "your Spotify sign-in has expired"
@@ -6829,6 +7185,10 @@ msgid "cover not accepted"
 msgstr "copertina non accettata"
 
 #: crates/kalulu-youtube/src/account.rs
+msgid "YouTube's answer can't be read"
+msgstr "risposta di YouTube non leggibile"
+
+#: crates/kalulu-youtube/src/account.rs
 msgid "episode not saved"
 msgstr "episodio non salvato"
 
@@ -7108,10 +7468,6 @@ msgstr "campo Protobuf non valido"
 msgid "web player not found in the page"
 msgstr "player web non trovato nella pagina"
 
-#: crates/kalulu-youtube/src/session.rs
-msgid "YouTube's answer can't be read"
-msgstr "risposta di YouTube non leggibile"
-
 #: crates/kalulu-youtube/src/video.rs
 msgid "{} (not responding)"
 msgstr "{} (non risponde)"
@@ -7320,6 +7676,30 @@ msgstr "Precedente"
 msgid "Large window"
 msgstr "Finestra grande"
 
+#: crates/kalulu-app/ui/backup.slint
+msgid "Choose another file"
+msgstr "Scegli un altro file"
+
+#: crates/kalulu-app/ui/backup.slint
+msgid "Merge with what I have"
+msgstr "Unisci a quello che ho"
+
+#: crates/kalulu-app/ui/backup.slint
+msgid "Adds the songs, playlists and history you're missing. Your settings stay as they are."
+msgstr "Aggiunge i brani, le playlist e gli ascolti che ti mancano. Le impostazioni restano come sono."
+
+#: crates/kalulu-app/ui/backup.slint
+msgid "Replace everything"
+msgstr "Sostituisci tutto"
+
+#: crates/kalulu-app/ui/backup.slint
+msgid "Your current library and settings will be replaced with those in the backup."
+msgstr "La libreria e le impostazioni di adesso verranno sostituite con quelle della copia."
+
+#: crates/kalulu-app/ui/backup.slint
+msgid "Either way, Kalulu first saves a copy of your current data."
+msgstr "In ogni caso Kalulu prima salva una copia dei dati di adesso."
+
 #: crates/kalulu-app/ui/bunny.slint
 msgid "Stop listening"
 msgstr "Smetti di ascoltare"
@@ -7389,6 +7769,66 @@ msgid "Confirm on "
 msgstr "Conferma anche su "
 
 #: crates/kalulu-app/ui/extra.slint
+msgid "Type the code printed on "
+msgstr "Scrivi il codice stampato su "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Type the code given by "
+msgstr "Scrivi il codice che ti dà "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Paste the pairing code of "
+msgstr "Incolla il codice di abbinamento di "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Choose Kalulu on "
+msgstr "Scegli Kalulu su "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Pair Kalulu on "
+msgstr "Abbina Kalulu su "
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Press its button, or do what its instructions say"
+msgstr "Premi il suo pulsante, o segui le sue istruzioni"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "It's on the speaker or in its manual"
+msgstr "È sulla cassa o nel suo manuale"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "It shows it or says it aloud"
+msgstr "Lo mostra o lo dice a voce"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "It starts with SP: and comes with the speaker or its app"
+msgstr "Comincia con SP: e arriva con la cassa o con la sua app"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Copy this code and paste it there, in this device's settings"
+msgstr "Copia questo codice e incollalo là, nelle impostazioni di questo dispositivo"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Type this code there, in this device's settings"
+msgstr "Scrivi questo codice là, nelle impostazioni di questo dispositivo"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "It's connected: now pick Kalulu there as the source to play"
+msgstr "È collegato: ora scegli là Kalulu come sorgente da ascoltare"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "That code isn't right: try again"
+msgstr "Il codice non è giusto: riprova"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Pair"
+msgstr "Collega"
+
+#: crates/kalulu-app/ui/extra.slint
+msgid "Got it"
+msgstr "Ho capito"
+
+#: crates/kalulu-app/ui/extra.slint
 msgid " wants to connect"
 msgstr " vuole collegarsi"
 
@@ -7439,10 +7879,6 @@ msgstr "Nessuno, per ora"
 #: crates/kalulu-app/ui/extra.slint
 msgid "Address, if it doesn't show up"
 msgstr "Indirizzo, se non compare"
-
-#: crates/kalulu-app/ui/extra.slint
-msgid "Pair"
-msgstr "Collega"
 
 #: crates/kalulu-app/ui/extra.slint
 msgid "To type on the other one: "
@@ -7497,6 +7933,14 @@ msgid "No match"
 msgstr "Nessuna corrispondenza"
 
 #: crates/kalulu-app/ui/heard.slint
+msgid "It could be one of these"
+msgstr "Potrebbe essere una di queste"
+
+#: crates/kalulu-app/ui/heard.slint
+msgid "I'm not sure. Tap the one you had in mind."
+msgstr "Non ne sono sicuro. Tocca quella che avevi in mente."
+
+#: crates/kalulu-app/ui/heard.slint
 msgid "Match found"
 msgstr "Corrispondenza trovata"
 
@@ -7519,6 +7963,10 @@ msgstr "Lo cerco su YouTube Music…"
 #: crates/kalulu-app/ui/heard.slint
 msgid "Search in Kalulu"
 msgstr "Cerca in Kalulu"
+
+#: crates/kalulu-app/ui/heard.slint
+msgid "Scan another"
+msgstr "Inquadra un altro"
 
 #: crates/kalulu-app/ui/heard.slint
 msgid "Listen again"
@@ -7645,10 +8093,6 @@ msgid "Search for a song"
 msgstr "Cerca un brano"
 
 #: crates/kalulu-app/ui/imports.slint
-msgid "No results"
-msgstr "Nessun risultato"
-
-#: crates/kalulu-app/ui/imports.slint
 msgid "Search for another one"
 msgstr "Cercane un altro"
 
@@ -7713,22 +8157,6 @@ msgid "Create"
 msgstr "Crea"
 
 #: crates/kalulu-app/ui/lyrics.slint
-msgid "Stay"
-msgstr "Resta"
-
-#: crates/kalulu-app/ui/lyrics.slint
-msgid "for one"
-msgstr "ancora"
-
-#: crates/kalulu-app/ui/lyrics.slint
-msgid "spin"
-msgstr "giro"
-
-#: crates/kalulu-app/ui/lyrics.slint
-msgid "Stay for one more spin"
-msgstr "Resta ancora un giro"
-
-#: crates/kalulu-app/ui/lyrics.slint
 msgid "Written by: "
 msgstr "Scritto da: "
 
@@ -7787,6 +8215,10 @@ msgstr "Salva nella libreria"
 #: crates/kalulu-app/ui/menu.slint
 msgid "Play"
 msgstr "Riproduci"
+
+#: crates/kalulu-app/ui/menu.slint
+msgid "YouTube version"
+msgstr "Versione di YouTube"
 
 #: crates/kalulu-app/ui/menu.slint
 msgid "Rename artist"
@@ -7957,10 +8389,6 @@ msgid "Gets muffled as it leaves"
 msgstr "Si ovatta uscendo"
 
 #: crates/kalulu-app/ui/mixer.slint
-msgid "The transition appears once the current song and the next one have been analyzed"
-msgstr "La transizione compare quando il brano in ascolto e il prossimo sono stati analizzati"
-
-#: crates/kalulu-app/ui/mixer.slint
 msgid "Shorter transition"
 msgstr "Transizione più corta"
 
@@ -8077,6 +8505,10 @@ msgid "Day by day"
 msgstr "Giorno per giorno"
 
 #: crates/kalulu-app/ui/more.slint
+msgid "Your habits"
+msgstr "Le tue abitudini"
+
+#: crates/kalulu-app/ui/more.slint
 msgid "One column per week, Monday to Sunday"
 msgstr "Una colonna per settimana, da lunedì a domenica"
 
@@ -8093,14 +8525,6 @@ msgid "Choose the menu items"
 msgstr "Scegli le voci del menu"
 
 #: crates/kalulu-app/ui/pages.slint
-msgid "Music around"
-msgstr "Musica attorno"
-
-#: crates/kalulu-app/ui/pages.slint
-msgid "Humming"
-msgstr "Canticchio io"
-
-#: crates/kalulu-app/ui/pages.slint
 msgid "Microphone"
 msgstr "Microfono"
 
@@ -8109,8 +8533,8 @@ msgid "From the computer"
 msgstr "Dal computer"
 
 #: crates/kalulu-app/ui/pages.slint
-msgid "Hum the song…"
-msgstr "Canticchia il brano…"
+msgid "Spotify code"
+msgstr "Codice Spotify"
 
 #: crates/kalulu-app/ui/pages.slint
 msgid "Listening…"
@@ -8121,12 +8545,12 @@ msgid "Looking for it…"
 msgstr "Lo sto cercando…"
 
 #: crates/kalulu-app/ui/pages.slint
-msgid "Tap and hum a song"
-msgstr "Tocca e canticchia un brano"
-
-#: crates/kalulu-app/ui/pages.slint
 msgid "Tap to recognize a song"
 msgstr "Tocca per riconoscere un brano"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Tap, then play or hum a song"
+msgstr "Tocca e fammi sentire una canzone"
 
 #: crates/kalulu-app/ui/pages.slint
 msgid "Browse genres"
@@ -8139,6 +8563,18 @@ msgstr "Brani, album, artisti"
 #: crates/kalulu-app/ui/pages.slint
 msgid "Sort: "
 msgstr "Ordina: "
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Biography"
+msgstr "Biografia"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Show less"
+msgstr "Mostra meno"
+
+#: crates/kalulu-app/ui/pages.slint
+msgid "Show more"
+msgstr "Mostra di più"
 
 #: crates/kalulu-app/ui/pages.slint
 msgid "Following"
@@ -8267,14 +8703,6 @@ msgstr "Autore"
 #: crates/kalulu-app/ui/podcasts.slint
 msgid "No downloaded episodes"
 msgstr "Nessun episodio scaricato"
-
-#: crates/kalulu-app/ui/podcasts.slint
-msgid "Show less"
-msgstr "Mostra meno"
-
-#: crates/kalulu-app/ui/podcasts.slint
-msgid "Show more"
-msgstr "Mostra di più"
 
 #: crates/kalulu-app/ui/podcasts.slint
 msgid "Play the latest"
@@ -8548,6 +8976,30 @@ msgstr "Nessuna impostazione trovata"
 msgid "Results"
 msgstr "Risultati"
 
+#: crates/kalulu-app/ui/scan.slint
+msgid "Flashlight"
+msgstr "Torcia"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "Listen"
+msgstr "Ascolta"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "Listen instead"
+msgstr "Ascolta la musica"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "No code read"
+msgstr "Nessun codice letto"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "Scan a code"
+msgstr "Inquadra un codice"
+
+#: crates/kalulu-app/ui/scan.slint
+msgid "The bars next to Spotify's logo, or the QR of a Listen Together room"
+msgstr "Le barre accanto al logo di Spotify o il QR di una stanza di Ascolta insieme"
+
 #: crates/kalulu-app/ui/settings.slint
 msgid "One song after another, no gaps"
 msgstr "Un brano dopo l'altro, senza pause"
@@ -8567,6 +9019,22 @@ msgstr "Durata: "
 #: crates/kalulu-app/ui/settings.slint
 msgid "Manual"
 msgstr "Manuale"
+
+#: crates/kalulu-app/ui/settings.slint
+msgid "Autopilot"
+msgstr "Pilota automatico"
+
+#: crates/kalulu-app/ui/settings.slint
+msgid "The DJ plays the console by itself, during the songs and inside the mixes: filters, echoes, reverb, silences and a few rolls, only where the song calls for them"
+msgstr "Il DJ usa la console da solo, durante i brani e dentro ai passaggi: filtri, echi, riverbero, vuoti e qualche rullata, solo dove il brano li chiede"
+
+#: crates/kalulu-app/ui/settings.slint
+msgid "Energy"
+msgstr "Energia"
+
+#: crates/kalulu-app/ui/settings.slint
+msgid "Low: a light touch now and then. High: more moments, and bolder ones"
+msgstr "Bassa: un tocco leggero ogni tanto. Alta: più momenti, e più decisi"
 
 #: crates/kalulu-app/ui/settings.slint
 msgid "Mix mid-song too"
@@ -8753,6 +9221,26 @@ msgid "No thanks, leave it where it is"
 msgstr "No grazie, lascialo dov'è"
 
 #: crates/kalulu-app/ui/setup.slint
+msgid "Looking for your backups…"
+msgstr "Cerco le tue copie…"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "There are no backups in this folder."
+msgstr "In questa cartella non ci sono copie."
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "I didn't find any backups on my own. If you have one, show me where it is."
+msgstr "Da solo non ho trovato copie. Se ne hai una, dimmi dov'è."
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Look in a folder"
+msgstr "Cerca in una cartella"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Choose a file"
+msgstr "Scegli un file"
+
+#: crates/kalulu-app/ui/setup.slint
 msgid "Your song"
 msgstr "Il tuo brano"
 
@@ -8761,20 +9249,72 @@ msgid "Your artist"
 msgstr "Il tuo artista"
 
 #: crates/kalulu-app/ui/setup.slint
-msgid "This is how Kalulu looks"
-msgstr "Così si vede Kalulu"
+msgid "Your files"
+msgstr "I tuoi file"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "One app for every source"
+msgstr "Un'app per ogni fonte"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "A name said as a joke"
+msgstr "Un nome detto per scherzo"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Phone"
+msgstr "Telefono"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Computer"
+msgstr "Computer"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Hi!"
+msgstr "Ciao!"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Synced lyrics"
+msgstr "Testi a tempo"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Language"
+msgstr "Lingua"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Recommendations and charts from"
+msgstr "Consigli e classifiche da"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Another country…"
+msgstr "Altro paese…"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Complete"
+msgstr "Completa"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Nothing moves: light, for older devices and long batteries."
+msgstr "Non si muove niente: leggera, per dispositivi vecchi e batterie che durano."
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Animations, visualizer and DJ Mixer: everything Kalulu can do."
+msgstr "Animazioni, visualizer e DJ Mixer: tutto ciò che Kalulu sa fare."
 
 #: crates/kalulu-app/ui/setup.slint
 msgid "Skip"
 msgstr "Salta"
 
 #: crates/kalulu-app/ui/setup.slint
-msgid "Start"
-msgstr "Inizia"
+msgid "Let's start"
+msgstr "Iniziamo"
 
 #: crates/kalulu-app/ui/setup.slint
-msgid "Listen"
-msgstr "Ascolta"
+msgid "Start from scratch"
+msgstr "Comincia da capo"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Continue without"
+msgstr "Continua senza"
 
 #: crates/kalulu-app/ui/shapes.slint
 msgid "Loading"
@@ -8879,6 +9419,10 @@ msgstr "Reimposta"
 #: crates/kalulu-app/ui/sound.slint
 msgid "Cancel timer"
 msgstr "Annulla timer"
+
+#: crates/kalulu-app/ui/sound.slint
+msgid "Start"
+msgstr "Inizia"
 
 #: crates/kalulu-app/ui/sound.slint
 msgid "Flat"
@@ -9017,6 +9561,14 @@ msgid "Join a room"
 msgstr "Unisciti a una stanza"
 
 #: crates/kalulu-app/ui/together.slint
+msgid "QR code to join this room"
+msgstr "Codice QR per entrare in questa stanza"
+
+#: crates/kalulu-app/ui/together.slint
+msgid "Scan it with the camera in Kalulu's Search to join"
+msgstr "Per entrare inquadralo con la fotocamera in Cerca, su Kalulu"
+
+#: crates/kalulu-app/ui/together.slint
 msgid "Copy code"
 msgstr "Copia codice"
 
@@ -9107,3 +9659,15 @@ msgstr "Non ora"
 #: crates/kalulu-app/ui/update.slint
 msgid "Open on GitHub"
 msgstr "Apri su GitHub"
+
+#: crates/kalulu-app/ui/versions.slint
+msgid "Paste a YouTube link"
+msgstr "Incolla un link di YouTube"
+
+#: crates/kalulu-app/ui/versions.slint
+msgid "Automatic choice"
+msgstr "Scelta automatica"
+
+#: crates/kalulu-app/ui/widgets.slint
+msgid "Not available on Spotify"
+msgstr "Non disponibile su Spotify"

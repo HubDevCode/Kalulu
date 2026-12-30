@@ -47,7 +47,7 @@ impl Engine {
         let names: Vec<&str> = accounts.iter().filter(|a| a.enabled).map(|a| service_name(&a.service).0).collect();
         let near = devices.peers.iter().find(|p| p.state == PeerState::Connected);
         let root = page(SERVICES, tr("Connected services"), "", vec![group("", vec![
-            Row::link("s:spotify", "Spotify", &if spotify.is_empty() { tr("Not signed in").into() } else { state(true, &spotify) }).icon(24),
+            Row::link("s:spotify", "Spotify", &if spotify.is_empty() { tr("Not signed in").into() } else { state(c.use_spotify, &spotify) }).icon(24),
             self.china_link(c, China::NetEase).icon(28),
             self.china_link(c, China::Qq).icon(29),
             Row::link("s:discord", "Discord", &state(c.discord.enabled, &self.discord_note())).icon(25),
@@ -71,14 +71,24 @@ impl Engine {
     }
 
     fn spotify_page(&self, c: &Choices, name: &str) -> Page {
-        let on = !name.is_empty();
-        let account = if on {
+        let account = !name.is_empty();
+        let on = account && c.use_spotify;
+        // Senza account non c'è niente da spegnere.
+        let power = account.then(|| Row::toggle("spotify-on", tr("Use Spotify in Kalulu"), tr("Turned off, Kalulu shows nothing from Spotify and asks it nothing. You stay signed in"), c.use_spotify, |s, on| s.choices.use_spotify = on));
+        let account = if account {
             Row::action("spotify-out", name, tr("Sign out of Spotify"), |e| e.logout(Dialog::Spotify)).asks(tr("Your Spotify library will disappear from Kalulu. Nothing changes on Spotify."))
         } else {
             Row::action("spotify-in", tr("Connect account"), tr("Sign in to Spotify to find your playlists, albums and liked songs"), |e| e.open_login(Dialog::Spotify))
         };
         page("s:spotify", "Spotify", SERVICES, vec![
+            group("", power.into_iter().collect()),
             group(tr("Account"), vec![account]),
+            group(tr("Library"), vec![
+                Row::switch("spotify-library", tr("Spotify in the library list"), tr("Turned off, its playlists, albums and artists only show with the Spotify filter"), c.spotify_in_library, |e, on| {
+                    e.choose(|s| s.choices.spotify_in_library = on);
+                    e.show_cells();
+                }).when(on),
+            ]),
             group(tr("Home"), vec![
                 Row::toggle("spotify-home", tr("Show Spotify on Home"), "", c.spotify_home, |s, on| s.choices.spotify_home = on).when(on),
                 Row::switch("spotify-only", tr("Spotify only"), tr(ONLY), c.spotify_only, |e, on| {
@@ -154,6 +164,10 @@ impl Engine {
                     None => e.toast(tr("The port must be between 1024 and 65535")),
                 }),
             ]),
+            noted(tr("Permissions"), tr("They apply to every connected program."), vec![
+                Row::switch("remote-delete", tr("Allow deleting"), tr("Playlists, downloads, history and sound profiles. What is deleted can't always be recovered"), s.delete, |e, on| e.outside(|s| s.delete = on)).when(s.enabled),
+                Row::switch("remote-microphone", tr("Allow the microphone"), tr("To recognize the music around you, or what the computer is playing"), s.microphone, |e, on| e.outside(|s| s.microphone = on)).when(s.enabled),
+            ]),
             group(tr("Address"), address),
             noted(tr("Clients"), tr("Every program has its own token, which can be revoked."), vec![Row::widget("w:clients", tr("Clients"), tr("Add and revoke connected programs"))]),
         ])
@@ -216,7 +230,7 @@ fn discord_page(c: &Choices, signed: bool) -> Page {
         }
     }
     page("s:discord", "Discord", SERVICES, vec![
-        noted("", if signed { "" } else { if cfg!(target_os = "android") { tr("On a phone you need an account.") } else { tr("Without an account it only works with Discord open on this computer.") } }, vec![
+        noted("", if signed { "" } else { if cfg!(phone) { tr("On a phone you need an account.") } else { tr("Without an account it only works with Discord open on this computer.") } }, vec![
             Row::toggle("discord-on", "Discord Rich Presence", tr("Show the music you're playing on your Discord profile"), d.enabled, |s, on| s.choices.discord.enabled = on),
         ]),
         noted(tr("Account"), tr("If others can't see your music, check Activity Privacy in this Discord account's settings."), vec![Row::widget("w:discord", tr("Discord account"), tr("Sign in, sign out, connection status"))]),

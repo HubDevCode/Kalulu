@@ -247,7 +247,7 @@ impl Story {
         if !self.timer.running() {
             self.last.set(None);
             let story = Rc::downgrade(self);
-            self.timer.start(TimerMode::Repeated, EVERY, move || {
+            self.timer.start(TimerMode::Repeated, if crate::still() { EVERY * 3 } else { EVERY }, move || {
                 if let Some(story) = story.upgrade() {
                     story.step();
                 }

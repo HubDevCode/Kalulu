@@ -65,13 +65,18 @@ impl Stage {
         }
     }
 
-    pub fn shot(&self, name: &str) {
+    pub fn pixels(&self) -> Vec<Rgb8Pixel> {
         let size = self.window.size();
         let mut pixels = vec![Rgb8Pixel::default(); (size.width * size.height) as usize];
         self.window.request_redraw();
         self.window.draw_if_needed(|r| {
             r.render(&mut pixels, size.width as usize);
         });
+        pixels
+    }
+
+    pub fn shot(&self, name: &str) {
+        let (size, pixels) = (self.window.size(), self.pixels());
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/dal-vero");
         std::fs::create_dir_all(&dir).unwrap();
         let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();

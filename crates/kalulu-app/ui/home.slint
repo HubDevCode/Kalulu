@@ -15,6 +15,14 @@ export component HomePage inherits Rectangle {
     property <length> edge: Look.square ? 10px : Look.compact ? 16px : 24px;
     property <length> room: min(1400px, root.width) - root.edge * 2;
     background: Theme.surface;
+    // Nell'app minimale, quando non si scorre da un po' le righe lontane si smontano e lasciano la memoria; tornano
+    // avvicinandosi. Smontarle mentre si scorre costerebbe più processore di quanto fa risparmiare.
+    property <length> reach: 900px;
+    property <int> rests;
+    // Cambia scorrendo, con le righe e con le scelte.
+    property <int> band: floor(-page.content-y / 300px) + mod(Catalog.shelves.length, 1000) * 100000 + (Look.minimal ? 1 : 0);
+    changed band => { if Look.minimal { calm.running = true; calm.restart(); } }
+    calm := Timer { interval: 15s; running: false; triggered => { self.running = false; root.rests += 1; Catalog.home-rested(); } }
     page := ScrollView {
         content-width: self.visible-width;
         VerticalLayout {
@@ -36,9 +44,28 @@ export component HomePage inherits Rectangle {
             if Recap.invited: RecapCard { removable: true; }
             if Catalog.shelves.length == 0 && Catalog.problem == "": VerticalLayout { spacing: 32px; SkeletonShelf { } SkeletonShelf { } SkeletonShelf { } }
             // Le righe fuori dallo schermo non si guardano nemmeno: la pagina pesa quanto quello che si vede.
-            for shelf in Catalog.shelves: Rectangle {
+            for shelf[at] in Catalog.shelves: place := Rectangle {
                 visible: self.y + self.height > -page.content-y - 120px && self.y < page.visible-height - page.content-y + 120px;
+                // Smontata resta il suo posto, e fin dove si era scorso di lato. Lo decide un evento e non un legame: dalle
+                // altezze dipendono i posti, e dai posti chi è lontano.
+                property <bool> near: true;
+                property <length> tall;
+                property <float> slid;
+                pure function close() -> bool {
+                    return !Look.minimal || (place.y + place.height > -page.content-y - root.reach && place.y < page.visible-height - page.content-y + root.reach);
+                }
+                function mount() { if !place.near { place.near = true; Catalog.shelf-near(at, true); } }
+                property <int> band: root.band;
+                changed band => { if place.close() { place.mount(); } }
+                property <int> rests: root.rests;
+                changed rests => { if place.near && !place.close() { place.tall = place.height; place.near = false; Catalog.shelf-near(at, false); } }
+                // Con un'altra larghezza cambiano anche le altezze: si rimisurano.
+                property <length> span: root.room;
+                changed span => { place.mount(); }
+                // Dentro a una disposizione: fuori, ciò che c'è solo a volte non conterebbe nell'altezza.
                 VerticalLayout {
+                if !place.near: Rectangle { height: place.tall; }
+                if place.near: VerticalLayout {
                 spacing: 4px;
                 SectionTitle {
                     title: shelf.title;
@@ -48,15 +75,16 @@ export component HomePage inherits Rectangle {
                     action: shelf.action;
                     clicked => { Catalog.shelf-action(shelf.key); }
                 }
-                if shelf.style == 0: SpeedDial { items: shelf.items; }
-                if shelf.style == 1: Carousel { items: shelf.items; }
-                if shelf.style == 2: SongPages { items: shelf.items; rows: Look.square ? min(3, shelf.rows) : shelf.rows; }
-                if shelf.style == 3: MoodGrid { items: shelf.items; }
+                if shelf.style == 0: SpeedDial { kept <=> place.slid; items: shelf.items; }
+                if shelf.style == 1: Carousel { kept <=> place.slid; items: shelf.items; }
+                if shelf.style == 2: SongPages { kept <=> place.slid; items: shelf.items; rows: Look.square ? min(3, shelf.rows) : shelf.rows; }
+                if shelf.style == 3: MoodGrid { kept <=> place.slid; items: shelf.items; }
                 if shelf.style == 4: VerticalLayout {
                     spacing: 3px;
                     for item[i] in shelf.items: SongRow { kind: item.kind; song: item.song; first: i == 0; last: i == shelf.items.length - 1; more: true; current: item.song.id == Player.song.id; clicked => { Nav.show(item); } menu(x, y) => { Nav.open-menu-at(item, x, y); } }
                 }
-            }
+                }
+                }
             }
             if Catalog.shelves.length > 0 && Catalog.more-home: HorizontalLayout { alignment: center; padding-top: 12px; ContainedLoading { } }
         }
@@ -84,7 +112,7 @@ export component HomePage inherits Rectangle {
             y: Look.over; height: Look.head;
             x: (root.width - self.width) / 2; width: 118px;
             alignment: center; spacing: 3px;
-            Image { height: 20px; image-fit: contain; source: @image-url("../assets/logo.png"); }
+            Image { height: 20px; image-fit: contain; source: @image-url("../assets/logo.png"); colorize: Theme.on-surface; }
             Muted { text: Nav.greeting; horizontal-alignment: center; }
         }
     }

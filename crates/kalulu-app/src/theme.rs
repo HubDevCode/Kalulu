@@ -6,14 +6,14 @@ use material_colors::{
     theme::ThemeBuilder,
 };
 use slint::Color;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 thread_local! {
     static SYSTEM: RefCell<Option<kalulu_desktop::Palette>> = const { RefCell::new(None) };
 }
 
 /// I colori scelti da Matugen; `None` se non ci sono più.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "ios")))]
 pub fn set_system(palette: Option<kalulu_desktop::Palette>) {
     SYSTEM.set(palette);
 }
@@ -39,6 +39,8 @@ pub const SEEDS: [u32; 12] = [
 
 thread_local! {
     static TONE: RefCell<Tone> = const { RefCell::new(Tone { mode: 2, matugen: false, material_you: true, dynamic: true, seed: 0, palette: 0 }) };
+    /// Il colore dell'ultima copertina; all'inizio il viola di Kalulu.
+    static COVER: std::cell::Cell<Color> = Cell::new(seed(0));
     static OVER_FILM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SYSTEM_DARK: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
@@ -51,6 +53,28 @@ pub fn set_tone(tone: Tone) -> bool {
 /// Il computer è passato al chiaro o allo scuro. Vero se l'app lo segue.
 pub fn set_system_dark(dark: bool) -> bool {
     SYSTEM_DARK.replace(dark) != dark && TONE.with_borrow(|t| t.mode == 0)
+}
+
+pub fn set_cover(tint: Color) {
+    COVER.set(tint);
+}
+
+pub fn cover() -> Color {
+    COVER.get()
+}
+
+fn is_light(tone: Tone) -> bool {
+    tone.mode == 1 || (tone.mode == 0 && !SYSTEM_DARK.get())
+}
+
+/// Il fondo da cui si apre l'app, senza ancora colori. Gli stessi di `android/res/values/styles.xml`.
+pub fn ground() -> Color {
+    let tone = TONE.with_borrow(|t| *t);
+    match (is_light(tone), tone.mode) {
+        (true, _) => Color::from_rgb_u8(0xfa, 0xf8, 0xfc),
+        (_, 3) => Color::from_rgb_u8(0, 0, 0),
+        _ => Color::from_rgb_u8(0x12, 0x11, 0x15),
+    }
 }
 
 pub fn seed(at: i32) -> Color {
@@ -66,7 +90,7 @@ pub fn set_over_film(on: bool) -> bool {
 /// La tavolozza di adesso, se la copertina è di questo colore.
 pub fn current(cover: Color) -> Palette {
     let tone = TONE.with_borrow(|t| *t);
-    let light = !OVER_FILM.get() && (tone.mode == 1 || (tone.mode == 0 && !SYSTEM_DARK.get()));
+    let light = !OVER_FILM.get() && is_light(tone);
     let black = tone.mode == 3;
     let from = match (tone.material_you, tone.dynamic) {
         (true, true) => cover,
@@ -195,6 +219,19 @@ pub fn ring(part: f32, time: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ground_follows_the_choice_and_the_system() {
+        let with = |mode| {
+            TONE.with_borrow_mut(|t| t.mode = mode);
+            ground().red()
+        };
+        assert!(with(1) > 200 && with(2) < 60 && with(3) == 0);
+        SYSTEM_DARK.set(false);
+        assert!(with(0) > 200);
+        SYSTEM_DARK.set(true);
+        assert!(with(0) < 60);
+    }
 
     #[test]
     fn grey_covers_stay_neutral_and_bright_ones_vibrant() {

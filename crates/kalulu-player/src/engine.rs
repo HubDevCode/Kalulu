@@ -3,12 +3,12 @@
 use crate::decoder::{self, RATE};
 use crate::equalizer::{Filters, Profile, Spectrum};
 use crate::gain::limit;
-use crate::output::{Output, Ring};
+use crate::output::{Output, Ring, Tap};
 use crate::silence::Silence;
 use crate::tempo::Stretch;
 use crate::track::{Shelf, Track};
-use kalulu_dj::{Frame, Mixer, Parts, Source, Style, Transition};
-use std::collections::VecDeque;
+use kalulu_dj::{Console, Cue, Frame, Grid, Mixer, Parts, Playhead, Source, Stems, Style, Transition};
+use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -47,6 +47,20 @@ enum Command {
     SkipSilence(bool, bool),
     Speed(f64, f64),
     Equalizer(Option<Profile>),
+    /// Battiti, mosse preparate e parti separate di un posto.
+    Score(u64, Score),
+    Cue(Cue),
+    Release,
+    /// Il suono va da un'altra parte: il dispositivo di qui resta spento.
+    Away(bool),
+}
+
+/// Quello che la console deve sapere di un brano prima che cominci.
+#[derive(Clone, Default)]
+pub struct Score {
+    pub grid: Option<Grid>,
+    pub cues: Vec<Cue>,
+    pub stems: Option<Stems>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -92,6 +106,7 @@ pub struct Engine {
     ring: Arc<Ring>,
     marks: Marks,
     spectrum: Arc<Spectrum>,
+    playhead: Arc<Mutex<Playhead>>,
 }
 
 impl Engine {
@@ -101,6 +116,7 @@ impl Engine {
         let marks = Marks::default();
         let ring = output.ring().clone();
         let spectrum = Arc::new(Spectrum::default());
+        let playhead = Arc::<Mutex<Playhead>>::default();
         let worker = Worker {
             ring: ring.clone(),
             output,
@@ -122,7 +138,14 @@ impl Engine {
             announced: None,
             finishing: None,
             paused_since: Some(Instant::now()),
-            active: true,
+            // L'iPhone toglie la parola alle altre app quando si accende l'uscita: solo se si suona davvero.
+            active: !cfg!(target_os = "ios"),
+            away: false,
+            console: Console::new(RATE),
+            scores: HashMap::new(),
+            on_console: None,
+            used: false,
+            playhead: playhead.clone(),
         };
         std::thread::Builder::new()
             .name("kalulu-motore".into())
@@ -134,6 +157,7 @@ impl Engine {
                 ring,
                 marks,
                 spectrum,
+                playhead,
             },
             out,
         )
@@ -188,12 +212,43 @@ impl Engine {
         self.send(Command::Equalizer(profile));
     }
 
+    /// Che cosa farà la console su un brano, da quando comincia.
+    pub fn set_score(&self, key: u64, score: Score) {
+        self.send(Command::Score(key, score));
+    }
+
+    /// Una mossa sul brano che suona, al suo prossimo battito.
+    pub fn cue(&self, cue: Cue) {
+        self.send(Command::Cue(cue));
+    }
+
+    /// Via tutte le mosse in corso.
+    pub fn release(&self) {
+        self.send(Command::Release);
+    }
+
+    /// Dove sono le manopole e che cosa sta facendo la console.
+    pub fn playhead(&self) -> Playhead {
+        self.playhead.lock().unwrap().clone()
+    }
+
     pub fn spectrum(&self) -> &Arc<Spectrum> {
         &self.spectrum
     }
 
     pub fn effect(&self, sound: Arc<[Frame]>, sides: Frame) {
         self.ring.effect(sound, sides);
+    }
+
+    /// Da adesso il suono si prende dal rubinetto e qui si tace, finché non si chiama [`Engine::come_back`].
+    pub fn send_away(&self) -> Tap {
+        self.send(Command::Away(true));
+        self.ring.open_tap()
+    }
+
+    pub fn come_back(&self) {
+        self.ring.close_tap();
+        self.send(Command::Away(false));
     }
 
     pub fn set_volume(&self, volume: f32) {
@@ -271,6 +326,15 @@ struct Worker {
     finishing: Option<Event>,
     paused_since: Option<Instant>,
     active: bool,
+    away: bool,
+    console: Console,
+    /// Le mosse dei prossimi brani, per posto.
+    scores: HashMap<u64, Score>,
+    /// Il posto su cui sta lavorando la console.
+    on_console: Option<u64>,
+    /// Finché nessuno la usa la console non costa niente.
+    used: bool,
+    playhead: Arc<Mutex<Playhead>>,
 }
 
 impl Worker {
@@ -334,7 +398,7 @@ impl Worker {
     fn set_active(&mut self, active: bool) {
         if self.active != active {
             self.active = active;
-            self.output.set_active(active);
+            self.output.set_active(active && !self.away);
         }
     }
 
@@ -353,6 +417,12 @@ impl Worker {
                         next.deck.track.seek(0);
                     }
                     self.source = Playing::One(next.deck);
+                }
+            }
+            Command::Away(away) => {
+                if self.away != away {
+                    self.away = away;
+                    self.output.set_active(self.active && !away);
                 }
             }
             Command::Playing(playing) => {
@@ -385,6 +455,9 @@ impl Worker {
                 };
                 if let Some(deck) = deck {
                     deck.track.seek(ms);
+                    if self.on_console == Some(deck.key) {
+                        self.console.moved(deck.track.position());
+                    }
                     self.mark(&deck, None);
                     self.source = Playing::One(deck);
                 }
@@ -405,6 +478,39 @@ impl Worker {
                     old.finish(&mut self.ready);
                 }
                 self.stretch = Stretch::new(speed, pitch);
+            }
+            Command::Score(key, score) => {
+                self.used |= !score.cues.is_empty() || score.stems.is_some();
+                if self.on_console == Some(key) {
+                    let at = match &self.source {
+                        Playing::One(deck) => deck.track.position(),
+                        _ => 0,
+                    };
+                    self.console.set_grid(score.grid);
+                    self.console.set_stems(score.stems.clone());
+                    // Le mosse in corso restano: cambiano solo quelle ancora da fare.
+                    if self.scores.get(&key).is_none_or(|old| old.cues != score.cues) {
+                        self.console.plan(score.cues.clone(), at);
+                    }
+                }
+                self.scores.insert(key, score);
+                // Restano gli ultimi: i posti hanno numeri che crescono.
+                while self.scores.len() > 4 {
+                    let oldest = *self.scores.keys().min().expect("non è vuoto");
+                    self.scores.remove(&oldest);
+                }
+            }
+            Command::Cue(cue) => {
+                self.used = true;
+                if let Playing::One(deck) = &self.source {
+                    let deck = deck.clone();
+                    self.seat(&deck);
+                    self.console.add(&cue, deck.track.position());
+                }
+            }
+            Command::Release => {
+                self.console.release();
+                self.show_playhead();
             }
             Command::Equalizer(profile) => {
                 let mut new = profile.as_ref().and_then(Filters::new);
@@ -448,7 +554,7 @@ impl Worker {
         };
         let mut marks = self.marks.lock().unwrap();
         // Dopo un taglio i segni vecchi non valgono più.
-        if self.ring.is_empty() {
+        if self.ring.is_drained() {
             marks.clear();
         }
         marks.push_back(mark);
@@ -463,7 +569,7 @@ impl Worker {
             self.announced = Some(key);
             self.events.send(Event::Started(key)).ok();
         }
-        if self.finishing.is_some() && self.ready.is_empty() && self.ring.is_empty() {
+        if self.finishing.is_some() && self.ready.is_empty() && self.ring.is_drained() {
             self.events
                 .send(self.finishing.take().expect("appena controllato"))
                 .ok();
@@ -499,7 +605,7 @@ impl Worker {
                         continue;
                     }
                     // Prima di dire che manca l'audio si finisce quello pronto.
-                    let starving = !matches!(self.source, Playing::Nothing) && self.ring.is_empty();
+                    let starving = !matches!(self.source, Playing::Nothing) && self.ring.is_drained();
                     // Pochi istanti di attesa, come dopo un salto, non meritano un avviso.
                     let since = starving.then(|| *self.starving.get_or_insert_with(Instant::now));
                     self.starving = since;
@@ -558,6 +664,9 @@ impl Worker {
                     return None;
                 }
                 let deck = deck.clone();
+                if self.used {
+                    return Some(self.perform(&deck, block));
+                }
                 self.mark(&deck, None);
                 let n = (&*deck.track).read(block);
                 if n < block.len() {
@@ -587,6 +696,10 @@ impl Worker {
                 };
                 let n = mix.mixer.read(block);
                 mix.done += n;
+                if self.used {
+                    // Nel passaggio comanda il mixer: la console rimette tutto a posto.
+                    self.console.leave(&mut block[..n]);
+                }
                 let (settled, shifted) = (mix.done >= mix.settled, mix.plan.in_rate != 1.0);
                 block[..n].iter_mut().for_each(|f| *f = limit(*f));
                 self.mark(&deck, progress);
@@ -601,6 +714,46 @@ impl Worker {
                 }
                 Some(n)
             }
+        }
+    }
+
+    /// Mette sulla console il brano che suona, se non c'è già.
+    fn seat(&mut self, deck: &Deck) {
+        if self.on_console != Some(deck.key) {
+            self.on_console = Some(deck.key);
+            let score = self.scores.get(&deck.key).cloned().unwrap_or_default();
+            self.console.load(score.grid, score.cues, score.stems, deck.track.gain(), deck.track.position());
+        }
+    }
+
+    /// Come leggere il brano, ma passando dalle mani del DJ: ogni mossa comincia sull'istante preciso.
+    fn perform(&mut self, deck: &Deck, block: &mut [Frame]) -> usize {
+        self.seat(deck);
+        if let Some(n) = self.console.hold(block) {
+            // Il brano è fermo sul giro che si ripete.
+            self.mark(deck, None);
+            self.show_playhead();
+            return n;
+        }
+        let at = deck.track.position();
+        let most = self.console.until_end(self.console.until_next(at, block.len()));
+        self.mark(deck, None);
+        let n = (&*deck.track).read(&mut block[..most]);
+        self.console.process(at, &mut block[..n]);
+        block[..n].iter_mut().for_each(|f| *f = limit(*f));
+        if let Some(to) = self.console.take_jump() {
+            deck.track.seek(to * 1000 / u64::from(RATE));
+            self.console.jumped();
+        } else if n < most {
+            self.advance(deck);
+        }
+        self.show_playhead();
+        n
+    }
+
+    fn show_playhead(&self) {
+        if let Ok(mut playhead) = self.playhead.try_lock() {
+            *playhead = self.console.now();
         }
     }
 
@@ -659,6 +812,7 @@ impl Worker {
                 curves: None,
                 in_delay: 0.0,
                 parts: false,
+                accent: None,
                 ..plan
             };
         }

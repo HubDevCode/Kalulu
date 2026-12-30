@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Una finestra dal basso col titolo e la crocetta di iOS.
 struct SheetPage<Content: View>: View {
@@ -24,433 +23,390 @@ extension View {
     func glassRow(_ colors: Palette) -> some View { listRowBackground(colors.containerHigh.opacity(0.6)) }
 }
 
-struct QueueSheet: View {
-    @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
+/// La finestra che chiede il motore.
+struct DialogView: View {
+    let dialog: K.Dialog
 
     var body: some View {
-        SheetPage(title: tr("Queue"), detents: [.large]) {
-            ScrollViewReader { scroll in
-                List {
-                    ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, song in
-                        let now = i == player.index
-                        Button { player.jump(to: i) } label: {
-                            HStack(spacing: 12) {
-                                Artwork(song: song, size: 44)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(song.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(now ? colors.onPrimaryContainer : colors.onSurface)
-                                    Text(song.artist).font(.system(size: 13)).foregroundStyle(now ? colors.onPrimaryContainer.opacity(0.8) : colors.onSurfaceVariant)
-                                }
-                                .lineLimit(1)
-                                Spacer(minLength: 0)
-                                if now { Image(systemName: "waveform").foregroundStyle(colors.onPrimaryContainer).symbolEffect(.variableColor.iterative, isActive: player.playing) }
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(now ? colors.primaryContainer.opacity(0.9) : colors.containerHigh.opacity(0.6))
-                        .deleteDisabled(now)
-                        .id(song.id)
-                    }
-                    .onMove { player.move(from: $0, to: $1) }
-                    .onDelete { player.remove(at: $0) }
-                }
-                .onAppear { scroll.scrollTo(player.song?.id, anchor: .center) }
-            }
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button(tr("Shuffle"), systemImage: "shuffle") { withAnimation(.snappy) { player.shuffle() } }
-                    Button(tr("Clear queue"), systemImage: "trash") { withAnimation(.snappy) { player.clearQueue() } }
-                    EditButton()
-                }
-            }
+        switch dialog {
+        // Le scorciatoie sono della tastiera; Discord apre da sé il suo sito.
+        case .none, .help, .discord: EmptyView()
+        case .sleep: SleepDialog()
+        case .tempo: TempoDialog()
+        case .devices: DevicesDialog()
+        case .nickname: NicknameDialog()
+        case .guest: GuestDialog()
+        case .choice: SheetPage(title: K.imports.choosing) { ChoiceDialog() }
+        case .playlist: AddToSheet()
+        case .rename: RenameSheet()
+        case .details: DetailsSheet()
+        case .artists: ArtistsSheet()
+        case .version: VersionSheet()
+        case .account: AccountSheet()
+        case .spotify, .google, .netease, .qqmusic, .lastfm, .listenbrainz, .sonosphere, .teal: LoginSheet(to: dialog)
+        case .token: TokenSheet()
+        case .channels: ChannelsSheet()
+        case .share: ShareSheet(words: false)
+        case .verses: ShareSheet(words: true)
+        case .gift: GiftSheet()
+        case .report: ReportSheet()
+        case .update: UpdateSheet()
+        case .news: NewsSheet()
+        case .backup: BackupSheet()
         }
     }
 }
 
-struct DevicesSheet: View {
+// MARK: Il menu
+
+/// Tutto ciò che si può fare con un brano o una raccolta. Le voci le decide il motore.
+struct MenuSheet: View {
+    /// Nell'ordine di `menu.rs`.
+    private static let icons = [
+        "dot.radiowaves.left.and.right", "text.badge.plus", "square.and.arrow.up", "shuffle", "text.line.first.and.arrowtriangle.forward",
+        "text.append", "minus.circle", "pin", "square.stack", "hand.thumbsdown", "nosign", "arrow.down.circle", "checkmark.circle",
+        "music.mic", "opticaldisc", "info.circle", "eye.slash", "arrow.up.doc", "pencil", "trash", "person.2", "slider.vertical.3",
+        "speedometer", "moon", "waveform", "photo", "clock.arrow.circlepath", "mic", "arrow.clockwise", "play.rectangle",
+    ]
+
     @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @State private var devices: [Device] = []
-    @State private var code = ""
+    @Environment(Nav.self) private var nav
 
     var body: some View {
-        @Bindable var player = player
-        SheetPage(title: tr("Devices")) {
-            List {
-                Section {
-                    row(Device(id: "", name: tr("This phone"), note: tr("Speaker or headphones"), icon: "iphone"), on: player.device == nil) { player.device = nil }
-                    HStack(spacing: 12) {
-                        Image(systemName: "speaker.fill")
-                        Slider(value: $player.volume).accessibilityLabel(tr("Volume"))
-                        Image(systemName: "speaker.wave.3.fill")
+        ScrollView {
+            VStack(spacing: 12) {
+                head
+                if K.nav.menuPlayer { volume }
+                HStack(spacing: 3) {
+                    let tiles = K.nav.menuTiles
+                    ForEach(tiles.indices, id: \.self) { i in
+                        tile(tiles[i], shape: Self.side(first: i == 0, last: i == tiles.count - 1))
                     }
-                    .foregroundStyle(colors.onSurfaceVariant)
                 }
-                .glassRow(colors)
-                Section(tr("Nearby")) {
-                    ForEach(devices) { device in row(device, on: player.device == device) { player.device = device } }
-                    if devices.isEmpty { HStack { LoadingShape(size: 28); Text(tr("Searching…")) } }
-                }
-                .glassRow(colors)
-                Section {
-                    HStack {
-                        TextField(tr("Pairing code"), text: $code).keyboardType(.numberPad)
-                        Button(tr("Connect")) { code = "" }.disabled(code.count < 4)
-                    }
-                } footer: {
-                    Text(tr("You'll find the code in the devices window of the other Kalulu"))
-                }
-                .glassRow(colors)
+                .fixedSize(horizontal: false, vertical: true)
+                let groups = K.nav.menuGroups
+                ForEach(groups.indices, id: \.self) { group(groups[$0]) }
             }
-            .task { devices = await player.engine.devices() }
+            .padding(16)
+            .padding(.top, 12)
+        }
+        .sheetStyle()
+    }
+
+    private var head: some View {
+        let subject = Song(K.nav.subject)
+        return HStack(spacing: 12) {
+            Artwork(song: subject, size: 64)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(subject.title).font(.system(size: 17, weight: .bold)).foregroundStyle(colors.onSurface).lineLimit(2)
+                artist(subject)
+            }
+            Spacer(minLength: 0)
+            if !K.nav.menuPlayer { keys(song: subject.kind == .song) }
         }
     }
 
-    private func row(_ device: Device, on: Bool, pick: @escaping () -> Void) -> some View {
-        Button { withAnimation(.snappy) { pick() } } label: {
-            HStack(spacing: 14) {
-                Image(systemName: device.icon).font(.system(size: 20)).foregroundStyle(on ? colors.primary : colors.onSurfaceVariant).frame(width: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(device.name).foregroundStyle(on ? colors.primary : colors.onSurface).fontWeight(on ? .semibold : .regular)
-                    Text(device.note).font(.footnote).foregroundStyle(colors.onSurfaceVariant)
-                }
-                Spacer()
-                if on { Image(systemName: "checkmark").foregroundStyle(colors.primary) }
+    @ViewBuilder private func artist(_ subject: Song) -> some View {
+        let name = Text(subject.artist).font(.system(size: 14)).foregroundStyle(colors.onSurfaceVariant).lineLimit(1)
+        if !subject.artist.isEmpty, subject.kind == .song || subject.kind == .album {
+            Button {
+                nav.sheet = nil
+                K.nav.showArtists(subject.item)
+            } label: { name.padding(.vertical, 6).contentShape(.rect) }
+                .buttonStyle(.plain)
+        } else {
+            name
+        }
+    }
+
+    @ViewBuilder private func keys(song: Bool) -> some View {
+        let about = K.nav.about
+        if song || about.canSave {
+            let on = song ? about.liked : about.saved
+            RoundButton(song ? tr("Like") : tr("Save to library"), icon: on ? "heart.fill" : "heart", size: 48, on: on) { nav.act(song ? .like : .save) }
+        }
+        Button { nav.act(.play) } label: {
+            Image(systemName: "play.fill").font(.system(size: 20)).foregroundStyle(colors.onPrimary).frame(width: 48, height: 48)
+        }
+        .buttonStyle(.plain)
+        .glass(colors.primary, in: Circle())
+        .accessibilityLabel(tr("Play"))
+    }
+
+    private var volume: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "speaker.wave.2.fill").foregroundStyle(colors.onSurface)
+            Slider(value: Binding { K.player.volume } set: { K.player.volume = $0; K.player.setVolume($0) }, in: 0...1).accessibilityLabel(tr("Volume"))
+            Text("\(Int((K.player.volume * 100).rounded()))%").font(.system(size: 14, weight: .semibold).monospacedDigit()).foregroundStyle(colors.onSurface).frame(width: 48, alignment: .trailing)
+        }
+        .padding(.horizontal, 18)
+        .frame(height: 56)
+        .background(colors.containerHigh.opacity(0.6), in: .rect(cornerRadius: Radius.large))
+    }
+
+    /// Gli angoli tondi stanno solo alle estremità della fila.
+    private static func side(first: Bool, last: Bool) -> UnevenRoundedRectangle {
+        let (a, b): (CGFloat, CGFloat) = (first ? Radius.large : 6, last ? Radius.large : 6)
+        return UnevenRoundedRectangle(topLeadingRadius: a, bottomLeadingRadius: a, bottomTrailingRadius: b, topTrailingRadius: b)
+    }
+
+    private func icon(_ entry: K.MenuEntry) -> Image {
+        Image(systemName: Self.icons.indices.contains(entry.icon) ? Self.icons[entry.icon] : "circle")
+    }
+
+    private func tile(_ entry: K.MenuEntry, shape: UnevenRoundedRectangle) -> some View {
+        Button { nav.act(entry.act) } label: {
+            VStack(spacing: 7) {
+                icon(entry).font(.system(size: 22, weight: .medium)).frame(height: 26)
+                Text(entry.text).font(.system(size: 13, weight: .semibold)).multilineTextAlignment(.center)
             }
+            .foregroundStyle(colors.onSecondaryContainer)
+            .padding(8)
+            .frame(maxWidth: .infinity, minHeight: 88, maxHeight: .infinity)
+            .background(colors.secondaryContainer.opacity(0.85), in: shape)
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private func group(_ group: K.MenuGroup) -> some View {
+        let rows = group.rows
+        if group.pair {
+            HStack(spacing: 3) {
+                ForEach(rows.indices, id: \.self) { i in
+                    line(rows[i]).background(colors.containerHigh.opacity(0.6), in: Self.side(first: i == 0, last: i == rows.count - 1))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            VStack(spacing: 3) {
+                ForEach(rows.indices, id: \.self) { line(rows[$0]).background(colors.containerHigh.opacity(0.6), in: .rect(cornerRadius: 6)) }
+            }
+            .clipShape(.rect(cornerRadius: Radius.large))
+        }
+    }
+
+    private func line(_ entry: K.MenuEntry) -> some View {
+        Button { nav.act(entry.act) } label: {
+            HStack(spacing: 14) {
+                icon(entry).font(.system(size: 18)).frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.text).font(.system(size: 16, weight: .medium))
+                    if !entry.note.isEmpty { Text(entry.note).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant) }
+                }
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(entry.act == .delete ? Color.red : colors.onSurface)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
     }
 }
 
-struct SleepSheet: View {
+// MARK: La coda
+
+struct QueueSheet: View {
     @Environment(\.colors) private var colors
+    /// Una copia: spostata una riga resta lì mentre il motore la sposta davvero.
+    @State private var rows: [Placed] = []
+
+    var body: some View {
+        SheetPage(title: tr("Queue"), detents: [.large]) {
+            ScrollViewReader { scroll in
+                List {
+                    ForEach(rows) { one in
+                        row(one).deleteDisabled(one.at == K.player.current)
+                    }
+                    .onMove(perform: move)
+                    .onDelete { gone in
+                        let places = gone.map { rows[$0].at }.sorted(by: >)
+                        rows.remove(atOffsets: gone)
+                        places.forEach { K.player.remove($0) }
+                    }
+                }
+                .overlay { if K.player.songs.isEmpty { Nothing(title: tr("The queue is empty: pick a song and it fills up by itself")) } }
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button(tr("Now playing"), systemImage: "scope") { withAnimation { show(scroll) } }.disabled(rows.isEmpty)
+                        Button(tr("Shuffle"), systemImage: "shuffle") { K.player.toggleShuffle() }
+                            .tint(K.player.shuffle ? colors.primary : colors.onSurfaceVariant)
+                            .accessibilityAddTraits(K.player.shuffle ? .isSelected : [])
+                        Button(tr("Clear queue"), systemImage: "trash") { K.player.clear() }.disabled(K.player.upcoming == 0)
+                        EditButton()
+                    }
+                }
+                .onChange(of: K.player.songs, initial: true) { withAnimation(rows.isEmpty ? nil : .snappy) { rows = placed(K.player.songs.boxes) } }
+                .task { show(scroll) }
+            }
+        }
+    }
+
+    private func show(_ scroll: ScrollViewProxy) {
+        if let now = rows.first(where: { $0.at == K.player.current }) { scroll.scrollTo(now.id, anchor: .center) }
+    }
+
+    /// iOS dice prima di quale riga metterla, contando anche lei; il motore vuole il posto in cui finisce.
+    private func move(_ from: IndexSet, _ to: Int) {
+        guard let from = from.first else { return }
+        let end = to > from ? to - 1 : to
+        guard end != from else { return }
+        rows.move(fromOffsets: [from], toOffset: to)
+        K.player.move(from, end)
+    }
+
+    private func row(_ one: Placed) -> some View {
+        let (song, now) = (one.song, one.at == K.player.current)
+        return HStack(spacing: 12) {
+            Button { K.player.play(one.at) } label: {
+                HStack(spacing: 12) {
+                    Artwork(song: song, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(now ? colors.onPrimaryContainer : colors.onSurface)
+                        Text(song.artist).font(.system(size: 13)).foregroundStyle(now ? colors.onPrimaryContainer.opacity(0.8) : colors.onSurfaceVariant)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if now { Image(systemName: "waveform").foregroundStyle(colors.onPrimaryContainer).symbolEffect(.variableColor.iterative, isActive: K.player.playing) }
+                }
+                .contentShape(.rect)
+            }
+            .accessibilityAddTraits(now ? .isSelected : [])
+            Button { K.nav.openMenuAt(song.item, 0, 0) } label: {
+                Image(systemName: "ellipsis").foregroundStyle(now ? colors.onPrimaryContainer.opacity(0.8) : colors.onSurfaceVariant).frame(width: 32, height: 44).contentShape(.rect)
+            }
+            .accessibilityLabel(tr("More"))
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(now ? colors.primaryContainer.opacity(0.9) : colors.containerHigh.opacity(0.6))
+    }
+}
+
+// MARK: Le playlist
+
+/// Un nome da scrivere e il tasto che lo usa.
+private struct NameField<More: View>: View {
+    let hint, action: String
+    var name = ""
+    var optional = false
+    let done: (String) -> Void
+    @ViewBuilder var more: More
     @Environment(\.dismiss) private var dismiss
-    @Environment(Player.self) private var player
-    @Environment(Prefs.self) private var prefs
-    @State private var hours = 0
-    @State private var minutes = 30
-
-    private var active: Bool { player.sleepAt != nil || player.sleepsAfterSong }
+    @State private var text = ""
+    @FocusState private var writing: Bool
 
     var body: some View {
-        SheetPage(title: tr("Sleep timer"), detents: [.large]) {
-            ScrollView {
-                VStack(spacing: 18) {
-                    if active {
-                        VStack(spacing: 6) {
-                            Image(systemName: "moon.stars.fill").font(.system(size: 44)).foregroundStyle(colors.primary)
-                            if let at = player.sleepAt {
-                                Text(at, style: .timer).font(.system(size: 52, weight: .bold).monospacedDigit()).foregroundStyle(colors.onSurface)
-                            } else {
-                                Text(tr("Music stops at the end of the song")).font(.system(size: 18, weight: .semibold)).foregroundStyle(colors.onSurface)
-                            }
-                        }
-                        .padding(.vertical, 30)
-                    } else {
-                        HStack(spacing: 0) {
-                            wheel(tr("Hours"), $hours, 0..<13)
-                            wheel(tr("Minutes"), $minutes, 0..<60)
-                        }
-                        .frame(height: 180)
-                        GlassEffectContainer(spacing: 8) {
-                            HStack(spacing: 8) {
-                                ForEach([15, 30, 45, 60], id: \.self) { value in
-                                    WideButton("\(value)", fills: true) { withAnimation(.snappy) { (hours, minutes) = (value / 60, value % 60) } }
-                                }
-                            }
-                        }
-                        WideButton(tr("End of song"), icon: "music.note", fills: true) { player.sleepAfterSong(); dismiss() }
-                    }
-                    Panel {
-                        VStack(spacing: 14) {
-                            option(tr("Finish the song"), tr("When time runs out, lets the current song finish"), "finish-song")
-                            option(tr("Crossfade"), tr("Slowly lowers the volume during the last minute"), "fade-out")
-                        }
-                    }
-                    if active {
-                        WideButton(tr("Turn off"), icon: "xmark", main: true, fills: true) { withAnimation(.snappy) { player.wake() } }
-                    } else {
-                        WideButton(tr("Start"), icon: "moon.fill", main: true, fills: true) { player.sleep(in: Double(hours * 3600 + minutes * 60)); dismiss() }
-                            .disabled(hours + minutes == 0)
-                    }
-                }
-                .padding(16)
-            }
+        VStack(spacing: 18) {
+            TextField(hint, text: $text)
+                .font(.system(size: 20, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .submitLabel(.done)
+                .focused($writing)
+                .onSubmit(finish)
+                .padding(18)
+                .glass(in: .rect(cornerRadius: Radius.medium))
+            more
+            WideButton(action, icon: "checkmark", main: true, fills: true, action: finish).disabled(!ready)
+            Spacer(minLength: 0)
         }
+        .padding(16)
+        .onAppear { (text, writing) = (name, true) }
     }
 
-    private func wheel(_ title: String, _ value: Binding<Int>, _ range: Range<Int>) -> some View {
-        VStack(spacing: 0) {
-            Text(title).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant)
-            Picker(title, selection: value) { ForEach(range, id: \.self) { Text("\($0)").font(.system(size: 26, weight: .semibold)).tag($0) } }.pickerStyle(.wheel)
-        }
-    }
+    private var ready: Bool { optional || !text.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    private func option(_ title: String, _ note: String, _ id: String) -> some View {
-        Toggle(isOn: prefs.isOn(id)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(colors.onSurface)
-                Text(note).font(.footnote).foregroundStyle(colors.onSurfaceVariant)
-            }
-        }
+    private func finish() {
+        guard ready else { return }
+        done(text)
+        dismiss()
     }
 }
 
-struct TempoSheet: View {
+/// Con un account la si può creare anche là.
+private struct OnlineToggle: View {
     @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @Environment(Prefs.self) private var prefs
 
     var body: some View {
-        SheetPage(title: tr("Speed and pitch")) {
-            ScrollView {
-                VStack(spacing: 16) {
-                    Panel {
-                        VStack(spacing: 14) {
-                            slider(tr("Speed"), String(format: "%.2f×", prefs.number("speed")), Binding { prefs.number("speed") } set: { set($0, prefs.number("pitch")) }, 0.5...2, 0.05)
-                            slider(tr("Pitch"), String(format: "%+.1f", prefs.number("pitch")), Binding { prefs.number("pitch") } set: { set(prefs.number("speed"), $0) }, -12...12, 0.5)
-                                .disabled(prefs.flag("varispeed"))
-                            Toggle(isOn: Binding { prefs.flag("varispeed") } set: { prefs.set("varispeed", $0 ? 1 : 0); set(prefs.number("speed"), $0 ? 0 : prefs.number("pitch")) }) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(tr("Like a record")).foregroundStyle(colors.onSurface)
-                                    Text(tr("Pitch follows speed")).font(.footnote).foregroundStyle(colors.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            preset(tr("Normal"), 1, linked: false)
-                            preset("Slowed", 0.85, linked: true)
-                            preset("Nightcore", 1.25, linked: true)
-                        }
-                    }
-                }
-                .padding(16)
-            }
+        if !K.accounts.google.isEmpty {
+            Toggle(tr("Create it on YouTube Music too"), isOn: Binding { K.lists.online } set: { K.lists.online = $0 }).foregroundStyle(colors.onSurface)
         }
-    }
-
-    /// Come un disco, il tono viene da sé: dodici semitoni ogni volta che la velocità raddoppia.
-    private func set(_ speed: Double, _ pitch: Double) {
-        player.bend(speed: speed, pitch: prefs.flag("varispeed") ? (12 * log2(speed) * 10).rounded() / 10 : pitch)
-    }
-
-    private func preset(_ title: String, _ speed: Double, linked: Bool) -> some View {
-        WideButton(title, main: prefs.number("speed") == speed, fills: true) {
-            withAnimation(.snappy) {
-                prefs.set("varispeed", linked ? 1 : 0)
-                set(speed, 0)
-            }
-        }
-    }
-
-    private func slider(_ title: String, _ shown: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ step: Double) -> some View {
-        VStack(spacing: 4) {
-            HStack {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(colors.onSurface)
-                Spacer()
-                Text(shown).font(.system(size: 16, weight: .bold).monospacedDigit()).foregroundStyle(colors.primary)
-            }
-            Slider(value: value, in: range, step: step).accessibilityLabel(title)
-        }
-    }
-}
-
-struct AccountSheet: View {
-    @Environment(\.colors) private var colors
-    @Environment(Nav.self) private var nav
-
-    var body: some View {
-        SheetPage(title: tr("Account"), detents: [.large]) {
-            List {
-                Section {
-                    VStack(spacing: 10) {
-                        Bunny(ink: colors.onPrimaryContainer).frame(width: 110).background(colors.primaryContainer, in: Cookie(sides: 12, depth: 0.035))
-                        Text(tr("They're optional: you can listen without signing in.")).font(.subheadline).foregroundStyle(colors.onSurfaceVariant).multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                }
-                Section {
-                    signIn("YouTube Music", "play.circle.fill", 0xFF0033)
-                    signIn("Spotify", "music.note.list", 0x1ED760)
-                }
-                .glassRow(colors)
-                Section {
-                    link(.history); link(.stats); link(.services); link(.settings)
-                }
-                .glassRow(colors)
-            }
-        }
-    }
-
-    private func signIn(_ name: String, _ icon: String, _ ink: UInt32) -> some View {
-        Button { nav.say(tr("Signing in arrives with the engine")) } label: {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 26)).foregroundStyle(Color(hex: ink)).frame(width: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name).foregroundStyle(colors.onSurface)
-                    Text(tr("Not signed in")).font(.footnote).foregroundStyle(colors.onSurfaceVariant)
-                }
-                Spacer()
-                Text(tr("Sign in")).font(.subheadline.weight(.semibold)).foregroundStyle(colors.primary)
-            }
-        }
-    }
-
-    private func link(_ spot: Spot) -> some View {
-        Button { nav.go(spot) } label: { Label(spot.title, systemImage: spot.icon).foregroundStyle(colors.onSurface) }
     }
 }
 
 struct NewPlaylistSheet: View {
-    var song: Song?
-    @Environment(\.colors) private var colors
-    @Environment(\.dismiss) private var dismiss
-    @Environment(Library.self) private var library
-    @State private var name = ""
-    @FocusState private var writing: Bool
-
     var body: some View {
         SheetPage(title: tr("New playlist"), detents: [.medium]) {
-            VStack(spacing: 18) {
-                TextField(tr("Playlist name"), text: $name)
-                    .font(.system(size: 20, weight: .semibold))
-                    .multilineTextAlignment(.center)
-                    .focused($writing)
-                    .onSubmit(create)
-                    .padding(18)
-                    .glass(in: .rect(cornerRadius: Radius.medium))
-                WideButton(tr("Create"), icon: "checkmark", main: true, fills: true, action: create).disabled(name.isEmpty)
-                Spacer()
+            NameField(hint: tr("Playlist name"), action: tr("Create")) { K.library.create($0) } more: { OnlineToggle() }
+        }
+    }
+}
+
+private struct RenameSheet: View {
+    var body: some View {
+        let subject = K.nav.subject
+        let artist = subject.kind == .artist
+        SheetPage(title: artist ? tr("Rename artist") : tr("Rename playlist"), detents: [.medium]) {
+            // Un artista senza nome riprende il suo.
+            NameField(hint: subject.song.title, action: tr("Save"), name: subject.song.title, optional: artist) { K.lists.rename($0) } more: { EmptyView() }
+        }
+    }
+}
+
+private struct AddToSheet: View {
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+
+    var body: some View {
+        SheetPage(title: tr("Add to a playlist")) {
+            List {
+                Section {
+                    HStack {
+                        TextField(tr("Name of the new playlist"), text: $name).submitLabel(.done).onSubmit(create)
+                        Button(tr("Create"), action: create).fontWeight(.semibold).disabled(name.isEmpty)
+                    }
+                    OnlineToggle()
+                }
+                .glassRow(colors)
+                Section {
+                    ForEach(K.lists.playlists, id: \.id) { list in
+                        Button { K.lists.addTo(list.id); dismiss() } label: { row(list) }
+                            .accessibilityAddTraits(list.has ? .isSelected : [])
+                    }
+                }
+                .glassRow(colors)
             }
-            .padding(16)
-            .onAppear { writing = true }
+        }
+    }
+
+    private func row(_ list: K.Choice) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: list.has ? "checkmark.circle.fill" : "music.note.list").font(.system(size: 20)).foregroundStyle(list.has ? colors.primary : colors.onSurfaceVariant).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(list.name).foregroundStyle(colors.onSurface)
+                if !list.note.isEmpty { Text(list.note).font(.footnote).foregroundStyle(colors.onSurfaceVariant) }
+            }
         }
     }
 
     private func create() {
         guard !name.isEmpty else { return }
-        library.create(name, with: song)
+        K.lists.create(name)
         dismiss()
     }
 }
 
-struct AddToSheet: View {
-    let song: Song
-    @Environment(\.colors) private var colors
-    @Environment(\.dismiss) private var dismiss
-    @Environment(Library.self) private var library
-    @Environment(Nav.self) private var nav
-    @State private var making = false
+// MARK: Di un brano
 
-    var body: some View {
-        SheetPage(title: tr("Add to playlist")) {
-            List {
-                Button { making = true } label: { Label(tr("New playlist"), systemImage: "plus").foregroundStyle(colors.primary) }.glassRow(colors)
-                ForEach(library.playlists) { list in
-                    Button {
-                        nav.say(trf("Added to %@", list.title))
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Artwork(song: list, size: 44)
-                            VStack(alignment: .leading) {
-                                Text(list.title).foregroundStyle(colors.onSurface)
-                                Text(list.artist).font(.footnote).foregroundStyle(colors.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    .glassRow(colors)
-                }
-            }
-            .sheet(isPresented: $making) { NewPlaylistSheet(song: song) }
-        }
-    }
-}
-
-/// La cartolina da condividere, nei colori del brano.
-struct ShareSheet: View {
-    let song: Song
-    @Environment(\.colors) private var colors
-    @Environment(\.displayScale) private var scale
-    @Environment(Prefs.self) private var prefs
-    @State private var format = 0
-    @State private var back = 0
-    @State private var cover: UIImage?
-    @State private var card: Image?
-
-    private var size: CGSize { [CGSize(width: 320, height: 320), CGSize(width: 270, height: 480), CGSize(width: 320, height: 400)][format] }
-    private var link: URL {
-        URL(string: prefs.pick("song-link") == 1 ? "https://song.link/y/\(song.id)" : "https://music.youtube.com/watch?v=\(song.id)") ?? URL(string: "https://music.youtube.com")!
-    }
-
-    var body: some View {
-        SheetPage(title: tr("Share"), detents: [.large]) {
-            ScrollView {
-                VStack(spacing: 16) {
-                    poster.clipShape(.rect(cornerRadius: Radius.panel)).shadow(color: .black.opacity(0.3), radius: 16, y: 8)
-                    Picker(tr("Format"), selection: $format.animation(.snappy)) {
-                        Text(tr("Square")).tag(0)
-                        Text(tr("Story")).tag(1)
-                        Text(tr("Vertical")).tag(2)
-                    }
-                    .pickerStyle(.segmented)
-                    Chips(options: [Choice(0, tr("Blurred cover")), Choice(1, tr("Solid color")), Choice(2, tr("Gradient"))], chosen: $back).padding(.horizontal, -16)
-                    GlassEffectContainer(spacing: 10) {
-                        HStack(spacing: 10) {
-                            if let card {
-                                ShareLink(item: card, preview: SharePreview(song.title, image: card)) { label(tr("Image"), "photo", colors.onPrimary) }.buttonStyle(.plain).glass(colors.primary)
-                            }
-                            ShareLink(item: link) { label(tr("Link"), "link", colors.onSurface) }.buttonStyle(.plain).glass()
-                        }
-                    }
-                }
-                .padding(16)
-            }
-        }
-        .task(id: [format, back]) {
-            if cover == nil { cover = await Covers.shared.picture(of: song) }
-            let renderer = ImageRenderer(content: poster.environment(\.colors, colors))
-            renderer.scale = max(3, scale)
-            card = renderer.uiImage.map { Image(uiImage: $0) }
-        }
-    }
-
-    private func label(_ text: String, _ icon: String, _ ink: Color) -> some View {
-        Label(text, systemImage: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(ink).frame(maxWidth: .infinity, minHeight: 48)
-    }
-
-    /// Tutto pronto in partenza: chi la disegna su un'immagine non aspetta le copertine.
-    private var poster: some View {
-        ZStack {
-            Color(hex: song.shade)
-            if back == 0, let cover { Image(uiImage: cover).resizable().scaledToFill().frame(width: size.width, height: size.height).blur(radius: 30, opaque: true).overlay(.black.opacity(0.3)) }
-            if back == 1 { Color(hex: song.tint).mix(with: .black, by: 0.35) }
-            if back == 2 { LinearGradient(colors: [Color(hex: song.tint), Color(hex: song.shade)], startPoint: .topLeading, endPoint: .bottomTrailing) }
-            VStack(spacing: 12) {
-                if let cover { Image(uiImage: cover).resizable().scaledToFit().frame(width: size.width * 0.58).clipShape(.rect(cornerRadius: 18)) }
-                Text(song.title).font(.system(size: 20, weight: .bold))
-                Text(song.artist).font(.system(size: 14)).opacity(0.8)
-                Image("logo").renderingMode(.template).resizable().scaledToFit().frame(height: 12).opacity(0.7).padding(.top, 4)
-            }
-            .foregroundStyle(.white)
-            .padding(16)
-        }
-        .frame(width: size.width, height: size.height)
-        .clipped()
-    }
-}
-
-struct DetailsSheet: View {
-    let song: Song
+private struct DetailsSheet: View {
     @Environment(\.colors) private var colors
 
     var body: some View {
-        SheetPage(title: tr("Details")) {
+        let song = Song(K.nav.subject)
+        SheetPage(title: tr("Song details")) {
             List {
                 HStack(spacing: 14) {
                     Artwork(song: song, size: 72)
@@ -461,11 +417,10 @@ struct DetailsSheet: View {
                 }
                 .listRowBackground(Color.clear)
                 Section {
-                    LabeledContent(tr("Album"), value: song.album.isEmpty ? "–" : song.album)
-                    LabeledContent(tr("Duration"), value: clock(song.seconds))
-                    LabeledContent(tr("Format"), value: "Opus · 160 kbps")
-                    LabeledContent(tr("Volume"), value: "−7.2 LUFS")
-                    LabeledContent("ID", value: song.id).textSelection(.enabled)
+                    let facts = K.lists.facts
+                    ForEach(facts.indices, id: \.self) { i in
+                        LabeledContent(facts[i].name) { Text(facts[i].value).foregroundStyle(colors.onSurface).textSelection(.enabled) }
+                    }
                 }
                 .glassRow(colors)
             }
@@ -473,59 +428,108 @@ struct DetailsSheet: View {
     }
 }
 
-struct ImportSheet: View {
+/// Quando sono più d'uno si sceglie quale aprire.
+private struct ArtistsSheet: View {
     @Environment(\.colors) private var colors
-    @Environment(\.dismiss) private var dismiss
-    @Environment(Nav.self) private var nav
-    @State private var link = ""
-    @State private var choosing = false
 
     var body: some View {
-        SheetPage(title: tr("Import playlists")) {
+        SheetPage(title: tr("Artists")) {
+            ScrollView {
+                VStack(spacing: 20) {
+                    let benches = K.singers.benches
+                    let side: CGFloat = K.singers.widest > 2 ? 100 : 132
+                    ForEach(benches.indices, id: \.self) { i in
+                        HStack(alignment: .top, spacing: 16) {
+                            ForEach(benches[i].people, id: \.id) { portrait($0, side) }
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func portrait(_ who: K.Song, _ side: CGFloat) -> some View {
+        Button { K.singers.open(who.id) } label: {
+            VStack(spacing: 8) {
+                Artwork(song: Song(who, .artist), size: side)
+                    .padding(5)
+                    .overlay { ArtistShape(id: who.id).stroke(colors.primary, lineWidth: 3) }
+                Text(who.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.onSurface).lineLimit(2).multilineTextAlignment(.center)
+            }
+            .frame(width: side + 10)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Quale brano di YouTube suona al posto di uno di Spotify.
+private struct VersionSheet: View {
+    @Environment(\.colors) private var colors
+    @State private var link = ""
+
+    var body: some View {
+        SheetPage(title: tr("YouTube version"), detents: [.large]) {
             List {
-                Section(tr("From a link")) {
-                    TextField("https://", text: $link).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button(tr("Import"), systemImage: "square.and.arrow.down", action: done).disabled(URL(string: link)?.host() == nil)
+                Section {
+                    if K.versions.busy {
+                        LoadingShape().frame(maxWidth: .infinity).padding(20)
+                    } else if K.versions.rows.isEmpty, K.versions.problem.isEmpty {
+                        Text(tr("No results")).foregroundStyle(colors.onSurfaceVariant)
+                    } else {
+                        let rows = K.versions.rows
+                        ForEach(rows.indices, id: \.self) { row(rows[$0], $0) }
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(K.versions.wanted)
+                        if !K.versions.problem.isEmpty { Text(K.versions.problem).foregroundStyle(colors.tertiary) }
+                    }
+                    .textCase(nil)
                 }
                 .glassRow(colors)
                 Section {
-                    Button(tr("Choose a file"), systemImage: "doc") { choosing = true }
-                } footer: {
-                    Text(tr("From Spotify, YouTube and other services, or from a file"))
+                    HStack {
+                        TextField(tr("Paste a YouTube link"), text: $link).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(use)
+                        Button(tr("Use"), action: use).fontWeight(.semibold).disabled(link.isEmpty || K.versions.busy)
+                    }
+                    if K.versions.manual {
+                        Button(tr("Automatic choice"), systemImage: "arrow.clockwise") { K.versions.automatic() }.disabled(K.versions.busy)
+                    }
                 }
                 .glassRow(colors)
             }
-            .fileImporter(isPresented: $choosing, allowedContentTypes: [.commaSeparatedText, .json, .plainText, .m3uPlaylist]) { if case .success = $0 { done() } }
+            .onChange(of: K.versions.link, initial: true) { link = K.versions.link }
         }
     }
 
-    private func done() {
-        nav.say(tr("Importing arrives with the engine"))
-        dismiss()
+    private func use() {
+        if !link.isEmpty, !K.versions.busy { K.versions.paste(link) }
     }
-}
 
-struct NicknameSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(Prefs.self) private var prefs
-    @State private var name = ""
-    @FocusState private var writing: Bool
-
-    var body: some View {
-        SheetPage(title: tr("Username"), detents: [.medium]) {
-            VStack(spacing: 18) {
-                TextField(tr("Username"), text: $name).font(.system(size: 20, weight: .semibold)).multilineTextAlignment(.center).focused($writing).onSubmit(save).padding(18).glass(in: .rect(cornerRadius: Radius.medium))
-                WideButton(tr("Save"), icon: "checkmark", main: true, fills: true, action: save).disabled(name.isEmpty)
-                Spacer()
+    private func row(_ version: K.ImportRow, _ i: Int) -> some View {
+        HStack(spacing: 12) {
+            Button { K.versions.choose(i) } label: {
+                HStack(spacing: 12) {
+                    Artwork(song: Song(version.song), size: 48)
+                        .overlay {
+                            if version.picked { Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(colors.onPrimary).frame(width: 48, height: 48).background(colors.primary, in: .rect(cornerRadius: 14)) }
+                        }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(version.song.title).foregroundStyle(colors.onSurface).lineLimit(2)
+                        Text(version.song.artist).font(.footnote).foregroundStyle(colors.onSurfaceVariant).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
             }
-            .padding(16)
-            .onAppear { (name, writing) = (prefs.text("nickname", "Alba"), true) }
+            .accessibilityAddTraits(version.picked ? .isSelected : [])
+            Button { K.versions.listen(i) } label: {
+                Image(systemName: "play.fill").foregroundStyle(colors.primary).frame(width: 40, height: 44).contentShape(.rect)
+            }
+            .accessibilityLabel(tr("Listen"))
         }
-    }
-
-    private func save() {
-        guard !name.isEmpty else { return }
-        prefs.set("nickname", text: name)
-        dismiss()
+        .buttonStyle(.plain)
     }
 }

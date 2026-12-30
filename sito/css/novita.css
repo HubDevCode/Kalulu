@@ -16,7 +16,7 @@
 .moto .passi li { position: absolute; left: 0; right: 0; top: 0; opacity: 0; }
 .moto .passi h3 { font-size: clamp(1.7rem, 2.6vw, 2.5rem); font-weight: 750; color: var(--primary); line-height: 1.06; }
 .moto .passi p { font-size: 1.2rem; line-height: 1.45; }
-.moto .atto-scheda { height: 590vh; } .moto .atto-canticchia { height: 490vh; } .moto .atto-importa { height: 510vh; }
+.moto .atto-scheda { height: 590vh; } .moto .atto-importa { height: 510vh; }
 
 /* ---------- Testo e artisti ---------- */
 .palco-tel { --l: 260px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 40px; margin-top: 48px; }
@@ -93,14 +93,6 @@ html:not(.moto) .tf-foglio { top: 14%; } html:not(.moto) .tf-foglio > i { displa
 @keyframes l-macchina { 0% { opacity: 0; } 1%, 90% { opacity: 1; } 91%, 100% { opacity: 0; } }
 @keyframes l-tred { 0% { transform: rotateY(-110deg) translateZ(40px); opacity: 0; } 14%, 84% { transform: none; opacity: 1; } 94%, 100% { transform: rotateX(90deg); opacity: 0; } }
 
-/* ---------- Canticchia ---------- */
-.spartito { width: 100%; height: 330px; margin-top: 30px; } .moto .spartito { position: absolute; inset: 0; height: 100%; margin: 0; }
-.trovato { display: grid; justify-items: center; gap: 14px; text-align: center; } .moto .trovato { position: absolute; z-index: 4; width: min(25rem, 100% - 2 * var(--lato)); opacity: 0; }
-.t-quale > * { display: block; font-style: normal; } .t-quale em { width: fit-content; margin: 0 auto 8px; padding: 4px 14px 5px; border-radius: 16px; background: var(--primary); color: var(--on-primary); font-size: .95rem; font-weight: 700; } .t-quale b { font-size: 1.6rem; font-weight: 750; line-height: 1.15; } .t-quale span { color: var(--on-surface-variant); }
-.t-altri { width: 100%; } .t-altri > small { font-size: .95rem; color: var(--on-surface-variant); } .t-altri > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
-.t-altro { display: grid; justify-items: center; padding: 10px 6px; border-radius: 22px; background: color-mix(in srgb, var(--container) 88%, transparent); line-height: 1.25; transition: border-radius .35s var(--molla), background-color .2s; } .t-altro:hover { background: var(--secondary-container); border-radius: 32px; } .t-altro:active { border-radius: 12px; }
-.t-altro i { width: 52px; height: 52px; margin-bottom: 6px; background: center / cover; clip-path: var(--f-nove); transition: clip-path .5s var(--molla); } .t-altro:hover i { clip-path: var(--f-sole); } .t-altro b { max-width: 100%; font-size: .95rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t-altro small { font-size: .85rem; color: var(--on-surface-variant); }
-
 /* ---------- Importazione ---------- */
 .fonti { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 30px; } .moto .fonti { display: block; margin: 0; position: absolute; inset: 0; z-index: 1; pointer-events: none; } .moto .fonti li { position: absolute; left: 0; top: 0; opacity: 0; }
 .fonti li { padding: 9px 17px 10px; border-radius: 22px; background: var(--secondary-container); color: var(--on-secondary-container); white-space: nowrap; line-height: 1.2; } .fonti li:nth-child(3n + 2) { background: var(--primary-container); color: var(--on-primary-container); border-radius: 12px; } .fonti li:nth-child(3n) { background: var(--tertiary-container); color: var(--on-tertiary-container); } .fonti b { font-weight: 700; }
@@ -151,17 +143,15 @@ html:not(.moto) .prisma-palco { --h: 470px; } html:not(.moto) .trovato { width: 
   .cart-palco { --c: min(58vw, 270px); order: 2; } .cartolina .gruppo span { padding: 0 14px; min-height: 46px; font-size: .98rem; }
   .cart-testo { display: contents; } .cart-testo > * { order: 1; } .cart-testo > :is(form, .nota) { order: 3; }
   .cartolina { gap: 24px; }
-  .t-quale b { font-size: 1.3rem; } .moto .trovato { gap: 8px; } .t-quale em { margin-bottom: 4px; font-size: .9rem; } .t-altro { padding: 7px 4px; border-radius: 18px; } .t-altro i { width: 38px; height: 38px; margin-bottom: 3px; }
   .fonti li { font-size: .92rem; padding: 7px 13px 8px; }
   .tessere { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 12px; } .t-faccia { font-size: .95rem; } .t-faccia small { font-size: .82rem; }
   .passa-scena { aspect-ratio: 1.08; } .p-pc { width: 74cqw; right: 6cqw; top: 2%; } .p-tel { width: 33cqw; left: 1%; } .p-schermo p { font-size: 3.4cqw; } .p-tel p { font-size: 3.1cqw; } .p-tel .onda { height: 3cqw; }
 }
-@media (max-width: 899px) and (max-height: 810px) { .t-altri > small { display: none; } .t-altri > div { margin-top: 0; } .t-altro i { width: 30px; height: 30px; } .t-quale b { font-size: 1.2rem; } .trovato .tasto { min-height: 44px; } }
 /* Telefoni bassi: restano titolo, figura e il nome del passo. */
-@media (max-width: 899px) and (max-height: 720px) { .moto .passi p { display: none; } .moto .novita-testo h2 { font-size: 1.7rem; } .t-altri > small { display: none; } .moto .passi .arrivo { margin-bottom: 4px; } }
+@media (max-width: 899px) and (max-height: 720px) { .moto .passi p { display: none; } .moto .novita-testo h2 { font-size: 1.7rem; } .moto .passi .arrivo { margin-bottom: 4px; } }
 @media (min-width: 900px) and (max-height: 760px) { .novita-testo h2 { font-size: 2.6rem; } .moto .passi { margin-top: 20px; } }
 @media (prefers-reduced-motion: reduce) { .t-giro { transition: none; } }
-@media (forced-colors: active) { .fonti li, .t-altro, .im-riga { border: 1px solid; } }
+@media (forced-colors: active) { .fonti li, .im-riga { border: 1px solid; } }
 [data-fatica="2"] :is(.carta-dentro, .p-tel, .c-foto, .tel-retro) { box-shadow: none; }
 [data-fatica] :is(.tessere li, .tf-volo) { will-change: auto; }
 /* Coi titoli nuovi la scaletta dei due lati è più lunga: sugli schermi bassi le righe si stringono. */

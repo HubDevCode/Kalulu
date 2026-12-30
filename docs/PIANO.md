@@ -54,9 +54,12 @@ Confronto tra le cartelle di Meld e i crate, fatto il 24/12/2026. Le voci si spu
 - [x] Librerie di altre app: InnerTune, ViMusic, Kreate, SimpMusic, Prism, BitChord; backup automatico (`kalulu-data`)
 - [x] Device Connect (`kalulu-connect`): provato fra un telefono vero e un computer (account diversi, musica avanti e indietro), mai con un Meld vero. Le versioni di Meld senza codice di abbinamento non si collegano; il riporto della musica non passa lo scrobbling già iniziato
 - [x] Google Cast, DLNA, Sonos, FCast (`kalulu-cast`): provati solo con apparecchi finti su localhost. Si trasmette solo l'audio; velocità, tono, equalizzatore e dissolvenze là non valgono
+- [x] Casse Sendspin e Music Assistant (`kalulu-cast/src/sendspin`, da Meld 1.1.0): provati contro la libreria di riferimento, non ancora con apparecchi veri. Qui il suono parte già decodificato da Kalulu
 - [x] Copertine animate, immagini e filmati degli artisti, Canvas di Spotify, videoclip (`kalulu-visuals`, `YouTube::video`): Apple e YouTube provati dal vivo. Il videoclip usa solo i client con indirizzo diretto, non SABR; il Canvas con l'account è da provare
 - [x] Riepilogo dell'anno (`Recap` in `kalulu-core`), statistiche con periodi, mappa e ascolti di Last.fm, alias degli artisti (`kalulu-data`). Provati con dati finti. Gli ascolti si contano nel fuso di adesso, non in quello in cui sono stati fatti
 - [x] API remota (`kalulu-remote`): ricerca, playlist e riproduzione per script e assistenti, in JSON o come strumenti MCP; una chiave per programma, solo da questo computer se non si apre alla rete
+- [x] Codici a barre di Spotify: li legge `kalulu-codes` (23 barre, 37 bit più controllo e correzione, niente rete), le immagini arrivano da `kalulu-camera` (Camera2, V4L2) o da un file. A che cosa porta il numero lo dice Spotify (`scannable-id`), anche senza account; il brano si cerca poi su YouTube Music. Su Windows niente webcam, solo immagini
+- [x] Un coniglio solo per la musica attorno e per chi canticchia: `kalulu-ear` ascolta una volta e chiede all'impronta (a 4, 8 e 12 secondi) e alla melodia insieme. L'impronta vince e ferma tutto; la melodia è sicura dal 25%, o dal 12% se i primi due hanno lo stesso titolo, altrimenti si lascia scegliere. Senza percentuale ha riconosciuto la registrazione
 - [x] Cose da programma del computer (`kalulu-desktop`): link di YouTube, Meld e `kalulu://`, scorciatoie, controllo delle versioni su GitHub, una sola copia aperta, colori di Matugen, resoconti degli errori. I pacchetti si scaricano dalla pagina: su Linux non li installa neanche Meld. I tasti si riconoscono dal carattere che scrivono, non dalla posizione; un arresto fuori da Rust (per esempio in FFmpeg) non lascia resoconto
 - [x] Impostazioni nell'ordine di Meld, con ricerca e Servizi collegati. `tests/impostazioni.rs` apre ogni pagina e prova interruttori, scelte e cursori col motore vero
 - [ ] Impostazioni di Meld senza ancora una funzione dietro, quindi assenti: disposizioni Canvas e Stage, tipi di player vintage e classico, sfondo a gradiente animato, ricerca fluttuante, finestra con cornice di sistema, avanzamento nella barra delle applicazioni, mini player su tutte le aree di lavoro, fonte di immagini e banner degli artisti, lingua dell'app, aggiornamenti, casuale classico, dimensione dei sottotitoli video, quando far partire la traduzione, testo originale con la pronuncia, ritaglio delle copertine, font Maple Mono, cronologia della coda, tenere le playlist scaricate
@@ -122,6 +125,7 @@ Scritto ma mai provato:
 
 - [ ] Accesso completo a Google, Spotify e Discord: serve un account vero
 - [ ] Telefono vero (arm64): l'app si installa e la Home si carica; da provare suono, consumi, cuffie staccate, chiamate in arrivo, Bluetooth
+- [ ] Codici di Spotify inquadrati con un telefono vero: provati su immagini di Spotify e foto rovinate apposta
 - [ ] Riconoscimento dal microfono (si è visto solo che chiede il permesso e ascolta), copertine animate, ripristino di una copia, importazione da file, Device Connect e trasmissione dal telefono
 
 Manca:

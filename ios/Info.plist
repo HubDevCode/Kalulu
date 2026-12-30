@@ -2,9 +2,41 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>dev.kalulu.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>kalulu</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_metrolist-connect._tcp</string>
+		<string>_googlecast._tcp</string>
+		<string>_fcast._tcp</string>
+		<string>_sonos._tcp</string>
+		<string>_sendspin._tcp</string>
+		<string>_sendspin-server._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Kalulu uses the camera to read Spotify codes and find the music behind them.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Kalulu looks for speakers, TVs and your other devices on your network, to play music there.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Kalulu listens to the music around you, or to your humming, to recognize the song.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 	</array>
+	<key>UIFileSharingEnabled</key>
+	<true/>
 </dict>
 </plist>

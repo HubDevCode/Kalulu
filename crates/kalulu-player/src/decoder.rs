@@ -402,13 +402,13 @@ impl Drop for Decoder {
 }
 
 /// Un file letto da Rust e dato a FFmpeg.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub(crate) struct Pipe {
     input: *mut Input,
     pub io: *mut ff::AVIOContext,
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 impl Pipe {
     pub fn new(media: Box<dyn Media>, len: u64) -> Self {
         const BUFFER: usize = 32 << 10;
@@ -419,7 +419,7 @@ impl Pipe {
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 impl Drop for Pipe {
     fn drop(&mut self) {
         // SAFETY: creati in `new` e liberati una volta sola, dopo chi li usa.

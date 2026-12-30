@@ -2,7 +2,7 @@
 //! `source_color=#rrggbb`, poi `light.primary=#rrggbb`, `dark.on_surface=#rrggbb` e così via.
 
 use std::collections::HashMap;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "ios")))]
 pub use watch::{Watch, watch};
 
 /// Rosso, verde e blu.
@@ -110,7 +110,7 @@ impl Palette {
 }
 
 /// Matugen esiste solo su Linux.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "ios")))]
 mod watch;
 
 #[cfg(test)]

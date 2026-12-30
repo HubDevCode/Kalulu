@@ -47,7 +47,7 @@ pub(super) fn shift<T>(all: &mut [T], at: usize, by: i32) {
 fn mini_page(m: &Mini) -> Page {
     const SHOW: &str = mark("Show this control in the mini player");
     // Nella finestra grande del computer i comandi del brano stanno già al centro della barra.
-    const MOVE: &str = if cfg!(target_os = "android") { SHOW } else { mark("In the small and narrow windows: in the large one it's already in the middle of the bar") };
+    const MOVE: &str = if cfg!(phone) { SHOW } else { mark("In the small and narrow windows: in the large one it's already in the middle of the bar") };
     fn key(id: &str, title: &str, on: bool, at: fn(&mut Mini) -> &mut bool) -> Row {
         Row::toggle(id, title, tr(SHOW), on, move |s, on| *at(&mut s.choices.mini) = on)
     }
@@ -92,7 +92,7 @@ impl Engine {
 
         let mut theme = vec![Row::choice("mode", tr("Theme mode"), "", &[tr("Automatic"), tr("Light"), tr("Dark"), tr("Pure black")], c.mode, |s, i| s.choices.mode = i)];
         {
-            let note = if cfg!(target_os = "android") { tr("Your phone may take a few seconds to change it") } else if cfg!(windows) { tr("Next to the clock and in the taskbar") } else { tr("Next to the clock and in the window, where the desktop shows it") };
+            let note = if cfg!(phone) { tr("Your phone may take a few seconds to change it") } else if cfg!(windows) { tr("Next to the clock and in the taskbar") } else { tr("Next to the clock and in the window, where the desktop shows it") };
             let chosen = ICONS.iter().position(|i| i.0 == c.phone.icon).unwrap_or(0);
             let names = ICONS.map(|i| tr(i.1));
             theme.push(Row::choice("app-icon", tr("App icon"), note, &names, chosen as i32, |s, i| s.choices.phone.icon = ICONS[(i as usize).min(ICONS.len() - 1)].0.into()));
@@ -127,8 +127,9 @@ impl Engine {
         let density = DENSITIES.iter().position(|d| (d - c.density).abs() < 0.01).unwrap_or(5);
         let densities: Vec<String> = DENSITIES.iter().map(|d| format!("{:.0}%", d * 100.0)).collect();
         let densities: Vec<&str> = densities.iter().map(String::as_str).collect();
-        #[cfg_attr(target_os = "android", allow(unused_mut))]
+        #[cfg_attr(phone, allow(unused_mut))]
         let mut appearance = page("appearance", tr("Appearance"), "", vec![
+            group("", vec![Row::switch("minimal", tr("Minimal app"), tr("No animations, effects, videos, visualizer or DJ Mixer: Kalulu uses as little processor and memory as it can. Your other choices come back when you turn it off"), c.minimal, |e, on| e.switch_minimal(on))]),
             group(tr("Theme"), theme),
             group(tr("Miscellaneous"), vec![Row::toggle(
                 "long-titles",
@@ -136,6 +137,13 @@ impl Engine {
                 tr("Let long song titles in lists wrap up to 3 lines instead of being cut off"),
                 c.long_titles,
                 |s, on| s.choices.long_titles = on,
+            ), Row::choice(
+                "sheets",
+                tr("Panels from the bottom"),
+                tr("Menus, queue, lyrics, dialogs and messages that rise from the bottom of the screen: detached from the edges or right up against them"),
+                &[tr("Detached"), tr("Aligned to the edges")],
+                i32::from(c.flush),
+                |s, i| s.choices.flush = i == 1,
             )]),
             group(tr("Library"), vec![Row::choice(
                 "columns",
@@ -170,14 +178,14 @@ impl Engine {
             ]),
         ]);
 
-        #[cfg(not(target_os = "android"))]
-        appearance.groups.insert(1, self.corner_rows());
+        #[cfg(not(phone))]
+        appearance.groups.insert(2, self.corner_rows());
 
         let style = page("player-style", tr("Player style"), "appearance", vec![
             group(tr("Layout"), vec![
                 Row::widget("w:cover", tr("Cover or vinyl"), tr("How the current song looks")),
                 Row::toggle("cover-zoom", tr("Enlarge the cover on tap"), tr("Tap it and it opens large in the center, tilting with the light moving across it"), c.cover_zoom, |s, on| s.choices.cover_zoom = on),
-                Row::toggle("cover-live", tr("3D cover in the player"), if cfg!(target_os = "android") { tr("It tilts and reflects light as you move the phone, even without enlarging it. Uses a little more battery") } else { tr("Reflects light even without enlarging it") }, c.cover_live, |s, on| s.choices.cover_live = on),
+                Row::toggle("cover-live", tr("3D cover in the player"), if cfg!(phone) { tr("It tilts and reflects light as you move the phone, even without enlarging it. Uses a little more battery") } else { tr("Reflects light even without enlarging it") }, c.cover_live, |s, on| s.choices.cover_live = on),
                 Row::toggle("cast-button", tr("Cast button"), tr("Show the devices button in the player"), c.cast_button, |s, on| s.choices.cast_button = on),
                 Row::toggle("square-play", tr("Rounded rectangular Play button"), "", c.square_play, |s, on| s.choices.square_play = on),
                 Row::toggle("mono", tr("Monochrome player controls"), tr("Use white buttons in dark mode and black ones in light mode instead of the theme colors"), c.mono_controls, |s, on| s.choices.mono_controls = on),
@@ -302,7 +310,7 @@ impl Engine {
             })
         });
         let spots = page("spots", tr("Side menu and top icons"), "", vec![
-            noted(tr("Top icons"), if cfg!(target_os = "android") { tr("They sit to the right of the logo, on Home.") } else { tr("They sit at the top of Home, to the right of the greeting.") }, icons.collect()),
+            noted(tr("Top icons"), if cfg!(phone) { tr("They sit to the right of the logo, on Home.") } else { tr("They sit at the top of Home, to the right of the greeting.") }, icons.collect()),
             noted(tr("Side menu"), tr("Settings and Connected services also open by tapping the profile at the top of the menu."), menu.collect()),
         ]);
         vec![appearance, style, mini_page(&c.mini), artwork, covers, spots, fonts_page]

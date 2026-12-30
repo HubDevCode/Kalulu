@@ -233,6 +233,9 @@ fn is_home(host: &str) -> bool {
     }
 }
 
+/// La pagina degli inviti: sui telefoni apre Kalulu, a chi non ce l'ha mostra il codice e da dove scaricarlo.
+const INVITE: &str = "https://kalulu.vercel.app/insieme/?code=";
+
 /// Il codice dentro a un invito, o scritto a mano.
 pub fn room_code(text: &str) -> Option<String> {
     let text = text.trim();
@@ -241,6 +244,7 @@ pub fn room_code(text: &str) -> Option<String> {
             .map(|r| r.split(['&', '#', '/']).next().unwrap_or_default())
     };
     let code = [
+        INVITE,
         "https://metrolist.cc/listen?code=",
         "https://metrolist.cc/party?r=",
         "metrolist://listen-together/",
@@ -254,7 +258,7 @@ pub fn room_code(text: &str) -> Option<String> {
 }
 
 pub fn invitation(code: &str) -> String {
-    format!("https://metrolist.cc/listen?code={code}")
+    format!("{INVITE}{code}")
 }
 
 #[cfg(test)]
@@ -414,6 +418,7 @@ mod tests {
         for text in [
             "https://metrolist.cc/listen?code=abcd1234",
             "metrolist://listen-together/ABCD1234",
+            "https://kalulu.vercel.app/insieme/?code=abcd1234",
             " abcd-1234 ",
             &invitation("ABCD1234"),
         ] {

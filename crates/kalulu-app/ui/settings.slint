@@ -31,6 +31,11 @@ export global Mix {
     in property <string> parts-note: @tr("Real mashups and never two voices at once. Downloads a 166 MB model once");
     callback parts-changed();
 
+    // Il DJ fa da solo le sue mosse durante i brani; `energy`, da 0 a 1, dice quanto si fa sentire.
+    in-out property <bool> autopilot;
+    in-out property <float> energy: 0.6;
+    in property <string> autopilot-note;
+
     // Regolazioni: gli stili pronti le impostano da soli.
     // 0 decide il DJ, poi a tempo, drop, mashup, filtro, eco, dissolvenza, scambio di drop.
     in-out property <int> technique;
@@ -99,7 +104,8 @@ export component TransitionChoice inherits VerticalLayout {
         spacing: Look.compact ? 8px : 12px;
         ModeCard { title: @tr("None"); text: root.about[0]; icon: @image-url("../assets/icons/queue.svg"); selected: Mix.mode == Transition.none; clicked => { Mix.mode = Transition.none; } }
         ModeCard { title: @tr("Crossfade"); text: root.about[1]; icon: @image-url("../assets/icons/shuffle.svg"); selected: Mix.mode == Transition.crossfade; clicked => { Mix.mode = Transition.crossfade; } }
-        ModeCard { title: "DJ Mixer"; text: root.about[2]; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
+        // Per preparare i passaggi il DJ scarica e analizza i brani.
+        if !Look.minimal: ModeCard { title: "DJ Mixer"; text: root.about[2]; icon: @image-url("../assets/icons/dj.svg"); selected: Mix.mode == Transition.dj; clicked => { Mix.mode = Transition.dj; } }
     }
     if Look.compact: Muted { horizontal-alignment: center; wrap: word-wrap; text: root.about[Mix.mode == Transition.none ? 0 : Mix.mode == Transition.crossfade ? 1 : 2]; }
 }
@@ -183,6 +189,18 @@ component SliderRow inherits VerticalLayout {
     Slider { value <=> root.value; changed-to => { root.edited(); } }
 }
 
+// Il pilota automatico: acceso o spento, quanto si fa sentire e che cosa sta facendo.
+export component Autopilot inherits VerticalLayout {
+    spacing: 16px;
+    SwitchRow { title: @tr("Autopilot"); text: @tr("The DJ plays the console by itself, during the songs and inside the mixes: filters, echoes, reverb, silences and a few rolls, only where the song calls for them"); on <=> Mix.autopilot; toggled => { Nav.settings-changed(); } }
+    if Mix.autopilot: SliderRow { title: @tr("Energy"); text: @tr("Low: a light touch now and then. High: more moments, and bolder ones"); shown: round(Mix.energy * 100) + "%"; value <=> Mix.energy; edited => { Nav.settings-changed(); } }
+    if Mix.autopilot: HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: @image-url("../assets/icons/dj.svg"); tint: Theme.primary; } }
+        Label { text: Mix.autopilot-note; color: Theme.primary; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+    }
+}
+
 // Impostazioni di base dei passaggi, uguali per ogni stile.
 export component MixBasics inherits VerticalLayout {
     spacing: 20px;
@@ -202,7 +220,7 @@ export component MixBasics inherits VerticalLayout {
     SwitchRow { title: @tr("Fade when skipping too"); text: @tr("From any point in the song, instead of cutting off"); on <=> Mix.skip-fade; toggled => { Nav.settings-changed(); } }
     if Mix.skip-fade: SliderRow { title: @tr("Length when skipping"); text: @tr("How long the two songs overlap"); shown: round(1 + Mix.skip-length * 14) + " s"; value <=> Mix.skip-length; edited => { Nav.settings-changed(); } }
     if Mix.skip-fade: SliderRow { title: @tr("Only after listening for a while"); text: Mix.skip-wait == 0 ? @tr("Always fades, even if the song has just started") : @tr("If you've heard less of the song than this, skipping is instant"); shown: Mix.skip-wait + " s"; value <=> Mix.skip-after; edited => { Nav.settings-changed(); } }
-    SwitchRow { title: @tr("Skip silence"); text: @tr("Removes the gap at the start and end of songs"); on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
+    if !Look.minimal: SwitchRow { title: @tr("Skip silence"); text: @tr("Removes the gap at the start and end of songs"); on <=> Mix.skip-silence; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: @tr("Match the volume"); text: @tr("The incoming song plays as loud as the outgoing one"); on <=> Mix.loudness; toggled => { Nav.settings-changed(); } }
     SwitchRow { title: @tr("Albums without mixing"); text: @tr("Songs from the same album run together like on the record"); on <=> Mix.gapless; toggled => { Nav.settings-changed(); } }
 }

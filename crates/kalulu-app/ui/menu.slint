@@ -1,10 +1,11 @@
 import { ChoiceDialog } from "imports.slint";
 import { SingersDialog } from "singers.slint";
+import { VersionsDialog } from "versions.slint";
 import { Update, UpdateDialog, NewsDialog } from "update.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, Kind } from "theme.slint";
 import { Player, Nav, Page, Dialog, Action, Lists, Imports, MenuEntry, MenuGroup } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Slider, Switch, ButtonGroup } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Field, Art, ArtistArt, Slider, Switch, ButtonGroup, ArtistName } from "widgets.slint";
 import { Puller } from "pull.slint";
 import { SleepControls, TempoControls } from "sound.slint";
 import { Show } from "show.slint";
@@ -12,6 +13,7 @@ import { NicknameCard, GuestCard } from "together.slint";
 import { Accounts, LoginDialog, AccountCard, TokenCard, ChannelsCard } from "accounts.slint";
 import { DevicesDialog, HelpDialog, ReportDialog } from "extra.slint";
 import { Poster, ShareCard, GiftDialog } from "poster.slint";
+import { BackupDialog } from "backup.slint";
 
 export component MenuRow inherits Rectangle {
     in property <image> icon;
@@ -69,6 +71,7 @@ global MenuIcons {
         @image-url("../assets/icons/history.svg"),
         @image-url("../assets/icons/podcast.svg"),
         @image-url("../assets/icons/refresh.svg"),
+        @image-url("../assets/icons/video.svg"),
     ];
     public function choose(action: Action) {
         Nav.menu = false;
@@ -185,7 +188,7 @@ export component MenuEntries inherits VerticalLayout {
             spacing: 2px;
             horizontal-stretch: 1;
             Label { text: Nav.subject.song.title; font-size: 16px; font-weight: 700; }
-            Muted { text: Nav.subject.song.artist; }
+            ArtistName { item: Nav.subject; opening => { Nav.menu = false; } }
         }
         if !Nav.menu-player: HorizontalLayout {
             spacing: 8px;
@@ -290,9 +293,9 @@ export component Dialogs inherits Rectangle {
     Rectangle { y: -Look.top; height: root.height + Look.top + max(Look.bottom, Look.keys); background: #000000.with-alpha(root.shown * 55%); }
     TouchArea { enabled: root.open; clicked => { root.close(); } }
     // Sul telefono è una scheda che sale dal basso e si trascina giù; sul computer un riquadro in mezzo.
-    if Look.compact: Rectangle { y: root.height; height: Look.keys > 0px ? 0px : Look.bottom; width: root.width - 20px; background: Theme.container-high; visible: root.shown == 1; }
+    if Look.compact: Rectangle { y: root.height; height: Look.keys > 0px ? 0px : Look.bottom; width: root.width - Look.aside * 2; background: Theme.container-high; visible: root.shown == 1; }
     card := Rectangle {
-        width: Look.compact ? root.width - 20px : min(root.width - 32px, root.sharing && !Poster.fixed ? 940px : root.sharing || Nav.dialog == Dialog.sleep ? 560px : 480px);
+        width: Look.compact ? root.width - Look.aside * 2 : min(root.width - 32px, root.sharing && !Poster.fixed ? 940px : root.sharing || Nav.dialog == Dialog.sleep ? 560px : 480px);
         height: min(root.height - (Look.square ? 6px : 48px), inside.preferred-height);
         y: Look.compact ? root.height - self.height + (1 - root.shown) * (self.height + Look.bottom) : (root.height - self.height) / 2 + (1 - root.shown) * 24px;
         opacity: Look.compact ? 1 : root.shown;
@@ -321,18 +324,20 @@ export component Dialogs inherits Rectangle {
             if Nav.dialog != Dialog.sleep: HorizontalLayout {
                 Heading {
                     horizontal-stretch: 1;
-                    text: Nav.dialog == Dialog.artists ? @tr("Artists") : Nav.dialog == Dialog.tempo ? @tr("Speed and pitch")
+                    text: Nav.dialog == Dialog.version ? @tr("YouTube version") : Nav.dialog == Dialog.artists ? @tr("Artists") : Nav.dialog == Dialog.tempo ? @tr("Speed and pitch")
                         : Nav.dialog == Dialog.playlist ? @tr("Add to a playlist") : Nav.dialog == Dialog.rename ? (Nav.subject.kind == Kind.artist ? @tr("Rename artist") : @tr("Rename playlist"))
                         : Nav.dialog == Dialog.spotify ? @tr("Connect Spotify") : Nav.dialog == Dialog.google ? @tr("Connect YouTube Music") : Nav.dialog == Dialog.netease ? @tr("Connect NetEase Cloud Music") : Nav.dialog == Dialog.qqmusic ? @tr("Connect QQ Music")
                         : Nav.dialog == Dialog.lastfm ? @tr("Connect Last.fm") : Nav.dialog == Dialog.listenbrainz ? @tr("Connect ListenBrainz") : Nav.dialog == Dialog.sonosphere ? @tr("Connect Sonosphere") : Nav.dialog == Dialog.account ? @tr("Account") : Nav.dialog == Dialog.nickname ? @tr("Username") : Nav.dialog == Dialog.guest ? "Listen Together" : Nav.dialog == Dialog.token ? @tr("Access token") : Nav.dialog == Dialog.channels ? @tr("Switch YouTube channel") : Nav.dialog == Dialog.teal ? @tr("Connect teal.fm")
                         : Nav.dialog == Dialog.details ? @tr("Song details") : Nav.dialog == Dialog.verses ? @tr("Share lyrics") : Nav.dialog == Dialog.share ? @tr("Share") : Nav.dialog == Dialog.choice ? Imports.choosing
-                        : Nav.dialog == Dialog.devices ? @tr("Where the music plays") : Nav.dialog == Dialog.help ? @tr("Shortcuts") : Nav.dialog == Dialog.report ? @tr("Error reports") : Nav.dialog == Dialog.update ? Update.title : Nav.dialog == Dialog.news ? Update.news-title : Nav.dialog == Dialog.gift ? @tr("From your computer") : "";
+                        : Nav.dialog == Dialog.devices ? @tr("Where the music plays") : Nav.dialog == Dialog.help ? @tr("Shortcuts") : Nav.dialog == Dialog.report ? @tr("Error reports") : Nav.dialog == Dialog.update ? Update.title : Nav.dialog == Dialog.news ? Update.news-title : Nav.dialog == Dialog.gift ? @tr("From your computer") : Nav.dialog == Dialog.backup ? @tr("Restore backup") : "";
                 }
                 IconButton { label: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
             }
             if root.sharing: ShareCard { room: root.height - (Look.square ? 104px : 170px); words: Nav.dialog == Dialog.verses; }
             if Nav.dialog == Dialog.artists: SingersDialog { wide: card.width - (Look.square ? 32px : 48px); }
+            if Nav.dialog == Dialog.version: VersionsDialog { room: root.height - (Look.square ? 270px : 400px); }
             if Nav.dialog == Dialog.gift: GiftDialog { }
+            if Nav.dialog == Dialog.backup: BackupDialog { room: root.height - (Look.square ? 170px : 300px); done => { root.close(); } }
             if Nav.dialog == Dialog.choice: ChoiceDialog { room: root.height - (Look.square ? 190px : 320px); }
             if Nav.dialog == Dialog.devices: DevicesDialog { room: root.height - 200px; }
             if Nav.dialog == Dialog.help: HelpDialog { room: root.height - 160px; }
@@ -418,13 +423,17 @@ export component Toast inherits Rectangle {
     measure := Text { visible: false; text: words.text; font-size: 14px; font-weight: 600; }
     // Misurata a parte: una scritta che si può accorciare direbbe che le bastano i puntini.
     action := Text { visible: false; text: Nav.toast-action; font-size: 14px; font-weight: 700; }
+    // Allineato è una fascia che poggia sulla barra in fondo.
+    property <bool> flush: Look.compact && Look.flush;
     plate := Rectangle {
         x: (root.width - self.width) / 2;
         y: root.height - self.height + (1 - root.shown) * 40px;
-        width: Look.compact ? root.width - 24px : min(root.width - 24px, measure.preferred-width + 50px + root.key);
+        width: root.flush ? root.width : Look.compact ? root.width - 24px : min(root.width - 24px, measure.preferred-width + 50px + root.key);
         height: max(52px, words.preferred-height + 28px);
         opacity: clamp(root.shown, 0, 1);
         border-radius: Look.compact ? 16px : 26px;
+        border-bottom-left-radius: root.flush ? 0px : self.border-radius;
+        border-bottom-right-radius: self.border-bottom-left-radius;
         background: Theme.on-surface;
         words := Text {
             x: Look.compact ? 18px : 24px; y: 0;

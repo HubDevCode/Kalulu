@@ -48,15 +48,16 @@ impl Paired {
 }
 
 #[cfg(windows)]
-use kalulu_windows::secret::{read as read_secret, write as write_secret};
+pub use kalulu_windows::secret::{read as read_secret, write as write_secret};
 
+/// Un file di segreti, che legge solo l'utente.
 #[cfg(unix)]
-fn read_secret(path: &Path) -> std::io::Result<Vec<u8>> {
+pub fn read_secret(path: &Path) -> std::io::Result<Vec<u8>> {
     std::fs::read(path)
 }
 
 #[cfg(unix)]
-fn write_secret(path: &Path, data: &[u8]) -> std::io::Result<()> {
+pub fn write_secret(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let new = path.with_extension("nuovo");

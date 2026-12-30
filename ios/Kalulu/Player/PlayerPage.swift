@@ -1,59 +1,68 @@
-import AVFoundation
 import SwiftUI
 
-/// Il lettore a tutto schermo.
+/// Il lettore a tutto schermo. Il videoclip in grande e il visualizer gli stanno sopra, così le finestre dal basso
+/// continuano ad aprirsi.
 struct PlayerPage: View {
     @Environment(Look.self) private var look
     @Environment(Player.self) private var player
-    @Environment(Prefs.self) private var prefs
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        // Il Canvas sta al posto della copertina; col videoclip acceso si vede quello.
-        let filmed = prefs.flag("canvas") && !player.video && player.song?.hasCanvas == true
-        PlayerStage(filmed: filmed)
-            .environment(\.colors, filmed ? look.night : look.palette)
-            .environment(\.colorScheme, filmed ? .dark : scheme)
+        // Sopra al Canvas e al video le scritte restano chiare.
+        let dark = K.player.canvasOn || K.cinema.open
+        ZStack {
+            if K.cinema.open { CinemaView().transition(.opacity) } else { PlayerStage().transition(.opacity) }
+            if K.show.full { VisualizerPage().transition(.opacity) }
+        }
+        .animation(.easeInOut(duration: 0.3), value: K.cinema.open)
+        .animation(.easeInOut(duration: 0.3), value: K.show.full)
+        .environment(\.colors, dark ? look.night : look.palette)
+        .environment(\.colorScheme, dark ? .dark : scheme)
+        .interactiveDismissDisabled(K.cinema.open || K.show.full)
+        // Finita la coda, o aperta un'altra pagina dal motore, il lettore se ne va.
+        .onChange(of: player.song == nil) { _, empty in if empty { dismiss() } }
+        .onChange(of: K.nav.expanded) { _, up in if !up { dismiss() } }
     }
-
-    @Environment(\.colorScheme) private var scheme
 }
 
 private struct PlayerStage: View {
-    let filmed: Bool
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     @Environment(Player.self) private var player
-    @Environment(Library.self) private var library
     @Environment(Nav.self) private var nav
-    @Environment(Prefs.self) private var prefs
-    @State private var pull: CGFloat = 0
-    @State private var zoomed = false
-    @State private var show = false
-    /// Resta solo il Canvas, con titolo e barra: si tocca, o arriva da sé dopo tre secondi.
-    @State private var bare = false
     /// Con VoiceOver i comandi non spariscono da soli.
     @Environment(\.accessibilityVoiceOverEnabled) private var talking
+    @State private var pull = Pull()
+    /// Quanto è largo lo schermo: tanto corre una copertina per andarsene.
+    @State private var wide: CGFloat = 400
+    @State private var touches = 0
+
+    /// Di quanto il dito ha spostato un brano. Arrivato quello nuovo non vale più.
+    private struct Pull {
+        var song = ""
+        var by: CGFloat = 0
+
+        func of(_ song: Song) -> CGFloat { song.id == self.song ? by : 0 }
+    }
+
+    private var filmed: Bool { K.player.canvasOn }
+    /// Resta solo il Canvas, con titolo e barra: si tocca, o arriva da sé dopo tre secondi.
+    private var bare: Bool { filmed && K.player.canvasBare }
 
     var body: some View {
         if let song = player.song {
             VStack(spacing: 0) {
                 if !bare {
-                    top(song).transition(.opacity)
-                    Picker(tr("Song or video"), selection: Bindable(player).video.animation(.snappy)) {
-                        Image(systemName: "music.note").accessibilityLabel(tr("Song")).tag(false)
-                        Image(systemName: "play.rectangle.fill").accessibilityLabel(tr("Video")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 112)
-                    .padding(.top, 10)
-                    .transition(.opacity)
+                    top.transition(.opacity)
+                    if K.player.hasVideo { ModeSwitch().padding(.top, 10).transition(.opacity) }
                 }
                 Spacer(minLength: 8)
-                if !bare, prefs.flag("line-shown"), prefs.flag("line-above") { CurrentLine().padding(.bottom, 8) }
+                if !bare, K.look.lineShown, K.look.lineAbove, K.lyrics.synced { CurrentLine().padding(.bottom, 8) }
                 if filmed {
                     Color.clear.contentShape(.rect)
                         .onTapGesture { strip(!bare) }
-                        .gesture(change, isEnabled: prefs.flag("swipe-cover"))
+                        .gesture(change(song), isEnabled: K.mini.swipeCover)
                         .accessibilityElement()
                         .accessibilityLabel("Canvas")
                         .accessibilityAddTraits(.isButton)
@@ -61,12 +70,13 @@ private struct PlayerStage: View {
                     stage(song)
                 }
                 Spacer(minLength: 8)
-                if bare { CurrentLine().foregroundStyle(colors.onSurface).padding(.bottom, 14) }
+                if bare, K.lyrics.synced { CurrentLine().padding(.bottom, 14) }
                 titles(song)
                 Timeline().padding(.top, 14)
                 if !bare {
                     VStack(spacing: 0) {
                         Transport().padding(.top, 10)
+                        if !K.devices.elsewhere.isEmpty { RemoteVolume().padding(.top, 12) }
                         bottom.padding(.top, 16)
                         lyrics.padding(.top, 14)
                     }
@@ -75,20 +85,24 @@ private struct PlayerStage: View {
             }
             .padding(.bottom, bare ? 12 : 0)
             .padding(.horizontal, 20)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
             .background {
-                Group { if filmed { CanvasBack(song: song).id(song.id) } else { Backdrop(song: song) } }.transition(.opacity).ignoresSafeArea()
+                ZStack {
+                    if filmed { CanvasBack(song: song, other: beside(song), shift: pull.of(song)).transition(.opacity) } else { Backdrop(song: song).transition(.opacity) }
+                }
+                .ignoresSafeArea()
             }
             .animation(.easeInOut(duration: 0.3), value: filmed)
+            .animation(.easeInOut(duration: 0.3), value: bare)
             .statusBarHidden(bare)
-            .task(id: Quiet(song: song.id, on: filmed && player.playing && !bare && !show && nav.sheet == nil)) {
-                guard filmed, player.playing, !bare, !show, nav.sheet == nil, !talking else { return }
+            .simultaneousGesture(TapGesture().onEnded { touches += 1 })
+            .task(id: Quiet(song: song.id, touches: touches, on: quiet)) {
+                guard quiet, !talking else { return }
                 try? await Task.sleep(for: .seconds(3))
                 if !Task.isCancelled { strip(true) }
             }
-            .onChange(of: filmed) { _, on in if !on { strip(false) } }
-            .onChange(of: player.playing) { _, on in if !on { strip(false) } }
-            .overlay { if zoomed { Zoomed(song: song) { withAnimation(.spring(duration: 0.4)) { zoomed = false } } } }
-            .fullScreenCover(isPresented: $show) { VisualizerPage() }
+            .onChange(of: song.id) { pull = Pull() }
+            .overlay { if K.tilt.open { Zoomed(song: song) } }
             .persistentSystemOverlays(.hidden)
         }
     }
@@ -96,106 +110,163 @@ private struct PlayerStage: View {
     /// Che cosa fa ripartire i tre secondi.
     private struct Quiet: Hashable {
         let song: String
+        let touches: Int
         let on: Bool
     }
 
-    private func strip(_ on: Bool) {
-        withAnimation(.easeInOut(duration: 0.3)) { bare = on }
-    }
+    private var quiet: Bool { filmed && K.player.playing && !bare && !K.show.full && !K.tilt.open && nav.sheet == nil }
 
-    private func top(_ song: Song) -> some View {
+    private func strip(_ on: Bool) { K.player.canvasBare = on }
+
+    private var top: some View {
         HStack {
             RoundButton(tr("Close"), icon: "chevron.down") { dismiss() }
             Spacer()
-            Text(player.device.map { trf("On %@", $0.name) } ?? tr("Now playing")).font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.onSurface)
+            Text(K.devices.elsewhere.isEmpty ? tr("Now playing") : trf("On %@", K.devices.elsewhere)).font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.onSurface).lineLimit(1)
             Spacer()
-            Menu {
-                SongMenu(song: song)
-                Section {
-                    Button(tr("Listen together"), systemImage: "person.2") { nav.open(.together) }
-                    Button(tr("Equalizer"), systemImage: "slider.vertical.3") { nav.open(.equalizer) }
-                    Button("Visualizer", systemImage: "waveform") { show = true }
-                    Button(tr("Speed and pitch"), systemImage: "speedometer") { nav.sheet = .tempo }
-                    Button(tr("Sleep timer"), systemImage: "moon") { nav.sheet = .sleep }
-                }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).foregroundStyle(colors.onSurface).frame(width: 44, height: 44)
-            }
-            .glass(in: Circle())
-            .accessibilityLabel(tr("More"))
+            RoundButton(tr("More"), icon: "ellipsis") { K.nav.openPlayerMenu(0, 0) }
         }
         .padding(.top, 6)
+    }
+
+    // MARK: La copertina e il trascinamento
+
+    /// Il brano che arriva da quella parte mentre si trascina.
+    private func beside(_ song: Song) -> Song? {
+        let by = pull.of(song)
+        let other = by < 0 ? K.player.after : K.player.before
+        return by == 0 || other.title.isEmpty ? nil : Song(other)
     }
 
     private func stage(_ song: Song) -> some View {
         GeometryReader { area in
             let side = min(area.size.width, area.size.height)
-            Group {
-                if player.video {
-                    Cover(song: song).aspectRatio(16 / 9, contentMode: .fit).clipShape(.rect(cornerRadius: Radius.medium))
-                } else if prefs.pick("cover") == 1 {
-                    Vinyl(song: song).frame(width: side * 0.86, height: side * 0.86).offset(x: -side * 0.04)
-                } else {
-                    Cover(song: song).frame(width: side * 0.94, height: side * 0.94).clipShape(.rect(cornerRadius: Radius.sheet))
-                        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+            let shift = pull.of(song)
+            ZStack {
+                if let other = beside(song) {
+                    cover(other, side).offset(x: shift + (shift < 0 ? wide : -wide)).opacity(clear(wide - abs(shift)))
                 }
+                Group {
+                    if K.player.videoOn, K.player.video.shown { video } else { cover(song, side, live: true) }
+                }
+                .id(song.id)
+                .transition(.asymmetric(insertion: .scale(scale: 0.9).combined(with: .opacity), removal: .opacity))
+                .offset(x: shift)
+                .opacity(clear(shift))
             }
-            .id(song.id)
-            .transition(.asymmetric(insertion: .scale(scale: 0.9).combined(with: .opacity), removal: .opacity))
-            .offset(x: pull)
-            .rotationEffect(.degrees(pull / 40))
             .frame(width: area.size.width, height: area.size.height)
             .contentShape(.rect)
-            .onTapGesture { if prefs.flag("cover-zoom"), !player.video { withAnimation(.spring(duration: 0.45, bounce: 0.2)) { zoomed = true } } }
-            .gesture(change, isEnabled: prefs.flag("swipe-cover"))
+            .onTapGesture(perform: zoom)
+            .gesture(change(song), isEnabled: K.mini.swipeCover)
         }
-        .animation(.spring(duration: 0.45), value: song.id)
-        .accessibilityElement()
+        // Trascinata, la copertina nuova è già al suo posto.
+        .animation(pull.by == 0 ? .spring(duration: 0.45) : nil, value: song.id)
+        .accessibilityElement(children: K.player.videoOn ? .contain : .ignore)
         .accessibilityLabel(song.title + ", " + song.artist)
+        .accessibilityAction(named: tr("Enlarge the cover"), zoom)
+    }
+
+    private func clear(_ far: CGFloat) -> Double { max(0, 1 - Double(abs(far) / max(1, wide)) * 0.7) }
+
+    private func zoom() {
+        guard K.look.coverZoom, !(K.player.videoOn && K.player.video.shown) else { return }
+        withAnimation(.spring(duration: 0.45, bounce: 0.2)) { K.tilt.open = true }
+    }
+
+    @ViewBuilder
+    private func cover(_ song: Song, _ side: CGFloat, live: Bool = false) -> some View {
+        if K.look.cover == .vinyl {
+            Vinyl(song: song, live: live).frame(width: side * 0.86, height: side * 0.86).offset(x: -side * 0.04)
+        } else {
+            Face(song: song, side: 360).frame(width: side * 0.94, height: side * 0.94).clipShape(.rect(cornerRadius: Radius.sheet))
+                .modifier(Leaning(on: live && K.look.coverLive))
+                .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+        }
+    }
+
+    private var video: some View {
+        PictureView(picture: K.player.video, mode: .fit)
+            .clipShape(.rect(cornerRadius: Radius.medium))
+            .overlay(alignment: .bottomTrailing) {
+                Button { K.cinema.start() } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 44, height: 36)
+                        .background(.black.opacity(0.45), in: .capsule)
+                        .padding(8)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Full screen"))
+            }
     }
 
     /// Di lato cambia brano. In giù lo chiude iOS, che riporta il lettore nel mini.
-    private var change: some Gesture {
+    private func change(_ song: Song) -> some Gesture {
         DragGesture(minimumDistance: 16)
             .onChanged { move in
-                if pull != 0 || abs(move.translation.width) > abs(move.translation.height) { pull = move.translation.width }
+                let by = move.translation
+                if pull.by != 0 || abs(by.width) > abs(by.height) { pull = Pull(song: song.id, by: by.width) }
             }
             .onEnded { move in
-                let far = 160 - prefs.number("swipe")
-                if move.translation.width < -far { player.skip(1) } else if move.translation.width > far { player.skip(-1) }
-                withAnimation(.spring(duration: 0.4)) { pull = 0 }
+                guard pull.by != 0 else { return }
+                let (by, speed) = (move.translation.width, move.velocity.width)
+                let far = min(80, wide * 0.22) * CGFloat(K.mini.reach)
+                guard beside(song) != nil, abs(by) > far || abs(speed) > 600 && speed * by > 0 else { return back() }
+                let way: CGFloat = by < 0 ? -1 : 1
+                withAnimation(.easeOut(duration: 0.22)) { pull.by = way * wide } completion: { K.player.change(by < 0 ? 1 : -1) }
+                // Se il brano non cambia, per esempio perché è ricominciato, si torna al posto.
+                Task {
+                    try? await Task.sleep(for: .seconds(0.9))
+                    if pull.song == song.id, abs(pull.by) == wide { back() }
+                }
             }
     }
+
+    private func back() { withAnimation(.spring(duration: 0.4)) { pull = Pull() } }
+
+    // MARK: Sotto alla copertina
 
     private func titles(_ song: Song) -> some View {
         HStack(spacing: 10) {
-            if filmed { Cover(song: song).frame(width: 56, height: 56).clipShape(.rect(cornerRadius: Radius.medium)).padding(.trailing, 2) }
+            if filmed {
+                Button { if K.look.coverZoom { withAnimation(.spring(duration: 0.45, bounce: 0.2)) { K.tilt.open = true } } } label: {
+                    Cover(song: song, side: 60).frame(width: 56, height: 56).clipShape(.rect(cornerRadius: Radius.medium))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Enlarge the cover"))
+                .padding(.trailing, 2)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(song.title).font(.system(size: 24, weight: .bold)).foregroundStyle(colors.onSurface).lineLimit(1).minimumScaleFactor(0.75)
-                Button(song.artist) { nav.open(.collection(song.artistItem)) }.buttonStyle(.plain).font(.system(size: 16)).foregroundStyle(colors.onSurfaceVariant).lineLimit(1)
+                Singer(size: 16, ink: colors.primary)
             }
             Spacer(minLength: 0)
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    RoundButton(tr("Share"), icon: "square.and.arrow.up") { nav.sheet = .share(song) }
-                    RoundButton(tr("Like"), icon: library.isLiked(song) ? "heart.fill" : "heart", on: library.isLiked(song)) { withAnimation(.snappy) { library.like(song) } }
+            if !bare {
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        RoundButton(tr("Share"), icon: "square.and.arrow.up") { K.nav.share(song.item) }
+                        RoundButton(tr("Like"), icon: player.liked ? "heart.fill" : "heart", on: player.liked) { K.player.like() }
+                    }
                 }
+                .animation(.snappy, value: player.liked)
             }
         }
-        .sensoryFeedback(.impact, trigger: library.isLiked(song))
+        .sensoryFeedback(.impact, trigger: player.liked)
     }
 
     private var bottom: some View {
-        GlassEffectContainer(spacing: 8) {
+        let away = !K.devices.elsewhere.isEmpty
+        return GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                Button { nav.open(.dj) } label: {
-                    Label("DJ", systemImage: "headphones").font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.onSecondaryContainer).padding(.horizontal, 18).frame(height: 44)
+                if !K.look.minimal {
+                    Button { nav.open(.dj) } label: {
+                        Label("DJ", systemImage: "headphones").font(.system(size: 15, weight: .semibold)).foregroundStyle(colors.onSecondaryContainer).padding(.horizontal, 18).frame(height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .glass(colors.secondaryContainer)
                 }
-                .buttonStyle(.plain)
-                .glass(colors.secondaryContainer)
                 Spacer()
-                if prefs.flag("cast-button") { RoundButton(tr("Devices"), icon: "airplayaudio", on: player.device != nil) { nav.sheet = .devices } }
-                RoundButton(tr("Sleep timer"), icon: "moon.fill", on: player.sleepAt != nil || player.sleepsAfterSong) { nav.sheet = .sleep }
+                if K.look.castButton || away { RoundButton(tr("Devices"), icon: "airplayaudio", on: away) { nav.sheet = .dialog(.devices) } }
+                RoundButton(tr("Sleep timer"), icon: "moon.fill", on: !K.sound.sleepLeft.isEmpty) { nav.sheet = .dialog(.sleep) }
                 RoundButton(tr("Queue"), icon: "list.bullet") { nav.sheet = .queue }
             }
         }
@@ -203,144 +274,264 @@ private struct PlayerStage: View {
 
     /// Il testo che si affaccia dal fondo: si tocca o si tira su.
     private var lyrics: some View {
-        Button { nav.sheet = .lyrics } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Capsule().fill(colors.onSecondaryContainer.opacity(0.5)).frame(width: 32, height: 4).frame(maxWidth: .infinity)
-                if prefs.flag("lyrics-label") { Text(tr("Lyrics")).font(.system(size: 12, weight: .semibold)).opacity(0.75) }
-                if prefs.flag("line-shown"), !prefs.flag("line-above") { CurrentLine() }
+        let place = K.lyrics.align == 0 ? Alignment.leading : K.lyrics.align == 1 ? .center : .trailing
+        return Button { nav.sheet = .lyrics } label: {
+            VStack(spacing: 4) {
+                Capsule().fill(colors.onSecondaryContainer.opacity(0.5)).frame(width: 32, height: 4)
+                if K.look.lyricsLabel { Text(tr("Lyrics")).font(.system(size: 12, weight: .semibold)).opacity(0.75).frame(maxWidth: .infinity, alignment: place) }
+                Text(Sung.strip).font(.system(size: 16, weight: .bold)).lineLimit(1).contentTransition(.opacity).frame(maxWidth: .infinity, alignment: place)
             }
+            .animation(.easeInOut(duration: 0.25), value: Sung.strip)
             .foregroundStyle(colors.onSecondaryContainer)
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 14)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .top)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .glass(colors.secondaryContainer.opacity(0.8), in: .rect(cornerRadius: Radius.panel))
         .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.height < -30 { nav.sheet = .lyrics } })
         .accessibilityLabel(tr("Lyrics"))
+        .accessibilityValue(Sung.strip)
     }
 }
 
-/// La riga che si sta cantando.
+// MARK: I pezzi
+
+/// La riga che si sta cantando, secondo il motore.
+@MainActor
+enum Sung {
+    private static func words(_ i: Int) -> String {
+        guard K.lyrics.verses.indices.contains(i) else { return "" }
+        return K.lyrics.verses[i].gap ? "•  •  •" : K.lyrics.verses[i].text
+    }
+
+    /// Vuota prima della prima parola.
+    static var line: String { K.lyrics.synced ? words(K.lyrics.line) : "" }
+    /// Quella in fondo al lettore: c'è sempre, o dice perché il testo non c'è.
+    static var strip: String { K.lyrics.verses.isEmpty ? K.lyrics.note : words(max(0, K.lyrics.line)) }
+}
+
+/// Va a capo, e il posto di due righe c'è sempre: così il resto non balla.
 private struct CurrentLine: View {
     @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.2)) { clock in
-            let now = player.position(at: clock.date)
-            let line = player.verses.last { $0.start <= now && !$0.gap }?.text ?? player.verses.first { !$0.gap }?.text ?? tr("No lyrics")
-            Text(line).font(.system(size: 16, weight: .bold)).lineLimit(1).id(line).transition(.opacity).animation(.easeInOut(duration: 0.25), value: line)
-        }
+        let line = Sung.line
+        Text(line)
+            .font(.system(size: 18, weight: .bold))
+            .foregroundStyle(colors.onSurface)
+            .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .contentTransition(.opacity)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .animation(.easeInOut(duration: 0.4), value: line)
     }
 }
 
-/// Il Canvas dietro al lettore, con l'ombra che tiene leggibili le scritte.
+/// Il nome sotto al titolo, o come va il caricamento. Un artista apre la sua pagina, di più si scelgono.
+struct Singer: View {
+    let size: CGFloat
+    let ink: Color
+    /// Prima di aprire: per chiudere ciò che sta sopra alla pagina.
+    var opening: () -> Void = {}
+
+    var body: some View {
+        let note = K.player.note
+        Button { opening(); K.singers.ask() } label: {
+            Text(note.isEmpty ? K.player.song.artist : note).font(.system(size: size)).foregroundStyle(ink).lineLimit(1).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(note.isEmpty && K.singers.some)
+    }
+}
+
+/// Canzone o videoclip.
+private struct ModeSwitch: View {
+    var body: some View {
+        Picker(tr("Video"), selection: Binding { K.player.videoOn } set: { K.player.showVideo($0) }) {
+            Image(systemName: "music.note").accessibilityLabel(tr("Song")).tag(false)
+            Image(systemName: "play.rectangle.fill").accessibilityLabel(tr("Video")).tag(true)
+        }
+        .pickerStyle(.segmented)
+        .frame(width: 112)
+        .overlay(alignment: .trailing) { if K.player.videoOn, K.player.videoBusy { LoadingShape(size: 26).offset(x: 36) } }
+    }
+}
+
+/// Il volume dell'apparecchio su cui suona: quello di questo telefono lo fanno i suoi tasti.
+private struct RemoteVolume: View {
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "speaker.fill")
+            Slider(value: Binding { K.player.volume } set: { K.player.volume = $0; K.player.setVolume($0) }, in: 0...1).accessibilityLabel(tr("Volume"))
+            Image(systemName: "speaker.wave.3.fill")
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(colors.onSurfaceVariant)
+        .tint(colors.primary)
+    }
+}
+
+/// L'indicatore di caricamento del colore che serve.
+struct Loading: View {
+    let size: CGFloat
+    let ink: Color
+
+    var body: some View { LoadingShape(size: size).transformEnvironment(\.colors) { $0.primary = ink } }
+}
+
+/// Un'immagine del motore che riempie il posto che le si dà, senza sporgere.
+struct Filled: View {
+    let picture: Picture
+
+    var body: some View { Color.clear.overlay { PictureView(picture: picture) }.clipped() }
+}
+
+/// La copertina di un brano; quella del brano in ascolto si muove, se ce n'è una animata.
+struct Face: View {
+    let song: Song
+    let side: CGFloat
+
+    var body: some View {
+        if K.player.film.shown, song.id == K.player.song.id { Filled(picture: K.player.film) } else { Cover(song: song, side: side) }
+    }
+}
+
+/// Tiene il conto dei gradi di ciò che gira: fermandosi resta dov'è, ripartendo non salta.
+struct Spun<Content: View>: View {
+    let on: Bool
+    /// Secondi per un giro.
+    let pace: Double
+    @ViewBuilder let content: (Double) -> Content
+    @State private var turned = 0.0
+    @State private var since: Date?
+
+    private func angle(_ now: Date) -> Double { turned + (since.map { max(0, now.timeIntervalSince($0)) } ?? 0) / pace * 360 }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !on)) { clock in content(angle(clock.date)) }
+            .onChange(of: on, initial: true) { _, on in
+                let now = Date.now
+                turned = angle(now).truncatingRemainder(dividingBy: 360)
+                since = on ? now : nil
+            }
+    }
+}
+
+/// Si inclina col telefono: i gradi li dice il motore, che ascolta i sensori solo quando serve.
+private struct Leaning: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .rotation3DEffect(.degrees(on ? K.tilt.y : 0), axis: (x: 0, y: 1, z: 0))
+            .rotation3DEffect(.degrees(on ? K.tilt.x : 0), axis: (x: 1, y: 0, z: 0))
+    }
+}
+
+/// Il Canvas dietro al lettore, con l'ombra che tiene leggibili le scritte. Finché non arriva c'è la copertina.
 private struct CanvasBack: View {
     let song: Song
-    @Environment(Player.self) private var player
+    /// Il brano che arriva mentre si trascina.
+    let other: Song?
+    let shift: CGFloat
 
     var body: some View {
-        Color.black
-            .overlay {
-                if let film = song.film {
-                    Film(url: film, playing: player.playing)
-                } else if let asset = song.filmAsset {
-                    Image(asset).resizable().scaledToFill()
+        GeometryReader { area in
+            let wide = area.size.width
+            ZStack {
+                Color.black
+                if let other { Cover(song: other, side: 360).offset(x: shift + (shift < 0 ? wide : -wide)) }
+                Group {
+                    if K.player.canvas.shown { Filled(picture: K.player.canvas) } else { Cover(song: song, side: 360) }
                 }
+                .offset(x: shift)
             }
-            .clipped()
-            .overlay {
-                LinearGradient(stops: [
-                    .init(color: .black.opacity(0.65), location: 0), .init(color: .black.opacity(0.45), location: 0.12),
-                    .init(color: .black.opacity(0.2), location: 0.3), .init(color: .black.opacity(0.2), location: 0.48),
-                    .init(color: .black.opacity(0.65), location: 0.64), .init(color: .black.opacity(0.8), location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-            }
-            .accessibilityHidden(true)
+        }
+        .clipped()
+        .overlay {
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.65), location: 0), .init(color: .black.opacity(0.45), location: 0.12),
+                .init(color: .black.opacity(0.2), location: 0.3), .init(color: .black.opacity(0.2), location: 0.48),
+                .init(color: .black.opacity(0.65), location: 0.64), .init(color: .black.opacity(0.8), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .accessibilityHidden(true)
     }
 }
 
-/// Un filmato muto che ricomincia da capo.
-private struct Film: UIViewRepresentable {
-    let url: URL
-    let playing: Bool
+/// La copertina già sfocata dal motore: ce ne sono due, per sfumare dall'una all'altra. `mist` è quella tonda che
+/// svanisce ai bordi.
+struct Haze: View {
+    var mist = false
 
-    final class Screen: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-        let player = AVQueuePlayer()
-        var looper: AVPlayerLooper?
-    }
-
-    func makeUIView(context: Context) -> Screen {
-        let screen = Screen()
-        screen.player.isMuted = true
-        // Lo schermo si spegne come sempre: è uno sfondo.
-        screen.player.preventsDisplaySleepDuringVideoPlayback = false
-        screen.looper = AVPlayerLooper(player: screen.player, templateItem: AVPlayerItem(url: url))
-        if let layer = screen.layer as? AVPlayerLayer { (layer.player, layer.videoGravity) = (screen.player, .resizeAspectFill) }
-        return screen
-    }
-
-    func updateUIView(_ screen: Screen, context: Context) {
-        if playing { screen.player.play() } else { screen.player.pause() }
+    var body: some View {
+        let even = K.player.hazeSide > 0.5
+        ZStack {
+            Filled(picture: mist ? K.player.mistOdd : K.player.hazeOdd).opacity(even ? 0 : 1)
+            Filled(picture: mist ? K.player.mistEven : K.player.hazeEven).opacity(even ? 1 : 0)
+        }
+        .animation(.easeInOut(duration: 0.9), value: even)
     }
 }
 
-/// Lo sfondo del lettore.
+/// Lo sfondo del lettore: 0 sfumatura, 1 copertina sfocata, 2 liquido, 3 tinta unita.
 struct Backdrop: View {
     let song: Song
     @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @Environment(Prefs.self) private var prefs
     @Environment(\.accessibilityReduceMotion) private var calm
 
     var body: some View {
+        let style = K.look.backdrop
         ZStack {
             colors.surface
-            switch prefs.pick("backdrop") {
-            case 0:
-                LinearGradient(colors: [colors.glow, colors.surface], startPoint: .top, endPoint: .bottom)
-            case 1:
-                Cover(song: song).blur(radius: 50, opaque: true)
-                LinearGradient(colors: [colors.surface.opacity(0.45), colors.surface.opacity(0.78)], startPoint: .top, endPoint: .bottom)
-            case 3:
-                EmptyView()
-            default:
-                liquid
+            if style != 3 { LinearGradient(colors: [colors.glow, colors.surface], startPoint: .top, endPoint: .bottom) }
+            if style == 1 || style == 2 {
+                if !K.player.hazeOdd.shown, !K.player.hazeEven.shown {
+                    Cover(song: song).blur(radius: 50, opaque: true)
+                } else if style == 1 {
+                    Haze()
+                } else {
+                    liquid
+                }
+                // Le scritte devono restare leggibili anche su una copertina chiara.
                 LinearGradient(colors: [colors.surface.opacity(0.45), colors.surface.opacity(0.78)], startPoint: .top, endPoint: .bottom)
             }
         }
+        .accessibilityHidden(true)
     }
 
-    /// Due copertine sfocate che girano piano una contro l'altra: un giro ogni tre minuti.
+    /// Tre macchie che girano piano, una contro l'altra: un giro ogni tre minuti.
     private var liquid: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.playing || calm)) { clock in
-            let angle = clock.date.timeIntervalSinceReferenceDate / 180 * 360
+        Spun(on: K.player.playing && !calm && !K.look.minimal, pace: 180) { angle in
             GeometryReader { area in
-                let side = max(area.size.width, area.size.height) * 1.3
+                let (w, h) = (area.size.width, area.size.height)
+                let big = max(w, h) * 1.5
                 ZStack {
-                    Cover(song: song).frame(width: side, height: side).rotationEffect(.degrees(angle))
-                    Cover(song: song).frame(width: side * 0.8, height: side * 0.8).clipShape(.circle).rotationEffect(.degrees(-angle * 2)).offset(x: side * 0.2, y: side * 0.15).opacity(0.7)
+                    Haze().frame(width: big, height: big).rotationEffect(.degrees(angle)).position(x: w * 0.5, y: h * 0.5)
+                    Haze(mist: true).frame(width: big * 0.62, height: big * 0.62).rotationEffect(.degrees(angle * -1.6)).position(x: w * 0.12, y: h * 0.2).opacity(0.7)
+                    Haze(mist: true).frame(width: big * 0.7, height: big * 0.7).rotationEffect(.degrees(angle * 1.3)).position(x: w * 0.9, y: h * 0.85).opacity(0.7)
                 }
-                .blur(radius: 70, opaque: true)
-                .position(x: area.size.width / 2, y: area.size.height / 2)
             }
         }
+        .clipped()
     }
 }
 
 /// Il disco col braccio che segue il minutaggio: parte dal bordo e a fine brano arriva alla copertina.
 struct Vinyl: View {
     let song: Song
+    /// È quello in ascolto: gli altri, che passano trascinando, stanno fermi e senza braccio.
+    var live = true
     @Environment(\.colors) private var colors
     @Environment(Player.self) private var player
-    @State private var turned = 0.0
-    @State private var since = Date.now
 
     var body: some View {
+        let on = live && player.playing
         GeometryReader { area in
             let d = min(area.size.width, area.size.height)
             ZStack {
@@ -351,23 +542,34 @@ struct Vinyl: View {
                 ForEach([0.93, 0.84, 0.76, 0.68, 0.6, 0.52], id: \.self) { part in
                     Circle().stroke(colors.primary.opacity(0.28), lineWidth: 1).frame(width: d * part, height: d * part)
                 }
-                TimelineView(.animation(paused: !player.playing)) { clock in
-                    // 33 giri al minuto sarebbero 198 gradi al secondo: qui 180, come nel resto di Kalulu.
-                    let angle = turned + (player.playing ? max(0, clock.date.timeIntervalSince(since)) * 180 : 0)
-                    Cover(song: song).frame(width: d * 0.44, height: d * 0.44).clipShape(.circle).rotationEffect(.degrees(angle))
+                // 33 giri al minuto sarebbero 198 gradi al secondo: qui 180, come nel resto di Kalulu.
+                Spun(on: on && !K.look.minimal, pace: 2) { angle in
+                    Face(song: song, side: 180).frame(width: d * 0.44, height: d * 0.44).clipShape(.circle).rotationEffect(.degrees(angle))
                 }
+                if live, K.look.coverLive { Gleam().clipShape(.circle) }
                 Circle().fill(colors.surface).frame(width: d * 0.03, height: d * 0.03)
-                TimelineView(.periodic(from: .now, by: 0.5)) { clock in
-                    Arm(down: player.playing ? 1 : 0, progress: player.progress(at: clock.date), metal: Color(hex: 0xCFD0D6), head: colors.primary)
-                        .animation(.easeInOut(duration: 0.45), value: player.playing)
+                if live {
+                    TimelineView(.animation(minimumInterval: 0.5, paused: !on)) { clock in
+                        Arm(down: on ? 1 : 0, progress: player.progress(at: clock.date), metal: Color(hex: 0xCFD0D6), head: colors.primary)
+                            .animation(.easeInOut(duration: 0.45), value: on)
+                    }
                 }
             }
             .frame(width: d, height: d)
             .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
         }
         .aspectRatio(1, contentMode: .fit)
-        .onChange(of: player.playing) { _, on in
-            if on { since = .now } else { turned = (turned + Date.now.timeIntervalSince(since) * 180).truncatingRemainder(dividingBy: 360) }
+    }
+
+    /// Sul vinile, che resta piatto, scorre solo la luce.
+    private struct Gleam: View {
+        var body: some View {
+            let band: Double = 0.5 + K.tilt.y * 0.024 - K.tilt.x * 0.015
+            let middle = min(0.95, max(0.05, band))
+            LinearGradient(stops: [
+                .init(color: .clear, location: max(0, middle - 0.22)), .init(color: .white.opacity(0.25), location: middle), .init(color: .clear, location: min(1, middle + 0.22)),
+            ], startPoint: UnitPoint(x: 0, y: 0.25), endPoint: UnitPoint(x: 1, y: 0.75))
+            .allowsHitTesting(false)
         }
     }
 
@@ -417,27 +619,29 @@ struct Vinyl: View {
     }
 }
 
-/// La copertina ingrandita, che si inclina sotto al dito con la luce che ci scorre sopra.
+/// La copertina ingrandita, che si inclina col telefono e sotto al dito, con la luce che ci scorre sopra.
 private struct Zoomed: View {
     let song: Song
-    let close: () -> Void
     @State private var lean = CGSize.zero
 
+    private func close() { withAnimation(.spring(duration: 0.4)) { K.tilt.open = false } }
+
     var body: some View {
+        let (x, y) = (K.tilt.x - lean.height / 8, K.tilt.y + lean.width / 8)
         ZStack {
             Rectangle().fill(.ultraThinMaterial).ignoresSafeArea().onTapGesture(perform: close)
             GeometryReader { area in
-                let side = area.size.width - 40
-                Cover(song: song)
+                let side = max(0, min(area.size.width, area.size.height) - 40)
+                Face(song: song, side: 360)
                     .frame(width: side, height: side)
                     .overlay {
                         LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .offset(x: lean.width * 2, y: lean.height * 2)
+                            .offset(x: y * 16, y: x * -16)
                             .blendMode(.plusLighter)
                     }
                     .clipShape(.rect(cornerRadius: Radius.sheet))
-                    .rotation3DEffect(.degrees(lean.width / 8), axis: (x: 0, y: 1, z: 0))
-                    .rotation3DEffect(.degrees(-lean.height / 8), axis: (x: 1, y: 0, z: 0))
+                    .rotation3DEffect(.degrees(y), axis: (x: 0, y: 1, z: 0))
+                    .rotation3DEffect(.degrees(x), axis: (x: 1, y: 0, z: 0))
                     .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
                     .position(x: area.size.width / 2, y: area.size.height / 2)
                     .gesture(DragGesture().onChanged { lean = $0.translation }.onEnded { _ in withAnimation(.spring(duration: 0.6, bounce: 0.4)) { lean = .zero } })
@@ -450,34 +654,68 @@ private struct Zoomed: View {
     }
 }
 
+// MARK: I comandi
+
 /// Riproduzione casuale, indietro, play, avanti, ripeti: gocce di vetro che si fondono quando si toccano.
 struct Transport: View {
     @Environment(\.colors) private var colors
     @Environment(Player.self) private var player
-    @Environment(Prefs.self) private var prefs
 
     var body: some View {
-        let mono = prefs.flag("mono")
-        let square = player.playing || prefs.flag("square-play")
+        let mono = K.look.mono
+        let square = player.playing || K.look.squarePlay
+        let ink = mono ? colors.surface : colors.onPrimary
+        let turns = K.player.repeat
         GlassEffectContainer(spacing: 14) {
             HStack(spacing: 14) {
-                RoundButton(tr("Shuffle"), icon: "shuffle", size: 46, on: player.shuffled) { withAnimation(.snappy) { player.shuffle() } }
-                RoundButton(tr("Previous"), icon: "backward.end.fill", size: 56) { player.skip(-1) }
-                Button { withAnimation(.spring(duration: 0.35, bounce: 0.3)) { player.toggle() } } label: {
-                    Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 30, weight: .bold))
-                        .foregroundStyle(mono ? colors.surface : colors.onPrimary)
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 78, height: 78)
+                RoundButton(tr("Shuffle"), icon: "shuffle", size: 46, on: K.player.shuffle) { K.player.toggleShuffle() }
+                Step(tr("Previous"), icon: "backward.end.fill", by: -1)
+                Button { K.player.toggle() } label: {
+                    ZStack {
+                        if K.player.waiting {
+                            Loading(size: 56, ink: ink)
+                        } else {
+                            Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 30, weight: .bold)).foregroundStyle(ink).contentTransition(.symbolEffect(.replace))
+                        }
+                    }
+                    .frame(width: 78, height: 78)
                 }
                 .buttonStyle(.plain)
                 .glass(mono ? colors.onSurface : colors.primary, in: .rect(cornerRadius: square ? 24 : 39))
                 .accessibilityLabel(player.playing ? tr("Pause") : tr("Play"))
-                RoundButton(tr("Next"), icon: "forward.end.fill", size: 56) { player.skip(1) }
-                RoundButton(tr("Repeat"), icon: player.repeating == .one ? "repeat.1" : "repeat", size: 46, on: player.repeating != .off) { withAnimation(.snappy) { player.cycleRepeat() } }
+                Step(tr("Next"), icon: "forward.end.fill", by: 1)
+                RoundButton(turns == 2 ? tr("Repeat song") : tr("Repeat"), icon: turns == 2 ? "repeat.1" : "repeat", size: 46, on: turns > 0) { K.player.cycleRepeat() }
             }
         }
+        .animation(.spring(duration: 0.35, bounce: 0.3), value: square)
+        .animation(.snappy, value: K.player.shuffle)
+        .animation(.snappy, value: turns)
         .sensoryFeedback(.impact, trigger: player.playing)
+    }
+
+    /// Un tocco può spostare e basta, negli episodi; tenuto premuto cambia brano sempre.
+    private struct Step: View {
+        let label, icon: String
+        let by: Int
+        @State private var held = false
+
+        init(_ label: String, icon: String, by: Int) { (self.label, self.icon, self.by) = (label, icon, by) }
+
+        var body: some View {
+            RoundButton(label, icon: icon, size: 56) {
+                if held { held = false } else { K.player.skip(by) }
+            }
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                held = true
+                K.nav.buzz()
+                K.player.change(by)
+                // Se il dito se ne va altrove il tasto non scatta: non deve restare muto.
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    held = false
+                }
+            })
+        }
     }
 }
 
@@ -485,35 +723,37 @@ struct Transport: View {
 struct Timeline: View {
     @Environment(\.colors) private var colors
     @Environment(Player.self) private var player
-    @Environment(Prefs.self) private var prefs
     /// Dove tiene il dito, da 0 a 1.
     @State private var held: Double?
     @State private var height = 1.0
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: !player.playing && held == nil && height == 0)) { clock in
+        let wavy = K.look.wavy && !K.look.minimal
+        TimelineView(.animation(minimumInterval: wavy ? nil : 0.2, paused: !player.playing)) { clock in
             let progress = held ?? player.progress(at: clock.date)
             HStack(spacing: 10) {
                 time(progress * player.length)
                 GeometryReader { area in
-                    Bar(progress: progress, height: prefs.pick("slider") == 0 ? height : 0, phase: clock.date.timeIntervalSinceReferenceDate * 40, thick: prefs.number("thickness"), ink: colors.primary, rest: colors.secondaryContainer)
+                    Bar(progress: progress, height: wavy ? height : 0, phase: clock.date.timeIntervalSinceReferenceDate * 40, thick: K.look.thickness, ink: K.look.mono ? colors.onSurface : colors.primary, rest: colors.secondaryContainer)
                         .contentShape(.rect)
                         .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { held = min(1, max(0, $0.location.x / area.size.width)) }
+                            .onChanged {
+                                held = min(1, max(0, $0.location.x / area.size.width))
+                                if !K.player.dragging { K.player.dragging = true }
+                            }
                             .onEnded { _ in
+                                K.player.dragging = false
                                 if let held { player.seek(held * player.length) }
                                 held = nil
                             })
                 }
                 .frame(height: 32)
-                time(player.length)
+                time(Double(K.player.seconds))
             }
             .accessibilityElement()
             .accessibilityLabel(tr("Position"))
             .accessibilityValue(clock_(progress * player.length))
-            .accessibilityAdjustableAction { direction in
-                player.seek(player.position() + (direction == .increment ? 10 : -10))
-            }
+            .accessibilityAdjustableAction { K.player.jump($0 == .increment ? 10 : -10) }
         }
         .onChange(of: player.playing, initial: true) { _, on in withAnimation(.easeInOut(duration: 0.4)) { height = on ? 1 : 0 } }
         .sensoryFeedback(.selection, trigger: held == nil)

@@ -49,7 +49,7 @@ impl Default for Mini {
             key_add: false,
             key_follow: false,
             // Sul computer il cuore è sempre stato accanto al brano.
-            key_like: cfg!(not(target_os = "android")),
+            key_like: cfg!(not(phone)),
             swipe: 73.0,
             swipe_cover: true,
         }

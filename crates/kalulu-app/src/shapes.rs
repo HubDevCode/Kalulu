@@ -27,9 +27,8 @@ const ARTISTS: [Shape; 9] =
 const LOADING: [Shape; 7] = [Cookie(10.0, 0.09), Cookie(9.0, 0.05), Pentagon, Pill, SUNNY, Cookie(4.0, 0.1), Oval];
 const STEP_MS: f32 = 650.0;
 const POINTS: usize = 96;
-/// Il lato delle copertine ritagliate.
-const SIDE: u32 = 168;
-const KEPT: usize = 400;
+/// Quanti pixel di copertine ritagliate si tengono: 64 MB.
+const KEPT: usize = 16 << 20;
 
 fn radius(shape: Shape, angle: f32) -> f32 {
     let oval = |wide: f32, tall: f32| 1.0 / (angle.cos() / wide).hypot(angle.sin() / tall);
@@ -141,9 +140,9 @@ thread_local! {
     static CUT: RefCell<HashMap<(String, u32), Image>> = RefCell::default();
 }
 
-/// La copertina di un artista ritagliata nella sua forma.
+/// La copertina di un artista ritagliata nella sua forma, alla misura che ha: rimpicciolirla qui la sgrana.
 pub fn artist(cover: Image, id: &str) -> Image {
-    shaped(cover, id, SIDE)
+    shaped(cover, id, u32::MAX)
 }
 
 /// La stessa per i ritratti grandi.
@@ -159,7 +158,8 @@ fn shaped(cover: Image, id: &str, side: u32) -> Image {
     let (shape, turn) = of(id);
     let Some(ready) = cut(&cover, side, shape, turn) else { return cover };
     CUT.with_borrow_mut(|c| {
-        if c.len() >= KEPT {
+        let pixels = |i: &Image| (i.size().width * i.size().height) as usize;
+        if c.values().map(pixels).sum::<usize>() + pixels(&ready) > KEPT {
             c.clear();
         }
         c.insert(key, ready.clone());
@@ -269,6 +269,8 @@ mod tests {
         let alpha = |x: usize, y: usize| ready.as_slice()[y * 40 + x].a;
         assert_eq!((ready.width(), alpha(0, 0), alpha(39, 39), alpha(20, 20)), (40, 0, 0, 255));
         assert_eq!(artist(Image::default(), "a").size().width, 0);
+        // Resta della misura che ha: prima scendeva a 168 e si ingrandiva.
+        assert_eq!(artist(Image::from_rgba8(SharedPixelBuffer::new(480, 480)), "a").size().width, 480);
     }
 
     #[test]

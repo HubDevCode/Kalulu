@@ -1,7 +1,7 @@
 // Il racconto dell'anno a tutto schermo. La scena la disegna Rust, le scritte sono testi veri sopra di lei.
 import { Look } from "theme.slint";
 import { Nav, Dialog } from "state.slint";
-import { Icon } from "widgets.slint";
+import { Icon, PageBars } from "widgets.slint";
 import { Puller } from "pull.slint";
 import { Recap } from "extra.slint";
 
@@ -133,20 +133,7 @@ export component RecapStory inherits Rectangle {
                 clicked => { if animation-tick() - self.since < 350ms { Recap.tap(self.mouse-x / 1px, self.mouse-y / 1px); } }
             }
         }
-        // Una barretta per scheda: quella in corso si allarga e le altre si stringono.
-        for i in Recap.count: Rectangle {
-            property <length> room: page.width - 32px - Look.left - Look.right;
-            property <length> gap: Recap.count > 12 ? 3px : 5px;
-            property <length> one: (self.room - (Recap.count - 1) * self.gap) / (Recap.count + 1.6);
-            x: 16px + Look.left + i * (self.one + self.gap) + (i > Recap.at ? self.one * 1.6 : 0px);
-            y: Look.top + 10px;
-            width: i == Recap.at ? self.one * 2.6 : self.one;
-            height: i == Recap.at ? 6px : 4px;
-            animate x, width, height { duration: 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-            border-radius: self.height / 2;
-            background: Recap.ink.with-alpha(28%);
-            Rectangle { x: 0; height: 100%; border-radius: self.height / 2; width: parent.width * (i < Recap.at ? 1 : i == Recap.at ? Recap.progress : 0); background: Recap.ink; }
-        }
+        PageBars { x: 16px + Look.left; y: Look.top + 10px; width: page.width - 32px - Look.left - Look.right; count: Recap.count; at: Recap.at; progress: Recap.progress; ink: Recap.ink; }
         Knob { x: page.width - 16px - Look.right - 44px; y: Look.top + 24px; label: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { root.close(); } }
         Knob { x: page.width - 16px - Look.right - 96px; y: Look.top + 24px; label: Recap.music ? @tr("Sound off") : @tr("Sound on"); off: !Recap.music; icon: @image-url("../assets/icons/volume.svg"); clicked => { Recap.music = !Recap.music; Recap.turned(); } }
         // Sul quadrato sta con gli altri in alto: sotto serve tutto il posto.

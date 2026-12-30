@@ -1,7 +1,7 @@
 //! Il coniglio nella ricerca, fotogramma per fotogramma: `target/schermate/ricerca-*.png`. Ascolta, cerca, e
 //! poi trova il brano oppure no; alla fine tutto torna al suo posto.
 
-use kalulu_app::{Accounts, App, Bench, Catalog, Dialog, ImportRow, ImportStep, Imports, Item, Kind, Look, Lyrics, Match, Nav, Page, Player, Singers, Song, Verse};
+use kalulu_app::{Accounts, App, Bench, Catalog, Dialog, ImportRow, ImportStep, Imports, Item, Kind, Look, Lyrics, Match, Nav, Page, Player, Scan, Singers, Song, Verse};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, Rgb8Pixel};
@@ -122,7 +122,6 @@ fn il_coniglio_nella_ricerca() {
     nav.set_expanded(false);
 
     look.set_over(24.0);
-    catalog.set_humming(true);
     for (name, width, height, phone) in [("telefono", 412, 850, true), ("quadrato", 360, 360, true), ("computer", 1200, 800, false)] {
         look.set_phone(phone);
         window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
@@ -134,6 +133,44 @@ fn il_coniglio_nella_ricerca() {
         nav.invoke_go(Page::Search);
         film.wait(600);
         film.strip(&format!("{name}-1-fermo"), &[20]);
+        // Il coniglio diventa la fotocamera e torna coniglio.
+        let scan = app.global::<Scan>();
+        scan.set_picture(song.cover.clone());
+        scan.set_live(true);
+        scan.set_open(true);
+        film.strip(&format!("{name}-apre-fotocamera"), &[40, 60, 60, 60, 80, 120, 300]);
+        let open = film.draw();
+        scan.set_open(false);
+        film.strip(&format!("{name}-chiude-fotocamera"), &[40, 60, 60, 60, 80, 120, 300]);
+        let back = film.draw();
+        assert!(open.2 != back.2, "la fotocamera non se n'è andata");
+        // Trovato il codice si passa dal riquadro al brano.
+        scan.set_open(true);
+        film.wait(900);
+        found.set_song(song.clone());
+        found.set_sure("".into());
+        found.set_playable(true);
+        found.set_scanned(true);
+        scan.set_open(false);
+        found.set_state(1);
+        film.strip(&format!("{name}-codice-trovato"), &[60, 120, 160, 200, 200, 200, 700]);
+        found.invoke_leave();
+        film.wait(1200);
+        assert_eq!(found.get_state(), 0, "trovato un codice la pagina non si chiude");
+        scan.set_live(false);
+        found.set_scanned(false);
+        // Nessuno è sicuro: si sceglie.
+        let songs = catalog.get_songs();
+        let guesses: Vec<_> = (0..4).filter_map(|i| songs.row_data(i)).enumerate().map(|(i, s)| Song { length: format!("{}%", 16 - i * 3).into(), ..s }).collect();
+        found.set_others(slint::ModelRc::from(guesses.as_slice()));
+        found.set_unsure(true);
+        found.set_state(1);
+        film.strip(&format!("{name}-forse"), &[1900]);
+        found.invoke_leave();
+        film.wait(1200);
+        assert_eq!(found.get_state(), 0, "la seconda volta di fila la pagina non si chiude");
+        found.set_unsure(false);
+        found.set_others(Default::default());
         catalog.set_seeking(true);
         catalog.set_suggestions(slint::ModelRc::from(["lucio dalla".into(), "marea".into()]));
         catalog.set_hearing(1);

@@ -1851,6 +1851,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "g2gen"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c5c1b042097b9fc05991db35ac14ce81de96911ac373fbfc800a3d87dcac148"
+dependencies = [
+ "g2poly",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "g2p"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a2fb2916a5196656eaeda350632a13fb562ff01f0c2aecdcee1fe45eceede0e"
+dependencies = [
+ "g2gen",
+ "g2poly",
+]
+
+[[package]]
+name = "g2poly"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a961754eeacdb04c44ab933048356f612bdcd729c9a35c942208b796ee518b1c"
+
+[[package]]
 name = "gbm"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3085,7 +3113,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-android"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-app",
  "slint",
@@ -3093,19 +3121,22 @@ dependencies = [
 
 [[package]]
 name = "kalulu-app"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "chrono",
  "i-slint-backend-android-activity",
  "i-slint-core",
  "image",
+ "kalulu-camera",
  "kalulu-cast",
  "kalulu-cina",
+ "kalulu-codes",
  "kalulu-connect",
  "kalulu-core",
  "kalulu-data",
  "kalulu-desktop",
  "kalulu-dj",
+ "kalulu-ear",
  "kalulu-files",
  "kalulu-home",
  "kalulu-hum",
@@ -3138,22 +3169,43 @@ dependencies = [
  "sha2",
  "slint",
  "slint-build",
+ "tempfile",
  "ureq",
 ]
 
 [[package]]
+name = "kalulu-bonjour"
+version = "3.4.0"
+dependencies = [
+ "libc",
+ "mdns-sd",
+]
+
+[[package]]
+name = "kalulu-camera"
+version = "3.4.0"
+dependencies = [
+ "image",
+ "kalulu-phone",
+ "libc",
+]
+
+[[package]]
 name = "kalulu-cast"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "if-addrs",
+ "kalulu-bonjour",
+ "kalulu-connect",
+ "kalulu-dj",
  "kalulu-lang",
  "kalulu-player",
  "kalulu-youtube",
- "mdns-sd",
  "ring",
  "roxmltree",
  "rustls",
+ "serde",
  "serde_json",
  "tempfile",
  "ureq",
@@ -3162,7 +3214,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-cina"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -3182,18 +3234,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalulu-codes"
+version = "3.4.0"
+dependencies = [
+ "image",
+ "qrcode",
+ "rqrr",
+]
+
+[[package]]
 name = "kalulu-connect"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
  "if-addrs",
+ "kalulu-bonjour",
  "kalulu-lang",
  "kalulu-player",
  "kalulu-windows",
  "kalulu-youtube",
  "libc",
- "mdns-sd",
  "ring",
  "serde",
  "serde_json",
@@ -3204,7 +3265,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-core"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-files",
@@ -3222,7 +3283,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-data"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-lang",
  "kalulu-youtube",
@@ -3238,7 +3299,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-desktop"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "inotify",
  "kalulu-data",
@@ -3260,16 +3321,27 @@ dependencies = [
 
 [[package]]
 name = "kalulu-dj"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "rustfft",
  "serde",
  "serde_json",
+ "thiserror 2.0.24",
+]
+
+[[package]]
+name = "kalulu-ear"
+version = "3.4.0"
+dependencies = [
+ "kalulu-data",
+ "kalulu-hum",
+ "kalulu-services",
+ "kalulu-youtube",
 ]
 
 [[package]]
 name = "kalulu-files"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-lang",
@@ -3284,7 +3356,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-home"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-lang",
@@ -3296,7 +3368,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-hum"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "bytes",
  "thiserror 2.0.24",
@@ -3307,7 +3379,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-import"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "kalulu-core",
@@ -3326,18 +3398,21 @@ dependencies = [
 
 [[package]]
 name = "kalulu-ios"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
+ "kalulu-app",
+ "kalulu-phone",
  "material-colors",
+ "serde_json",
 ]
 
 [[package]]
 name = "kalulu-lang"
-version = "3.2.0"
+version = "3.4.0"
 
 [[package]]
 name = "kalulu-lyrics"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "kakasi",
@@ -3357,18 +3432,19 @@ dependencies = [
 
 [[package]]
 name = "kalulu-phone"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "jni 0.22.5",
 ]
 
 [[package]]
 name = "kalulu-player"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "bindgen 0.72.1",
  "kalulu-dj",
  "kalulu-lang",
+ "kalulu-phone",
  "kalulu-windows",
  "kalulu-youtube",
  "pipewire",
@@ -3386,7 +3462,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-prova"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-dj",
  "kalulu-player",
@@ -3397,7 +3473,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-remote"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "if-addrs",
  "kalulu-core",
@@ -3418,7 +3494,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-services"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -3443,7 +3519,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-share"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "image",
  "kalulu-lang",
@@ -3459,7 +3535,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-spotify"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-data",
  "kalulu-lang",
@@ -3476,7 +3552,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-stems"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "kalulu-dj",
  "kalulu-lang",
@@ -3490,7 +3566,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-together"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "flate2",
  "kalulu-data",
@@ -3504,7 +3580,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-token"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -3522,7 +3598,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-visuals"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "kalulu-data",
@@ -3541,7 +3617,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-windows"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "tempfile",
  "windows",
@@ -3549,7 +3625,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-wrapped"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "image",
  "kalulu-lang",
@@ -3560,7 +3636,7 @@ dependencies = [
 
 [[package]]
 name = "kalulu-youtube"
-version = "3.2.0"
+version = "3.4.0"
 dependencies = [
  "base64 0.22.1",
  "kalulu-lang",
@@ -3797,6 +3873,15 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lru"
+version = "0.18.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
+dependencies = [
+ "hashbrown 0.17.2",
+]
 
 [[package]]
 name = "lyon_algorithms"
@@ -5405,6 +5490,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "rqrr"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d084c50c5cfa397a081850da329566c8667b0b6c4e81da16abff1fef27de93b"
+dependencies = [
+ "g2p",
+ "lru",
 ]
 
 [[package]]

@@ -11,6 +11,19 @@ use num_traits::Float;
 
 pub(crate) mod simulations;
 
+/// Kalulu: no animation and no shadow, for whom wants the lightest interface.
+static STILL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Kalulu: with `true` every property goes straight to its target and shadows aren't drawn.
+pub fn set_still(on: bool) {
+    STILL.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Kalulu: see [`set_still`].
+pub fn still() -> bool {
+    STILL.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 mod cubic_bezier {
     //! This is a copy from lyon_algorithms::geom::cubic_bezier implementation
     //! (from lyon_algorithms 0.17)

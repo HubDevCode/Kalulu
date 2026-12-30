@@ -7,6 +7,7 @@ use std::ffi::{CStr, c_char, c_void};
 use std::ptr;
 use std::sync::atomic::Ordering::*;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 
 type Raw = *mut c_void;
 
@@ -146,9 +147,17 @@ extern "C" fn lost(_: Raw, context: Raw, _: i32) {
     // SAFETY: il contesto vive più del flusso che sta chiamando.
     let owner = unsafe { (*context.cast::<Context>()).owner.clone() };
     std::thread::spawn(move || {
-        if let Some(inner) = owner.upgrade() {
-            if let Err(e) = start(&inner) {
-                eprintln!("{e}");
+        // Mentre si passa da un'uscita all'altra Android può rifiutare per un po'.
+        for (turn, wait) in [0, 200, 500, 1000, 2000, 4000].into_iter().enumerate() {
+            std::thread::sleep(Duration::from_millis(wait));
+            let Some(inner) = owner.upgrade() else { return };
+            // Ripartendo ne ha già aperto uno chi comanda.
+            if turn > 0 && lock(&inner).stream.is_some() {
+                return;
+            }
+            match start(&inner) {
+                Ok(()) => return,
+                Err(e) => eprintln!("{e}"),
             }
         }
     });
@@ -199,10 +208,18 @@ impl Output for SystemOutput {
     fn set_active(&self, active: bool) {
         let mut inner = lock(&self.inner);
         inner.active = active;
-        if let Some(stream) = &inner.stream {
+        let result = match &inner.stream {
             // SAFETY: il flusso è aperto finché si tiene il lucchetto.
-            unsafe {
-                if active { AAudioStream_requestStart(stream.0) } else { AAudioStream_requestPause(stream.0) };
+            Some(stream) => unsafe {
+                if active { AAudioStream_requestStart(stream.0) } else { AAudioStream_requestPause(stream.0) }
+            },
+            None => -1,
+        };
+        drop(inner);
+        // Morto mentre era in pausa: senza aprirne un altro la musica andrebbe avanti muta.
+        if active && result < 0 {
+            if let Err(e) = start(&self.inner) {
+                eprintln!("{e}");
             }
         }
     }

@@ -1,5 +1,8 @@
 //! Il player: tiene insieme coda, brani aperti e motore. La grafica usa solo questo.
 
+mod console;
+pub use console::{Booth, Remixing, write_wav};
+
 use kalulu_lang::tr;
 use crate::decoder::RATE;
 use crate::engine::{self, Deck, Engine, Heard, Next};
@@ -268,6 +271,8 @@ struct Shared {
     analyses: Mutex<HashMap<String, Arc<Analysis>>>,
     transition: Mutex<Option<Transition>>,
     dj: Mutex<DjStatus>,
+    /// Lo stato delle parti separate per la console.
+    stems: Mutex<Separation>,
     state: Mutex<Arc<State>>,
     /// Posizione quando il motore non sta suonando il brano attuale.
     resume_ms: AtomicU64,
@@ -279,7 +284,13 @@ struct Shared {
 }
 
 impl Shared {
+    /// L'apparecchio che suona i brani da solo, al posto del motore.
     fn speaker(&self) -> Option<Arc<dyn Speaker>> {
+        self.attached().filter(|s| !s.takes_sound())
+    }
+
+    /// L'apparecchio da cui esce la musica, in un modo o nell'altro.
+    fn attached(&self) -> Option<Arc<dyn Speaker>> {
         self.speaker.lock().unwrap().clone()
     }
 
@@ -377,6 +388,7 @@ impl Player {
             analyses: Mutex::default(),
             transition: Mutex::default(),
             dj: Mutex::default(),
+            stems: Mutex::default(),
             state: Mutex::new(Arc::new(State {
                 volume: 1.0,
                 ..Default::default()
@@ -421,6 +433,7 @@ impl Player {
             sleep: None,
             listening: None,
             speaker_volume: None,
+            booth: console::Desk::default(),
         };
         core.apply(settings);
         let forward = jobs.clone();
@@ -487,6 +500,11 @@ impl Player {
     /// Come si passerà al prossimo brano. `None` se non è pronto o se si attacca senza mix.
     pub fn next_transition(&self) -> Option<Transition> {
         self.shared.transition.lock().unwrap().clone()
+    }
+
+    /// Falso se la musica la suona da solo un altro apparecchio: lì i brani non si possono mescolare.
+    pub fn can_mix(&self) -> bool {
+        self.shared.speaker().is_none()
     }
 
     pub fn dj_status(&self) -> DjStatus {
@@ -619,11 +637,11 @@ impl Player {
         answer.recv().unwrap_or(false)
     }
 
-    /// Comincia una coda che poi si riempie con [`Player::feed`]. Falso se dopo `before` è partita un'altra coda.
+    /// Comincia una coda che poi si riempie con [`Player::feed`]; ogni brano ha il suo posto nella lista. Falso se dopo `before` è partita un'altra coda.
     pub fn play_source(
         &self,
         source: u64,
-        songs: Vec<Song>,
+        songs: Vec<(Song, usize)>,
         shuffle: bool,
         before: Arc<Queue>,
     ) -> bool {
@@ -637,6 +655,7 @@ impl Player {
                 guest: Some(asked), ..
             }) = &c.room
             {
+                let songs = songs.into_iter().map(|(song, _)| song).collect();
                 asked.send((songs, 0)).ok();
                 return false;
             }
@@ -652,19 +671,28 @@ impl Player {
     }
 
     /// Altri brani della fonte. Falso se intanto la coda è diventata un'altra.
-    pub fn feed(&self, source: u64, songs: Vec<Song>, front: bool) -> bool {
+    pub fn feed(&self, source: u64, songs: Vec<(Song, usize)>) -> bool {
         self.ask(move |c| {
             if c.more != Some(Continuation::Source(source)) || !c.queue.has_source(source) {
                 return false;
             }
             let waiting = c.is_waiting();
-            c.queue.feed(source, songs, front);
+            c.queue.feed(source, songs);
             c.queue_changed = true;
             if waiting {
                 c.skip_next();
             }
             true
         })
+    }
+
+    /// I posti nella lista dei brani di una fonte ritrovata all'avvio, per chiave.
+    pub fn set_places(&self, source: u64, places: HashMap<u64, usize>) {
+        self.ask(move |c| {
+            c.queue.set_places(source, &places);
+            c.queue_changed = true;
+            true
+        });
     }
 
     /// La fonte ha finito: da qui in poi la coda va avanti come le altre.
@@ -846,7 +874,7 @@ impl Player {
     pub fn enter_room(&self, guest: Option<Sender<Asked>>) {
         self.ask(move |c| {
             // In una stanza si resta allineati agli altri: un altro apparecchio non ci riesce.
-            if let Some(speaker) = c.shared.speaker() {
+            if let Some(speaker) = c.shared.attached() {
                 let position = c.shared.position_ms();
                 speaker.released();
                 c.speaker_volume = None;
@@ -875,7 +903,7 @@ impl Player {
     /// La musica torna sul computer, da questo punto.
     pub fn detach_speaker(&self, position_ms: u64, playing: bool) {
         self.ask(move |c| {
-            if c.shared.speaker().is_some() {
+            if c.shared.attached().is_some() {
                 c.speaker_volume = None;
                 c.playing = playing && !c.queue.is_empty();
                 c.move_sound(None, position_ms);
@@ -1183,6 +1211,8 @@ struct Core {
     listening: Option<Listening>,
     /// Volume scelto per l'altro apparecchio e ultimo che gli si è chiesto.
     speaker_volume: Option<(f32, f32)>,
+    /// Le mosse preparate per i brani.
+    booth: console::Desk,
 }
 
 impl Core {
@@ -1207,6 +1237,7 @@ impl Core {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             self.tick();
+            self.cue_up();
             self.publish();
         }
     }
@@ -1665,8 +1696,15 @@ impl Core {
     }
 
     fn on_speaker(&mut self, event: SpeakerEvent) {
-        if self.shared.speaker().is_none() {
-            return;
+        let Some(speaker) = self.shared.attached() else { return };
+        if speaker.takes_sound() {
+            // Qui suona il motore: contano solo i comandi dati da lì.
+            match event {
+                SpeakerEvent::Playing(playing) => return self.set_playing(playing),
+                SpeakerEvent::Seek(ms) => return self.seek(ms),
+                SpeakerEvent::Volume(_) => {}
+                _ => return,
+            }
         }
         match event {
             SpeakerEvent::Started(key) => self.on_sound(engine::Event::Started(key)),
@@ -1684,7 +1722,7 @@ impl Core {
                     };
                 }
             }
-            SpeakerEvent::Playing(_) => {}
+            SpeakerEvent::Playing(_) | SpeakerEvent::Seek(_) => {}
             SpeakerEvent::Volume(volume) => {
                 // Mentre il timer sfuma il volume, quello che torna è già abbassato.
                 let faded = self.sleep.is_some()
@@ -1702,7 +1740,11 @@ impl Core {
     fn move_sound(&mut self, to: Option<Arc<dyn Speaker>>, position_ms: u64) {
         self.drop_next();
         self.shared.engine.stop();
-        *self.shared.speaker.lock().unwrap() = to;
+        *self.shared.speaker.lock().unwrap() = to.clone();
+        match to.filter(|s| s.takes_sound()) {
+            Some(speaker) => speaker.tune(self.shared.engine.send_away()),
+            None => self.shared.engine.come_back(),
+        }
         self.recovery.new_song();
         self.next_failed = None;
         self.shared.resume_ms.store(position_ms, Relaxed);
@@ -1911,6 +1953,12 @@ impl Core {
                 ..t
             })
             .filter(|t| t.length > 0.0)
+            .map(|t| {
+                // Il tocco del pilota si decide sul passaggio definitivo: il punto e il modo restano quelli.
+                let touch = self.booth.autopilot.filter(|_| settings.effects).zip(from.zip(to));
+                let accent = touch.and_then(|(energy, (a, b))| kalulu_dj::accents(&t, a, b, energy));
+                Transition { accent, ..t }
+            })
         };
         let soon = now + 2.0;
         let (mut transition, mut parts, mut wanted) =
@@ -1960,9 +2008,10 @@ impl Core {
         self.shared.engine.set_next(Some(Next {
             deck,
             transition,
-            parts,
+            parts: parts.clone(),
             now: false,
         }));
+        self.booth.next_parts = parts;
         if let Some((key, plan, out, incoming)) = wanted {
             self.start_split(key, after, plan, out, incoming);
         }
@@ -2160,6 +2209,10 @@ impl Core {
             };
             loaded.processed = true;
             ready.push((slot.entry.song.clone(), loaded.opened.clone()));
+        }
+        // Con le analisi già pronte il passaggio era deciso prima di avere l'audio intero: adesso le parti si possono separare.
+        if !ready.is_empty() && self.splitter.is_some() && self.settings.transition.mode == Mode::Dj {
+            self.plan();
         }
         for (song, opened) in ready {
             let analyze = analyze && self.shared.analysis(&song.id).is_none();
@@ -2442,9 +2495,11 @@ impl Core {
             }
         }
         *self.shared.sleep_left.lock().unwrap() = left;
-        self.shared.engine.set_volume(self.volume * gain);
+        // L'apparecchio ha il suo volume.
+        let away = self.shared.attached().is_some_and(|s| s.takes_sound());
+        self.shared.engine.set_volume(if away { 1.0 } else { self.volume * gain });
         if let (Some((chosen, sent)), Some(speaker)) =
-            (&mut self.speaker_volume, self.shared.speaker())
+            (&mut self.speaker_volume, self.shared.attached())
             && *sent != *chosen * gain
         {
             *sent = *chosen * gain;
@@ -2723,6 +2778,59 @@ mod tests {
     }
 
     #[test]
+    fn la_console_fa_le_mosse_preparate_e_quelle_dal_vivo() {
+        use kalulu_dj::{Cue, Knob, Move, When};
+        let s = scene(quiet());
+        // Il brano finto è a circa 120: un giro di due battiti per venti volte lo tiene fermo parecchio.
+        let hold = Cue { when: When::At(1.5), action: Move::Loop { beats: 2.0, times: 20 } };
+        s.player.set_cues("a9", Some(vec![hold]));
+        s.player.play(songs("a9 b9"), 0, None);
+        s.started();
+        let wait = |what: &str, done: &dyn Fn() -> bool| {
+            let start = Instant::now();
+            while !done() {
+                assert!(start.elapsed() < Duration::from_secs(15), "{what}: {:?}", s.player.booth());
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        wait("il giro", &|| s.player.booth().playhead.busy == Some("loop"));
+        s.player.release_console();
+        wait("il brano libero", &|| s.player.booth().playhead.busy.is_none());
+        s.player.cue(Cue { when: When::Beat, action: Move::Turn { knob: Knob::Filter, to: 0.5, beats: 0.0 } });
+        wait("il filtro", &|| s.player.booth().playhead.levels.get(Knob::Filter) > 0.4);
+        s.player.play_index(1);
+        assert_eq!(s.started(), "b9");
+        wait("le manopole a posto", &|| s.player.booth().playhead.levels == kalulu_dj::Levels::default());
+    }
+
+    #[test]
+    fn la_coda_si_riordina_senza_perdere_niente() {
+        let s = scene(quiet());
+        s.player.play(songs("a9 b9 c9 d9 e9"), 0, None);
+        s.started();
+        let key = |id: &str| s.player.state().queue.entries().iter().find(|e| e.song.id == id).unwrap().key;
+        s.player.arrange(1, vec![key("d9"), 999, key("b9")]);
+        s.player.settle();
+        let ids: Vec<String> = s.player.state().queue.entries().iter().map(|e| e.song.id.clone()).collect();
+        assert_eq!(ids, ["a9", "d9", "b9", "c9", "e9"]);
+    }
+
+    #[test]
+    fn un_remix_si_suona_e_si_salva() {
+        use kalulu_dj::{Clip, Score};
+        let s = scene(quiet());
+        let clip = |song: &str, at: f64| Clip { song: song.into(), at, beats: 8.0, ..Default::default() };
+        let score = Score { name: "prova".into(), bpm: 120.0, songs: [("a".into(), "a9".into()), ("b".into(), "b9".into())].into(), clips: vec![clip("a", 0.0), clip("b", 8.0)], ..Default::default() };
+        let shelf = songs("a9 b9").into_iter().map(|s| (s.id.clone(), s)).collect();
+        let (frames, report) = s.player.render_remix(&score, shelf, &|_| true).unwrap();
+        assert!(report.seconds >= 8.0 && frames.iter().any(|f| f[0].abs() > 0.05), "{report:?}");
+        let parts = Score { clips: vec![Clip { parts: vec![kalulu_dj::Knob::Voice], ..clip("a", 0.0) }], ..score.clone() };
+        let shelf: HashMap<String, Song> = songs("a9 b9").into_iter().map(|s| (s.id.clone(), s)).collect();
+        assert!(s.player.render_remix(&parts, shelf.clone(), &|_| true).unwrap_err().to_string().contains("parts are off"));
+        assert_eq!(s.player.render_remix(&score, shelf, &|_| false).unwrap_err(), kalulu_dj::ScoreError::Cancelled);
+    }
+
+    #[test]
     fn dissolvenza_tra_i_brani() {
         let transition = kalulu_dj::Settings {
             mode: Mode::Crossfade,
@@ -2846,20 +2954,21 @@ mod tests {
 
     #[test]
     fn aspetta_i_brani_di_una_fonte() {
+        let placed = |id: &str, place| vec![(songs(id).remove(0), place)];
         let s = scene(quiet());
         let before = s.player.state().queue.clone();
-        assert!(s.player.play_source(9, songs("b2"), false, before.clone()));
+        assert!(s.player.play_source(9, placed("b2", 1), false, before.clone()));
         assert_eq!(s.started(), "b2");
-        assert!(s.player.feed(9, songs("a2"), true));
+        assert!(s.player.feed(9, placed("a2", 0)));
         s.wait("attesa del prossimo", |s| s.status == Status::Loading);
-        assert!(s.player.feed(9, songs("c2"), false));
+        assert!(s.player.feed(9, placed("c2", 2)));
         assert_eq!(s.started(), "c2");
         s.player.end_source(9);
         s.wait("fine", |s| s.status == Status::Paused && s.source.is_none());
-        assert!(!s.player.feed(9, songs("d2"), false));
+        assert!(!s.player.feed(9, placed("d2", 3)));
         let old = s.player.state().queue.clone();
         s.player.play(songs("x9"), 0, None);
-        assert!(!s.player.play_source(10, songs("d2"), false, old));
+        assert!(!s.player.play_source(10, placed("d2", 3), false, old));
     }
 
     #[test]

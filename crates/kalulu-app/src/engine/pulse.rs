@@ -10,6 +10,9 @@ const FAST: Duration = Duration::from_millis(33);
 const CALM: Duration = Duration::from_millis(50);
 /// Il ritmo di minutaggio e copertine che girano piano.
 const SLOW: Duration = Duration::from_millis(200);
+/// Lo stesso nell'app minimale: più svelto solo quando c'è un testo da seguire.
+const LIGHT: Duration = Duration::from_millis(1000);
+const LINES: Duration = Duration::from_millis(250);
 const TURNS: f64 = 0.1;
 /// Oltre questo tempo, in secondi, si ricomincia: i numeri restano precisi.
 const AGAIN: f64 = 36_000.0;
@@ -68,7 +71,9 @@ impl Engine {
                 || app.global::<Sound>().get_watched()
                 || (lyrics.get_watched() && lyrics.get_synced());
             // A schermo spento basta tenere il conto.
-            let every = if app.global::<Look>().get_asleep() { SLOW } else if fast { FAST } else { CALM };
+            let asleep = app.global::<Look>().get_asleep();
+            let reads = lyrics.get_watched() && lyrics.get_synced();
+            let every = if crate::still() { if reads && !asleep { LINES } else { LIGHT } } else if asleep { SLOW } else if fast { FAST } else { CALM };
             if !timer.running() || timer.interval() != every {
                 timer.start(TimerMode::Repeated, every, || with(|e| e.beat_once()));
             }
@@ -94,7 +99,7 @@ impl Engine {
         let mut seen = true;
         self.ui(|app| {
             seen = app.window().is_visible() && !app.global::<Look>().get_asleep();
-            if seen {
+            if seen && !crate::still() {
                 let clock = app.global::<Clock>();
                 clock.set_ms((played * 1000.0) as i32);
                 if (played / TURNS) as u32 != (before / TURNS) as u32 {
@@ -105,7 +110,7 @@ impl Engine {
         if seen {
             self.show_frame();
         }
-        if pulse.told.get().is_none_or(|t| now - t >= SLOW) {
+        if pulse.told.get().is_none_or(|t| now - t >= if crate::still() { LIGHT - LINES / 2 } else { SLOW }) {
             pulse.told.set(Some(now));
             self.show_position();
             self.pace_pulse();

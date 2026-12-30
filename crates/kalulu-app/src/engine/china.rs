@@ -118,7 +118,7 @@ pub(super) fn scopes(choices: &Choices, spotify: bool) -> Vec<(&'static str, Sco
         web(tr("Playlists"), Some(yt::Filter::Playlists)),
         web(tr("Podcasts"), Some(yt::Filter::Podcasts)),
     ];
-    if spotify {
+    if spotify && choices.use_spotify {
         all.push(("Spotify", Scope::Spotify));
     }
     all.extend(choices.china.iter().map(|s| (s.name(), Scope::China(*s, None))));
@@ -169,7 +169,7 @@ impl Choices {
 
     /// I servizi che prendono il posto di YouTube Music, se ce n'è almeno uno. Spotify conta solo con l'accesso fatto.
     pub(super) fn only(&self, spotify: bool) -> Option<Only> {
-        let only = Only { spotify: spotify && self.spotify_home && self.spotify_only, china: self.china_only() };
+        let only = Only { spotify: spotify && self.use_spotify && self.spotify_home && self.spotify_only, china: self.china_only() };
         (only != Only::default()).then_some(only)
     }
 
@@ -316,6 +316,10 @@ mod tests {
         let all = scopes(&c, true);
         assert!(all[..5].iter().all(|s| matches!(s.1, Scope::Together(_))));
         assert_eq!(all[5..].iter().map(|s| s.0).collect::<Vec<_>>(), ["Spotify", "NetEase Cloud Music", "QQ Music"]);
+        // Spotify spento nelle impostazioni, l'account c'è ancora.
+        c.use_spotify = false;
+        assert_eq!(c.only(true).map(|o| o.spotify), Some(false));
+        c.use_spotify = true;
         // Spento un servizio restano gli altri, e spenti tutti torna YouTube Music.
         c.use_china(Service::NetEase, false);
         assert_eq!(c.china_only(), [Service::Qq]);

@@ -27,12 +27,21 @@ component NavItem inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
+// Continua la fascia del profilo: parte dal bordo sinistro e a destra finisce sulla stessa linea, con lo stesso angolo.
 component NavGroup inherits Rectangle {
     in property <string> title;
-    border-radius: Theme.medium;
-    background: Theme.container;
+    Rectangle {
+        x: -2px;
+        width: root.width - self.x;
+        border-top-right-radius: Look.pane-corner;
+        border-bottom-right-radius: Look.pane-corner;
+        border-width: 1px;
+        border-color: Theme.on-surface.with-alpha(8%);
+        background: Theme.container;
+    }
     VerticalLayout {
         padding: 8px;
+        padding-left: 18px;
         padding-top: 12px;
         spacing: 2px;
         Muted { text: "  " + root.title; height: 22px; }
@@ -49,7 +58,7 @@ export component NavSections inherits VerticalLayout {
         content-height: list.preferred-height;
         list := VerticalLayout {
             width: groups.width;
-            padding-left: 10px; padding-right: 10px;
+            padding-right: Look.pane-gap;
             padding-bottom: 10px;
             spacing: 8px;
             for group in Spots.groups: NavGroup {

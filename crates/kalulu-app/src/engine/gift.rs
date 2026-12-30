@@ -182,7 +182,7 @@ impl Engine {
     /// Dalla pagina aperta col codice. Qui non parte niente: si chiede che cosa farne.
     pub(super) fn offer_gift(&self, gift: Asked) {
         // Sul computer non c'è a chi darlo.
-        if !cfg!(target_os = "android") {
+        if !cfg!(phone) {
             return self.toast(tr("This isn't a Kalulu link"));
         }
         self.ui(|app| {
@@ -240,9 +240,9 @@ impl Engine {
 
 /// Dà un file alle storie di Instagram, o fa scegliere l'app.
 pub(super) fn hand_over(path: &Path, story: bool) -> bool {
-    #[cfg(target_os = "android")]
+    #[cfg(phone)]
     return crate::phone::give_file(path, story);
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     {
         let _ = (path, story);
         false

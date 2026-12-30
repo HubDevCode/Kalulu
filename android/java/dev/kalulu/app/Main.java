@@ -30,14 +30,22 @@ import org.json.JSONObject;
 
 /** La finestra di Kalulu: la disegna Rust, qui c'è ciò che solo Java sa chiedere ad Android. */
 public final class Main extends NativeActivity {
-    private static final String[] PERMISSIONS = {"microphone", "notifications", "music"};
+    private static final String[] PERMISSIONS = {"microphone", "notifications", "music", "camera"};
 
     @Override
     protected void onCreate(Bundle state) {
         Bridge.main = this;
         Bridge.home = getApplicationContext();
+        android.content.SharedPreferences opening = getSharedPreferences("avvio", MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 31 && !opening.contains("fondo")) {
+            // Cancellati i dati, Android ricorda ancora il fondo scelto prima.
+            getSplashScreen().setSplashScreenTheme(GROUNDS[2]);
+            opening.edit().putInt("fondo", 2).apply();
+        }
+        setTheme(shown());
         super.onCreate(state);
-        smooth();
+        getWindow().getDecorView().getViewTreeObserver().addOnPreDrawListener(this::ready);
+        smooth(false);
         // Kalulu disegna anche dietro alle barre di sistema.
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -55,13 +63,53 @@ public final class Main extends NativeActivity {
         }
     }
 
-    /** Lo schermo va svelto quanto può: senza chiederlo, a chi disegna da sé Android ne dà sessanta. */
-    private void smooth() {
+    /** I fondi dell'avvio, nell'ordine delle scelte dell'app: come il sistema, chiaro, scuro, nero. */
+    private static final int[] GROUNDS = {R.style.Kalulu_Sistema, R.style.Kalulu_Chiaro, R.style.Kalulu, R.style.Kalulu_Nero};
+    private static final int[] COLORS = {R.color.sistema, R.color.chiaro, R.color.scuro, R.color.nero};
+
+    /** Con quale fondo Android ha aperto l'app: prima della 12 è sempre quello del manifesto. */
+    private int mode() {
+        int last = getSharedPreferences("avvio", MODE_PRIVATE).getInt("fondo", 2);
+        return Build.VERSION.SDK_INT >= 31 && last >= 0 && last < GROUNDS.length ? last : 2;
+    }
+
+    private int shown() {
+        return GROUNDS[mode()];
+    }
+
+    /** Il fondo della prossima apertura: Android lo mostra prima di avviare l'app, quindi va detto adesso. */
+    private void ground(int next) {
+        if (Build.VERSION.SDK_INT >= 31 && next >= 0 && next < GROUNDS.length && next != mode()) {
+            getSplashScreen().setSplashScreenTheme(GROUNDS[next]);
+            getSharedPreferences("avvio", MODE_PRIVATE).edit().putInt("fondo", next).apply();
+        }
+    }
+
+    /** Fino a quando si aspetta il primo disegno di Kalulu nella finestra nuova; zero se c'è già. */
+    private long until;
+    /** Se qualcosa va storto non si resta sul fondo dell'avvio per sempre. */
+    private static final int LONGEST = 8000;
+
+    @Override
+    public void surfaceCreated(android.view.SurfaceHolder holder) {
+        until = android.os.SystemClock.uptimeMillis() + LONGEST;
+        super.surfaceCreated(holder);
+        Bridge.say("paint", "");
+    }
+
+    /** Finché la finestra è vuota Android tiene il fondo dell'avvio: toglierlo prima fa vedere un lampo nero. */
+    private boolean ready() {
+        return until == 0 || android.os.SystemClock.uptimeMillis() > until;
+    }
+
+    /** Lo schermo va svelto quanto può: senza chiederlo, a chi disegna da sé Android ne dà sessanta.
+     *  Nell'app minimale invece bastano quelle. */
+    private void smooth(boolean calm) {
         android.view.Display screen = getWindowManager().getDefaultDisplay();
         android.view.Display.Mode now = screen.getMode();
         android.view.Display.Mode best = now;
         for (android.view.Display.Mode one : screen.getSupportedModes()) {
-            if (one.getPhysicalWidth() == now.getPhysicalWidth() && one.getPhysicalHeight() == now.getPhysicalHeight() && one.getRefreshRate() > best.getRefreshRate()) {
+            if (one.getPhysicalWidth() == now.getPhysicalWidth() && one.getPhysicalHeight() == now.getPhysicalHeight() && (calm ? one.getRefreshRate() < best.getRefreshRate() && one.getRefreshRate() > 59 : one.getRefreshRate() > best.getRefreshRate())) {
                 best = one;
             }
         }
@@ -79,6 +127,7 @@ public final class Main extends NativeActivity {
     protected void onStart() {
         super.onStart();
         Playing.back();
+        Install.seen(this);
     }
 
     @Override
@@ -131,6 +180,7 @@ public final class Main extends NativeActivity {
         if (lean != null) {
             lean.listen(false);
         }
+        Eye.close();
         Site.close();
         Page.close();
         // La finestra se ne va, la musica no: quando fermarsi lo decide `Playing`.
@@ -145,6 +195,7 @@ public final class Main extends NativeActivity {
         Manifest.permission.RECORD_AUDIO,
         Build.VERSION.SDK_INT >= 33 ? "android.permission.POST_NOTIFICATIONS" : "",
         Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_AUDIO" : Manifest.permission.READ_EXTERNAL_STORAGE,
+        Manifest.permission.CAMERA,
     };
 
     /** Dalla notifica di una versione nuova. */
@@ -172,6 +223,9 @@ public final class Main extends NativeActivity {
                 }
                 return answer("share-file", copy.getPath());
             }
+            case "calm":
+                runOnUiThread(() -> smooth(!text.isEmpty()));
+                return "ok";
             case "open":
                 return start(new Intent(Intent.ACTION_VIEW, Uri.parse(text)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             case "share":
@@ -206,6 +260,18 @@ public final class Main extends NativeActivity {
                     }
                 });
                 return "ok";
+            case "opened": {
+                boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_NO;
+                return String.format(java.util.Locale.ROOT, "%06x %d", getColor(COLORS[mode()]) & 0xffffff, dark ? 1 : 0);
+            }
+            case "painted":
+                runOnUiThread(() -> until = 0);
+                return "ok";
+            case "ground": {
+                int next = Integer.parseInt(text);
+                runOnUiThread(() -> ground(next));
+                return "ok";
+            }
             case "icon":
                 icon(text);
                 return "ok";
@@ -270,6 +336,15 @@ public final class Main extends NativeActivity {
                 runOnUiThread(() -> Site.open(this, site));
                 return "ok";
             }
+            case "eye-open":
+                Eye.open(this);
+                return "ok";
+            case "eye-torch":
+                Eye.torch(!text.isEmpty());
+                return "ok";
+            case "eye-close":
+                Eye.close();
+                return "ok";
             case "site-close":
                 runOnUiThread(Site::close);
                 return "ok";
@@ -362,6 +437,18 @@ public final class Main extends NativeActivity {
     private boolean many;
 
     private String pick(JSONObject job) throws JSONException {
+        if (job.optBoolean("tree")) {
+            many = false;
+            Intent ask = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(ask, 3);
+                } catch (android.content.ActivityNotFoundException e) {
+                    Bridge.say("picked", "[]");
+                }
+            });
+            return "ok";
+        }
         boolean save = job.has("name");
         String name = job.optString("name");
         many = job.optBoolean("many");
@@ -409,6 +496,10 @@ public final class Main extends NativeActivity {
         }
         new Thread(() -> {
             JSONArray files = new JSONArray();
+            if (request == 3) {
+                Bridge.say("picked", all.isEmpty() ? "[]" : Folder.keep(this, all.get(0)));
+                return;
+            }
             for (Uri uri : all) {
                 String path = request == 2 ? uri.toString() : bring(uri, files.length());
                 if (path != null) {
@@ -440,7 +531,7 @@ public final class Main extends NativeActivity {
         }
     }
 
-    private static void copy(InputStream from, OutputStream to) throws IOException {
+    static void copy(InputStream from, OutputStream to) throws IOException {
         byte[] part = new byte[1 << 16];
         for (int n = from.read(part); n >= 0; n = from.read(part)) {
             to.write(part, 0, n);

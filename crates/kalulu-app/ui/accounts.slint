@@ -14,7 +14,13 @@ export global Accounts {
     in property <image> photo;
     in property <string> lastfm;
     in property <string> listenbrainz;
+    in property <string> sonosphere;
+    in property <string> teal;
+    in property <string> netease;
+    in property <string> qqmusic;
     in property <string> spotify-note;
+    // L'accesso c'è, ma nelle impostazioni Spotify è spento.
+    in property <bool> spotify-off;
     in property <string> google-note;
     // Come si vede chi è collegato: la foto nella sua forma e il nome sotto al nome.
     in property <image> photo-cut;
@@ -376,10 +382,9 @@ export component AccountRow inherits Panel {
 }
 
 export component AccountList inherits VerticalLayout {
-    in property <bool> all: true;
     spacing: 10px;
-    AccountRow { title: "Spotify"; name: Accounts.spotify; note: Accounts.spotify-note; kind: Dialog.spotify; }
     AccountRow { title: "YouTube Music"; name: Accounts.google; note: Accounts.google-note; kind: Dialog.google; }
-    if root.all: AccountRow { title: "Last.fm"; name: Accounts.lastfm; note: Accounts.lastfm != "" ? @tr("Your plays go to the profile") : ""; kind: Dialog.lastfm; }
-    if root.all: AccountRow { title: "ListenBrainz"; name: Accounts.listenbrainz; note: Accounts.listenbrainz != "" ? @tr("Your plays go to the profile") : ""; kind: Dialog.listenbrainz; }
+    AccountRow { title: "Spotify"; name: Accounts.spotify; note: Accounts.spotify-note; kind: Dialog.spotify; }
+    AccountRow { title: "Last.fm"; name: Accounts.lastfm; note: Accounts.lastfm != "" ? @tr("Your plays go to the profile") : ""; kind: Dialog.lastfm; }
+    AccountRow { title: "ListenBrainz"; name: Accounts.listenbrainz; note: Accounts.listenbrainz != "" ? @tr("Your plays go to the profile") : ""; kind: Dialog.listenbrainz; }
 }

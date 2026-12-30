@@ -6,29 +6,35 @@ mod accounts;
 mod back;
 mod china;
 mod chosen;
-#[cfg(not(target_os = "android"))]
+mod copies;
+#[cfg(not(phone))]
 mod corner;
 mod covered;
+mod desk;
 mod desktop;
 mod devices;
 mod fresh;
 mod updating;
+mod versions;
 mod genres;
 mod gift;
 mod hearing;
+mod scanning;
 mod imports;
 mod library;
 mod lists;
 mod mini;
+mod minimal;
 mod singers;
 mod motion;
 mod outside;
 mod past;
 mod places;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(phone))]
 mod habits;
-#[cfg(target_os = "android")]
+#[cfg(phone)]
 mod pocket;
+mod pasted;
 mod podcasts;
 mod prefs;
 mod presence;
@@ -39,6 +45,7 @@ mod rooms;
 pub(crate) mod share;
 mod site;
 mod spots;
+mod spotify_switch;
 pub(crate) mod stage;
 mod stats;
 mod tone;
@@ -47,14 +54,16 @@ mod tour;
 mod trail;
 mod words;
 
-use crate::covers::{Covers, HERO, LARGE, SMALL};
+use crate::covers::{Covers, HERO, HERO_FIRST, LARGE, SMALL};
 use crate::*;
 use chrono::Timelike;
 use kalulu_data::Data;
 use kalulu_data::{Aliases, SavedItem, SettingsFile, Sort, StoredSong};
 use crate::mixing::{self, View};
+#[cfg(phone)]
+pub use pocket::seen;
 #[cfg(target_os = "android")]
-pub use pocket::{seen, touched};
+pub use pocket::touched;
 use accounts::{Access, Choices};
 use chosen::Order;
 use devices::Deck;
@@ -70,9 +79,9 @@ use kalulu_youtube::pages::{self as yt, Item as Found};
 use kalulu_youtube::{Error, YouTube};
 use serde::{Deserialize, Serialize};
 use slint::{Color, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
-#[cfg(not(target_os = "android"))]
+#[cfg(not(phone))]
 use kalulu_player::Controls;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(phone))]
 use kalulu_stems as stems;
 
 use std::cell::{Cell, RefCell};
@@ -92,6 +101,11 @@ const TOP_DAYS: i64 = 365;
 const DAY_MS: i64 = 86_400_000;
 /// Righe della home caricate da YouTube.
 const HOME_ROWS: usize = 12;
+/// Le stesse due cose nell'app minimale: il resto arriva scorrendo.
+const AHEAD_LIGHT: usize = 8;
+const HOME_ROWS_LIGHT: usize = 5;
+const COVERS_AT_REST: usize = 40;
+const COVERS_WAIT: Duration = Duration::from_millis(120);
 const PRESETS: [Preset; 6] =
     [Preset::Smooth, Preset::BeatMatch, Preset::LongMix, Preset::QuickMix, Preset::Club, Preset::Manual];
 
@@ -121,6 +135,9 @@ struct Saved {
     tour_seen: bool,
     /// Voce e base separate nei mix.
     parts: bool,
+    /// Il DJ fa da solo le sue mosse, e quanto si fa sentire da 0 a 1.
+    autopilot: bool,
+    energy: f64,
     download_likes: bool,
     lyrics: kalulu_lyrics::Options,
     style: words::Style,
@@ -146,6 +163,8 @@ impl Default for Saved {
             setup_done: false,
             tour_seen: false,
             parts: false,
+            autopilot: false,
+            energy: 0.6,
             download_likes: false,
             lyrics: Default::default(),
             style: Default::default(),
@@ -188,6 +207,8 @@ struct Contents {
     unfinished: bool,
     card: Option<kalulu_spotify::library::Card>,
     cards: Vec<(String, Vec<kalulu_spotify::library::Card>)>,
+    /// Chi è l'artista, in fondo alla sua pagina.
+    biography: Option<String>,
 }
 
 pub struct Engine {
@@ -220,12 +241,18 @@ pub struct Engine {
     video: RefCell<Option<Arc<AtomicBool>>>,
     beat: motion::Beat,
     /// L'immagine e il filmato in cima alla pagina di un artista.
-    portrait: RefCell<Option<String>>,
+    portrait: RefCell<Vec<String>>,
+    /// Quale si vede, contando anche la misura: non si torna mai a una peggiore.
+    portrait_rank: Cell<usize>,
+    /// Quanti pixel veri ci sono in uno dell'interfaccia.
+    dense: Cell<f32>,
     artist_reel: RefCell<Option<motion::Reel>>,
     remote: kalulu_remote::Remote,
+    /// Fino a quando cercare TV e casse per un programma che le ha chieste, anche a elenco chiuso.
+    look_around: Cell<Option<Instant>>,
     crashes: kalulu_desktop::Crashes,
     shortcuts: RefCell<kalulu_desktop::Shortcuts>,
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "ios")))]
     colors: RefCell<Option<kalulu_desktop::matugen::Watch>>,
     /// Il volume prima di togliere l'audio.
     loud: Cell<f32>,
@@ -236,6 +263,8 @@ pub struct Engine {
     recap_song: RefCell<Option<String>>,
     /// I nomi degli artisti cambiati a mano.
     aliases: RefCell<Aliases>,
+    /// Gli artisti tra cui si sta scegliendo.
+    singing: RefCell<Vec<yt::ArtistRef>>,
     /// La libreria com'è mostrata.
     shelves: RefCell<library::Shelves>,
     youtube: YouTube,
@@ -269,16 +298,29 @@ pub struct Engine {
     importer: kalulu_import::Importer,
     /// Che cosa si sta scegliendo di importare.
     desk: RefCell<imports::Desk>,
+    /// Il brano di Spotify di cui si sceglie la versione di YouTube.
+    versions: RefCell<versions::Desk>,
     auto_backup: kalulu_data::AutoBackup,
+    /// La cartella scelta per le copie, letta anche da chi le fa.
+    outside: Arc<std::sync::Mutex<String>>,
+    /// L'ultima volta non ci si è riusciti a scrivere.
+    outside_trouble: Cell<bool>,
+    /// Le copie mostrate, nell'ordine in cui si vedono.
+    copies: RefCell<Vec<copies::Found>>,
+    /// La copia scelta, finché non si dice se sostituire o unire.
+    restoring: RefCell<Option<PathBuf>>,
     scrobbler: Arc<kalulu_services::Scrobbler>,
     listening: Listening,
     together: kalulu_together::Together,
     recognizer: Arc<kalulu_services::Recognizer>,
     hearing: RefCell<Option<Arc<AtomicBool>>>,
+    /// La fotocamera che cerca un codice, e quante volte si è cominciato a leggerne uno.
+    scanner: RefCell<Option<scanning::Scanner>>,
+    reading: Cell<u64>,
     /// Il brano riconosciuto, finché lo si guarda.
     matched: RefCell<Option<kalulu_services::Recognized>>,
     /// I brani che somigliano a ciò che si è canticchiato, con la percentuale.
-    hummed: RefCell<Vec<(yt::Song, u8)>>,
+    hummed: RefCell<Vec<hearing::Guess>>,
     access: Access,
     /// I brani scelti nella lista aperta.
     chosen: RefCell<HashSet<String>>,
@@ -303,9 +345,9 @@ pub struct Engine {
     frozen: Cell<bool>,
     mix_ended: Cell<Option<Instant>>,
     /// Dove sta il modello che separa le voci, e lo scaricamento in corso.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     models: PathBuf,
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     fetching: RefCell<Option<Arc<AtomicBool>>>,
     /// Quanti cambi ci sono stati: una risposta vecchia non sostituisce quella nuova.
     opening: Cell<u64>,
@@ -324,6 +366,8 @@ pub struct Engine {
     /// Le righe della home e la loro impronta, per cambiare solo quelle nuove.
     home_rows: Rc<VecModel<HomeShelf>>,
     home_prints: RefCell<Vec<String>>,
+    /// Le righe della home smontate perché lontane, nell'app minimale.
+    home_far: RefCell<HashSet<usize>>,
     /// Gli ascolti letti dalla cronologia.
     heard: RefCell<past::Heard>,
     /// Quanto occupano scarichi e copie, contato l'ultima volta.
@@ -332,11 +376,11 @@ pub struct Engine {
     density: Cell<f32>,
     fonts: RefCell<Vec<String>>,
     timers: RefCell<Vec<Timer>>,
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     _controls: Option<Controls>,
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     habits: habits::Habits,
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     corner: corner::Desk,
 }
 
@@ -361,7 +405,7 @@ fn work<T: Send + 'static>(
     done: impl FnOnce(&Rc<Engine>, T) + Send + 'static,
 ) {
     std::thread::spawn(move || {
-        #[cfg(target_os = "android")]
+        #[cfg(phone)]
         crate::phone::step_aside();
         let result = job();
         on_screen(move |e| done(e, result));
@@ -373,7 +417,7 @@ fn log<T, E: std::fmt::Display>(what: &str, result: Result<T, E>) -> Option<T> {
 }
 
 fn dir(variable: &str, fallback: &str) -> PathBuf {
-    let base = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
+    let base = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute() || cfg!(feature = "vetro"));
     #[cfg(windows)]
     if base.is_none() {
         use kalulu_windows::{Folder, folder};
@@ -387,6 +431,12 @@ fn dir(variable: &str, fallback: &str) -> PathBuf {
 /// Dove Kalulu tiene libreria, accessi e font.
 pub(crate) fn data_folder() -> PathBuf {
     dir("XDG_DATA_HOME", ".local/share")
+}
+
+/// Dove stanno le copertine scaricate.
+#[cfg(feature = "vetro")]
+pub(crate) fn cover_folder() -> PathBuf {
+    dir("XDG_CACHE_HOME", ".cache").join("copertine")
 }
 
 /// Menu e icone di partenza, per le schermate.
@@ -408,16 +458,16 @@ pub fn sample_prefs(app: &App) {
 
 /// Dove sta la musica che c'è già.
 pub(crate) fn music_folders() -> Vec<PathBuf> {
-    #[cfg(target_os = "android")]
+    #[cfg(phone)]
     return crate::phone::music_folders();
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     kalulu_files::local::music_folders()
 }
 
 fn default_downloads() -> PathBuf {
-    #[cfg(target_os = "android")]
+    #[cfg(phone)]
     let folder = crate::phone::shared_folder("downloads");
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     let folder = music_folders().into_iter().next();
     folder.unwrap_or_else(data_folder).join("Kalulu")
 }
@@ -429,13 +479,20 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&data_dir)?;
     let settings_file = SettingsFile::<Saved>::new(config.join("impostazioni.json"));
     let session_file = SettingsFile::<sound::Session>::new(data_dir.join("coda.json"));
-    let saved = settings_file.load();
+    let mut saved = settings_file.load();
+    // La prima volta si racconta nella lingua del dispositivo, se c'è: si cambia nella configurazione. Chi ha già
+    // Kalulu resta com'è.
+    if !saved.setup_done && saved.choices.app_language.is_empty() {
+        let tag = crate::fonts::system_language();
+        saved.choices.app_language = tag.split(['-', '_', '.']).next().unwrap_or_default().to_lowercase();
+    }
     updating::speak(&saved.choices.app_language);
     let data = Data::open(&data_dir.join("kalulu.db"))?;
     std::fs::create_dir_all(&config)?;
     let crashes = kalulu_desktop::Crashes::new(data_dir.join("errori"));
     crashes.install(env!("CARGO_PKG_VERSION"));
     let (pairs, clients) = (data_dir.join("dispositivi.json"), data_dir.join("programmi.json"));
+    let speakers = data_dir.join("sendspin.json");
 
     let youtube = YouTube::new(saved.choices.locale(), Some(cache.join("youtube")));
     youtube.warm();
@@ -467,10 +524,10 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     };
     let progress = data.clone();
     library.set_resume(Box::new(move |song| podcasts::resume(&progress, song)));
-    let player = sound::Player::new(library.clone(), output, saved.player.clone());
+    let player = sound::Player::new(library.clone(), output, saved.used().player);
     player.set_volume(saved.volume);
     let events = player.subscribe();
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     let controls = Controls::start(
         player.clone(),
         || on_screen(|e| e.bring_window()),
@@ -495,6 +552,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         Ok(found.map(|w| kalulu_lyrics::Raw { lines: w.lines, timed: w.timed, translated: w.translated }))
     }));
     let spotify = access.spotify();
+    // Prima di qualunque richiesta.
+    spotify.set_enabled(saved.choices.use_spotify);
     let resolver = kalulu_spotify::Resolver::new(Arc::new(youtube.clone()), data.clone());
     let shelves = kalulu_spotify::Library::new(spotify.clone(), data.clone(), resolver.clone());
     let changed = shelves.clone();
@@ -505,7 +564,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         saved.choices.likes(),
         Box::new(move |added, removed| changed.liked_changed(added, removed)),
     );
-    likes.set_link(access.link());
+    likes.set_link(if spotify.is_enabled() { access.link() } else { kalulu_spotify::Link::Paused });
     let to_spotify = likes.clone();
     let votes = Votes::new(youtube.clone(), data.clone(), move |id, liked| to_spotify.voted(id, liked));
     votes.set_options(saved.choices.votes());
@@ -545,22 +604,35 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         || on_screen(|e| e.show_import()),
     );
     let settings = config.join("impostazioni.json");
+    let outside = Arc::new(std::sync::Mutex::new(saved.choices.backup_folder.clone()));
     let auto_backup = kalulu_data::AutoBackup::start(
         data.clone(),
         backups,
         saved.choices.auto_backup(),
         move || std::fs::read_to_string(&settings).unwrap_or_else(|_| "{}".into()),
-        |made| drop(log("automatic backup", made)),
+        {
+            let (data, outside) = (data.clone(), outside.clone());
+            move |made| {
+                let made = log("automatic backup", made);
+                let to = outside.lock().unwrap().clone();
+                copies::deliver(&data, made.as_deref(), &to);
+            }
+        },
     );
+    if saved.choices.auto_backup().is_some() && !saved.choices.backup_folder.is_empty() {
+        // L'ultima può non esserci arrivata: il disco era staccato, o Kalulu si è chiuso prima.
+        let (data, here, to) = (data.clone(), auto_backup.folder().to_path_buf(), saved.choices.backup_folder.clone());
+        std::thread::spawn(move || copies::deliver(&data, copies::newest(&here).as_deref(), &to));
+    }
 
     let account = if youtube.is_authenticated() { kalulu_connect::Account::Unresolved } else { kalulu_connect::Account::Anonymous };
     let connect_to = kalulu_connect::Connect::new(player.clone(), pairs, account);
     let visuals =
         kalulu_visuals::Visuals::new(youtube.clone(), data.clone(), cache.join("filmati"), Box::new(|| on_screen(|e| e.show_clip())));
-    if spotify.is_logged_in() {
+    if spotify.has_account() {
         visuals.set_spotify(Some(spotify.clone()));
     }
-    let remote = kalulu_remote::Remote::new(
+    let remote = kalulu_remote::Remote::with_desk(
         kalulu_remote::Parts {
             youtube: youtube.clone(),
             data: data.clone(),
@@ -570,11 +642,13 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             deck: Box::new(player.clone()),
         },
         clients,
+        Arc::new(desk::Console::new()),
     );
 
+    minimal::settle(saved.choices.minimal);
     let engine = Rc::new(Engine {
         deck: Deck::new(player.clone(), connect_to),
-        caster: kalulu_cast::Caster::new(player.clone(), kalulu_cast::DEFAULT_PORT),
+        caster: kalulu_cast::Caster::new(player.clone(), kalulu_cast::DEFAULT_PORT, Some(speakers)),
         seen_devices: Default::default(),
         visuals,
         reel: Default::default(),
@@ -594,23 +668,32 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         video: Default::default(),
         beat: Arc::new(Mutex::new((0, Instant::now(), false))),
         portrait: Default::default(),
+        portrait_rank: Default::default(),
+        dense: Cell::new(app.global::<Look>().get_dense()),
         artist_reel: Default::default(),
         remote,
+        look_around: Default::default(),
         crashes,
         shortcuts: Default::default(),
-        #[cfg(unix)]
+        #[cfg(all(unix, not(target_os = "ios")))]
         colors: Default::default(),
         loud: Cell::new(1.0),
         told: Default::default(),
         fade: Default::default(),
         before_recap: Default::default(),
         recap_song: Default::default(),
+        singing: Default::default(),
         aliases: RefCell::new(log("artist names", data.aliases()).unwrap_or_default()),
         shelves: Default::default(),
         playlists,
         importer,
         desk: Default::default(),
+        versions: Default::default(),
         auto_backup,
+        outside,
+        outside_trouble: Default::default(),
+        copies: Default::default(),
+        restoring: Default::default(),
         online: library.clone(),
         filter,
         home,
@@ -634,6 +717,8 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         together,
         recognizer: Arc::new(kalulu_services::Recognizer::new(youtube.clone(), data.clone())),
         hearing: Default::default(),
+        scanner: Default::default(),
+        reading: Default::default(),
         hummed: Default::default(),
         matched: Default::default(),
         access,
@@ -654,7 +739,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         settings_file,
         session_file,
         saved: RefCell::new(saved),
-        covers: RefCell::new(Covers::new(cache.join("copertine"), || on_screen(|e| e.covers_arrived()))),
+        covers: RefCell::new(Covers::new(cache.join("copertine"), || on_screen(|e| e.covers_ready()))),
         known: Default::default(),
         opened: Default::default(),
         state: Default::default(),
@@ -664,9 +749,9 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         shown_next: Default::default(),
         frozen: Default::default(),
         mix_ended: Default::default(),
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         models: cache.join("modelli"),
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         fetching: Default::default(),
         opening: Default::default(),
         counting: Default::default(),
@@ -677,33 +762,38 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         trail: Default::default(),
         home_rows: Default::default(),
         home_prints: Default::default(),
+        home_far: Default::default(),
         heard: Default::default(),
         space: Default::default(),
         density: Cell::new(1.0),
         fonts: RefCell::new(crate::fonts::load()),
         timers: Default::default(),
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         _controls: log("desktop controls", controls),
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         habits: Default::default(),
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         corner: Default::default(),
     });
     ENGINE.set(Some(engine.clone()));
-    #[cfg(target_os = "android")]
+    #[cfg(phone)]
     {
         pocket::connect(app);
         pocket::explain(&engine.saved.borrow().choices.phone);
-        pocket::follow(engine.player.clone(), engine.data.clone());
+        pocket::leap(&engine.saved.borrow().choices);
+        if engine.minimal() {
+            pocket::calm(true);
+        }
+        pocket::follow(engine.deck.clone(), &engine.player, engine.data.clone());
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     {
         habits::connect();
         engine.show_icon();
     }
     app.global::<Sound>().set_levels(engine.levels.clone().into());
     app.global::<Catalog>().set_shelves(engine.home_rows.clone().into());
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "ios")))]
     engine.watch_colors();
     engine.fill(app);
     engine.fill_motion(app);
@@ -722,6 +812,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     });
     engine.load_edits();
     engine.switch_parts();
+    engine.steer();
     engine.wake();
     let reader = engine.reader.clone();
     engine.playback.resume(move |origin| {
@@ -737,7 +828,10 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     engine.search("");
     engine.show_setup();
     engine.show_podcasts();
-    std::thread::spawn(kalulu_share::families);
+    // Serve solo a condividere: nell'app minimale si aspetta di averne bisogno.
+    if !crate::still() {
+        std::thread::spawn(kalulu_share::families);
+    }
     engine.show_downloads();
     engine.sync_votes();
     engine.find_photo();
@@ -754,7 +848,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// L'icona di sistema e la chiusura, per chi ha una finestra vera.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(phone))]
 pub fn dock() {
     with(|e| e.dock());
 }
@@ -762,9 +856,9 @@ pub fn dock() {
 /// Kalulu è stato riaperto, magari con un link.
 pub fn called(link: Option<String>) {
     on_screen(move |e| {
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         e.bring_window();
-        #[cfg(target_os = "android")]
+        #[cfg(phone)]
         e.ui(|app| {
             log("finestra", app.show());
             app.window().set_minimized(false);
@@ -778,6 +872,15 @@ pub fn called(link: Option<String>) {
     });
 }
 
+/// Salva la coda e le impostazioni, senza fermare niente.
+#[cfg(feature = "vetro")]
+pub(crate) fn keep() {
+    with(|e| {
+        e.save_session();
+        e.save_settings();
+    });
+}
+
 /// Da chiamare quando la finestra si chiude.
 pub fn stop() {
     with(|e| {
@@ -786,7 +889,7 @@ pub fn stop() {
         e.save_settings();
         e.player.stop();
         e.discords.link.close();
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         e.leave_tray();
     });
     ENGINE.set(None);
@@ -794,11 +897,13 @@ pub fn stop() {
 
 fn connect(app: &App) {
     accounts::connect(app);
+    copies::connect(app);
     mini::connect(app);
     site::connect(app);
     desktop::connect(app);
     devices::connect(app);
     hearing::connect(app);
+    scanning::connect(app);
     singers::connect(app);
     chosen::connect(app);
     imports::connect(app);
@@ -806,6 +911,7 @@ fn connect(app: &App) {
     lists::connect(app);
     motion::connect(app);
     past::connect(app);
+    pasted::connect(app);
     podcasts::connect(app);
     prefs::connect(app);
     presence::connect(app);
@@ -821,6 +927,7 @@ fn connect(app: &App) {
     trail::connect(app);
     fresh::connect(app);
     updating::connect(app);
+    versions::connect(app);
     words::connect(app);
     let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
     player.on_toggle(|| with(|e| e.deck.toggle()));
@@ -849,7 +956,7 @@ fn connect(app: &App) {
                 e.saved.borrow_mut().volume = v;
             }
             e.deck.set_volume(v);
-            #[cfg(not(target_os = "android"))]
+            #[cfg(not(phone))]
             e.heed_volume(v);
         })
     });
@@ -896,16 +1003,13 @@ fn connect(app: &App) {
         })
     });
 
-    catalog.on_search(|text| {
-        with(|e| match kalulu_desktop::Link::parse(&text) {
-            Some(link) => e.open_link(link),
-            None => e.search(text.trim()),
-        })
-    });
+    catalog.on_search(|text| with(|e| e.search(text.trim())));
     catalog.on_retry(|| with(|e| e.load_home(true)));
     catalog.on_search_podcasts(|text| with(|e| e.search_podcasts(text.trim())));
     catalog.on_shelf_action(|key| with(|e| e.shelf_action(&key)));
     catalog.on_load_more_home(|| with(|e| e.load_more_home()));
+    catalog.on_shelf_near(|at, near| with(|e| e.shelf_near(at as usize, near)));
+    catalog.on_home_rested(|| with(|e| e.home_rested()));
     catalog.on_surprise(|| {
         with(|e| match e.home.surprise() {
             Some(song) => e.deck.play_radio(song),
@@ -923,19 +1027,24 @@ fn connect(app: &App) {
     catalog.on_save(|| with(|e| e.save_opened()));
 
     nav.on_hide_bars(|hide| {
-        #[cfg(target_os = "android")]
+        #[cfg(phone)]
         kalulu_phone::ask("bars", if hide { "hide" } else { "" });
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         let _ = hide;
     });
     nav.on_settings_changed(|| with(|e| e.settings_changed()));
     nav.on_setup_done(|| {
         with(|e| {
             e.saved.borrow_mut().setup_done = true;
+            e.ui(|app| app.global::<crate::Start>().set_covers(Default::default()));
             e.save_settings();
-            e.begin_tour();
+            if !e.minimal() {
+                e.begin_tour();
+            }
         })
     });
+    app.global::<Look>().on_rescaled(|| with(|e| e.rescaled()));
+    nav.on_show_artists(|item| with(|e| e.show_artists_of(&item)));
     nav.on_show_artist(|song| {
         with(|e| {
             e.with_song(&song, |e, s| {
@@ -972,8 +1081,32 @@ impl Engine {
 
     /// Mette nell'interfaccia le impostazioni salvate.
     fn fill(&self, app: &App) {
-        let saved = self.saved.borrow().clone();
-        let (look, mix, nav) = (app.global::<Look>(), app.global::<Mix>(), app.global::<Nav>());
+        let (saved, nav) = (self.saved.borrow().clone(), app.global::<Nav>());
+        self.fill_player(app);
+        app.global::<Player>().set_volume(saved.volume);
+        self.apply_library(app);
+        nav.set_setup(!saved.setup_done);
+        if saved.setup_done && !saved.tour_seen && !saved.choices.minimal {
+            self.begin_tour();
+        }
+        nav.set_greeting(
+            match chrono::Local::now().hour() {
+                5..=12 => tr("Good morning"),
+                13..=17 => tr("Good afternoon"),
+                _ => tr("Good evening"),
+            }
+            .into(),
+        );
+        self.fill_words(app);
+        self.fill_options(app);
+        self.show_tone();
+    }
+
+    /// Com'è il player e come si passa da un brano all'altro.
+    fn fill_player(&self, app: &App) {
+        let saved = self.used();
+        let (look, mix) = (app.global::<Look>(), app.global::<Mix>());
+        look.set_minimal(saved.choices.minimal);
         let transition = &saved.player.transition;
         look.set_canvas_only(saved.canvas_only);
         look.set_cover(if saved.vinyl { CoverStyle::Vinyl } else { CoverStyle::Rounded });
@@ -994,24 +1127,9 @@ impl Engine {
         mix.set_pick(PICKS.iter().position(|p| *p == transition.pick).unwrap_or(1) as i32);
         mix.set_gapless(saved.player.gapless_albums);
         mix.set_parts(saved.parts);
+        mix.set_autopilot(saved.autopilot);
+        mix.set_energy(saved.energy as f32);
         show_tuning(&mix, transition);
-        app.global::<Player>().set_volume(saved.volume);
-        self.apply_library(app);
-        nav.set_setup(!saved.setup_done);
-        if saved.setup_done && !saved.tour_seen {
-            self.begin_tour();
-        }
-        nav.set_greeting(
-            match chrono::Local::now().hour() {
-                5..=12 => tr("Good morning"),
-                13..=17 => tr("Good afternoon"),
-                _ => tr("Good evening"),
-            }
-            .into(),
-        );
-        self.fill_words(app);
-        self.fill_options(app);
-        self.show_tone();
     }
 
     /// Ritrova la coda dell'ultima volta e, se si vuole, la fa ripartire.
@@ -1039,18 +1157,24 @@ impl Engine {
             timer.start(TimerMode::Repeated, Duration::from_millis(ms), move || with(job));
             self.timers.borrow_mut().push(timer);
         };
+        let light = self.minimal();
         // Mentre suona ci pensa l'orologio della musica.
-        every(200, |e| {
+        every(if light { 1000 } else { 200 }, |e| {
             if !e.beating() {
                 e.show_position();
             }
         });
-        every(300, |e| {
+        every(if light { 1500 } else { 300 }, |e| {
             e.show_devices();
             e.rest_portrait();
         });
         // Il controllo da solo si fa al massimo una volta all'ora: qui si guarda se è il momento.
-        every(60_000, |e| e.look_for_updates());
+        every(60_000, |e| {
+            e.look_for_updates();
+            if e.minimal() {
+                minimal::give_back();
+            }
+        });
         every(15_000, |e| {
             e.watch_window();
             if e.state.borrow().playing {
@@ -1063,19 +1187,26 @@ impl Engine {
         self.ui(|app| {
             let (look, mix) = (app.global::<Look>(), app.global::<Mix>());
             let mut saved = self.saved.borrow_mut();
-            saved.vinyl = look.get_cover() == CoverStyle::Vinyl;
-            saved.canvas_only = look.get_canvas_only();
+            // Ciò che l'app minimale tiene spento non è una scelta: quella di prima resta.
+            let minimal = saved.choices.minimal;
+            if !minimal {
+                saved.vinyl = look.get_cover() == CoverStyle::Vinyl;
+                saved.canvas_only = look.get_canvas_only();
+            }
             let transition = &mut saved.player.transition;
             transition.mode = match mix.get_mode() {
                 Transition::None => Mode::Off,
+                Transition::Crossfade if minimal && transition.mode == Mode::Dj => Mode::Dj,
                 Transition::Crossfade => Mode::Crossfade,
                 Transition::Dj => Mode::Dj,
             };
-            transition.skip_silence = mix.get_skip_silence();
+            if !minimal {
+                transition.skip_silence = mix.get_skip_silence();
+                transition.pick = PICKS[(mix.get_pick().max(0) as usize).min(PICKS.len() - 1)];
+            }
             transition.loudness_match = mix.get_loudness();
             transition.mix_outros = mix.get_outros();
             transition.mid = mix.get_mid();
-            transition.pick = PICKS[(mix.get_pick().max(0) as usize).min(PICKS.len() - 1)];
             let preset = PRESETS[(mix.get_preset().max(0) as usize).min(PRESETS.len() - 1)];
             if preset != transition.preset {
                 transition.apply_preset(preset);
@@ -1085,6 +1216,10 @@ impl Engine {
             } else {
                 show_tuning(&mix, transition);
             }
+            saved.autopilot = mix.get_autopilot();
+            // Il cursore è in virgola corta: arrotondato non cambia da solo.
+            saved.energy = (f64::from(mix.get_energy()) * 100.0).round() / 100.0;
+            let transition = &mut saved.player.transition;
             transition.crossfade = 1.0 + 14.0 * f64::from(mix.get_crossfade());
             saved.player.gapless_albums = mix.get_gapless();
             saved.player.skip_fade = mix.get_skip_fade();
@@ -1099,14 +1234,57 @@ impl Engine {
     fn apply_soon(&self, ms: u64) {
         self.settings_timer.start(TimerMode::SingleShot, Duration::from_millis(ms), || {
             with(|e| {
-                e.player.set_settings(e.saved.borrow().player.clone());
+                e.player.set_settings(e.used().player);
+                e.steer();
                 e.save_settings();
             })
         });
     }
 
+    /// Il pilota automatico vale solo col DJ acceso: senza, i brani non si analizzano.
+    fn steer(&self) {
+        self.player.set_autopilot(self.autopilot());
+        self.note_autopilot();
+    }
+
+    /// L'energia, se è acceso.
+    fn autopilot(&self) -> Option<f64> {
+        let saved = self.used();
+        (saved.autopilot && saved.player.transition.mode == Mode::Dj).then_some(saved.energy.clamp(0.0, 1.0))
+    }
+
+    /// Che cosa farà sul brano che suona.
+    fn note_autopilot(&self) {
+        let Some(energy) = self.autopilot() else { return };
+        let song = self.state.borrow().song.as_ref().map(|s| s.id.clone());
+        let analysis = song.as_ref().and_then(|id| self.player.analysis(id));
+        let note = match (&song, &analysis) {
+            _ if self.deck.remote().is_some() || !self.player.can_mix() => tr("On, but it only works for music playing on this device").to_owned(),
+            (None, _) => tr("On: it starts with the next song").into(),
+            (_, None) => tr("On: listening to the song to find the right moments").into(),
+            (_, Some(a)) => {
+                let next = self.player.next_transition();
+                let to = next.as_ref().and_then(|t| t.out_start).unwrap_or(f64::MAX);
+                let flight = kalulu_dj::Flight { energy, stems: self.used().parts, from: 0.0, to };
+                let mut names: Vec<&str> = Vec::new();
+                for m in kalulu_dj::moments(a, &flight) {
+                    let name = gesture(m.trick);
+                    if !names.contains(&name) {
+                        names.push(name);
+                    }
+                }
+                let song = if names.is_empty() { tr("On: this song is better left alone").to_owned() } else { trf!("On, in this song: {}", names.join(", ")) };
+                match next.and_then(|t| t.accent) {
+                    Some(x) => format!("{song}. {}", trf!("In the next mix: {}", gesture(x.trick))),
+                    None => song,
+                }
+            }
+        };
+        self.ui(|app| app.global::<Mix>().set_autopilot_note(note.into()));
+    }
+
     /// Il modello è troppo pesante per un telefono.
-    #[cfg(target_os = "android")]
+    #[cfg(phone)]
     fn switch_parts(&self) {
         self.saved.borrow_mut().parts = false;
         self.ui(|app| app.global::<Mix>().set_parts(false));
@@ -1114,10 +1292,16 @@ impl Engine {
     }
 
     /// Accende o spegne la separazione di voce e base; se manca il modello lo scarica.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     fn switch_parts(&self) {
         let Some(app) = self.app.upgrade() else { return };
         let mix = app.global::<Mix>();
+        if self.minimal() {
+            if let Some(stop) = self.fetching.take() {
+                stop.store(true, Relaxed);
+            }
+            return self.player.set_splitter(None);
+        }
         let on = mix.get_parts();
         self.saved.borrow_mut().parts = on;
         self.save_settings();
@@ -1223,7 +1407,7 @@ impl Engine {
             let ui = app.global::<Player>();
             if !Arc::ptr_eq(&old.queue, &state.queue) {
                 let entries = state.queue.entries();
-                for e in entries.iter().skip(current).take(AHEAD) {
+                for e in entries.iter().skip(current).take(if crate::still() { AHEAD_LIGHT } else { AHEAD }) {
                     self.ask(&e.song);
                 }
                 ui.set_songs(list(entries.iter().map(|e| self.song(&e.song)).collect()));
@@ -1265,7 +1449,7 @@ impl Engine {
         if state.song.is_none() && old.song.is_some() && self.deck.remote().is_none() {
             self.save_session();
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         self.tell_tray();
         self.pace();
         self.show_position();
@@ -1334,6 +1518,7 @@ impl Engine {
         if frozen {
             return;
         }
+        self.note_autopilot();
         self.shown_next.replace(state.queue.upcoming().first().map(|e| e.song.id.clone()));
         let analysis = |id: Option<&str>| id.and_then(|id| self.player.analysis(id));
         let now = analysis(state.song.as_ref().map(|s| s.id.as_str()));
@@ -1370,6 +1555,7 @@ impl Engine {
                 _ => Vec::new(),
             };
             ui.set_mix_facts(list(facts));
+            app.global::<Mixing>().set_missing(self.no_mix(&state, now.is_some() && next.is_some()).into());
             let new = match (mix, now, next) {
                 (Some(t), Some(a), Some(b)) => Some(View::new(t, a, b)),
                 _ => None,
@@ -1382,6 +1568,21 @@ impl Engine {
                 mixing.set_revision(mixing.get_revision().wrapping_add(1));
             }
         });
+    }
+
+    /// Perché non c'è ancora un passaggio da mostrare.
+    fn no_mix(&self, state: &sound::State, analyzed: bool) -> &'static str {
+        let next = state.queue.upcoming().first().map(|e| &e.song);
+        let same = state.song.as_ref().zip(next).is_some_and(|(a, b)| kalulu_player::gain::same_album(a, b));
+        if self.deck.remote().is_some() || !self.player.can_mix() {
+            tr("The device you're listening on plays the songs by itself, so they can't be mixed. Mixes work on this device, on Music Assistant and on Sendspin speakers")
+        } else if same && self.used().player.gapless_albums {
+            tr("These two songs are from the same album: they follow each other without a mix")
+        } else if analyzed {
+            tr("Getting the next song ready: the transition is about to appear")
+        } else {
+            tr("The transition appears once the current song and the next one have been analyzed")
+        }
     }
 
     /// Perché questa coppia, dove si passa e che cosa fa il modello.
@@ -1404,6 +1605,9 @@ impl Engine {
                 Separation::Failed(_) => facts.push(tr("Couldn't separate vocals and backing").into()),
                 Separation::Unused => {}
             }
+        }
+        if self.autopilot().is_some() {
+            facts.push(tr("Autopilot on").into());
         }
         if status.choosing {
             facts.push(tr("Listening to the next songs…").into());
@@ -1444,7 +1648,12 @@ impl Engine {
         if self.frozen.get() || self.position().mix.is_some() {
             return;
         }
-        let Some((from, to)) = self.pair() else { return };
+        let Some(pair) = self.pair() else { return };
+        self.keep_edit(pair, edit);
+    }
+
+    /// La transizione voluta fra due brani qualsiasi, anche lontani nella coda; `None` la rende al DJ.
+    fn keep_edit(&self, (from, to): (String, String), edit: Option<Edit>) {
         let key = format!("{from}|{to}");
         self.player.set_edit(&from, &to, edit.clone());
         match edit {
@@ -1465,9 +1674,13 @@ impl Engine {
         let covers = self.covers.borrow();
         let url = state.song.as_ref().and_then(|s| s.thumbnail.as_deref()).unwrap_or_default();
         let large = covers.get(url, LARGE);
-        app.global::<Player>().set_cover(large.map(|c| c.image.clone()).unwrap_or_default());
+        // Finché non arriva quella grande si vede quella delle liste.
+        app.global::<Player>().set_cover(large.or_else(|| covers.get(url, SMALL)).map(|c| c.image.clone()).unwrap_or_default());
         if let Some(cover) = large.or_else(|| covers.get(url, SMALL)) {
             recolor(app, cover.tint);
+        }
+        if let Some(cover) = large {
+            crate::dawn::keep_tint(cover.tint);
         }
         // Lo sfondo sfuma da una copertina all'altra.
         if let Some(haze) = large.and_then(|c| c.haze.clone())
@@ -1496,11 +1709,25 @@ impl Engine {
         }
     }
 
+    /// Ognuna fa ridisegnare la pagina: nell'app minimale se ne aspettano altre, e si mettono insieme.
+    fn covers_ready(&self) {
+        if crate::still() {
+            Timer::single_shot(COVERS_WAIT, || with(|e| e.covers_arrived()));
+        } else {
+            self.covers_arrived();
+        }
+    }
+
     /// Mette al loro posto le copertine appena arrivate.
     fn covers_arrived(&self) {
         let (any, more) = self.covers.borrow_mut().collect();
+        // Quelle che la rete ha perso si richiedono fra un po'.
+        let again = self.covers.borrow_mut().again_in();
+        if let Some(wait) = again {
+            Timer::single_shot(wait, || with(|e| e.covers.borrow_mut().again()));
+        }
         if more {
-            Timer::single_shot(Duration::from_millis(50), || with(|e| e.covers_arrived()));
+            Timer::single_shot(if crate::still() { COVERS_WAIT } else { Duration::from_millis(50) }, || with(|e| e.covers_arrived()));
         }
         if !any {
             return;
@@ -1508,10 +1735,14 @@ impl Engine {
         self.ui(|app| {
             let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
             let (lists, stats) = (app.global::<Lists>(), app.global::<Stats>());
-            for model in [player.get_songs(), catalog.get_songs(), lists.get_ready(), app.global::<Library>().get_songs(), app.global::<Recap>().get_covers()] {
+            for model in [player.get_songs(), catalog.get_songs(), lists.get_ready(), app.global::<Library>().get_songs(), app.global::<Recap>().get_covers(), app.global::<crate::Start>().get_covers()] {
                 repaint(&model, |song| self.paint(song));
             }
-            let rows = catalog.get_shelves().iter().map(|r| r.items).chain(catalog.get_related().iter().map(|r| r.items)).collect::<Vec<_>>();
+            let far = self.home_far.borrow();
+            let shelves = catalog.get_shelves();
+            let near = shelves.iter().enumerate().filter(|(i, _)| !far.contains(i)).map(|(_, r)| r.items);
+            let related = catalog.get_related();
+            let rows = near.chain(related.iter().map(|r| r.items)).collect::<Vec<_>>();
             repaint(&lists.get_loading(), |one| self.paint(&mut one.song));
             for model in [stats.get_songs(), stats.get_artists(), stats.get_albums()] {
                 repaint(&model, |one| self.paint(&mut one.song));
@@ -1531,12 +1762,13 @@ impl Engine {
             self.paint_matches(app);
             self.paint_singers();
             self.paint_imports(app);
+            self.paint_versions(app);
             self.show_channel_photos();
             let mut item = nav.get_item();
             if self.paint(&mut item.song) {
                 nav.set_item(item);
             }
-            if app.global::<Player>().get_cover().size().width == 0 {
+            if app.global::<Player>().get_cover().size().width <= SMALL {
                 self.show_cover(app);
             }
         });
@@ -1547,13 +1779,22 @@ impl Engine {
 
     /// Vero se è cambiato qualcosa.
     fn paint(&self, song: &mut Song) -> bool {
-        if song.cover.size().width > 0 {
+        let side = self.card_side();
+        let (plain, sharp) = (song.cover.size().width == 0, side > SMALL && song.sharp.size().width == 0);
+        if song.art.is_empty() || !(plain || sharp) {
             return false;
         }
         let covers = self.covers.borrow();
-        let Some(cover) = covers.get(&song.art, SMALL) else { return false };
-        (song.cover, song.tint, song.shade) = (cover.image.clone(), cover.tint, cover.shade);
-        true
+        // Di quella piccola la memoria può essersi già liberata: va bene anche quella da scheda.
+        let small = covers.get(&song.art, SMALL).or_else(|| covers.get(&song.art, side)).filter(|_| plain);
+        let large = covers.get(&song.art, side).filter(|_| sharp);
+        if let Some(cover) = small {
+            (song.cover, song.tint, song.shade) = (cover.image.clone(), cover.tint, cover.shade);
+        }
+        if let Some(cover) = large {
+            song.sharp = cover.image.clone();
+        }
+        small.is_some() || large.is_some()
     }
 
     // Da YouTube all'interfaccia
@@ -1589,7 +1830,7 @@ impl Engine {
         let key = key(found);
         let art = self.art_of(found);
         if let Some(url) = &art {
-            self.covers.borrow_mut().ask(url, SMALL, false);
+            self.covers.borrow_mut().ask(url, self.card_side(), false);
         }
         if let Found::Song(s) = found {
             return Item { kind: Kind::Song, song: self.song(s) };
@@ -1651,7 +1892,8 @@ impl Engine {
         work(
             move || {
                 home.load(refresh)?;
-                while home.view().shelves.len() < HOME_ROWS && home.view().more {
+                let rows = if crate::still() { HOME_ROWS_LIGHT } else { HOME_ROWS };
+                while home.view().shelves.len() < rows && home.view().more {
                     home.load_more()?;
                 }
                 Ok(())
@@ -1666,6 +1908,8 @@ impl Engine {
 
     fn show_home(&self) {
         let view = self.home.view();
+        // Si passa di qui a ogni riga che arriva: le copertine si chiedono solo per le righe cambiate.
+        self.covers.borrow_mut().hold(true);
         self.ui(|app| {
             let catalog = app.global::<Catalog>();
             let china = self.china_shelves();
@@ -1693,20 +1937,89 @@ impl Engine {
                 let ids: Vec<String> = row.items.iter().map(|i| i.song.id.to_string()).collect();
                 format!("{}|{}|{}|{}", row.key, row.title, row.action, ids.join(","))
             };
+            self.covers.borrow_mut().hold(false);
             let old = std::mem::take(&mut *self.home_prints.borrow_mut());
             for (i, row) in rows.into_iter().enumerate() {
                 let new = print(&row);
-                if old.get(i) == Some(&new) {
-                } else if i < self.home_rows.row_count() {
-                    self.home_rows.set_row_data(i, row);
-                } else {
-                    self.home_rows.push(row);
+                if old.get(i) != Some(&new) {
+                    if i >= self.home_rows.row_count() {
+                        self.home_far.borrow_mut().remove(&i);
+                    }
+                    // Quelle smontate le chiedono tornando vicine.
+                    if !self.home_far.borrow().contains(&i) {
+                        self.want(&row);
+                    }
+                    if i < self.home_rows.row_count() { self.home_rows.set_row_data(i, row) } else { self.home_rows.push(row) }
                 }
                 self.home_prints.borrow_mut().push(new);
             }
             while self.home_rows.row_count() > self.home_prints.borrow().len() {
                 self.home_rows.remove(self.home_rows.row_count() - 1);
             }
+        });
+        self.covers.borrow_mut().hold(false);
+    }
+
+    /// Nell'app minimale una riga smontata lascia anche le sue copertine, e le riprende quando torna vicina.
+    fn shelf_near(&self, at: usize, near: bool) {
+        let Some(row) = self.home_rows.row_data(at) else { return };
+        if near {
+            self.home_far.borrow_mut().remove(&at);
+            repaint(&row.items, |item| self.paint(&mut item.song));
+            self.want(&row);
+        } else {
+            self.home_far.borrow_mut().insert(at);
+            repaint(&row.items, |item| {
+                let had = item.song.cover.size().width > 0 && !item.song.art.is_empty();
+                if had {
+                    (item.song.cover, item.song.sharp) = Default::default();
+                }
+                had
+            });
+        }
+    }
+
+    /// Le righe lontane stanno per smontarsi: poi si restituisce la memoria.
+    fn home_rested(&self) {
+        self.covers.borrow_mut().keep(COVERS_AT_REST);
+        // La scheda grafica lascia le immagini tolte solo disegnando ancora, dopo un po'.
+        for wait in [500, 2000, 3500] {
+            Timer::single_shot(Duration::from_millis(wait), || with(|e| e.ui(|app| app.window().request_redraw())));
+        }
+        Timer::single_shot(Duration::from_secs(1), || minimal::give_back());
+    }
+
+    /// Chiede le copertine che mancano a una riga della home.
+    fn want(&self, row: &HomeShelf) {
+        let side = self.card_side();
+        let mut covers = self.covers.borrow_mut();
+        let all = row.items.iter().map(|i| i.song).chain(row.pictured.then(|| row.thumb.clone()));
+        all.filter(|s| s.cover.size().width == 0 || (side > SMALL && s.sharp.size().width == 0)).for_each(|s| covers.ask(&s.art, side, false));
+    }
+
+    /// Il lato delle copertine nelle schede, che dipende da quanto è fitto lo schermo.
+    fn card_side(&self) -> u32 {
+        crate::covers::card_side(self.dense.get(), crate::still())
+    }
+
+    /// Lo schermo è cambiato: le schede già pronte chiedono la copertina alla misura nuova.
+    fn rescaled(&self) {
+        self.ui(|app| self.dense.set(app.global::<Look>().get_dense()));
+        let side = self.card_side();
+        if side == SMALL {
+            return;
+        }
+        self.ui(|app| {
+            let (catalog, nav) = (app.global::<Catalog>(), app.global::<Nav>());
+            let far = self.home_far.borrow();
+            let shelves = catalog.get_shelves();
+            let near = shelves.iter().enumerate().filter(|(i, _)| !far.contains(i)).map(|(_, r)| r.items);
+            let lists = [app.global::<Library>().get_items(), catalog.get_genres(), catalog.get_results(), catalog.get_podcasts()];
+            let related = catalog.get_related();
+            let all = near.chain(related.iter().map(|r| r.items)).chain(lists);
+            let arts: Vec<_> = all.flat_map(|items| items.iter().map(|i| i.song.art).collect::<Vec<_>>()).chain([nav.get_item().song.art]).collect();
+            let mut covers = self.covers.borrow_mut();
+            arts.iter().for_each(|art| covers.ask(art, side, false));
         });
     }
 
@@ -1814,8 +2127,11 @@ impl Engine {
         });
     }
 
-    /// Aspetta che si smetta di scrivere, poi cerca.
+    /// Aspetta che si smetta di scrivere, poi cerca. Un link invece si apre.
     fn search(self: &Rc<Self>, text: &str) {
+        if self.open_pasted(text) {
+            return;
+        }
         let turn = self.searching.get() + 1;
         self.searching.set(turn);
         self.ui(|app| {
@@ -1934,12 +2250,14 @@ impl Engine {
             let catalog = app.global::<Catalog>();
             catalog.set_songs(Default::default());
             catalog.set_related(Default::default());
+            catalog.set_biography(Default::default());
             catalog.set_has_more(false);
             catalog.set_loading(true);
             catalog.set_error(Default::default());
         });
         self.show_portrait(None, turn);
         self.covers.borrow_mut().forget_heroes();
+        self.covers.borrow_mut().step_back();
         self.show_hero(Some(&item.song.art));
         self.forget_order();
         self.show_saved();
@@ -1983,6 +2301,7 @@ impl Engine {
                 && contents.tracks.is_empty()
                 && contents.related.iter().all(|s| s.items.is_empty())
                 && contents.cards.iter().all(|c| c.1.is_empty())
+                && contents.biography.is_none()
             {
                 catalog.set_error(tr("Nothing here yet").into());
             }
@@ -2014,6 +2333,7 @@ impl Engine {
             let mut rows = self.card_rows(&contents.cards);
             rows.extend(self.rows(&contents.related));
             catalog.set_related(list(rows));
+            catalog.set_biography(contents.biography.unwrap_or_default().into());
             self.show_kept();
         });
     }
@@ -2100,7 +2420,8 @@ impl Engine {
             },
             move |e, (place, result)| match (place, result) {
                 // Un altro dispositivo capisce solo i brani di YouTube Music.
-                (Place::Spotify(..), Ok(c)) if !c.tracks.is_empty() && e.deck.remote().is_some() => {
+                (Place::Spotify(source, _), Ok(c)) if !c.tracks.is_empty() && e.deck.remote().is_some() => {
+                    e.list_started(&source);
                     let item = Item { kind, song: Song { id: id.into(), title: title.into(), ..Default::default() } };
                     e.gather(&item, |e, songs| e.deck.play(songs, 0, None))
                 }
@@ -2313,6 +2634,30 @@ fn repaint<T: Clone + 'static>(model: &ModelRc<T>, paint: impl Fn(&mut T) -> boo
         {
             model.set_row_data(i, row);
         }
+    }
+}
+
+/// Il nome di una mossa del pilota automatico.
+fn gesture(trick: kalulu_dj::Gesture) -> &'static str {
+    use kalulu_dj::Gesture::*;
+    match trick {
+        FilterRise => tr("rising filter"),
+        FilterOpen => tr("opening filter"),
+        RollOne => tr("single roll"),
+        RollTwo => tr("two-speed roll"),
+        RollThree => tr("three-speed roll"),
+        Gate => tr("chopped sound"),
+        Cut => tr("a moment of silence"),
+        EchoOut => tr("echo"),
+        Wash => tr("reverb"),
+        Flanger => tr("flanger"),
+        Phaser => tr("phaser"),
+        BassOut => tr("bass drop-out"),
+        DrumsOut => tr("no drums"),
+        Acapella => tr("voice alone"),
+        Reverse => tr("reverse"),
+        Spinback => tr("spinback"),
+        Brake => tr("vinyl stop"),
     }
 }
 

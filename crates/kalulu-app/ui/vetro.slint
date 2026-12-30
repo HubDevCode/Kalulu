@@ -1,0 +1,84 @@
+// L'app senza la sua grafica: ci sono lo stato e i comandi, e a disegnare ci pensa qualcun altro (su iPhone SwiftUI).
+// Qui restano solo le regole che stanno in `app.slint` e che il motore si aspetta: che cosa si sta guardando.
+import { Update } from "update.slint";
+import { Restoring, BackupCopy } from "backup.slint";
+import { Clock, Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo } from "theme.slint";
+import { Transition, Mix } from "settings.slint";
+import { Tour, TourStep } from "tour.slint";
+import { Start, SetupStep, Pin } from "setup.slint";
+import { Prefs, Setting, SettingGroup, SettingKind } from "prefs.slint";
+import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, ImportRow, ImportStep, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
+import { Library } from "library.slint";
+import { Mini, MiniKind, MiniBack } from "mini.slint";
+import { Lyrics, Verse, Word, Syllable } from "lyrics.slint";
+import { Sound, Band, Named } from "sound.slint";
+import { Accounts, Channel } from "accounts.slint";
+import { Site } from "site.slint";
+import { Presence } from "discord.slint";
+import { Show } from "show.slint";
+import { Fresh } from "refresh.slint";
+import { Tilt } from "tilt.slint";
+import { Cinema, Aside } from "cinema.slint";
+import { Singers, Bench } from "singers.slint";
+import { Versions } from "versions.slint";
+import { Spots, Spot, SpotGroup } from "spots.slint";
+import { Match } from "heard.slint";
+import { Scan } from "scan.slint";
+import { Poster, Present, PosterKind, PosterFamily, PosterStyle, Swatch } from "poster.slint";
+import { Past, Day, Played } from "past.slint";
+import { Device, Asking, Pairing, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap } from "extra.slint";
+import { Stats, Ranked } from "more.slint";
+import { Podcasts, Episode, PodcastShelf } from "podcasts.slint";
+import { Together, Person, Wish } from "together.slint";
+
+export { Update, Restoring, BackupCopy, Clock, Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo }
+export { Transition, Mix, Tour, TourStep, Start, SetupStep, Pin, Prefs, Setting, SettingGroup, SettingKind }
+export { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, ImportRow, ImportStep, Choice, Loading, MenuEntry, MenuGroup }
+export { Library, Mini, MiniKind, MiniBack, Lyrics, Verse, Word, Syllable, Sound, Band, Named, Accounts, Channel, Site, Presence, Show, Fresh, Tilt, Cinema, Aside }
+export { Singers, Bench, Versions, Spots, Spot, SpotGroup, Match, Scan, Poster, Present, PosterKind, PosterFamily, PosterStyle, Swatch, Past, Day, Played }
+export { Device, Asking, Pairing, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap, Stats, Ranked, Podcasts, Episode, PodcastShelf, Together, Person, Wish }
+
+export component App inherits Window {
+    title: "Kalulu";
+    callback copy-text(string);
+
+    property <float> blend: Theme.side;
+    changed blend => { Theme.blend = root.blend; }
+
+    // Le impostazioni si salvano appena cambiano.
+    property <Transition> mix-mode: Mix.mode;
+    changed mix-mode => { Nav.settings-changed(); }
+    property <int> mix-preset: Mix.preset;
+    changed mix-preset => { Nav.settings-changed(); }
+    property <float> mix-crossfade: Mix.crossfade;
+    changed mix-crossfade => { Nav.settings-changed(); }
+    property <CoverStyle> cover-style: Look.cover;
+    changed cover-style => { Nav.settings-changed(); }
+    property <bool> canvas-only: Look.canvas-only;
+    changed canvas-only => { Nav.settings-changed(); }
+    property <Page> page: Nav.page;
+    changed page => { Nav.visited(); }
+
+    // Il motore calcola testo, frequenze e scene solo quando si vedono.
+    property <bool> sees-lyrics: !Look.asleep && !Show.full && Nav.expanded;
+    changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
+    property <bool> sees-sound: !Look.asleep && !Look.minimal && Nav.page == Page.equalizer;
+    changed sees-sound => { Sound.watched = root.sees-sound; Nav.watching(); }
+    property <bool> sees-show: !Look.asleep && !Look.minimal && Show.full;
+    changed sees-show => { Show.watched = root.sees-show; Nav.watching(); }
+    property <bool> show-full: Show.full;
+    changed show-full => { Nav.watching(); }
+    property <bool> sees-cover: !Look.asleep && !Nav.setup && Nav.expanded;
+    changed sees-cover => { Nav.cover-seen = root.sees-cover; Nav.watching(); }
+    property <bool> big: Nav.expanded;
+    changed big => { Nav.text-tools = false; if !root.big { Tilt.open = false; if Cinema.open { Cinema.leave(); } } Nav.watching(); }
+    property <bool> filmed: Player.canvas-on && Nav.expanded;
+    changed filmed => { if !root.filmed { Player.canvas-bare = false; } Nav.watching(); }
+    property <bool> reads: Nav.lyrics;
+    changed reads => { Nav.watching(); }
+    property <bool> clean: Cinema.open || (Nav.expanded && Player.canvas-on && Player.canvas-bare);
+    changed clean => { Nav.hide-bars(root.clean); }
+    property <bool> tilting: !Look.asleep && (Tilt.open || (Look.cover-live && Nav.expanded && !Nav.lyrics && !Nav.queue && !(Player.canvas-on && Player.canvas-alone) && !Player.video-on));
+    changed tilting => { Tilt.watch(root.tilting); }
+    init => { Look.compact = true; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; }
+}

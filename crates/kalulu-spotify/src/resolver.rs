@@ -64,6 +64,9 @@ pub struct Stored {
     /// Quando è stato trovato la prima volta.
     #[serde(default)]
     pub at: i64,
+    /// Spotify non lo fa più ascoltare: va bene da suonare, non da mandare tra i "mi piace" di là.
+    #[serde(default)]
+    pub gone: bool,
 }
 
 impl Stored {
@@ -89,7 +92,7 @@ impl Stored {
             duration_ms: query.duration_ms.unwrap_or(0),
             explicit: query.explicit == Some(true),
             isrc: query.isrc,
-            playable: None,
+            playable: self.gone.then_some(false),
         }
     }
 }
@@ -282,7 +285,14 @@ impl Resolver {
             version: matching::VERSION,
             query,
             at: now_ms(),
+            gone: track.playable == Some(false),
         };
+        // Mentre si cercava si può aver scelto a mano: quella vince.
+        if self.is_manual(&track.id)
+            && let Some(chosen) = self.known(&track.id)
+        {
+            return chosen;
+        }
         self.save(&track.id, &stored);
         match stored.song {
             Some(song) => Match::Found {
@@ -376,6 +386,7 @@ impl Resolver {
                 version: matching::VERSION,
                 query: track.query(),
                 at: now_ms(),
+                gone: track.playable == Some(false),
             };
             self.save(&track.id, &stored);
         }
@@ -423,6 +434,7 @@ impl Resolver {
             version: matching::VERSION,
             query: track.query(),
             at: now_ms(),
+            gone: track.playable == Some(false),
         };
         self.save(&track.id, &stored);
     }
@@ -432,7 +444,7 @@ impl Resolver {
         let Ok(id) = kalulu_youtube::video_id(link) else {
             return Ok(None);
         };
-        let song = self.0.finder.song(id)?;
+        let song = self.0.finder.song(id)?.filter(|s| !s.unavailable);
         if let Some(song) = &song {
             self.choose(track, Some(song.clone()));
         }
@@ -499,6 +511,7 @@ mod tests {
         fn song(&self, id: &str) -> Result<Option<Song>, String> {
             Ok(Some(Song {
                 id: id.into(),
+                unavailable: id == "chiusochius",
                 ..Default::default()
             }))
         }
@@ -542,6 +555,19 @@ mod tests {
             "abcdefghijk"
         );
         assert_eq!(r.resolve(&one).song().unwrap().id, "abcdefghijk");
+        // Un video che non si può sentire non prende il posto di quello buono.
+        assert_eq!(r.choose_link(&one, "https://youtu.be/chiusochius").unwrap(), None);
+        assert_eq!(r.resolve(&one).song().unwrap().id, "abcdefghijk");
+    }
+
+    #[test]
+    fn scegliere_mentre_si_cerca() {
+        let (r, _) = resolver(0);
+        let one = track("1", "Uno");
+        let chosen = Song { id: "mio".into(), ..Default::default() };
+        r.choose(&one, Some(chosen));
+        assert_eq!(r.search_and_store(&one).song().unwrap().id, "mio");
+        assert_eq!(r.resolve(&one).song().unwrap().id, "mio");
     }
 
     #[test]

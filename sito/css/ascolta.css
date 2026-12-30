@@ -1,0 +1,107 @@
+/* La pagina che si apre dal pulsante di Discord. Colori, forme, tasti e testata sono quelli del sito (forme.css, pagina.css):
+   qui ci sono la busta col disco, la disposizione, e i colori presi dalla copertina. */
+
+/* js/ascolta.js legge dalla copertina la tinta (--h) e quanto è viva (--k): le chiarezze sono fisse, così il contrasto resta buono con ogni copertina. */
+@supports (color: oklch(.5 .1 20)) {
+  :root.tinta {
+    --primary: oklch(.8 calc(.13 * var(--k)) var(--h)); --on-primary: oklch(.25 calc(.07 * var(--k)) var(--h));
+    --primary-container: oklch(.7 calc(.14 * var(--k)) var(--h)); --on-primary-container: oklch(.2 calc(.06 * var(--k)) var(--h));
+    --secondary-container: oklch(.37 calc(.08 * var(--k)) var(--h)); --on-secondary-container: oklch(.92 calc(.05 * var(--k)) var(--h));
+    --tertiary-container: oklch(.8 calc(.11 * var(--k)) calc(var(--h) + 60)); --on-tertiary-container: oklch(.25 calc(.07 * var(--k)) calc(var(--h) + 60));
+    --on-surface: oklch(.94 calc(.02 * var(--k)) var(--h)); --on-surface-variant: oklch(.79 calc(.045 * var(--k)) var(--h)); --outline-variant: oklch(.42 calc(.05 * var(--k)) var(--h));
+    --surface: oklch(.16 calc(.016 * var(--k)) var(--h)); --low: oklch(.19 calc(.02 * var(--k)) var(--h)); --container: oklch(.22 calc(.026 * var(--k)) var(--h)); --high: oklch(.25 calc(.03 * var(--k)) var(--h)); --highest: oklch(.29 calc(.035 * var(--k)) var(--h));
+  }
+  :root.tinta.chiaro {
+    --primary: oklch(.46 calc(.14 * var(--k)) var(--h)); --on-primary: oklch(.98 calc(.01 * var(--k)) var(--h));
+    --primary-container: oklch(.8 calc(.11 * var(--k)) var(--h)); --on-primary-container: oklch(.24 calc(.07 * var(--k)) var(--h));
+    --secondary-container: oklch(.89 calc(.06 * var(--k)) var(--h)); --on-secondary-container: oklch(.33 calc(.09 * var(--k)) var(--h));
+    --tertiary-container: oklch(.85 calc(.09 * var(--k)) calc(var(--h) + 60)); --on-tertiary-container: oklch(.27 calc(.08 * var(--k)) calc(var(--h) + 60));
+    --on-surface: oklch(.27 calc(.05 * var(--k)) var(--h)); --on-surface-variant: oklch(.45 calc(.06 * var(--k)) var(--h)); --outline-variant: oklch(.78 calc(.05 * var(--k)) var(--h));
+    --surface: oklch(.985 calc(.007 * var(--k)) var(--h)); --low: oklch(.965 calc(.013 * var(--k)) var(--h)); --container: oklch(.945 calc(.02 * var(--k)) var(--h)); --high: oklch(.925 calc(.024 * var(--k)) var(--h)); --highest: oklch(.905 calc(.028 * var(--k)) var(--h));
+  }
+}
+
+.testata { padding-right: 6px; }
+.testata .marchio { margin-right: auto; padding-right: 10px; }
+.testata, .tasto, .busta, .stato, .che-cosa, .pregi li, .file a { transition-property: border-radius, transform, background-color, color; transition-duration: .3s; transition-timing-function: var(--molla), var(--molla), var(--calma), var(--calma); }
+
+/* ---------- Il brano ---------- */
+.ascolto { --s: min(400px, 27vw, 50svh); display: grid; grid-template-columns: calc(var(--s) * 1.56) minmax(0, 1fr); align-items: center; justify-content: center; gap: clamp(36px, 5vw, 84px); max-width: 1360px; min-height: min(100svh, 940px); margin: 0 auto; padding: 104px var(--lato) 56px; }
+.busta { position: relative; width: calc(var(--s) * 1.56); height: var(--s); }
+.cartone, .etichetta { display: grid; overflow: hidden; background: var(--primary-container); color: var(--on-primary-container); }
+.cartone > *, .etichetta > * { grid-area: 1 / 1; width: 100%; height: 100%; }
+.cartone svg, .etichetta svg { padding: 17%; }
+.cartone { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); border-radius: calc(var(--s) * .1); box-shadow: 0 26px 60px -22px #000b; }
+.busta canvas { opacity: 0; transition: opacity .5s var(--calma); }
+.busta.vera canvas { opacity: 1; }
+/* Il disco esce per più di metà, così si vede bene che gira. */
+.vinile { position: absolute; left: calc(var(--s) * .62); top: calc(var(--s) * .03); width: calc(var(--s) * .94); height: calc(var(--s) * .94); border-radius: 50%; box-shadow: 0 26px 60px -22px #000b; }
+.vinile i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 20deg, #fff0 0 6%, #ffffff30 11%, #fff0 17% 52%, #ffffff30 60%, #fff0 67%), repeating-radial-gradient(circle, #0d0c10 0 1.7%, #2c2a33 2% 2.3%, #0d0c10 2.6%); }
+.etichetta { position: absolute; inset: 27%; border-radius: 50%; animation: gira 6s linear infinite; }
+.vinile::after { content: ""; position: absolute; inset: 48%; border-radius: 50%; background: var(--surface); }
+
+.brano { min-width: 0; }
+.lato { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 18px 4px 12px; border-radius: 20px; background: var(--tertiary-container); color: var(--on-tertiary-container); font-size: 1rem; font-weight: 600; }
+.lato[hidden] { display: none; }
+.lato svg { width: 22px; height: 22px; }
+/* Un titolo può essere lungo quanto vuole: si rimpicciolisce, poi si ferma a quattro righe. */
+.brano h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin-top: 18px; font-size: clamp(2.1rem, 4.6vw, 4.4rem); line-height: 1.12; overflow-wrap: anywhere; }
+.brano h1[data-lungo="1"] { font-size: clamp(1.8rem, 3.3vw, 3.1rem); }
+.brano h1[data-lungo="2"] { font-size: clamp(1.5rem, 2.5vw, 2.3rem); line-height: 1.16; }
+.artista { margin-top: 8px; font-size: clamp(1.15rem, 1.7vw, 1.5rem); font-weight: 550; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stato { max-width: 34rem; margin-top: 22px; padding: 14px 20px; border-radius: 20px; background: var(--container); font-size: 1rem; line-height: 1.45; }
+.azioni { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1.2fr); gap: 10px; max-width: 34rem; margin-top: 14px; }
+.azioni .tasto { min-width: 0; padding: 8px 18px; font-size: 1.05rem; line-height: 1.2; text-align: center; white-space: normal; }
+#scegli { grid-column: 1 / -1; }
+.azioni .tasto.grande { grid-column: 1 / -1; order: -1; font-size: 1.25rem; }
+.brano .versione { max-width: 34rem; min-height: 1.5em; margin: 14px 4px 0; font-size: 1rem; color: var(--on-surface-variant); }
+
+/* Strato di stato di Material 3: un velo del colore del testo, sopra allo sfondo. */
+.tasto.pieno:hover { background: color-mix(in srgb, var(--on-primary) 8%, var(--primary)); } .tasto.pieno:is(:focus-visible, :active) { background: color-mix(in srgb, var(--on-primary) 12%, var(--primary)); }
+.tasto.tenue:not([aria-disabled]):hover { background: color-mix(in srgb, var(--on-secondary-container) 8%, var(--secondary-container)); } .tasto.tenue:not([aria-disabled]):is(:focus-visible, :active) { background: color-mix(in srgb, var(--on-secondary-container) 12%, var(--secondary-container)); }
+.tasto:focus-visible { outline-color: var(--on-surface); }
+
+/* ---------- Che cos'è, le versioni, la pagina principale ---------- */
+.che-cosa, .versioni, .fondo-pagina { max-width: 1360px; margin: 0 auto; padding: 0 var(--lato); }
+.ascolto ~ section h2 { font-size: clamp(1.9rem, 3.2vw, 3rem); line-height: 1.04; }
+.che-testa { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px 48px; }
+.che-testa p, .casa p { color: var(--on-surface-variant); }
+.pregi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
+.pregi li { padding: 26px; border-radius: 28px; background: var(--container); }
+.pregi h3 { margin: 18px 0 6px; }
+.pregi p { font-size: 1.05rem; color: var(--on-surface-variant); }
+.forma { display: grid; place-items: center; width: 64px; height: 64px; background: var(--primary-container); color: var(--on-primary-container); clip-path: var(--f); }
+.forma svg { width: 28px; height: 28px; }
+.versioni { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px clamp(20px, 3vw, 48px); padding-top: 80px; scroll-margin-top: 20px; }
+.versioni .file { margin-top: 24px; }
+.casa { display: grid; align-content: center; justify-items: start; gap: 14px; padding: clamp(26px, 3vw, 44px); border-radius: 36px; background: var(--secondary-container); color: var(--on-secondary-container); }
+.casa p { color: inherit; }
+.casa .tasto { margin-top: 10px; padding: 8px 30px; white-space: normal; line-height: 1.2; }
+html:not(.js) .versioni { grid-template-columns: minmax(0, 1fr); }
+.fondo-pagina { padding-top: 40px; padding-bottom: max(40px, env(safe-area-inset-bottom)); font-size: .95rem; color: var(--on-surface-variant); }
+.fondo-pagina p { max-width: 46em; }
+
+/* Qualche fiocco, che cade da solo e non pesa. */
+.fiocchi { display: none; } .natale .fiocchi { display: block; position: fixed; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
+.fiocchi b { position: absolute; top: -12px; left: var(--x); width: var(--l); height: var(--l); border-radius: 50%; background: #fff; opacity: .6; animation: cade var(--t) var(--r) linear infinite; }
+.chiaro .fiocchi b { background: #9fb4d8; }
+@keyframes cade { to { transform: translate(var(--v), 104vh); } }
+
+@media (max-width: 899px) {
+  .ascolto { --s: min(57vw, 34svh, 330px); grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 24px; min-height: 0; padding: 92px var(--lato) 56px; }
+  .brano { width: 100%; max-width: 34rem; text-align: center; }
+  .brano h1 { margin-top: 12px; }
+  .stato { margin-top: 16px; }
+  .che-testa, .pregi, .versioni { grid-template-columns: minmax(0, 1fr); }
+  .pregi li { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 18px; align-items: center; padding: 20px; }
+  .pregi .forma { grid-row: span 2; } .pregi h3 { margin: 0 0 2px; align-self: end; } .pregi p { align-self: start; }
+  .versioni { padding-top: 56px; }
+}
+@media (max-width: 460px), (min-width: 900px) and (max-width: 1260px) { .azioni { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 460px) {
+  .casa .tasto { width: 100%; padding: 8px 18px; font-size: 1.1rem; }
+}
+/* Sui telefoni bassi «Apri nell'app» deve vedersi senza scorrere. */
+@media (max-width: 899px) and (max-height: 700px) { .ascolto { --s: min(57vw, max(26svh, 120px)); gap: 16px; padding-top: 84px; } .lato { display: none; } .brano h1 { margin-top: 0; } .brano h1[data-lungo="2"] { font-size: 1.35rem; } .stato { padding: 10px 16px; margin-top: 12px; } }
+@media (prefers-reduced-motion: reduce) { .etichetta { animation: none; } .natale .fiocchi { display: none; } .busta canvas, .tasto, .file a { transition: none; } }
+@media (forced-colors: active) { .stato, .pregi li, .casa { border: 1px solid; } }

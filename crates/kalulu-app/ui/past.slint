@@ -159,15 +159,19 @@ export component HistoryPage inherits Rectangle {
     }
     if Past.picking: Rectangle {
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - 12px - Look.under;
-        width: tools.preferred-width;
+        property <bool> flush: Look.compact && Look.flush;
+        y: root.height - self.height - (self.flush ? 0px : 12px) - Look.under;
+        width: self.flush ? root.width : tools.preferred-width;
         height: 56px;
         border-radius: 28px;
+        border-bottom-left-radius: self.flush ? 0px : 28px;
+        border-bottom-right-radius: self.border-bottom-left-radius;
         background: Theme.container-highest;
         drop-shadow-blur: 18px;
         drop-shadow-color: #00000080;
         TouchArea { }
         tools := HorizontalLayout {
+            alignment: Look.compact && Look.flush ? space-between : stretch;
             padding: 8px; padding-left: 22px;
             spacing: 4px;
             Label { text: Past.picked == 1 ? @tr("1 selected") : Past.picked + @tr(" selected"); font-weight: 700; min-width: 84px; }

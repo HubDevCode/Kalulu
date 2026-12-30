@@ -1,161 +1,197 @@
 import SwiftUI
 
-/// La ricerca: il campo è quello di iOS, in basso nel vetro della barra. Sotto, il coniglio che riconosce i brani e i
+/// La ricerca: il campo è quello di iOS, in basso nel vetro della barra. Sotto, il coniglio che riconosce i brani e il
 /// cassetto dei generi che si affaccia dal fondo.
 struct SearchPage: View {
     @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @Environment(Library.self) private var library
     @Environment(Nav.self) private var nav
-    @State private var text = ""
-    @State private var kind: Kind?
-    @State private var results: [Song] = []
-    @State private var suggestions: [String] = []
-    @State private var searching = false
+    /// Il campo ha il cursore.
+    @State private var typing = false
 
     var body: some View {
+        // Mentre ascolta, inquadra o mostra che cosa ha trovato, tutto il posto è suo.
+        let away = K.catalog.hearing > 0 || K.scan.open || K.match.state > 0
         Group {
-            if text.isEmpty { Listener() } else { found }
+            if K.catalog.typed.isEmpty || away { Listener(away: away, recalling: typing) } else { Found() }
         }
         .page(colors)
         .navigationTitle(tr("Search"))
         .toolbarTitleDisplayMode(.inline)
-        .searchable(text: $text, prompt: tr("Songs, albums, artists"))
-        .task(id: Asked(text: text, kind: kind)) {
-            guard !text.isEmpty else {
-                (results, suggestions) = ([], [])
-                return
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(tr("Recognized songs"), systemImage: "clock.arrow.circlepath") { nav.sheet = .recognized }
             }
-            searching = true
-            // Si aspetta che chi scrive si fermi.
-            try? await Task.sleep(for: .milliseconds(220))
-            guard !Task.isCancelled else { return }
-            async let words = player.engine.suggestions(text)
-            async let songs = player.engine.search(text, kind: kind)
-            let new = await (words, songs)
-            guard !Task.isCancelled else { return }
-            suggestions = new.0.filter { $0 != text }
-            results = new.1
-            searching = false
+        }
+        .toolbarVisibility(away ? .hidden : .automatic, for: .navigationBar)
+        .searchable(text: Binding { K.catalog.typed } set: { look(for: $0) }, isPresented: $typing, prompt: tr("Songs, albums, artists"))
+        .onChange(of: away) { if away { typing = false } }
+        // Toccare il campo mentre si inquadra riporta alla ricerca.
+        .onChange(of: typing) { if typing, K.scan.open { K.scan.leave() } }
+        .onChange(of: K.catalog.seek, initial: true) { _, on in
+            guard on else { return }
+            K.catalog.seek = false
+            typing = true
+        }
+        .onAppear {
+            nav.arrived(.search)
+            // Le ultime ricerche si leggono cercando niente.
+            if K.catalog.typed.isEmpty { K.catalog.search("") }
+        }
+        .onDisappear {
+            if K.catalog.hearing > 0 { K.catalog.recognize() }
+            if K.scan.open { K.scan.leave() }
         }
     }
 
-    private struct Asked: Equatable { let text: String; let kind: Kind? }
-
-    private var found: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Chips(options: [
-                    Choice(Kind?.none, tr("All")), Choice(.song, tr("Songs")), Choice(.album, tr("Albums")),
-                    Choice(.artist, tr("Artists")), Choice(.playlist, tr("Playlists")), Choice(.podcast, tr("Podcasts")),
-                ], chosen: $kind)
-                // I suggerimenti stanno sopra ai risultati: quelli di iOS li coprirebbero.
-                if !suggestions.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 16) {
-                            ForEach(suggestions, id: \.self) { word in
-                                Button(word, systemImage: "magnifyingglass") { text = word }.font(.system(size: 14, weight: .medium)).foregroundStyle(colors.primary)
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                    .scrollIndicators(.hidden)
-                }
-                if results.isEmpty {
-                    if searching { LoadingShape().padding(.top, 80) } else { Nothing(title: tr("No results"), note: tr("Try other words")) }
-                }
-                LazyVStack(spacing: 3) {
-                    ForEach(Array(results.enumerated()), id: \.element.id) { i, item in
-                        SongRow(song: item, first: i == 0, last: i == results.count - 1) {
-                            if item.kind == .song { player.play([item]) } else { nav.open(item.kind == .podcast ? .show(item) : .collection(item)) }
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            .padding(.vertical, 12)
-        }
+    private func look(for text: String) {
+        guard text != K.catalog.typed else { return }
+        K.catalog.typed = text
+        K.catalog.search(text)
     }
 }
 
-/// Il coniglio che riconosce la musica attorno, o canticchiata.
-private struct Listener: View {
+/// Parole da riprendere con un tocco: i suggerimenti, o le ultime ricerche.
+private struct Words: View {
+    let words: [String]
+    let icon: String
     @Environment(\.colors) private var colors
-    @Environment(Player.self) private var player
-    @Environment(Library.self) private var library
-    @Environment(Nav.self) private var nav
-    /// 0 fermo, 1 ascolta, 2 cerca.
-    @State private var phase = 0
-    @State private var loud = 0.0
-    @State private var humming = false
-    @State private var listening: Task<Void, Never>?
-    @State private var found: Song?
-    @State private var past = false
-    @State private var browsing = false
 
     var body: some View {
-        // Mentre ascolta, o quando ha trovato, il cassetto scende e il posto è tutto del coniglio.
-        let away = phase > 0 || found != nil
+        ScrollView(.horizontal) {
+            HStack(spacing: 16) {
+                ForEach(words, id: \.self) { word in
+                    Button(word, systemImage: icon) {
+                        K.catalog.typed = word
+                        K.catalog.search(word)
+                    }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(colors.primary)
+                    .frame(minHeight: 32)
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .scrollIndicators(.hidden)
+    }
+}
+
+/// Ciò che si è trovato scrivendo, o dentro a un link incollato.
+private struct Found: View {
+    @Environment(\.colors) private var colors
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        let results = K.catalog.results.boxes
+        let pasted = !K.catalog.resultsTitle.isEmpty
+        let words = K.catalog.suggestions.filter { $0 != K.catalog.typed }
+        ScrollView {
+            VStack(spacing: 16) {
+                if pasted { header(results) } else {
+                    Chips(options: K.catalog.kinds.enumerated().map { Choice($0.offset, $0.element) }, chosen: kind)
+                    // I suggerimenti stanno sopra ai risultati: quelli di iOS li coprirebbero.
+                    if !words.isEmpty { Words(words: words, icon: "magnifyingglass") }
+                }
+                if !K.catalog.linkProblem.isEmpty {
+                    Nothing(title: K.catalog.linkProblem)
+                } else if results.isEmpty {
+                    if K.catalog.searching { LoadingShape().padding(.top, 80) } else { nothing }
+                }
+                SongList(songs: results) { i in
+                    if pasted, results.count > 1, results[i].kind == .song { K.catalog.playResults(i) } else { nav.tap(results[i]) }
+                }
+            }
+            .padding(.vertical, 12)
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    private var kind: Binding<Int> {
+        Binding { K.catalog.kind } set: {
+            K.catalog.kind = $0
+            K.catalog.search(K.catalog.typed)
+        }
+    }
+
+    @ViewBuilder private var nothing: some View {
+        if K.catalog.problem.isEmpty { Nothing(title: tr("No results"), note: tr("Try other words.")) } else { Nothing(title: K.catalog.problem) }
+    }
+
+    private func header(_ results: [Song]) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(K.catalog.resultsTitle).font(.system(size: 22, weight: .bold)).foregroundStyle(colors.onSurface).accessibilityAddTraits(.isHeader)
+                if !K.catalog.resultsNote.isEmpty { Text(K.catalog.resultsNote).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if results.count > 1, results[0].kind == .song {
+                WideButton(tr("Play"), icon: "play.fill", main: true) { K.catalog.playResults(0) }
+            }
+        }
+        .padding(.horizontal, 20)
+    }
+}
+
+/// Il coniglio che riconosce la musica attorno, o canticchiata: capisce da sé quale delle due. Al suo posto vengono il
+/// lettore dei codici e il brano trovato.
+private struct Listener: View {
+    let away: Bool
+    let recalling: Bool
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        let phase = K.catalog.hearing
         GeometryReader { area in
             let tall = area.size.height
             let peek = min(270, max(150, tall * 0.34))
             ZStack(alignment: .top) {
-                Stave(on: phase == 1, loud: loud).ignoresSafeArea()
-                VStack(spacing: 16) {
-                    if let found, phase == 0 { answer(found) } else {
-                        rabbit(away ? 1 : min(1, max(0.5, (tall - peek) * 0.44 / 184)))
-                        Text(phase == 0 ? (humming ? tr("Tap and hum a song") : tr("Tap to recognize a song")) : phase == 1 ? tr("Listening…") : tr("Searching…"))
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(colors.onSurface)
-                            .contentTransition(.opacity)
-                    }
-                    if !away {
-                        Picker(tr("What to listen to"), selection: $humming) {
-                            Text(tr("Music around")).tag(false)
-                            Text(tr("I'll hum it")).tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .padding(.horizontal, 48)
+                Stave(on: phase == 1 || K.scan.open, loud: K.catalog.loudness).ignoresSafeArea()
+                Group {
+                    if K.match.state > 0 {
+                        MatchView(tall: tall).transition(.scale(scale: 0.8).combined(with: .opacity))
+                    } else if K.scan.open {
+                        ScanView(tall: tall).transition(.scale(scale: 0.5).combined(with: .opacity))
+                    } else {
+                        ears(phase, away ? 1 : min(1, max(0.5, (tall - peek) * 0.44 / 184)))
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: away ? tall : tall - peek)
                 // Dietro al vetro del cassetto aperto traspare solo lo spartito.
-                .opacity(browsing ? 0 : 1)
-                .accessibilityHidden(browsing)
+                .opacity(K.catalog.genresOpen ? 0 : 1)
+                .accessibilityHidden(K.catalog.genresOpen)
+                if recalling, !away, !K.catalog.genresOpen, !K.catalog.suggestions.isEmpty {
+                    Words(words: K.catalog.suggestions, icon: "clock").padding(.top, 8).transition(.opacity)
+                }
             }
             .overlay(alignment: .top) {
-                GenreDrawer(open: $browsing, genres: library.genres, tall: tall, peek: peek, under: area.safeAreaInsets.bottom, away: away)
+                GenreDrawer(tall: tall, peek: peek, under: area.safeAreaInsets.bottom, away: away)
             }
         }
         .ignoresSafeArea(.keyboard)
         .animation(.spring(duration: 0.55), value: phase)
-        .animation(.spring(duration: 0.55), value: found)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(tr("Recognized songs"), systemImage: "clock.arrow.circlepath") { past = true }
-            }
-        }
-        .toolbarVisibility(phase == 0 ? .automatic : .hidden, for: .navigationBar)
-        .sheet(isPresented: $past) { RecognizedSheet() }
-        .onDisappear { stop() }
+        .animation(.spring(duration: 0.55), value: K.match.state)
+        .animation(.spring(duration: 0.55), value: K.scan.open)
+        .animation(.snappy, value: recalling)
         .sensoryFeedback(.impact, trigger: phase)
+        .sensoryFeedback(trigger: K.match.state) { _, now in now == 1 ? .success : now > 1 ? .warning : nil }
     }
 
-    private func rabbit(_ part: Double) -> some View {
-        Button(action: toggle) {
+    private func ears(_ phase: Int, _ part: Double) -> some View {
+        VStack(spacing: 16) {
+            rabbit(phase, part)
+            Text(phase == 1 ? tr("Listening…") : phase == 2 ? tr("Looking for it…") : tr("Tap, then play or hum a song"))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(colors.onSurface)
+                .contentTransition(.opacity)
+            if !away { WideButton(tr("Spotify code"), icon: "camera.fill") { K.scan.start() } }
+        }
+    }
+
+    private func rabbit(_ phase: Int, _ part: Double) -> some View {
+        let loud = K.catalog.loudness
+        return Button { K.catalog.recognize() } label: {
             ZStack {
-                if phase == 1 {
-                    TimelineView(.animation) { clock in
-                        let pulse = clock.date.timeIntervalSinceReferenceDate / 2
-                        ZStack {
-                            ForEach(0..<3) { i in
-                                let part = (pulse + Double(i) / 3).truncatingRemainder(dividingBy: 1)
-                                Circle().fill(colors.primary.opacity((1 - part) * 0.3)).scaleEffect(1 + part * (0.18 + loud * 0.3))
-                            }
-                        }
-                    }
-                }
+                if phase == 1 { Ripples(loud: loud) }
                 if phase == 0 {
                     ForEach([1.2, 1.1], id: \.self) { Circle().stroke(colors.primary.opacity(0.4), lineWidth: 1).scaleEffect($0) }
                 }
@@ -169,6 +205,7 @@ private struct Listener: View {
             }
             .frame(width: 184, height: 184)
             .scaleEffect(part * (1 + (phase == 1 ? loud * 0.04 : 0)))
+            .animation(.easeOut(duration: 0.14), value: loud)
             .frame(width: 184 * part, height: 184 * part)
             .padding(24)
         }
@@ -182,50 +219,28 @@ private struct Listener: View {
         other.primary = colors.primaryContainer
         return other
     }
+}
 
-    private func answer(_ song: Song) -> some View {
-        VStack(spacing: 14) {
-            Cover(song: song).frame(width: 210, height: 210).clipShape(.rect(cornerRadius: Radius.sheet)).shadow(color: Color(hex: song.tint).opacity(0.5), radius: 30)
-            Text(song.title).font(.system(size: 24, weight: .bold)).foregroundStyle(colors.onSurface)
-            Text(song.artist).foregroundStyle(colors.onSurfaceVariant)
-            GlassEffectContainer(spacing: 10) {
-                HStack(spacing: 10) {
-                    WideButton(tr("Play"), icon: "play.fill", main: true) { player.play([song]) }
-                    RoundButton(tr("Add to playlist"), icon: "plus") { nav.sheet = .addTo(song) }
-                    RoundButton(tr("Listen again"), icon: "arrow.clockwise") { found = nil; toggle() }
-                    RoundButton(tr("Close"), icon: "xmark") { found = nil }
+/// Le onde attorno al coniglio che ascolta.
+private struct Ripples: View {
+    let loud: Double
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        TimelineView(.animation) { clock in
+            let pulse = clock.date.timeIntervalSinceReferenceDate / 2
+            ZStack {
+                ForEach(0..<3) { i in
+                    let part = (pulse + Double(i) / 3).truncatingRemainder(dividingBy: 1)
+                    Circle().fill(colors.primary.opacity((1 - part) * 0.3)).scaleEffect(1 + part * (0.18 + loud * 0.3))
                 }
             }
         }
-        .transition(.scale(scale: 0.8).combined(with: .opacity))
-    }
-
-    private func toggle() {
-        if phase > 0 { return stop() }
-        (found, phase) = (nil, 1)
-        listening = Task {
-            let song = await player.engine.recognize(humming: humming) { level in
-                withAnimation(.easeOut(duration: 0.14)) { loud = level }
-            } searching: {
-                (phase, loud) = (2, 0)
-            }
-            guard !Task.isCancelled else { return }
-            phase = 0
-            found = song
-            if let song { library.remember(song) } else { nav.say(tr("I couldn't recognize it")) }
-        }
-    }
-
-    private func stop() {
-        listening?.cancel()
-        (phase, loud) = (0, 0)
     }
 }
 
 /// Il cassetto dei generi: spunta dal fondo, si tira su per vederli tutti e giù per tornare al coniglio.
 private struct GenreDrawer: View {
-    @Binding var open: Bool
-    let genres: [Song]
     /// Il posto libero sopra alla barra, quanto spunta da chiuso e quanto è coperto dalla barra.
     let tall, peek, under: CGFloat
     let away: Bool
@@ -235,6 +250,8 @@ private struct GenreDrawer: View {
     @State private var pull: CGFloat = 0
     @State private var held = false
     @State private var scroll = ScrollPosition(edge: .top)
+
+    private var open: Bool { K.catalog.genresOpen }
 
     private var trip: CGFloat { max(1, tall - peek - 8) }
 
@@ -247,9 +264,10 @@ private struct GenreDrawer: View {
         VStack(spacing: 0) {
             header
             ScrollView {
+                if K.catalog.genres.isEmpty { LoadingShape().padding(24) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                    ForEach(genres) { genre in
-                        Button { nav.open(.collection(genre)) } label: { GenreTile(genre: genre) }.buttonStyle(.plain)
+                    ForEach(placed(K.catalog.genres.boxes)) { genre in
+                        Button { nav.tap(genre.song) } label: { GenreTile(genre: genre.song) }.buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -316,7 +334,10 @@ private struct GenreDrawer: View {
     }
 
     private func put(_ up: Bool) {
-        withAnimation(.spring(duration: 0.4, bounce: 0.12)) { (open, pull, held) = (up, 0, false) }
+        withAnimation(.spring(duration: 0.4, bounce: 0.12)) {
+            K.catalog.genresOpen = up
+            (pull, held) = (0, false)
+        }
         // Richiuso, si riparte dalle prime righe.
         if !up { scroll.scrollTo(edge: .top) }
     }
@@ -337,23 +358,5 @@ private struct GenreTile: View {
             }
             .clipShape(.rect(cornerRadius: Radius.medium))
             .contentShape(.rect)
-    }
-}
-
-private struct RecognizedSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(Library.self) private var library
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                if library.recognized.isEmpty { Nothing(title: tr("No recognized songs yet"), note: tr("The songs the rabbit finds end up here")) }
-                SongList(songs: library.recognized)
-            }
-            .navigationTitle(tr("Recognized songs"))
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
-        }
-        .sheetStyle()
     }
 }

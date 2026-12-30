@@ -3,146 +3,178 @@ import SwiftUI
 /// Le pagine a cui si arriva scorrendo dentro a una scheda.
 enum Page: Hashable {
     case collection(Song)
-    case radio, podcasts, equalizer, dj, history, together, stats, downloads, local
+    case podcasts, equalizer, dj, history, together, stats, downloads, imports
     case settings, prefs(String)
-    case show(Song)
 }
 
-/// Le finestre che salgono dal basso.
+/// Le finestre che salgono dal basso. Quelle del motore (`K.nav.dialog`) sono tutte `dialog`.
 enum Sheet: Identifiable, Hashable {
-    case queue, lyrics, lyricsTools, devices, sleep, tempo, account, newPlaylist, importing, nickname
-    case addTo(Song), share(Song), details(Song)
+    case menu, queue, lyrics, lyricsTools, newPlaylist, recognized
+    case dialog(K.Dialog)
 
     var id: Self { self }
 }
 
 enum Tabs: Hashable { case home, library, search }
 
-/// Le voci del menu laterale e delle icone in alto, coi nomi di `spots.rs`.
-enum Spot: String, CaseIterable, Identifiable {
-    case home, search, radio, podcasts, queue, dj, equalizer, history, together, stats, library, downloads, local, sleep, devices, visualizer
-    case importing = "import"
-    case settings, services
-
-    var id: Self { self }
-
-    static let groups: [(title: String, spots: [Spot])] = [
-        (tr("Discover"), [.home, .search, .radio, .podcasts]),
-        (tr("Your music"), [.queue, .dj, .equalizer, .history, .together, .stats]),
-        (tr("Library"), [.library, .downloads, .local]),
-        (tr("Tools"), [.sleep, .devices, .visualizer, .importing]),
-        ("Kalulu", [.settings, .services]),
-    ]
-
-    var title: String {
-        switch self {
-        case .home: tr("Home")
-        case .search: tr("Search")
-        case .radio: tr("Radio")
-        case .podcasts: tr("Podcasts")
-        case .queue: tr("Queue")
-        case .dj: "DJ Mixer"
-        case .equalizer: tr("Equalizer")
-        case .history: tr("History")
-        case .together: tr("Listen together")
-        case .stats: tr("Your listening")
-        case .library: tr("Playlists and albums")
-        case .downloads: tr("Downloaded")
-        case .local: tr("On this phone")
-        case .sleep: tr("Sleep timer")
-        case .devices: tr("Devices")
-        case .visualizer: "Visualizer"
-        case .importing: tr("Import playlists")
-        case .settings: tr("Settings")
-        case .services: tr("Connected services")
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .home: "house.fill"
-        case .search: "magnifyingglass"
-        case .radio: "dot.radiowaves.left.and.right"
-        case .podcasts: "mic.fill"
-        case .queue: "list.bullet"
-        case .dj: "headphones"
-        case .equalizer: "slider.vertical.3"
-        case .history: "clock.arrow.circlepath"
-        case .together: "person.2.fill"
-        case .stats: "chart.bar.fill"
-        case .library: "square.stack.fill"
-        case .downloads: "arrow.down.circle.fill"
-        case .local: "iphone"
-        case .sleep: "moon.fill"
-        case .devices: "airplayaudio"
-        case .visualizer: "waveform"
-        case .importing: "square.and.arrow.down"
-        case .settings: "gearshape.fill"
-        case .services: "link"
+/// Le icone di iOS per i posti di `spots.slint`.
+enum SpotIcon {
+    static func name(_ id: String) -> String {
+        switch id {
+        case "home": "house.fill"
+        case "search": "magnifyingglass"
+        case "radio": "dot.radiowaves.left.and.right"
+        case "podcasts": "mic.fill"
+        case "queue": "list.bullet"
+        case "dj": "headphones"
+        case "equalizer": "slider.vertical.3"
+        case "history": "clock.arrow.circlepath"
+        case "together": "person.2.fill"
+        case "stats": "chart.bar.fill"
+        case "library": "square.stack.fill"
+        case "downloads": "arrow.down.circle.fill"
+        case "local": "iphone"
+        case "sleep": "moon.fill"
+        case "devices": "airplayaudio"
+        case "visualizer": "waveform"
+        case "import": "square.and.arrow.down"
+        case "services": "link"
+        default: "gearshape.fill"
         }
     }
 }
 
-/// Dove si è e che cosa è aperto.
+/// Dove si è e che cosa è aperto. Il motore tiene una pagina sola, qui c'è una pila per scheda: chi compare glielo
+/// dice (`arrived`), e se cambia pagina lui (dal menu, da un collegamento) la si apre (`follow`).
 @Observable @MainActor
 final class Nav {
     var tab = Tabs.home
     var paths: [Tabs: [Page]] = [:]
     var sheet: Sheet?
     var drawer = false
+    /// Il lettore a tutto schermo.
     var player = false
-    var visualizer = false
-    var story = false
-    var setup = false
-    private(set) var message: String?
-    private var saying: Task<Void, Never>?
+    @ObservationIgnored private var asked: [(place: String, at: Date)] = []
 
     /// Apre una pagina nella scheda in cui si è, chiudendo ciò che le sta sopra.
     func open(_ page: Page) {
-        (sheet, drawer, player) = (nil, false, false)
-        // Nella ricerca la barra è occupata dal campo: si apre lì lo stesso, è una pila come le altre.
+        closeAll()
         if paths[tab]?.last != page { paths[tab, default: []].append(page) }
     }
 
-    func go(_ spot: Spot) {
-        drawer = false
-        switch spot {
-        case .home: show(.home)
-        case .search: show(.search)
-        case .library: show(.library)
-        case .radio: open(.radio)
-        case .podcasts: open(.podcasts)
-        case .dj: open(.dj)
-        case .equalizer: open(.equalizer)
-        case .history: open(.history)
-        case .together: open(.together)
-        case .stats: open(.stats)
-        case .downloads: open(.downloads)
-        case .local: open(.local)
-        case .settings: open(.settings)
-        case .services: open(.prefs("services"))
-        case .queue: sheet = .queue
-        case .sleep: sheet = .sleep
-        case .devices: sheet = .devices
-        case .importing: sheet = .importing
-        case .visualizer: visualizer = true
-        }
+    /// Tocca una casella: un brano suona, una raccolta si apre.
+    func tap(_ song: Song) {
+        if song.kind == .song { K.nav.show(song.item) } else { open(.collection(song)) }
     }
 
     func show(_ tab: Tabs) {
-        (sheet, drawer, player) = (nil, false, false)
+        closeAll()
         paths[tab] = []
         self.tab = tab
     }
 
-    /// Due parole in alto, per un attimo.
-    func say(_ text: String) {
-        saying?.cancel()
-        withAnimation(.snappy) { message = text }
-        saying = Task {
-            try? await Task.sleep(for: .seconds(2.4))
-            guard !Task.isCancelled else { return }
-            withAnimation(.snappy) { message = nil }
+    private func closeAll() { (sheet, drawer, player) = (nil, false, false) }
+
+    /// Una voce del menu laterale o un'icona in alto.
+    func visit(_ id: String) {
+        drawer = false
+        switch id {
+        case "home": show(.home)
+        case "search": show(.search)
+        case "library": show(.library)
+        case "podcasts": open(.podcasts)
+        case "dj": open(.dj)
+        case "equalizer": open(.equalizer)
+        case "history": open(.history)
+        case "together": open(.together)
+        case "stats": open(.stats)
+        case "downloads": open(.downloads)
+        case "settings": open(.settings)
+        case "services": open(.prefs("services"))
+        case "radio": open(.collection(Song(K.Song(title: tr("Radio"), artist: tr("A station for every moment"), tint: 0x7A5AF0, shade: 0x1D1040, id: "radio"), .playlist)))
+        case "local": open(.collection(Song(K.Song(title: tr("Music on your") + " " + K.look.here, tint: 0x7A5AF0, shade: 0x1D1040, id: "local"), .playlist)))
+        case "queue": sheet = .queue
+        case "sleep": sheet = .dialog(.sleep)
+        case "devices": sheet = .dialog(.devices)
+        case "import": K.imports.open()
+        case "visualizer": K.show.setFull(true)
+        default: break
+        }
+    }
+
+    // MARK: Insieme al motore
+
+    private static func place(_ page: K.Page, _ item: K.Item) -> String { page == .collection ? "collection " + item.song.id : page.rawValue }
+
+    private func ask(_ place: String) {
+        asked.removeAll { $0.at.timeIntervalSinceNow < -8 }
+        asked.append((place, .now))
+    }
+
+    /// La pagina è comparsa: il motore si mette lì anche lui.
+    func arrived(_ page: K.Page) {
+        guard K.nav.page != page else { return }
+        ask(page.rawValue)
+        K.nav.go(page)
+    }
+
+    func arrived(at song: Song) {
+        guard K.nav.page != .collection || K.nav.item.song.id != song.id else { return }
+        ask("collection " + song.id)
+        K.nav.show(song.item)
+    }
+
+    /// Il motore ha cambiato pagina. Se è una che gli si era chiesta non c'è niente da fare.
+    func follow() {
+        let (page, item) = (K.nav.page, K.nav.item)
+        let place = Self.place(page, item)
+        asked.removeAll { $0.at.timeIntervalSinceNow < -8 }
+        guard !asked.contains(where: { $0.place == place }) else { return }
+        switch page {
+        case .home: if tab != .home || paths[.home]?.isEmpty == false { show(.home) }
+        case .library: if tab != .library || paths[.library]?.isEmpty == false { show(.library) }
+        case .search: if tab != .search || paths[.search]?.isEmpty == false { show(.search) }
+        case .queue: sheet = .queue
+        case .collection:
+            guard !item.song.id.isEmpty else { return }
+            if case let .collection(top)? = paths[tab]?.last, top.id == item.song.id { return }
+            open(.collection(Song(item)))
+        case .dj: open(.dj)
+        case .equalizer: open(.equalizer)
+        case .podcasts: open(.podcasts)
+        case .stats: open(.stats)
+        case .together: open(.together)
+        case .downloads: open(.downloads)
+        case .history: open(.history)
+        case .imports: open(.imports)
+        }
+    }
+
+    /// Le impostazioni comparse, chiamate con `find` se si cerca una riga.
+    func arrived(prefs id: String, spot: String? = nil) {
+        ask("prefs " + id)
+        if let spot { K.prefs.find(spot) } else { K.prefs.show(id) }
+    }
+
+    func follow(prefs id: String) {
+        let page = id.isEmpty ? Page.settings : .prefs(id)
+        guard paths[tab]?.last != page, !asked.contains(where: { $0.place == "prefs " + id && $0.at.timeIntervalSinceNow > -2 }) else { return }
+        open(page)
+    }
+
+    /// Una voce del menu di un brano: alcune aprono finestre nostre, le altre le fa il motore.
+    func act(_ action: K.Action) {
+        sheet = nil
+        K.nav.menu = false
+        switch action {
+        case .add: K.nav.dialog = .playlist
+        case .rename: K.nav.dialog = .rename
+        case .tempo: K.nav.dialog = .tempo
+        case .sleep: K.nav.dialog = .sleep
+        case .visualizer: K.show.setFull(true)
+        case .equalizer: open(.equalizer)
+        case .together: open(.together)
+        default: K.nav.act(action)
         }
     }
 }

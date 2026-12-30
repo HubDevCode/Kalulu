@@ -1,6 +1,6 @@
 //! Le stesse operazioni come strumenti MCP, in JSON-RPC 2.0.
 
-use crate::service::{FAILED, Fault, Operations, call, error_json};
+use crate::service::{FAILED, Fault, Operations, Permits, call, error_json};
 use serde_json::{Map, Value, json};
 
 /// Dalla più nuova: chi ne chiede una sconosciuta riceve questa.
@@ -15,7 +15,7 @@ fn text(text: &str, is_error: bool) -> Value {
 }
 
 /// `None` quando il messaggio non vuole risposta.
-pub fn handle(operations: &dyn Operations, body: &str) -> Option<Value> {
+pub fn handle(operations: &dyn Operations, body: &str, permits: Permits) -> Option<Value> {
     let Ok(message) = serde_json::from_str::<Value>(body) else {
         return Some(error(Value::Null, -32700, "Parse error"));
     };
@@ -57,7 +57,7 @@ pub fn handle(operations: &dyn Operations, body: &str) -> Option<Value> {
             let name = params["name"].as_str().unwrap_or_default();
             let none = Map::new();
             let arguments = params["arguments"].as_object().unwrap_or(&none);
-            match call(operations, name, arguments) {
+            match call(operations, name, arguments, permits) {
                 None => return Some(error(id, -32602, &format!("Unknown tool: {name}"))),
                 Some(Ok(value)) => text(&value.to_string(), false),
                 Some(Err(Fault::Rejected(message, details))) if details.is_empty() => {

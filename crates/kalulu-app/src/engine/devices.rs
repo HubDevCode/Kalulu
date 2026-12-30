@@ -2,11 +2,12 @@
 
 use kalulu_lang::tr;
 use super::*;
-use kalulu_cast::{Connection, Problem, Protocol};
+use kalulu_cast::{Connection, Problem, Prompt, Protocol};
 use kalulu_connect::{Account, Action as Do, Command, Connect, DeviceKind, PeerState, Playback, RepeatMode, SyncError};
 use kalulu_player::Queue;
 
 /// I comandi di chi ascolta: vanno al player, o al dispositivo che suona al suo posto.
+#[derive(Clone)]
 pub(super) struct Deck {
     player: sound::Player,
     pub connect: Connect,
@@ -21,6 +22,18 @@ impl Deck {
     pub fn remote(&self) -> Option<Arc<Playback>> {
         let state = self.connect.state();
         state.playback.following.then(|| state.playback.playback.clone()).flatten()
+    }
+
+    /// Dove è arrivata la musica, qui o altrove.
+    pub fn position(&self) -> sound::Position {
+        match self.remote() {
+            Some(playback) => sound::Position {
+                ms: self.connect.position_ms().unwrap_or(0),
+                duration_ms: playback.duration_ms.max(0) as u64,
+                ..Default::default()
+            },
+            None => self.player.position(),
+        }
     }
 
     /// Vero se il comando è andato altrove.
@@ -65,6 +78,13 @@ impl Deck {
         }
     }
 
+    #[cfg(phone)]
+    pub fn pause(&self) {
+        if !self.send(Command::pause()) {
+            self.player.pause();
+        }
+    }
+
     pub fn next(&self) {
         if !self.send(Command::new(Do::Next)) {
             self.player.next();
@@ -106,6 +126,17 @@ impl Deck {
         }
     }
 
+    pub fn set_repeat(&self, repeat: Repeat) {
+        let there = match repeat {
+            Repeat::Off => RepeatMode::Off,
+            Repeat::All => RepeatMode::All,
+            Repeat::One => RepeatMode::One,
+        };
+        if !self.send(Command::repeat(there)) {
+            self.player.set_repeat(repeat);
+        }
+    }
+
     pub fn set_volume(&self, volume: f32) {
         if self.remote().is_none() || !self.send(Command::volume(volume)) {
             self.player.set_volume(volume);
@@ -134,6 +165,28 @@ impl Deck {
         if !self.send(Command::new(Do::Clear)) {
             self.player.clear_upcoming();
         }
+    }
+}
+
+/// Ciò che si ascolta, qui o altrove. Rifà il conto solo quando l'altro dice qualcosa di nuovo.
+#[cfg(any(test, phone))]
+#[derive(Default)]
+pub(super) struct Heard(Option<(Arc<Playback>, Arc<sound::State>)>);
+
+#[cfg(any(test, phone))]
+impl Heard {
+    /// Lo stato da mostrare, e vero se suona un altro dispositivo.
+    pub fn now(&mut self, remote: Option<Arc<Playback>>, live: Arc<sound::State>) -> (Arc<sound::State>, bool) {
+        let Some(playback) = remote else {
+            self.0 = None;
+            return (live, false);
+        };
+        if let Some((_, state)) = self.0.as_ref().filter(|(old, _)| Arc::ptr_eq(old, &playback)) {
+            return (state.clone(), true);
+        }
+        let state = Arc::new(as_state(&playback, &live));
+        self.0 = Some((playback, state.clone()));
+        (state, true)
     }
 }
 
@@ -168,16 +221,18 @@ fn as_state(playback: &Playback, live: &sound::State) -> sound::State {
     }
 }
 
-fn protocol(p: Protocol) -> &'static str {
+pub(super) fn protocol(p: Protocol) -> &'static str {
     match p {
         Protocol::GoogleCast => "Google Cast",
         Protocol::Dlna => "DLNA",
         Protocol::Sonos => "Sonos",
         Protocol::Fcast => "FCast",
+        Protocol::Sendspin => "Sendspin",
+        Protocol::SendspinServer => tr("Sendspin server"),
     }
 }
 
-fn trouble(problem: Problem) -> &'static str {
+pub(super) fn trouble(problem: Problem) -> &'static str {
     match problem {
         Problem::NoMusic => tr("Play a song, then choose where to hear it"),
         Problem::InRoom => tr("While listening with others, music only plays from here"),
@@ -186,6 +241,21 @@ fn trouble(problem: Problem) -> &'static str {
         Problem::PlaybackFailed => tr("The device stopped responding"),
         Problem::PortBusy => tr("Another program is using the port I stream from"),
         Problem::Unreachable => tr("The device can't get the song: it's usually the firewall, port 57643"),
+        Problem::TakenOver => tr("The speaker is busy with another player"),
+    }
+}
+
+/// Quello che si deve fare per collegarsi a `name`, da mostrare.
+fn pairing(prompt: Option<&Prompt>, name: &str) -> Pairing {
+    let made = |kind: &str| Pairing { kind: kind.into(), name: name.into(), ..Default::default() };
+    match prompt {
+        None => Pairing::default(),
+        Some(Prompt::Wait(text)) => Pairing { text: text.as_deref().unwrap_or_default().into(), ..made("wait") },
+        Some(&Prompt::Code { digits, printed, rejected }) => Pairing { digits: digits as i32, printed, rejected, ..made("code") },
+        Some(&Prompt::Token { rejected }) => Pairing { rejected, ..made("token") },
+        Some(Prompt::ShowToken(text)) => Pairing { text: text.into(), ..made("show-token") },
+        Some(Prompt::ShowCode(text)) => Pairing { text: text.into(), ..made("show-code") },
+        Some(Prompt::ChooseInput) => made("input"),
     }
 }
 
@@ -257,6 +327,21 @@ pub(super) fn connect(app: &App) {
             }
         })
     });
+    devices.on_send_code(|code| with(|e| e.caster.answer(code.trim())));
+    devices.on_copy_code(|| {
+        with(|e| {
+            if let Some(Prompt::ShowToken(code) | Prompt::ShowCode(code)) = &e.caster.state().prompt {
+                e.copy(code, tr("Code copied"));
+            }
+        })
+    });
+    devices.on_stop_pairing(|| {
+        with(|e| match e.caster.state().prompt {
+            Some(Prompt::ChooseInput) => e.caster.dismiss_prompt(),
+            Some(_) => e.caster.disconnect(),
+            None => {}
+        })
+    });
     devices.on_connect_to(|address| {
         with(|e| {
             if !e.deck.connect.connect_to(address.trim()) {
@@ -267,16 +352,8 @@ pub(super) fn connect(app: &App) {
 }
 
 impl Engine {
-    /// Dove è arrivata la musica, qui o altrove.
     pub(super) fn position(&self) -> sound::Position {
-        match self.deck.remote() {
-            Some(playback) => sound::Position {
-                ms: self.deck.connect.position_ms().unwrap_or(0),
-                duration_ms: playback.duration_ms.max(0) as u64,
-                ..Default::default()
-            },
-            None => self.player.position(),
-        }
+        self.deck.position()
     }
 
     /// Dice agli altri dispositivi con quale account si è qui.
@@ -299,7 +376,8 @@ impl Engine {
         let Some(app) = self.app.upgrade() else { return };
         // Le TV si cercano solo mentre si guarda l'elenco.
         let watched = app.global::<Nav>().get_dialog() == Dialog::Devices;
-        if !watched && cast.searching {
+        let asked = self.look_around.get().is_some_and(|until| Instant::now() < until);
+        if !watched && !asked && cast.searching {
             self.caster.search(false);
         }
         let seen = (state.clone(), cast.clone());
@@ -316,7 +394,8 @@ impl Engine {
         }
         // Una richiesta di abbinamento si deve vedere subito.
         let asked = |s: &kalulu_connect::State| s.requests.iter().filter(|r| r.needs_answer).count();
-        if asked(&state) > old.as_ref().map_or(0, |(s, _)| asked(s)) {
+        let is_new = cast.prompt.is_some() && old.as_ref().is_none_or(|(_, c)| c.prompt != cast.prompt);
+        if is_new || asked(&state) > old.as_ref().map_or(0, |(s, _)| asked(s)) {
             app.global::<Nav>().set_dialog(Dialog::Devices);
         }
 
@@ -326,7 +405,7 @@ impl Engine {
             name: if p.name.is_empty() { p.host.as_str().into() } else { p.name.as_str().into() },
             note: match p.state {
                 _ if target.as_ref() == Some(&p.id) => tr("Music is playing here"),
-                PeerState::Connected if state.playback.controllers.contains(&p.id) => if cfg!(target_os = "android") { tr("It's controlling this phone") } else { tr("It's controlling this computer") },
+                PeerState::Connected if state.playback.controllers.contains(&p.id) => if cfg!(phone) { tr("It's controlling this phone") } else { tr("It's controlling this computer") },
                 PeerState::Connected => tr("Ready"),
                 PeerState::Connecting | PeerState::Pairing => tr("Connecting…"),
                 PeerState::OtherAccount => tr("Uses another account"),
@@ -393,6 +472,7 @@ impl Engine {
         devices.set_near(list(near.chain(away).collect()));
         devices.set_casts(list(casts.collect()));
         devices.set_asking(list(asking.collect()));
+        devices.set_pairing(pairing(cast.prompt.as_ref(), cast.device.as_ref().map_or("", |d| &d.name)));
         devices.set_elsewhere(elsewhere.into());
         devices.set_address(state.address.as_deref().unwrap_or_default().into());
         devices.set_problem(problem.into());
@@ -422,6 +502,15 @@ mod tests {
         assert_eq!(state.song.unwrap().id, "b");
         assert_eq!((state.queue.entries().len(), state.queue.current_index()), (2, Some(1)));
         assert_eq!((state.status, state.repeat, state.duration_ms), (Status::Playing, Repeat::One, 90_000));
+        // La notifica del telefono segue l'altro, e quando si stacca torna a ciò che c'è qui.
+        let (mut heard, live) = (Heard::default(), Arc::new(sound::State::default()));
+        let there = Arc::new(playback);
+        let (first, remote) = heard.now(Some(there.clone()), live.clone());
+        assert!(remote && first.playing && first.song.as_ref().is_some_and(|s| s.id == "b"));
+        assert!(Arc::ptr_eq(&heard.now(Some(there.clone()), live.clone()).0, &first));
+        let paused = Arc::new(Playback { playing: false, ..(*there).clone() });
+        assert!(!heard.now(Some(paused), live.clone()).0.playing);
+        assert!(matches!(heard.now(None, live.clone()), (state, false) if Arc::ptr_eq(&state, &live)));
         // Una coda vuota non deve rompere niente.
         assert!(as_state(&Playback::default(), &sound::State::default()).song.is_none());
     }

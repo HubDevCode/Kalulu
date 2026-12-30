@@ -47,7 +47,10 @@ pub fn build(asked: &Asked) -> (Vec<MenuEntry>, Vec<Vec<MenuEntry>>) {
         when(about.has_artist || artist, noted(10, tr("Block artist"), tr("Won't show up in recommendations anymore"), Action::BlockArtist)),
     ];
     let places = [when(about.has_artist, entry(13, tr("Go to artist"), Action::Artist)), when(about.has_album, entry(14, tr("Go to album"), Action::Album)), when(about.has_podcast, entry(27, tr("Go to podcast"), Action::Podcast))];
-    let details = [when(song, noted(15, tr("Details"), tr("Quality, file and song code"), Action::Details))];
+    let details = [
+        when(about.versioned, noted(29, tr("Choose the YouTube version"), tr("If the wrong song plays"), Action::Version)),
+        when(song, noted(15, tr("Details"), tr("Quality, file and song code"), Action::Details)),
+    ];
     let list = [
         when(about.own || artist, entry(18, if artist { tr("Rename") } else { tr("Rename playlist") }, Action::Rename)),
         when(about.updatable, entry(28, tr("Add the new songs"), Action::Refresh)),
@@ -113,6 +116,15 @@ mod tests {
         assert!(!artist.concat().contains(&Action::Enqueue) && artist.concat().contains(&Action::Rename));
         let own = acts(Kind::Playlist, &About { own: true, ..Default::default() }, false).1.concat();
         assert!(own.contains(&Action::Delete) && !own.contains(&Action::Share));
+    }
+
+    #[test]
+    fn only_spotify_songs_have_versions() {
+        let spotify = About { versioned: true, ..Default::default() };
+        for player in [false, true] {
+            assert!(acts(Kind::Song, &spotify, player).1.concat().contains(&Action::Version));
+            assert!(!acts(Kind::Song, &About::default(), player).1.concat().contains(&Action::Version));
+        }
     }
 
     #[test]

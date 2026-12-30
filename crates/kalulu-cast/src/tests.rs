@@ -45,7 +45,7 @@ impl Library for Shelf {
     }
 }
 
-/// Un file WAV muto a 8000 Hz.
+/// Un file WAV a 8000 Hz, con un tono.
 fn wav(seconds: u32) -> Vec<u8> {
     let len = seconds * 8000;
     let mut out = b"RIFF".to_vec();
@@ -55,16 +55,16 @@ fn wav(seconds: u32) -> Vec<u8> {
     out.extend(8000u32.to_le_bytes());
     out.extend(b"\x01\0\x08\0data");
     out.extend(len.to_le_bytes());
-    out.extend(vec![128; len as usize]);
+    out.extend((0..len).map(|i| if i / 20 % 2 == 0 { 100 } else { 156 }));
     out
 }
 
-struct Scene {
-    player: Player,
-    caster: Caster,
+pub struct Scene {
+    pub player: Player,
+    pub caster: Caster,
 }
 
-fn scene(ids: &str) -> Scene {
+pub fn scene(ids: &str) -> Scene {
     let dir = tempfile::tempdir().unwrap();
     let settings = Settings {
         autoplay: false,
@@ -78,14 +78,14 @@ fn scene(ids: &str) -> Scene {
         ..Default::default()
     });
     player.play(songs.collect(), 0, None);
-    let caster = Caster::new(player.clone(), 0);
+    let caster = Caster::new(player.clone(), 0, None);
     let scene = Scene { player, caster };
     scene.wait("suona qui", |s| s.player.state().status == Status::Playing);
     scene
 }
 
 impl Scene {
-    fn wait(&self, what: &str, done: impl Fn(&Self) -> bool) {
+    pub fn wait(&self, what: &str, done: impl Fn(&Self) -> bool) {
         let start = Instant::now();
         while !done(self) {
             let state = (self.caster.state(), self.player.state().status.clone());
@@ -97,7 +97,7 @@ impl Scene {
         }
     }
 
-    fn song(&self) -> String {
+    pub fn song(&self) -> String {
         self.player
             .state()
             .song
@@ -105,7 +105,7 @@ impl Scene {
             .map_or_else(String::new, |s| s.id)
     }
 
-    fn is_playing(&self) -> bool {
+    pub fn is_playing(&self) -> bool {
         self.player.state().status == Status::Playing
     }
 

@@ -250,7 +250,7 @@ impl Core {
         DeviceInfo {
             device_id: self.store.saved.id.clone(),
             device_name: self.store.saved.name.clone(),
-            model: if cfg!(target_os = "android") { "Phone" } else { "Desktop" }.into(),
+            model: if cfg!(any(target_os = "android", target_os = "ios")) { "Phone" } else { "Desktop" }.into(),
             playback_version: PLAYBACK_VERSION,
             supports_playback_clock: true,
             supports_playback_pitch: true,
@@ -1091,12 +1091,13 @@ impl Core {
     }
 }
 
-fn host_name() -> String {
+/// Il nome di questo dispositivo in rete.
+pub fn host_name() -> String {
     #[cfg(windows)]
     let name = kalulu_windows::computer_name();
     // Su Android il nome non si legge: lo scrive l'app all'avvio.
     #[cfg(unix)]
-    let name = if cfg!(target_os = "android") { std::env::var("HOSTNAME") } else { std::fs::read_to_string("/proc/sys/kernel/hostname").map_err(|_| std::env::VarError::NotPresent) };
+    let name = if cfg!(any(target_os = "android", target_os = "ios")) { std::env::var("HOSTNAME") } else { std::fs::read_to_string("/proc/sys/kernel/hostname").map_err(|_| std::env::VarError::NotPresent) };
     let name = name.unwrap_or_default();
     let name = net::clean_name(&name);
     if name.is_empty() {

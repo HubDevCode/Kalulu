@@ -142,7 +142,8 @@ How much you listen, to whom, when, and at the end of the year an animated story
 - SponsorBlock to skip the parts that aren't music
 
 **Spotify and YouTube Music**
-- Spotify library, playlists, likes and mixes, matched to YouTube Music songs
+- Spotify library, playlists, likes and mixes, matched to YouTube Music songs: you can pick another version, and songs Spotify took down still play
+- Paste a Spotify, Apple Music or YouTube link in the search to open it
 - Search, home, charts, new releases, podcasts and music videos
 - NetEase Cloud Music and QQ Music, if you turn them on: search, playlists, charts and lyrics, with songs matched to YouTube Music when your account can't play them in full
 - Works without signing in to anything
@@ -150,13 +151,14 @@ How much you listen, to whom, when, and at the end of the year an animated story
 **Import and export**
 - Playlists from Spotify, Apple Music, Deezer, Tidal, Amazon Music, CSV, M3U or plain text, with a report of what came in and what to check
 - Libraries and backups from Meld, InnerTune, ViMusic, Kreate, SimpMusic and other apps
-- CSV and M3U export, automatic backups
+- CSV and M3U export, automatic backups, and restoring one can merge it with what you have
 
 **With others, and elsewhere**
 - Rooms to listen together, with suggestions to approve
-- Music on Google Cast, DLNA, Sonos and FCast, or on another device running Kalulu
+- Music on Google Cast, DLNA, Sonos, FCast and Sendspin (Music Assistant), or on another device running Kalulu
 - Discord, Last.fm and ListenBrainz
 - Recognises the song playing around you, or the one you hum
+- Scans Spotify codes, the bars next to the logo, with the camera or from a picture: no Spotify account needed. The same camera reads the QR code of a Listen Together room
 
 **On your computer**
 - Tray icon with controls; choose whether closing the window quits or keeps playing
@@ -165,6 +167,7 @@ How much you listen, to whom, when, and at the end of the year an animated story
 
 **Looks**
 - Material You from the cover's colours, or a colour of your own; light, dark and pure black
+- **Minimal app**: one switch, in setup or in Appearance, turns off animations, effects, videos, visualizer and DJ Mixer to use as little processor and memory as possible
 - Three mini players, a choice of icons, and a first-run setup that previews your choices, then a short video tour
 
 <img src="docs/immagini/impostazioni.webp" alt="Appearance settings">
@@ -280,7 +283,7 @@ On its own, the APK is signed with a throwaway test key. The real one is passed 
 GitHub does it all, with `.github/workflows/pacchetti.yml`:
 
 1. update `version` in `Cargo.toml` and write what's new in `docs/versioni/<version>.md`: it's what the app shows after the update;
-2. push a tag with the same number, such as `v3.2.0`;
+2. push a tag with the same number, such as `v3.4.0`;
 3. GitHub builds and signs the packages and prepares a **draft** release;
 4. try the files and publish it: the website turns its download buttons on by itself.
 

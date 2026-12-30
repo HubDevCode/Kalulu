@@ -21,7 +21,7 @@ pub(super) const COLLECTIONS: [(&str, &str, &str, &str); 10] = [
     (LATER, mark("Episodes for later"), mark("Automatic playlist"), "episodes_for_later"),
     (places::RADIO, mark("Radio"), mark("A station for every moment"), "radio"),
     (HISTORY, mark("History"), mark("What you've listened to"), "history"),
-    (places::LOCAL, if cfg!(target_os = "android") { mark("Music on this phone") } else { mark("Music on this computer") }, mark("The files you already have"), "local"),
+    (places::LOCAL, if cfg!(phone) { mark("Music on this phone") } else { mark("Music on this computer") }, mark("The files you already have"), "local"),
 ];
 
 /// Il lato più lungo di una copertina scelta: di più non si vede.
@@ -120,6 +120,7 @@ impl Engine {
             let open = nav.get_item();
             if open.song.id == id {
                 let item = self.dressed(&open);
+                self.forget_portrait();
                 self.show_hero(Some(&item.song.art));
                 nav.set_item(item);
             }
@@ -137,8 +138,8 @@ impl Engine {
         if let Some(art) = art
             && art != item.song.art.as_str()
         {
-            self.covers.borrow_mut().ask(&art, SMALL, true);
-            (item.song.art, item.song.cover) = (art.into(), Default::default());
+            self.covers.borrow_mut().ask(&art, self.card_side(), true);
+            (item.song.art, item.song.cover, item.song.sharp) = (art.into(), Default::default(), Default::default());
             self.paint(&mut item.song);
         }
         item

@@ -20,6 +20,8 @@ pub use discovery::DeviceKind;
 pub use link::Account;
 pub use playback::{Action, Command, Playback, QueueState, RepeatMode, SyncError, Track};
 pub use remote::{Change, Port, Status};
+pub use crate::core::host_name;
+pub use store::{read_secret, write_secret};
 
 use crate::core::{Core, Msg};
 use kalulu_player::Player;

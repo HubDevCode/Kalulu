@@ -179,7 +179,12 @@ impl Engine {
             ui.set_failed(state.failed.as_ref().map(|t| t.title.as_str()).unwrap_or_default().into());
             ui.set_host(state.role == Role::Host);
             let room = state.room.as_ref();
-            ui.set_code(room.map(|r| r.code.as_str()).unwrap_or_default().into());
+            let code = room.map(|r| r.code.as_str()).unwrap_or_default();
+            if ui.get_code() != code {
+                ui.set_qr(if code.is_empty() { None } else { share::code(&invitation(code)) }.unwrap_or_default());
+                ui.set_invite(SharedString::new());
+                ui.set_code(code.into());
+            }
             ui.set_note(
                 match (&state.request, state.connection) {
                     (Some(Request::Join { sent: true, .. }), _) => tr("Waiting for the host's approval…"),

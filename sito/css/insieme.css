@@ -1,0 +1,8 @@
+/* La pagina degli inviti: usa quelle di ascolta.css, qui solo la stanza e il codice. */
+.stanza { position: relative; display: grid; place-items: center; width: var(--s); aspect-ratio: 1; justify-self: center; border-radius: 50%; background: var(--primary-container); color: var(--on-primary-container); }
+.stanza svg { width: 62%; }
+.stanza i { position: absolute; inset: -9%; border: 3px dashed var(--primary); border-radius: 50%; opacity: .45; animation: giro 40s linear infinite; }
+@keyframes giro { to { transform: rotate(1turn); } }
+.codice { margin-top: 18px; font: 700 clamp(1.9rem, 5vw, 3rem)/1.1 ui-monospace, monospace; letter-spacing: .12em; color: var(--primary); }
+.codice[hidden], .azioni [hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .stanza i { animation: none; } }

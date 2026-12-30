@@ -24,6 +24,23 @@ impl Parts {
         Self { frames: [pack(&drums), pack(&bass), other.collect(), pack(&voice)] }
     }
 
+    /// Un istante con ogni parte al suo volume. Fuori dal pezzo separato non c'è niente.
+    pub fn blend(&self, at: usize, levels: &[f32; PARTS]) -> Option<Frame> {
+        (at < self.len()).then(|| std::array::from_fn(|c| (0..PARTS).map(|p| f32::from(self.frames[p][at][c]) / 32768.0 * levels[p]).sum()))
+    }
+
+    /// Quanto suona ogni parte tra i due istanti, in dBFS: dice quali vale la pena usare.
+    pub fn loudness(&self, from: usize, to: usize) -> [f64; PARTS] {
+        let to = to.min(self.len());
+        let from = from.min(to);
+        std::array::from_fn(|p| {
+            // Uno ogni quattro basta per misurare.
+            let part = self.frames[p][from..to].iter().step_by(4);
+            let n = (part.len() * 2).max(1) as f64;
+            10.0 * (part.flatten().map(|&v| (f64::from(v) / 32768.0).powi(2)).sum::<f64>() / n).max(1e-9).log10()
+        })
+    }
+
     pub fn len(&self) -> usize {
         self.frames[0].len()
     }

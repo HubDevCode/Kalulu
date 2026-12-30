@@ -1,6 +1,6 @@
-import { Theme, Look, Song, DeckInfo } from "theme.slint";
+import { Theme, Look, Song, DeckInfo, Kind } from "theme.slint";
 import { Player, Mixing } from "state.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Panel, ButtonGroup } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, PlayButton, Art, Panel, ButtonGroup, ArtistName } from "widgets.slint";
 
 // Colori delle linee e delle bande: devono distinguersi con qualunque copertina.
 global Ink {
@@ -24,7 +24,7 @@ component TrackLine inherits HorizontalLayout {
         alignment: center;
         spacing: 3px;
         Label { text: song.title; font-size: 16px; font-weight: 700; }
-        Muted { text: song.artist; }
+        ArtistName { item: { kind: Kind.song, song: root.song }; }
     }
     VerticalLayout {
         alignment: center;
@@ -248,7 +248,7 @@ export component MixEditor inherits Panel {
     changed moves => {
         root.lane = -1;
         root.since = animation-tick();
-        root.moving = true;
+        root.moving = !Look.minimal;
     }
     Timer {
         interval: 550ms;
@@ -283,7 +283,7 @@ export component MixEditor inherits Panel {
         if !Mixing.ready: Rectangle {
             opacity: root.arrived;
             height: 120px;
-            Muted { width: parent.width; horizontal-alignment: center; wrap: word-wrap; text: @tr("The transition appears once the current song and the next one have been analyzed"); }
+            Muted { width: parent.width; horizontal-alignment: center; wrap: word-wrap; text: Mixing.missing; }
         }
         if Mixing.ready: stage := Rectangle {
             opacity: root.arrived;

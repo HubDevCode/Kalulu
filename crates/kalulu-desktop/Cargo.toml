@@ -19,6 +19,8 @@ url = "2"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(all(unix, not(target_os = "ios")))'.dependencies]
 inotify = { version = "0.11", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -175,7 +175,7 @@ impl Data {
     /// Codice, data e brano di ogni riconoscimento, dal più recente.
     pub fn recognitions<T: DeserializeOwned>(&self) -> Result<Vec<(i64, i64, T)>> {
         self.read(|c| {
-            let mut query = c.prepare("SELECT id, at, data FROM recognition ORDER BY id DESC")?;
+            let mut query = c.prepare("SELECT id, at, data FROM recognition ORDER BY at DESC, id DESC")?;
             let rows =
                 query.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)))?;
             let rows = rows.collect::<Result<Vec<_>>>()?;

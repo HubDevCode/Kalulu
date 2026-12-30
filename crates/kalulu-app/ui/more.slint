@@ -3,7 +3,7 @@ import { Theme, Look, Song, Item, Kind } from "theme.slint";
 import { Player, Nav, Page, Lists, Fact, Catalog, Ranked } from "state.slint";
 import { RecapCard } from "extra.slint";
 import { SkeletonRows, SkeletonShelf } from "touches.slint";
-import { Icon, Label, Muted, Heading, IconButton, HoldArea, PageTitle, Button, Field, Art, ArtistArt, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, HoldArea, PageTitle, Button, Field, Art, ArtistArt, SongRow, Card, Panel, ButtonGroup, Shelf, Switch, PlayingBars, ArtistName } from "widgets.slint";
 
 // Una riga della coda: si trascina dalla maniglia e si toglie con la croce.
 component QueueRow inherits Rectangle {
@@ -51,7 +51,7 @@ component QueueRow inherits Rectangle {
                 alignment: center;
                 spacing: 3px;
                 Label { text: root.song.title; font-weight: 600; color: root.current ? Theme.on-primary-container : Theme.on-surface; }
-                Muted { text: root.song.artist; color: root.current ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
+                ArtistName { on: !Look.compact; item: { kind: Kind.song, song: root.song }; ink: root.current ? Theme.on-primary-container.with-alpha(75%) : Theme.on-surface-variant; }
             }
             VerticalLayout { alignment: center; IconButton { label: @tr("Remove from queue"); icon: @image-url("../assets/icons/close.svg"); clicked => { Player.remove(root.at); } } }
         }

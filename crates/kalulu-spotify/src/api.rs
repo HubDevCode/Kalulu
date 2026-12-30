@@ -9,14 +9,18 @@ use crate::parse;
 use kalulu_data::now_ms;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const PATHFINDER: &str = "https://api-partner.spotify.com/pathfinder/v2/query";
 const PLAYLISTS: &str = "https://spclient.wg.spotify.com/playlist/v2";
+const SCANNED: &str = "https://spclient.wg.spotify.com/scannable-id/id";
+const METADATA: &str = "https://spclient.wg.spotify.com/metadata/4";
 const MUSIC_HUB: &str = "spotify:page:0JQ5DAqbMKFSi39LMRT0Cy";
 const ALBUM_PAGE: u32 = 50;
+/// Chi ha più uscite di così ne mostra comunque abbastanza.
+const MAX_RELEASES: u32 = 300;
 const MAX_WAIT_MS: i64 = 5_000;
 const MAX_COOLDOWN_MS: i64 = 60_000;
 const RETRY: Duration = Duration::from_millis(500);
@@ -33,6 +37,8 @@ struct Inner {
     auth: Mutex<Auth>,
     hashes: Mutex<Hashes>,
     cooldown_until: AtomicI64,
+    /// Spento da chi ascolta: l'accesso resta, ma non si chiede niente.
+    off: AtomicBool,
     save: Save,
     save_hashes: Box<dyn Fn(&str) + Send + Sync>,
 }
@@ -85,13 +91,35 @@ impl Spotify {
             auth: Mutex::new(Auth::new(session)),
             hashes: Mutex::new(Hashes::new(hashes)),
             cooldown_until: AtomicI64::new(0),
+            off: AtomicBool::new(false),
             save,
             save_hashes,
         }))
     }
 
+    /// Se si può usare: c'è l'accesso e non è spento.
     pub fn is_logged_in(&self) -> bool {
+        !self.0.off.load(Relaxed) && self.has_account()
+    }
+
+    /// Se c'è l'accesso, anche da spento.
+    pub fn has_account(&self) -> bool {
         self.0.auth.lock().unwrap().session.is_logged_in()
+    }
+
+    /// Spento, con l'accesso ancora qui.
+    pub fn is_off(&self) -> bool {
+        self.0.off.load(Relaxed) && self.has_account()
+    }
+
+    /// Com'è l'interruttore, che ci sia l'accesso o no.
+    pub fn is_enabled(&self) -> bool {
+        !self.0.off.load(Relaxed)
+    }
+
+    /// Spento, ogni richiesta è rifiutata prima di partire; l'accesso non si tocca. Vale per tutte le copie.
+    pub fn set_enabled(&self, on: bool) {
+        self.0.off.store(!on, Relaxed);
     }
 
     /// Entra con il cookie `sp_dc` preso dalla pagina di accesso. Se non va, resta la sessione di prima.
@@ -102,8 +130,11 @@ impl Spotify {
             ..Default::default()
         });
         let old = std::mem::replace(&mut *self.0.auth.lock().unwrap(), new);
+        // Chi entra lo vuole acceso.
+        let off = self.0.off.swap(false, Relaxed);
         if let Err(error) = self.tokens() {
             *self.0.auth.lock().unwrap() = old;
+            self.0.off.store(off, Relaxed);
             return Err(error);
         }
         self.profile()
@@ -203,6 +234,22 @@ impl Spotify {
         )
     }
 
+    /// Tutte le uscite di un artista: `artist` ne dà solo le prime.
+    pub fn discography(&self, id: &str) -> Result<Vec<Album>> {
+        let (mut all, mut offset) = (Vec::new(), Some(0));
+        while let Some(at) = offset.filter(|at| *at < MAX_RELEASES) {
+            let variables = json!({
+                "uri": format!("spotify:artist:{id}"), "offset": at, "limit": ALBUM_PAGE, "order": "DATE_DESC",
+            });
+            let page = self.query("queryArtistDiscographyAll", variables, |d| {
+                parse::discography(d, at, ALBUM_PAGE)
+            })?;
+            all.extend(page.items);
+            offset = page.next;
+        }
+        Ok(all)
+    }
+
     pub fn search(&self, text: &str, at: Range) -> Result<Search> {
         let term: String = text.chars().take(250).collect();
         let variables = json!({
@@ -213,6 +260,31 @@ impl Spotify {
         });
         self.query("searchDesktop", variables, |d| {
             parse::search(d, at.offset, at.limit)
+        })
+    }
+
+    /// A che cosa porta un codice a barre di Spotify, come `spotify:track:…`. `None` se quel codice non esiste.
+    pub fn scanned(&self, number: u64) -> Result<Option<String>> {
+        let response = self.look(format!("{SCANNED}/{number}?format=json"))?;
+        if response.status == 404 {
+            return Ok(None);
+        }
+        Ok(parse::text(&read("scannable-id", &response)?, "target"))
+    }
+
+    /// La scheda di un brano. Va bene anche senza account.
+    pub fn track(&self, id: &str) -> Result<Track> {
+        let changed = || Error::Changed(trf!("{what}: unreadable answer", what = "metadata"));
+        let gid = parse::gid(id).ok_or_else(changed)?;
+        let response = self.look(format!("{METADATA}/track/{gid}?market=from_token"))?;
+        parse::metadata(&read("metadata", &response)?).ok_or_else(changed)
+    }
+
+    fn look(&self, url: String) -> Result<Response> {
+        self.execute(true, MAX_WAIT_MS, |tokens| Request {
+            url: url.clone(),
+            headers: headers(tokens, true, "application/json"),
+            body: None,
         })
     }
 
@@ -485,6 +557,10 @@ impl Spotify {
 
     fn tokens(&self) -> Result<Tokens> {
         let mut auth = self.0.auth.lock().unwrap();
+        // Si passa di qui prima di ogni richiesta, anche tra una prova e l'altra.
+        if self.0.off.load(Relaxed) && auth.session.is_logged_in() {
+            return Err(Error::Off);
+        }
         let result = auth.tokens(self.0.net.as_ref(), now_ms());
         match result {
             Ok((tokens, changed)) => {
@@ -642,6 +718,7 @@ fn read_gql(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::library::Card;
     use std::collections::VecDeque;
 
     /// Risposte già pronte, in ordine; tiene le richieste per guardarle dopo.
@@ -863,5 +940,61 @@ pub(crate) mod tests {
         s.logout();
         assert_eq!(s.profile(), Err(Error::NotLoggedIn));
         assert!(script.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn turned_off_it_asks_nothing_and_keeps_the_account() {
+        let (s, script) = spotify(vec![ok(LIKED)]);
+        let copy = s.clone();
+        s.set_enabled(false);
+        assert_eq!((copy.is_logged_in(), copy.has_account(), copy.is_off()), (false, true, true));
+        assert_eq!(copy.liked(Range::first(50)), Err(Error::Off));
+        assert_eq!(copy.scanned(1), Err(Error::Off));
+        assert_eq!(copy.add_to_library(&[]), Err(Error::Off));
+        assert!(script.seen.lock().unwrap().is_empty());
+        s.set_enabled(true);
+        assert!(copy.is_logged_in() && !copy.is_off());
+        assert_eq!(copy.liked(Range::first(50)).unwrap().items.len(), 2);
+        // Senza accesso non c'è niente di spento.
+        s.set_enabled(false);
+        s.logout();
+        assert!(!s.is_off() && !s.has_account());
+        assert_eq!(s.profile(), Err(Error::NotLoggedIn));
+    }
+
+    #[test]
+    fn dates_of_what_is_in_the_library() {
+        let (s, _) = spotify(vec![
+            ok(r#"{"data":{"me":{"libraryV3":{"totalCount":2,"items":[
+                {"addedAt":{"isoString":"1970-01-02T00:00:00Z"},"playedAt":{"isoString":"1970-01-03T00:00:00Z"},"item":
+                 {"__typename":"AlbumResponseWrapper","_uri":"spotify:album:a","data":{"__typename":"Album","name":"Disco","date":{"year":1999}}}},
+                {"addedAt":null,"item":{"__typename":"AlbumResponseWrapper","_uri":"spotify:album:b","data":{"__typename":"Album","name":"Altro"}}}]}}}}"#),
+            ok(r#"{"data":{"me":{"libraryV3":{"totalCount":1,"items":[
+                {"addedAt":{"isoString":"1970-01-02T00:00:00Z"},"item":
+                 {"__typename":"PlaylistResponseWrapper","_uri":"spotify:playlist:p","data":{"__typename":"Playlist","name":"Mia"}}}]}}}}"#),
+        ]);
+        let day = 24 * 3_600_000;
+        let albums: Vec<Card> = s.library_albums(Range::first(50)).unwrap().items.iter().map(Card::from).collect();
+        assert_eq!((albums[0].added, albums[0].played, albums[0].year), (Some(day), Some(2 * day), Some(1999)));
+        assert_eq!((albums[1].added, albums[1].played, albums[1].year), (None, None, None));
+        let lists: Vec<Card> = s.library(None, Range::first(50)).unwrap().items.iter().map(Card::from).collect();
+        assert_eq!((lists[0].added, lists[0].played, lists[0].count), (Some(day), None, None));
+    }
+
+    #[test]
+    fn from_a_scanned_code_to_its_song() {
+        let song = r#"{"gid":"330cc1d7632c48fab3153aef35334cf9","name":"These Are the Days","album":{"gid":"72fa81c0bc4e455b82adb0dbc2104397",
+            "name":"Joker Presents","cover_group":{"image":[{"file_id":"piccola","width":64},{"file_id":"grande","width":640}]}},
+            "artist":[{"gid":"db92184c2bb84ecbb52f687220c273c6","name":"Zak Abel"}],"duration":205714,
+            "external_id":[{"type":"isrc","id":"GBAHS1400503"}]}"#;
+        let (s, script) = spotify(vec![ok(r#"{"target":"spotify:track:1ykrctzPhcSS9GS3aHdtMt"}"#), status(404, ""), ok(song)]);
+        assert_eq!(s.scanned(26560102031).unwrap().as_deref(), Some("spotify:track:1ykrctzPhcSS9GS3aHdtMt"));
+        assert_eq!(s.scanned(1), Ok(None));
+        let track = s.track("1ykrctzPhcSS9GS3aHdtMt").unwrap();
+        assert_eq!((track.id.as_str(), track.name.as_str(), track.duration_ms), ("1ykrctzPhcSS9GS3aHdtMt", "These Are the Days", 205714));
+        assert_eq!((track.artists[0].id.as_str(), track.isrc.as_deref()), ("6Gk5hoM7eW8NSCYhICMDHw", Some("GBAHS1400503")));
+        assert_eq!(track.album.unwrap().image.as_deref(), Some("https://i.scdn.co/image/grande"));
+        assert!(script.seen.lock().unwrap()[2].0.contains("/track/330cc1d7632c48fab3153aef35334cf9?"));
+        assert!(s.track("corto").is_err());
     }
 }

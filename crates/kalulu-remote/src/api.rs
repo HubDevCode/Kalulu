@@ -1,7 +1,7 @@
 //! Le operazioni: ricerca, playlist e riproduzione.
 
 use kalulu_lang::tr;
-use crate::service::{Fault, Operation, Operations};
+use crate::service::{Fault, Operation, Operations, Permits};
 use kalulu_core::{Duplicates, PlaylistError, Playlists};
 use kalulu_data::{Data, Playlist};
 use kalulu_home::filter::{Filter, Options};
@@ -465,7 +465,7 @@ impl Operations for Api {
         &self.list
     }
 
-    fn call(&self, name: &str, arguments: &Arguments) -> Outcome {
+    fn call(&self, name: &str, arguments: &Arguments, _: Permits) -> Outcome {
         match name {
             "search_songs" => self.search_songs(arguments),
             "list_playlists" => self.list_playlists(),

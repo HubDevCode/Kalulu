@@ -1,6 +1,6 @@
 //! Il dito sul telefono: ciò che si trascina, si tiene premuto e scorre. Senza finestra né rete.
 
-use kalulu_app::{App, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside, Mini, MiniKind, MiniBack, Catalog};
+use kalulu_app::{App, Dialog, Fresh, Look, Lyrics, Nav, Page, Player, Prefs, Start, Tilt, CoverStyle, Cinema, Aside, Mini, MiniKind, MiniBack, Catalog};
 use i_slint_core::input::TouchPhase;
 use i_slint_core::lengths::LogicalPoint;
 use i_slint_core::platform::InternalEvent;
@@ -248,6 +248,147 @@ fn il_dito() {
     assert!(look.get_under() < 100.0, "senza musica il mini player c'è ancora");
     player.set_songs(songs);
     phone.rest(500);
+
+    // Le finestre per la versione di YouTube e per riaprire una copia.
+    let versions = app.global::<kalulu_app::Versions>();
+    let rows: Vec<_> = player.get_songs().iter().take(4).enumerate().map(|(i, song)| kalulu_app::ImportRow { song, picked: i == 0, ..Default::default() }).collect();
+    versions.set_wanted("Which one is right? You had: Slow Waves · Marea · 3:24".into());
+    versions.set_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    versions.set_manual(true);
+    let restoring = app.global::<kalulu_app::Restoring>();
+    let copy = |i: i32| kalulu_app::BackupCopy { title: format!("{}/12/2026, 10:19", 30 - i).into(), note: if i == 1 { "Before a restore · 12 MB" } else { "Automatic backup · 12 MB" }.into(), safety: i == 1 };
+    restoring.set_copies(slint::ModelRc::new(slint::VecModel::from_iter((0..10).map(copy))));
+    restoring.set_picking(true);
+    nav.set_dialog(Dialog::Backup);
+    phone.rest(500);
+    phone.shot("copie");
+    restoring.set_picking(false);
+    for (name, dialog) in [("versioni", Dialog::Version), ("ripristino", Dialog::Backup)] {
+        nav.set_dialog(dialog);
+        phone.rest(500);
+        phone.shot(name);
+    }
+    nav.set_dialog(Dialog::None);
+    phone.rest(500);
+
+    // Il nome dell'artista nel player grande: si preme dalla prima all'ultima lettera, corto o lungo che sia.
+    let asked = Rc::new(std::cell::Cell::new(0));
+    app.global::<kalulu_app::Singers>().on_ask({ let asked = asked.clone(); move || asked.set(asked.get() + 1) });
+    let playing = player.get_song();
+    nav.set_expanded(true);
+    phone.rest(900);
+    for name in ["Ivy", "Marta Rovelli, The Night Swimmers", "Marta Rovelli, The Night Swimmers, Orchestra di Piazza Grande, Leo"] {
+        let (row, all) = (player.get_current() as usize, player.get_songs());
+        all.set_row_data(row, kalulu_app::Song { artist: name.into(), ..playing.clone() });
+        phone.rest(200);
+        phone.shot(&format!("artista-{}", name.len()));
+        // Un dito vero si sposta di qualche pixel mentre preme.
+        let hit = |x: f32, y: f32, slip: f32| {
+            let was = asked.get();
+            phone.down(x, y);
+            phone.slide(x + slip, y + slip / 2.0, 40);
+            phone.up();
+            phone.rest(60);
+            asked.get() > was
+        };
+        let end = (20.0 + name.len() as f32 * 7.4).clamp(110.0, 280.0);
+        let mut missed = Vec::new();
+        // Più giù di 661 comincia la barra del brano.
+        for y in [622.0, 630.0, 640.0, 650.0, 657.0] {
+            for part in 0..=5 {
+                let x = 22.0 + (end - 24.0) * part as f32 / 5.0;
+                for slip in [0.0, 6.0, -6.0] {
+                    if !hit(x, y, slip) { missed.push((x as i32, y as i32, slip as i32)); }
+                }
+            }
+        }
+        assert!(missed.is_empty(), "{name}: tocchi persi {missed:?}");
+        nav.set_expanded(true);
+        phone.rest(300);
+    }
+    player.get_songs().set_row_data(player.get_current() as usize, playing);
+    nav.set_expanded(false);
+    phone.rest(500);
+
+    // La libreria a riquadri: tre per riga.
+    let page = nav.get_page();
+    nav.invoke_go(kalulu_app::Page::Library);
+    app.global::<kalulu_app::Library>().set_grid(true);
+    phone.rest(700);
+    phone.shot("libreria-tre");
+    app.global::<kalulu_app::Library>().set_grid(false);
+
+    // Trascinando una riga i tre puntini si dissolvono, dai due lati, e lasciandola tornano.
+    let album = app.global::<kalulu_app::Catalog>().get_shelves().row_data(3).unwrap().items.row_data(1).unwrap();
+    nav.invoke_show(album);
+    phone.rest(900);
+    phone.shot("riga-ferma");
+    // Quanto si stacca dallo sfondo ciò che sta dove ci sono i puntini della seconda riga.
+    let dots = || {
+        let (pixels, wide) = (phone.pixels(), phone.window.size().width as usize);
+        let ground = pixels[715 * wide + 365];
+        let far = |p: &Rgb8Pixel| (p.r as i32 - ground.r as i32).abs() + (p.g as i32 - ground.g as i32).abs() + (p.b as i32 - ground.b as i32).abs();
+        (694..712).flat_map(|y| (374..386).map(move |x| y * wide + x)).map(|i| far(&pixels[i])).max().unwrap()
+    };
+    assert!(dots() > 150, "i puntini non ci sono: {}", dots());
+    for (name, to) in [("destra", 330.0), ("sinistra", 70.0)] {
+        phone.down(200.0, 703.0);
+        phone.slide(to, 703.0, 200);
+        phone.shot(&format!("riga-{name}"));
+        // A sinistra lì compare l'icona della coda, a destra non deve restare niente.
+        if to > 200.0 { assert!(dots() < 30, "trascinando i puntini restano: {}", dots()); }
+        phone.slide(200.0, 703.0, 200);
+        phone.up();
+        phone.rest(500);
+        assert!(dots() > 150, "lasciata la riga i puntini non tornano");
+    }
+    phone.shot("riga-tornata");
+    nav.invoke_go(page);
+    phone.rest(500);
+
+    // I pannelli dal basso: staccati di qualche pixel, o precisi al bordo.
+    let at = |x: usize, y: usize| { let p = phone.pixels()[y * 412 + x]; (p.r, p.g, p.b) };
+    for flush in [false, true] {
+        look.set_flush(flush);
+        nav.set_expanded(true);
+        phone.rest(900);
+        phone.shot(&format!("bordi-{flush}-player"));
+        nav.set_queue(true);
+        phone.rest(700);
+        phone.shot(&format!("bordi-{flush}-coda"));
+        assert_eq!(at(3, 700) == at(16, 700), flush, "la coda");
+        nav.set_queue(false);
+        nav.set_expanded(false);
+        phone.rest(900);
+        nav.set_dialog(kalulu_app::Dialog::Tempo);
+        phone.rest(700);
+        phone.shot(&format!("bordi-{flush}-finestra"));
+        // Anche nella striscia sotto, quella della barra di Android.
+        assert_eq!((at(3, 850) == at(16, 850), at(3, 905) == at(16, 905)), (flush, flush), "la finestra");
+        nav.set_dialog(kalulu_app::Dialog::None);
+        phone.rest(600);
+        nav.set_toast("Aggiunto alla coda".into());
+        nav.set_toasts(nav.get_toasts() + 1);
+        phone.rest(500);
+        phone.shot(&format!("bordi-{flush}-avviso"));
+        nav.set_toast("".into());
+        phone.rest(500);
+        app.global::<Catalog>().set_picking(true);
+        nav.set_page(Page::Collection);
+        phone.rest(500);
+        phone.shot(&format!("bordi-{flush}-scelta"));
+        app.global::<Catalog>().set_picking(false);
+        nav.set_page(Page::Home);
+        phone.rest(400);
+    }
+    look.set_flush(false);
+
+    // Il menu di lato: fascia e gruppi dal bordo sinistro alla stessa linea a destra.
+    nav.set_drawer(true);
+    phone.rest(800);
+    phone.shot("menu-continuo");
+    nav.set_drawer(false);
+    phone.rest(600);
 
     // Il gesto Indietro lasciato a metà: il sistema si prende il dito, e i fogli dal basso restano dove sono.
     nav.set_expanded(true);
@@ -634,7 +775,7 @@ fn il_dito() {
     nav.set_setup_step(0);
     phone.rest(600);
     let steps = app.global::<Start>().get_steps().row_count() as i32;
-    assert!(steps > 9);
+    assert_eq!(steps, 10);
     for step in 0..steps {
         assert_eq!(nav.get_setup_step(), step);
         phone.shot(&format!("passo-{:02}", step + 1));

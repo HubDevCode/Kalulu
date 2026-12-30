@@ -2,8 +2,8 @@
 
 use kalulu_lang::{tr, trf};
 use super::*;
-use kalulu_spotify::library::{Card, CardKind, Info};
-use kalulu_spotify::model::{Entry, Track};
+use kalulu_spotify::library::{Card, CardKind, Info, unique};
+use kalulu_spotify::model::{Album, Entry, Playlist, Track};
 use kalulu_spotify::{Resolver, Source};
 
 pub(super) const LOCAL: &str = "local";
@@ -56,7 +56,7 @@ impl Reader {
     pub fn contents(&self, place: &Place) -> Result<Contents, String> {
         match place {
             Place::Here(Found::Playlist(p)) if p.id == LOCAL => {
-                #[cfg(target_os = "android")]
+                #[cfg(phone)]
                 if !pocket::allowed("music") {
                     return Err(tr("Kalulu can only read the music on your phone if you allow it").into());
                 }
@@ -97,18 +97,29 @@ impl Reader {
                     card.name = info.title;
                 }
                 card.image = info.image.or(card.image);
-                card.detail = info.owner.or(card.detail);
+                let artist = matches!(source, Source::Artist(_));
+                let monthly = info.monthly_listeners.map(|n| trf!("Monthly listeners: {n}", n = kalulu_lang::thousands(n)));
+                card.detail = info.owner.or(monthly).or(card.detail);
                 card.count = info.track_count.or(card.count);
-                let row = |title: &str, cards: Vec<Card>| (title.to_owned(), cards);
+                let row = |title: &str, cards: Vec<Card>| (title.to_owned(), unique(cards));
+                let releases = |all: &[Album]| all.iter().map(Card::from).collect::<Vec<_>>();
+                let lists = |all: &[Playlist]| all.iter().map(Card::from).collect::<Vec<_>>();
                 Ok(Contents {
                     tracks: tracks(state.items.clone()),
                     unfinished: !state.complete,
                     songs,
                     card: Some(card),
+                    // Le righe vuote non si mostrano.
                     cards: vec![
-                        row(tr("Albums"), info.albums.iter().map(Card::from).collect()),
+                        row(tr("Albums"), releases(&info.albums)),
+                        row(tr("Singles and EPs"), releases(&info.singles)),
+                        row(tr("Compilations"), releases(&info.compilations)),
+                        row(tr("Artist playlists"), lists(&info.playlists)),
+                        row(tr("Featured on"), lists(&info.featured_on)),
+                        row(tr("Appears on"), releases(&info.appears_on)),
                         row(tr("Similar artists"), info.related.iter().map(Card::from).collect()),
                     ],
+                    biography: info.description.filter(|_| artist),
                     ..Default::default()
                 })
             }
@@ -197,7 +208,7 @@ impl Engine {
         let title = if card.kind == CardKind::Liked { tr("Spotify favorites") } else { &card.name };
         let art = self.own_cover(&id).or_else(|| card.image.clone());
         if let Some(url) = &art {
-            self.covers.borrow_mut().ask(url, SMALL, false);
+            self.covers.borrow_mut().ask(url, self.card_side(), false);
         }
         let song = Song { spotify: true, ..self.look(&id, title, note, art.as_deref()) };
         self.cards.borrow_mut().insert(id, card.clone());
@@ -213,6 +224,7 @@ impl Engine {
         }
         let mut song = self.look(&id, &track.name, artists, image);
         song.length = tone::clock(track.duration_ms / 1000).into();
+        song.gone = track.playable == Some(false);
         self.tracks.borrow_mut().insert(id, track.clone());
         song
     }
@@ -253,11 +265,16 @@ impl Engine {
             let (open, mut from) = (self.reader.library.open(source), Some(c.tracks.len()));
             Box::new(move || {
                 let Some(known) = from else { return Ok(None) };
-                let all = tracks(open.tracks.load_all()?);
+                let all = match open.tracks.load_all() {
+                    // Spento: la coda finisce con i brani che ci sono già.
+                    Err(kalulu_spotify::model::Error::Off) => return Ok(None),
+                    all => tracks(all?),
+                };
                 from = None;
                 Ok(Some(all.into_iter().skip(known).collect()))
             }) as kalulu_spotify::Pages
         });
+        self.list_started(source);
         self.playback.play(kalulu_spotify::Request {
             tracks: c.tracks,
             start,

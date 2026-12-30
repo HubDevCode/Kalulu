@@ -2,6 +2,7 @@ name: iPhone
 
 # Costruisce Kalulu per iPhone su un Mac di GitHub e lascia un IPA senza firma tra i file della prova. Per metterlo su
 # un telefono va firmato: con AltStore o Sideloadly e il proprio Apple ID, o con un account da sviluppatore.
+# Intanto lo apre anche in un iPhone simulato: schermate e motivo del crash, se c'è, sono in «Kalulu-simulatore».
 on:
   push:
     branches: [ios]
@@ -16,35 +17,188 @@ concurrency:
 
 env:
   CARGO_INCREMENTAL: "0"
+  RUST: "1.99.1"
 
 jobs:
-  ipa:
+  app:
+    name: ${{ matrix.dove }}
+    if: github.ref == 'refs/heads/ios'
     runs-on: macos-26
-    timeout-minutes: 45
+    # La prima volta compila tutto; poi le librerie arrivano dalla cache.
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dove: iphone
+            target: aarch64-apple-ios
+            destinazione: generic/platform=iOS
+            prodotto: Release-iphoneos
+            firma: CODE_SIGNING_ALLOWED=NO
+          - dove: simulatore
+            target: aarch64-apple-ios-sim
+            destinazione: generic/platform=iOS Simulator
+            prodotto: Release-iphonesimulator
+            # Il simulatore vuole almeno la firma locale, che non chiede account.
+            firma: CODE_SIGN_IDENTITY=-
     steps:
       - uses: actions/checkout@v4
       - name: Lingue
+        if: matrix.dove == 'iphone'
         run: python3 strumenti/ios-lingue.py --prova
       - name: Rust
         run: |
-          rustup toolchain install 1.99.1 --profile minimal --target aarch64-apple-ios
-          rustup default 1.99.1
+          rustup toolchain install "$RUST" --profile minimal --target ${{ matrix.target }}
+          rustup default "$RUST"
+      - uses: actions/cache/restore@v4
+        id: ffmpeg
+        with:
+          path: target/ios/ffmpeg
+          key: ios-ffmpeg-${{ matrix.dove }}-${{ hashFiles('ios/ffmpeg.sh') }}
+      - name: FFmpeg
+        run: ios/ffmpeg.sh ${{ matrix.dove }}
+      - uses: actions/cache/save@v4
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        with:
+          path: target/ios/ffmpeg
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+      - uses: actions/cache/restore@v4
+        id: librerie
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/iphone
+            target/${{ matrix.target }}
+          key: ios-rust-${{ matrix.dove }}-1.99.1-${{ hashFiles('Cargo.lock', 'ios/costruisci-rust.sh') }}-intera
+          restore-keys: |
+            ios-rust-${{ matrix.dove }}-1.99.1-${{ hashFiles('Cargo.lock', 'ios/costruisci-rust.sh') }}-
+            ios-rust-${{ matrix.dove }}-1.99.1-
       - name: App
         run: |
           set -o pipefail
           xcodebuild -version
-          xcodebuild -project ios/Kalulu.xcodeproj -scheme Kalulu -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath costruito CODE_SIGNING_ALLOWED=NO build 2>&1 | tee xcode.log | grep -E "error:|warning: unre|BUILD" 
+          xcodebuild -project ios/Kalulu.xcodeproj -scheme Kalulu -configuration Release -destination '${{ matrix.destinazione }}' \
+            -derivedDataPath costruito ${{ matrix.firma }} build 2>&1 | tee xcode.log \
+            | { grep --line-buffered -E "error(\[E[0-9]+\])?:|panicked at|warning: unre|Undefined symbols|BUILD" || true; }
+      - name: Errori nel riepilogo
+        if: failure()
+        run: |
+          [ -f xcode.log ] || exit 0
+          {
+            echo "### ${{ matrix.dove }}: errori"
+            echo '```'
+            # Swift li scrive una volta per file compilato: ne basta una.
+            { grep -E "(^|[^a-z])error:|panicked at" xcode.log || true; } | sed "s|$PWD/||g" | awk '!seen[$0]++' | head -200
+            echo '```'
+            echo "### Con le righe intorno"
+            echo '```'
+            { grep -E -A12 "error\[E[0-9]+\]|^error|panicked at|Undefined symbols" xcode.log || true; } | sed "s|$PWD/||g" | head -400
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: registro-${{ matrix.dove }}
+          path: xcode.log
+          if-no-files-found: ignore
+      # Si tengono anche se Swift non compila, altrimenti ogni errore costerebbe tutto Rust da capo.
+      - name: Che cosa tenere
+        id: tenere
+        if: always() && steps.librerie.outputs.cache-primary-key != '' && steps.librerie.outputs.cache-hit != 'true'
+        run: |
+          key='${{ steps.librerie.outputs.cache-primary-key }}'
+          [ -f target/${{ matrix.target }}/iphone/libkalulu_ios.a ] || key=${key%-intera}-${{ github.run_id }}-${{ github.run_attempt }}
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          # I pezzi di Kalulu si rifanno comunque ogni volta.
+          rm -f target/${{ matrix.target }}/iphone/libkalulu* target/${{ matrix.target }}/iphone/deps/libkalulu*
+      - uses: actions/cache/save@v4
+        if: always() && steps.tenere.outputs.key != ''
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/iphone
+            target/${{ matrix.target }}
+          key: ${{ steps.tenere.outputs.key }}
+
       - name: IPA
+        if: matrix.dove == 'iphone'
         run: |
           mkdir -p ipa/Payload
-          cp -R costruito/Build/Products/Release-iphoneos/Kalulu.app ipa/Payload/
+          cp -R costruito/Build/Products/${{ matrix.prodotto }}/Kalulu.app ipa/Payload/
+          xcrun strip ipa/Payload/Kalulu.app/Kalulu
           cd ipa && zip -qry ../Kalulu-senza-firma.ipa Payload
+          ls -lh ../Kalulu-senza-firma.ipa
       - uses: actions/upload-artifact@v4
+        if: matrix.dove == 'iphone'
         with:
           name: Kalulu-iPhone
           path: Kalulu-senza-firma.ipa
           if-no-files-found: error
-      - name: Che cosa è andato storto
-        if: failure()
-        run: grep -E "error:" -A4 xcode.log | head -200 || true
+
+      - name: Aprirla nel simulatore
+        if: matrix.dove == 'simulatore'
+        timeout-minutes: 20
+        run: |
+          mkdir -p prova
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          xcrun simctl list devices available -j > prova/telefoni.json
+          # Un iPhone col sistema per cui si è compilato, o col più nuovo che c'è.
+          python3 - "$sdk" > prova/telefono <<'PY'
+          import json, re, sys
+          found = []
+          for name, devices in json.load(open("prova/telefoni.json"))["devices"].items():
+              version = re.search(r"\.iOS-([\d-]+)$", name)
+              phones = [d for d in devices if d["name"].startswith("iPhone")]
+              if version and phones:
+                  version = version[1].replace("-", ".")
+                  found.append((sys.argv[1].startswith(version), [int(n) for n in version.split(".")], phones[0]["udid"]))
+          if not found:
+              sys.exit("nessun iPhone simulato")
+          print(max(found)[2])
+          PY
+          phone=$(cat prova/telefono)
+          at=0
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" costruito/Build/Products/${{ matrix.prodotto }}/Kalulu.app
+          touch prova/inizio
+          said=$(xcrun simctl launch --stdout="$PWD/prova/uscita.log" --stderr="$PWD/prova/errori.log" "$phone" dev.kalulu.app)
+          echo "$said"
+          pid=${said##*: }
+          for seconds in 5 25 30; do
+            sleep "$seconds"
+            xcrun simctl io "$phone" screenshot "prova/schermata-$((at += seconds))s.png" || true
+          done
+          alive=si
+          kill -0 "$pid" 2>/dev/null || alive=no
+          xcrun simctl spawn "$phone" log show --style compact --last 5m --predicate 'process == "Kalulu"' > prova/sistema.log 2>&1 || true
+          [ "$alive" = si ] && { echo "### Simulatore: Kalulu è rimasto aperto" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          # Il Mac scrive il motivo con calma.
+          sleep 20
+          find ~/Library/Logs/DiagnosticReports -name 'Kalulu*' -newer prova/inizio -exec cp {} prova/ \; || true
+          {
+            echo "### Simulatore: Kalulu si è chiuso"
+            echo '```'
+            tail -40 prova/errori.log 2>/dev/null || true
+            python3 - <<'PY' || true
+          import glob, json
+          for file in glob.glob("prova/*.ips"):
+              crash = json.loads(open(file).read().split("\n", 1)[1])
+              print(crash.get("exception"), crash.get("termination"), crash.get("asi"))
+              images = crash.get("usedImages", [])
+              for frame in crash["threads"][crash.get("faultingThread", 0)]["frames"][:40]:
+                  image = images[frame["imageIndex"]].get("name", "?")
+                  print(f'{image:<28} {frame.get("symbol", hex(frame["imageOffset"]))} {frame.get("sourceFile", "")}:{frame.get("sourceLine", "")}')
+          PY
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.dove == 'simulatore'
+        with:
+          name: Kalulu-simulatore
+          path: prova
+          if-no-files-found: ignore

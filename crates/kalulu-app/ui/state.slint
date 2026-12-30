@@ -3,10 +3,10 @@ import { Song, Item, Kind, Row, HomeShelf, DeckInfo, Look } from "theme.slint";
 export enum Page { home, search, library, dj, collection, queue, equalizer, podcasts, stats, together, downloads, history, imports }
 
 // I riquadri che si aprono sopra a tutto.
-export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, netease, qqmusic, lastfm, listenbrainz, sonosphere, teal, discord, account, token, channels, nickname, guest, details, verses, share, choice, devices, help, report, update, news, gift, artists }
+export enum Dialog { none, sleep, tempo, playlist, rename, spotify, google, netease, qqmusic, lastfm, listenbrainz, sonosphere, teal, discord, account, token, channels, nickname, guest, details, verses, share, choice, devices, help, report, update, news, gift, artists, version, backup }
 
 // Che cosa si può fare con ciò a cui si riferisce il menu.
-export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert, add, rename, tempo, sleep, equalizer, together, visualizer, cover, uncover, later, played, podcast, refresh }
+export enum Action { play, shuffle, radio, play-next, enqueue, like, download, share, artist, album, pin, hide, block-song, block-artist, save, delete, remove, details, export, convert, add, rename, tempo, sleep, equalizer, together, visualizer, cover, uncover, later, played, podcast, refresh, version }
 
 // Una voce del menu, con l'icona per numero. Due sole voci senza spiegazione stanno affiancate.
 export struct MenuEntry { icon: int, text: string, note: string, act: Action }
@@ -36,6 +36,8 @@ export struct About {
     later: bool,
     played: bool,
     has-podcast: bool,
+    // Un brano di Spotify, di cui si può scegliere la versione di YouTube.
+    versioned: bool,
 }
 
 export struct Fact { name: string, value: string }
@@ -137,6 +139,8 @@ export global Player {
 // La transizione tra il brano in ascolto e il prossimo, da vedere e cambiare a mano.
 export global Mixing {
     in property <bool> ready;
+    // Perché non è pronta.
+    in property <string> missing: @tr("The transition appears once the current song and the next one have been analyzed");
     // I due brani si stanno mescolando adesso: il brano in ascolto è già il secondo.
     in property <bool> live;
     // Cresce quando, finita la transizione, il secondo brano prende il posto del primo.
@@ -172,10 +176,15 @@ export global Mixing {
 export global Catalog {
     // Si è cominciato a scrivere fuori dal campo di ricerca.
     in-out property <bool> typing;
+    // Chiesta con la tastiera: il campo prende il cursore, con il testo di prima selezionato.
+    in-out property <bool> seek;
     in property <[HomeShelf]> shelves;
     // C'è altro da caricare in fondo.
     in property <bool> more-home;
     callback load-more-home();
+    // Una riga della home torna vicina allo schermo, o si è smontata perché lontana.
+    callback shelf-near(int, bool);
+    callback home-rested();
     callback shelf-action(string);
     // Il dado dell'accesso rapido.
     callback surprise();
@@ -189,6 +198,12 @@ export global Catalog {
     in property <[Item]> genres;
     in property <[Item]> results;
     in property <bool> searching;
+    // I risultati vengono da un link incollato: di che lista sono e a che punto è la ricerca.
+    in property <string> results-title;
+    in property <string> results-note;
+    // Perché un link non si apre.
+    in property <string> link-problem;
+    callback play-results(int);
     // Che cosa non va, da dire nella home e nella ricerca.
     in property <string> problem;
     callback search(string);
@@ -209,14 +224,14 @@ export global Catalog {
     in-out property <string> typed;
     // Vero ascolta il computer, falso il microfono.
     in-out property <bool> hear-computer;
-    // Si canticchia un brano, invece di farne sentire uno.
-    in-out property <bool> humming;
     callback recognize();
     callback retry();
 
     // La pagina aperta: album, playlist, artista o genere.
     in property <[Song]> songs;
     in property <[Row]> related;
+    // Chi è l'artista aperto; vuota se non si sa.
+    in property <string> biography;
     in property <bool> loading;
     in property <string> error;
     in property <bool> has-more;
@@ -286,7 +301,7 @@ export global Nav {
     callback menu-opened();
     // La copertina del brano in ascolto si vede.
     in-out property <bool> cover-seen;
-    // Un tasto: chi lo preme con che cosa (1 Ctrl, 2 Alt, 4 Maiusc, 8 logo) e se è giù. Vero se era nostro.
+    // Un tasto: chi lo preme con che cosa (1 Ctrl, 2 Alt, 4 Maiusc, 8 logo, 16 se si ripete da solo) e se è giù. Vero se era nostro.
     callback key(string, int, bool) -> bool;
     callback act(Action);
     in-out property <Dialog> dialog;
@@ -316,6 +331,8 @@ export global Nav {
     callback setup-done();
     callback hide-bars(bool);
     callback show-artist(Song);
+    // Il nome premuto accanto a un brano o a un album.
+    callback show-artists(Item);
 
     public function go(page: Page) {
         root.page = page;

@@ -1,8 +1,9 @@
-//! Il coniglio che riconosce la musica attorno, o quella che suona il computer.
+//! Il coniglio che riconosce la musica attorno, chi canticchia, o quella che suona il computer.
 
 use kalulu_lang::tr;
 use super::*;
-use kalulu_player::capture::{Source, record, stream};
+use kalulu_ear::Heard;
+use kalulu_player::capture::{Source, stream};
 use kalulu_services::Recognized;
 use kalulu_services::recognize::{LISTEN, RATE};
 
@@ -18,8 +19,9 @@ pub(super) fn connect(app: &App) {
     let found = app.global::<Match>();
     found.on_again(|| {
         with(|e| {
+            let scanned = e.app.upgrade().is_some_and(|app| app.global::<Match>().get_scanned());
             e.close_match();
-            e.recognize();
+            if scanned { e.scan() } else { e.recognize() }
         })
     });
     found.on_close(|| with(|e| e.close_match()));
@@ -82,13 +84,23 @@ fn song_of(found: &Recognized) -> Option<yt::Song> {
     })
 }
 
-/// Toglie il coniglio dall'ascolto e dice perché.
-fn failed(outcome: Outcome, text: &'static str) {
+/// Un brano possibile e quanto somiglia: niente se è proprio lui.
+pub(super) type Guess = (yt::Song, Option<u8>);
+
+/// Il coniglio smette di ascoltare e mostra com'è andata, se nel frattempo non lo si è fermato.
+fn ended(stop: &Arc<AtomicBool>, show: impl FnOnce(&Rc<Engine>) + Send + 'static) {
+    let stop = stop.clone();
     on_screen(move |e| {
-        e.hearing.take();
-        e.show_hearing(0);
-        e.show_no_match(outcome, text);
+        if !stop.load(Relaxed) {
+            e.hearing.take();
+            e.show_hearing(0);
+            show(e);
+        }
     });
+}
+
+fn failed(stop: &Arc<AtomicBool>, outcome: Outcome, text: &'static str) {
+    ended(stop, move |e| e.show_no_match(outcome, text));
 }
 
 fn percent(sure: u8) -> String {
@@ -96,7 +108,7 @@ fn percent(sure: u8) -> String {
 }
 
 /// Il brano come lo conosce YouTube Music, o almeno come l'ha detto chi lo ha riconosciuto.
-fn complete(hit: kalulu_hum::Hit, known: &[yt::Song]) -> (yt::Song, u8) {
+fn complete(hit: kalulu_hum::Hit, known: &[yt::Song]) -> Guess {
     let mut song = known.iter().find(|s| s.id == hit.id).cloned().unwrap_or_default();
     song.id = hit.id;
     song.title = hit.title;
@@ -113,7 +125,7 @@ fn complete(hit: kalulu_hum::Hit, known: &[yt::Song]) -> (yt::Song, u8) {
 }
 
 /// Come sta nella cronologia dei brani riconosciuti.
-fn remembered((song, sure): &(yt::Song, u8)) -> Recognized {
+fn remembered((song, sure): &Guess) -> Recognized {
     Recognized {
         track_id: song.id.clone(),
         title: song.title.clone(),
@@ -121,7 +133,7 @@ fn remembered((song, sure): &(yt::Song, u8)) -> Recognized {
         album: song.album.as_ref().map(|a| a.name.clone()),
         cover: song.thumbnail.clone(),
         video_id: Some(song.id.clone()),
-        sure: Some(*sure),
+        sure: *sure,
         ..Default::default()
     }
 }
@@ -134,118 +146,122 @@ impl Engine {
             return self.show_hearing(0);
         }
         let Some(app) = self.app.upgrade() else { return };
-        let humming = app.global::<Catalog>().get_humming();
-        let source = if app.global::<Catalog>().get_hear_computer() && !humming { Source::System } else { Source::Microphone };
-        #[cfg(target_os = "android")]
+        let source = if app.global::<Catalog>().get_hear_computer() { Source::System } else { Source::Microphone };
+        #[cfg(phone)]
         if !pocket::allowed("microphone") {
             return;
         }
         let stop = Arc::new(AtomicBool::new(false));
         self.hearing.replace(Some(stop.clone()));
         self.show_hearing(1);
-        if humming {
-            // La musica di Kalulu coprirebbe la voce.
+        let voice = source == Source::Microphone;
+        if voice {
+            // La musica di Kalulu coprirebbe la voce, o riconoscerebbe sé stessa.
             self.player.pause();
-            return self.hum(stop);
         }
-        let recognizer = self.recognizer.clone();
+        let (recognizer, youtube, data) = (self.recognizer.clone(), self.youtube.clone(), self.data.clone());
         std::thread::spawn(move || {
-            let still = || !stop.load(Relaxed);
-            let audio = record(&source, RATE, LISTEN, |level| {
-                on_screen(move |e| e.ui(|app| app.global::<Catalog>().set_loudness(level.clamp(0.0, 1.0))));
-                still()
+            // Dal computer arriva la registrazione vera: nessuno canticchia.
+            let tune = voice.then(|| {
+                let place = youtube.locale();
+                kalulu_hum::Session::start(&place.language, &place.country)
             });
-            let audio = match audio {
-                Ok(Some(audio)) => audio,
+            let printer = recognizer.clone();
+            let heard = kalulu_ear::listen(
+                |give| stream(&source, RATE, if voice { kalulu_ear::LISTEN } else { LISTEN }, give),
+                move |audio| printer.identify(audio).map_err(|e| e.to_string()),
+                tune,
+                |level| {
+                    on_screen(move |e| e.ui(|app| app.global::<Catalog>().set_loudness(level.clamp(0.0, 1.0))));
+                    !stop.load(Relaxed)
+                },
+                || on_screen(|e| e.show_hearing(2)),
+            );
+            let heard = match heard {
+                Ok(Some(heard)) => heard,
                 Ok(None) => return,
                 Err(error) => {
                     eprintln!("listening: {error}");
-                    return failed(Outcome::Failed, tr("Couldn't listen: check the microphone"));
+                    return failed(&stop, Outcome::Failed, tr("Couldn't listen: check the microphone"));
                 }
             };
-            on_screen(|e| e.show_hearing(2));
-            let found = recognizer.identify(&audio);
-            if !still() {
-                return;
-            }
-            match found {
-                Ok(Some(found)) => {
+            // Copertine, durata e artisti li sa YouTube Music; se non risponde basta ciò che c'è.
+            let known = |hits: Vec<kalulu_hum::Hit>| -> Vec<Guess> {
+                let ids: Vec<&str> = hits.iter().map(|h| h.id.as_str()).collect();
+                let known = if ids.is_empty() { Vec::new() } else { youtube.songs(&ids).unwrap_or_default() };
+                hits.into_iter().map(|hit| complete(hit, &known)).collect()
+            };
+            match heard {
+                Heard::Song(found, hits) => {
                     // Il brano si vede subito; intanto lo si cerca su YouTube Music.
-                    let first = found.clone();
-                    on_screen(move |e| {
-                        e.hearing.take();
-                        e.show_hearing(0);
-                        e.show_match(first, true);
-                    });
-                    let found = recognizer.locate(found);
+                    let first = (*found).clone();
+                    ended(&stop, move |e| e.show_match(first, true));
+                    let found = recognizer.locate(*found);
+                    let others = known(hits);
                     on_screen(move |e| {
                         let same = e.matched.borrow().as_ref().is_some_and(|m| m.track_id == found.track_id && m.title == found.title);
-                        if same {
-                            e.show_match(found, false);
+                        if !same {
+                            return;
+                        }
+                        match song_of(&found).filter(|_| !others.is_empty()) {
+                            Some(song) => {
+                                e.hummed.replace(std::iter::once((song, None)).chain(others).collect());
+                                e.pick_hummed(0);
+                            }
+                            None => e.show_match(found, false),
                         }
                     });
                 }
-                Ok(None) => failed(Outcome::Unknown, tr("Couldn't identify this song. Try again with a clearer part or a higher volume.")),
-                Err(error) => {
-                    eprintln!("recognition: {error}");
-                    failed(Outcome::Failed, tr("Couldn't reach the recognition service. Check your connection and try again."))
+                Heard::Tune(hits) => {
+                    let found = known(hits);
+                    if !stop.load(Relaxed) {
+                        log("riconoscimenti", data.remember_recognition(&remembered(&found[0])));
+                    }
+                    ended(&stop, move |e| {
+                        e.hummed.replace(found);
+                        e.pick_hummed(0);
+                    });
+                }
+                Heard::Perhaps(hits) => {
+                    let found = known(hits);
+                    ended(&stop, move |e| {
+                        e.hummed.replace(found);
+                        e.show_guesses();
+                    });
+                }
+                Heard::Unknown if voice => failed(&stop, Outcome::Unknown, tr("I don't know this one. Move closer to the music, or hum the best known part.")),
+                Heard::Unknown => failed(&stop, Outcome::Unknown, tr("Couldn't identify this song. Try again with a clearer part or a higher volume.")),
+                Heard::Unreachable(why) => {
+                    eprintln!("recognition: {why}");
+                    failed(&stop, Outcome::Failed, tr("Couldn't reach the recognition service. Check your connection and try again."));
                 }
             }
         });
     }
 
-    /// Manda la voce mentre si canticchia: la risposta arriva da sola, di solito dopo una decina di secondi.
-    fn hum(&self, stop: Arc<AtomicBool>) {
-        let (youtube, data) = (self.youtube.clone(), self.data.clone());
-        std::thread::spawn(move || {
-            let still = || !stop.load(Relaxed);
-            let place = youtube.locale();
-            let mut session = kalulu_hum::Session::start(&place.language, &place.country);
-            let heard = stream(&Source::Microphone, kalulu_hum::RATE, kalulu_hum::LISTEN, |part, level| {
-                on_screen(move |e| e.ui(|app| app.global::<Catalog>().set_loudness(level.clamp(0.0, 1.0))));
-                session.send(part) && still()
-            });
-            if !still() {
-                return;
-            }
-            if let Err(error) = heard {
-                eprintln!("listening: {error}");
-                return failed(Outcome::Failed, tr("Couldn't listen: check the microphone"));
-            }
-            on_screen(|e| e.show_hearing(2));
-            let hits = session.wait();
-            if !still() {
-                return;
-            }
-            let hits = match hits {
-                Ok(hits) if hits.is_empty() => {
-                    return failed(Outcome::Unknown, tr("I don't know this tune. Hum the best known part, close to the microphone."));
-                }
-                Ok(hits) => hits,
-                Err(error) => {
-                    eprintln!("humming: {error}");
-                    return failed(Outcome::Failed, tr("Couldn't reach the recognition service. Check your connection and try again."));
-                }
-            };
-            // Copertine, durata e artisti li sa YouTube Music; se non risponde basta ciò che c'è.
-            let ids: Vec<&str> = hits.iter().map(|h| h.id.as_str()).collect();
-            let known = youtube.songs(&ids).unwrap_or_default();
-            if !still() {
-                return;
-            }
-            let found: Vec<_> = hits.into_iter().map(|hit| complete(hit, &known)).collect();
-            data.remember_recognition(&remembered(&found[0])).ok();
-            on_screen(move |e| {
-                // Nel frattempo si è toccato di nuovo il coniglio.
-                if stop.load(Relaxed) {
-                    return;
-                }
-                e.hearing.take();
-                e.show_hearing(0);
-                e.hummed.replace(found);
-                e.pick_hummed(0);
-            });
+    /// Nessuno è abbastanza sicuro: si mostrano tutti, e sceglie chi ha canticchiato.
+    fn show_guesses(&self) {
+        self.matched.take();
+        let rows = self.guesses(&self.hummed.borrow());
+        self.ui(|app| {
+            let page = app.global::<Match>();
+            page.set_song(Default::default());
+            page.set_album(Default::default());
+            page.set_sure(Default::default());
+            page.set_resolving(false);
+            page.set_playable(false);
+            page.set_others(rows);
+            page.set_unsure(true);
+            page.set_state(1);
         });
+    }
+
+    fn guesses(&self, all: &[Guess]) -> ModelRc<Song> {
+        let row = |(song, sure): &Guess| {
+            self.ask(song);
+            Song { length: sure.map(percent).unwrap_or_default().into(), ..self.song(song) }
+        };
+        list(all.iter().map(row).collect())
     }
 
     /// Mette in grande uno dei brani trovati canticchiando, e gli altri sotto.
@@ -256,15 +272,15 @@ impl Engine {
         }
         // Gli altri restano in ordine di somiglianza.
         let chosen = all.remove(at);
-        all.sort_by_key(|one| std::cmp::Reverse(one.1));
+        all.sort_by_key(|one| std::cmp::Reverse(one.1.unwrap_or(u8::MAX)));
         all.insert(0, chosen);
         let found = remembered(&all[0]);
-        let others = all[1..].iter().map(|(song, sure)| {
-            self.ask(song);
-            Song { length: percent(*sure).into(), ..self.song(song) }
-        });
-        let others = list(others.collect());
+        let others = self.guesses(&all[1..]);
         drop(all);
+        if self.app.upgrade().is_some_and(|app| app.global::<Match>().get_unsure()) {
+            // Scelto fra quelli possibili: adesso si sa qual era.
+            log("riconoscimenti", self.data.remember_recognition(&found));
+        }
         self.show_match(found, false);
         self.ui(|app| app.global::<Match>().set_others(others));
     }
@@ -284,15 +300,20 @@ impl Engine {
         Some(hummed.unwrap_or(found))
     }
 
-    fn show_match(&self, found: Recognized, resolving: bool) {
+    pub(super) fn show_match(&self, found: Recognized, resolving: bool) {
         let id = found.video_id.clone().filter(|_| !resolving).unwrap_or_default();
         if let Some(url) = &found.cover {
-            self.covers.borrow_mut().ask(url, SMALL, true);
+            self.covers.borrow_mut().ask(url, self.card_side(), true);
         }
-        let song = match song_of(&found).filter(|_| !resolving) {
+        let mut song = match song_of(&found).filter(|_| !resolving) {
             Some(song) => self.song(&self.hummed.borrow().iter().find(|(one, _)| one.id == song.id).map_or(song, |(one, _)| one.clone())),
             None => self.look(&found.track_id, &found.title, found.artist.clone(), found.cover.as_deref()),
         };
+        // Resta la copertina chiesta qui sopra: quella del brano di YouTube Music può essere un'altra.
+        if let Some(url) = found.cover.as_deref().filter(|url| song.art != *url) {
+            (song.art, song.cover, song.sharp) = (url.into(), Default::default(), Default::default());
+            self.paint(&mut song);
+        }
         self.ui(|app| {
             let page = app.global::<Match>();
             page.set_song(song);
@@ -300,6 +321,7 @@ impl Engine {
             page.set_resolving(resolving);
             page.set_sure(found.sure.map(percent).unwrap_or_default().into());
             page.set_others(Default::default());
+            page.set_unsure(false);
             page.set_playable(!id.is_empty());
             page.set_liked(!id.is_empty() && self.data.is_liked(&id).unwrap_or(false));
             page.set_state(1);
@@ -326,6 +348,8 @@ impl Engine {
             page.set_past(false);
         } else if page.get_state() > 0 {
             page.invoke_leave();
+        } else if app.global::<Scan>().get_open() {
+            self.stop_scan();
         } else if self.hearing.borrow().is_some() {
             self.recognize();
         } else if !catalog.get_typed().is_empty() {
@@ -342,12 +366,14 @@ impl Engine {
         true
     }
 
-    fn close_match(&self) {
+    pub(super) fn close_match(&self) {
         self.matched.take();
         self.hummed.take();
         self.ui(|app| {
             let page = app.global::<Match>();
             page.set_state(0);
+            page.set_scanned(false);
+            page.set_unsure(false);
             page.set_leaving(false);
             page.set_retry(false);
         });
@@ -395,13 +421,13 @@ mod tests {
     use super::*;
 
     fn hit(id: &str) -> kalulu_hum::Hit {
-        kalulu_hum::Hit { id: id.into(), title: "Bella ciao".into(), artist: "Milva".into(), album: "La filanda".into(), sure: 34 }
+        kalulu_hum::Hit { id: id.into(), title: "Bella ciao".into(), artist: "Milva".into(), album: "La filanda".into(), sure: Some(34) }
     }
 
     #[test]
     fn a_hummed_song_can_be_played_even_if_youtube_says_nothing() {
         let (song, sure) = complete(hit("a"), &[]);
-        assert_eq!((song.title.as_str(), song.artists[0].name.as_str(), sure), ("Bella ciao", "Milva", 34));
+        assert_eq!((song.title.as_str(), song.artists[0].name.as_str(), sure), ("Bella ciao", "Milva", Some(34)));
         assert_eq!(song.album.as_ref().unwrap().name, "La filanda");
         assert!(song.thumbnail.is_some());
         let kept = remembered(&(song, sure));

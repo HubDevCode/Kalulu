@@ -3,78 +3,21 @@
 use kalulu_lang::tr;
 use kalulu_phone::ask;
 use serde_json::{Value, json};
-use slint::ComponentHandle;
-use slint::android::AndroidApp;
-use slint::android::android_activity::{MainEvent, PollEvent};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::channel;
 
-/// `SCHED_RESET_ON_FORK` di Linux.
-const RESET_ON_FORK: i32 = 0x4000_0000;
-
 /// Il thread che la chiama lascia passare la grafica e l'audio.
 pub(crate) fn step_aside() {
+    #[cfg(target_os = "android")]
     // SAFETY: cambia solo la precedenza di questo thread.
     unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 8) };
 }
 
-/// Una finestra di Android: la prima volta apre Kalulu, poi mostra quello che c'è già. La musica e tutto il
-/// resto vivono in un thread che va avanti anche quando la finestra si chiude.
-pub fn host(android: AndroidApp) {
-    i_slint_backend_android_activity::host(android, |android| {
-        if let Err(e) = run(android) {
-            eprintln!("Kalulu won't start: {e}");
-        }
-    });
-}
-
-/// Apre Kalulu e resta finché non si chiude davvero.
-fn run(android: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
-    let home = android.internal_data_path().ok_or(tr("Android isn't giving a folder"))?;
-    let cache = home.with_file_name("cache");
-    std::fs::create_dir_all(&cache)?;
-    // Il resto di Kalulu cerca le cartelle qui, come sul computer.
-    for (name, folder) in [("HOME", &home), ("XDG_CONFIG_HOME", &home), ("XDG_DATA_HOME", &home), ("XDG_CACHE_HOME", &cache), ("TMPDIR", &cache)] {
-        // SAFETY: è la prima cosa che si fa, non c'è ancora nessun altro thread nostro.
-        unsafe { std::env::set_var(name, folder) };
-    }
-    kalulu_phone::start(android.vm_as_ptr(), android.activity_as_ptr())?;
-    // Come Kalulu si presenta agli altri dispositivi.
-    // SAFETY: nessun thread di Kalulu è ancora partito.
-    unsafe { std::env::set_var("HOSTNAME", ask("model", "")) };
-    // La grafica viene prima del resto, come il thread dell'interfaccia di ogni app.
-    // Chi nasce da lui riparte da zero: altrimenti i lavori di contorno gli passerebbero avanti.
-    // SAFETY: cambia solo la precedenza di questo thread.
-    unsafe {
-        let same = libc::sched_param { sched_priority: 0 };
-        libc::sched_setscheduler(0, libc::SCHED_NORMAL | RESET_ON_FORK, &same);
-        libc::setpriority(libc::PRIO_PROCESS, 0, -10);
-    }
-    slint::android::init_with_event_listener(android, |event| match event {
-        PollEvent::Main(MainEvent::InputAvailable) => crate::engine::touched(),
-        PollEvent::Main(MainEvent::Start) => crate::engine::seen(true),
-        PollEvent::Main(MainEvent::Stop) => crate::engine::seen(false),
-        _ => {}
-    })?;
-    let app = crate::open()?;
-    let nav = app.global::<crate::Nav>();
-    nav.set_starting(true);
-    nav.set_drawn(false);
-    let (weak, first) = (app.as_weak(), std::cell::Cell::new(true));
-    app.window().set_rendering_notifier(move |state, _| {
-        if matches!(state, slint::RenderingState::AfterRendering) && first.replace(false) {
-            weak.upgrade_in_event_loop(|app| app.global::<crate::Nav>().set_drawn(true)).ok();
-        }
-    })?;
-    let result = app.run();
-    crate::close();
-    if let Err(e) = result {
-        eprintln!("Kalulu is stopping: {e}");
-    }
-    // Slint non riparte due volte nello stesso processo: la prossima volta se ne fa uno nuovo.
-    std::process::exit(0)
-}
+#[cfg(target_os = "android")]
+mod window;
+#[cfg(target_os = "android")]
+pub use window::host;
 
 /// Le cartelle che dà Android: `downloads`, `music`, `received`.
 pub fn shared_folder(name: &str) -> Option<PathBuf> {
@@ -141,6 +84,12 @@ impl FileDialog {
         PLACE.lock().unwrap().replace((path.clone(), place));
         Some(path)
     }
+}
+
+/// Una cartella del telefono, col permesso che resta: indirizzo e nome.
+pub fn pick_tree() -> Option<(String, String)> {
+    let mut picked = FileDialog::pick(&json!({ "tree": true })).into_iter();
+    Some((picked.next()?, picked.next()?))
 }
 
 fn folder(name: &str) -> Option<PathBuf> {

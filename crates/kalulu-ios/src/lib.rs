@@ -1,10 +1,11 @@
-//! Il ponte tra Rust e l'app per iPhone. Per ora ci passano i colori e i disegni di Kalulu, che così restano gli
-//! stessi di Android e computer; il motore passerà da qui. L'elenco per Swift è in `include/kalulu_ios.h`.
+//! Il ponte tra Rust e l'app per iPhone: qui ci sono i disegni di Kalulu, gli stessi di Android e computer, e in
+//! `engine.rs` il motore. L'elenco per Swift è in `include/kalulu_ios.h`.
 
 // Gli stessi file dell'app, non una copia: se cambia il coniglio, cambia dappertutto.
 #[allow(dead_code)]
 #[path = "../../kalulu-app/src/bunny.rs"]
 mod bunny;
+mod engine;
 #[path = "../../kalulu-app/src/stave.rs"]
 mod stave;
 mod forms;

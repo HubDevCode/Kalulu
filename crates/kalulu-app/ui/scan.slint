@@ -1,0 +1,174 @@
+import { Theme, Look } from "theme.slint";
+import { Stave } from "stave.slint";
+import { LoadingShape } from "shapes.slint";
+import { Bunny } from "bunny.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button } from "widgets.slint";
+
+// Il lettore dei codici: le barre di Spotify e i QR delle stanze.
+export global Scan {
+    in-out property <bool> open;
+    // 0 si inquadra, 1 si cerca a che cosa porta, 2 non è andata: lo dice `message`.
+    in property <int> phase;
+    in property <string> message;
+    // Ciò che vede la fotocamera, finché è accesa; trovato il codice resta l'ultima immagine.
+    in property <image> picture;
+    in property <bool> live;
+    in property <bool> has-torch;
+    in-out property <bool> torch;
+    callback start();
+    callback choose();
+    callback light(bool);
+    callback listen();
+    callback closed();
+    public function leave() { root.open = false; root.closed(); }
+}
+
+// Il riquadro del concept: gli angoli tondi, e sotto le barrette che si muovono mentre cerca. Nasce dal
+// cerchio del coniglio: con `lens` da 0 a 1 si allarga, gli angoli si stringono e lui lascia il posto all'immagine.
+component Finder inherits Rectangle {
+    in property <length> tail;
+    in property <float> lens: 1;
+    in property <length> from-size;
+    in property <float> from-time;
+    in property <bool> bare;
+    property <length> corner: root.from-size / 2 + (Theme.large - root.from-size / 2) * root.lens;
+    property <float> shown: clamp((root.lens - 0.35) / 0.4, 0, 1);
+    property <float> time;
+    Timer { interval: 33ms; running: (Scan.live || Scan.phase == 1) && !Look.minimal; triggered => { root.time = root.time > 100000 ? 0 : root.time + 33; } }
+    property <color> edge: Scan.phase == 1 ? Theme.primary : Scan.phase == 2 ? Theme.outline-variant : Theme.on-surface;
+    animate edge { duration: Theme.quick; }
+    for i in 11: Rectangle {
+        property <int> off: abs(i - 5);
+        property <float> beat: Scan.live || Scan.phase == 1 ? 0.5 + 0.5 * sin((root.time * (Scan.phase == 1 ? 0.5 : 0.18) + i * 67) * 1deg) : 0.6;
+        x: root.width / 2 + (i - 5) * 9px - self.width / 2;
+        y: root.height + 5px;
+        width: 4px;
+        height: 4px + (root.tail - 5px - 4px) * (1 - self.off / 6.5) * (0.45 + 0.55 * self.beat);
+        border-radius: 2px;
+        background: root.edge;
+        opacity: root.shown;
+    }
+    Rectangle {
+        border-radius: root.corner;
+        background: Theme.container-high.mix(Theme.primary-container, root.lens);
+        clip: true;
+        if root.lens < 0.6 && !root.bare: Bunny {
+            width: root.from-size * 80% * (1 + 0.2 * root.lens);
+            init => { self.time = root.from-time; }
+            ink: Theme.on-primary-container;
+            opacity: 1 - min(1, root.lens * 1.8);
+        }
+        Rectangle {
+        opacity: root.shown;
+        if Scan.picture.width > 0: Image { width: 100%; height: 100%; source: Scan.picture; image-fit: cover; opacity: Scan.phase == 0 ? 1 : 0.4; animate opacity { duration: Theme.quick; } }
+        if Scan.phase == 1 || (Scan.phase == 0 && !Scan.live): LoadingShape { width: 56px; }
+        if Scan.phase == 2 && Scan.picture.width == 0: Icon { width: 40px; height: 40px; source: @image-url("../assets/icons/camera.svg"); tint: Theme.on-surface-variant; }
+        }
+    }
+    Rectangle { border-radius: root.corner; border-width: 3px * root.shown; border-color: root.edge; opacity: root.shown; }
+    IconButton {
+        x: 12px; y: 12px;
+        filled: true;
+        opacity: root.shown;
+        label: @tr("Close");
+        icon: @image-url("../assets/icons/close.svg");
+        clicked => { Scan.leave(); }
+    }
+    if Scan.has-torch && Scan.live: IconButton {
+        x: root.width - self.width - 12px; y: 12px;
+        filled: true;
+        selected: Scan.torch;
+        label: @tr("Flashlight");
+        icon: @image-url("../assets/icons/flash.svg");
+        clicked => { Scan.torch = !Scan.torch; Scan.light(Scan.torch); }
+    }
+}
+
+component Again inherits Button { text: @tr("Try again"); tonal: true; icon: @image-url("../assets/icons/camera.svg"); clicked => { Scan.start(); } }
+component Pick inherits Button { text: Look.square ? @tr("Image") : @tr("Choose an image"); tonal: Scan.phase != 2; enabled: Scan.phase != 1; icon: @image-url("../assets/icons/image.svg"); clicked => { Scan.choose(); } }
+
+component Ways inherits VerticalLayout {
+    // In colonna, dove c'è poco posto.
+    in property <bool> beside;
+    spacing: root.beside ? 4px : 8px;
+    alignment: center;
+    if root.beside && Scan.phase == 2: HorizontalLayout { alignment: start; Again { } }
+    HorizontalLayout {
+        alignment: root.beside ? start : center;
+        spacing: 8px;
+        if !root.beside && Scan.phase == 2: Again { }
+        Pick { }
+    }
+    HorizontalLayout {
+        alignment: root.beside ? start : center;
+        Button { text: Look.square ? @tr("Listen") : @tr("Listen instead"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Scan.leave(); Scan.listen(); } }
+    }
+}
+
+export component ScanPage inherits Rectangle {
+    // Dove finisce il campo di ricerca.
+    in property <length> top;
+    // Da 0, il coniglio, a 1, la fotocamera; e dove sta il coniglio.
+    in property <float> lens: 1;
+    in property <length> from-x;
+    in property <length> from-y;
+    in property <length> from-size;
+    in property <float> from-time;
+    // Il coniglio non torna: è già saltato fuori col brano.
+    in property <bool> bare;
+    property <string> title: Scan.phase == 1 ? @tr("Looking for it…") : Scan.phase == 2 ? @tr("No code read") : @tr("Scan a code");
+    property <string> note: Scan.phase == 2 ? Scan.message : Scan.phase == 0 ? @tr("The bars next to Spotify's logo, or the QR of a Listen Together room") : "";
+    property <length> room: root.height - root.top - Look.under;
+    property <length> tail: Look.square ? 18px : 34px;
+    // Ciò che sta sopra e sotto al riquadro.
+    property <length> above: 96px;
+    property <length> below: root.tail + 116px;
+    // Dove c'è poca altezza il riquadro sta di fianco alle parole, e quadrato.
+    property <length> tall: Look.square ? min(root.width * 44%, root.room - root.tail - 12px) : clamp(root.room - root.above - root.below, 120px, 420px);
+    property <length> wide: Look.square ? root.tall : Look.compact ? min(root.width - 64px, max(root.tall * 0.82, 260px)) : min(root.width - 64px, root.tall * 1.33);
+    property <length> start: root.top + max(0px, (root.room - root.above - root.tall - root.below) / 2);
+    property <length> to-x: Look.square ? 16px + root.wide / 2 : root.width / 2;
+    property <length> to-y: (Look.square ? root.top + (root.room - root.tail) / 2 : root.start + root.above + root.tall / 2);
+    // Le parole arrivano quando il riquadro è quasi al suo posto, e se ne vanno per prime.
+    property <float> told: clamp((root.lens - 0.55) / 0.4, 0, 1);
+    // Dietro non si tocca niente.
+    TouchArea { }
+    Rectangle {
+        background: Theme.surface;
+        opacity: min(1, root.lens * 2);
+        Stave { on: Scan.live || Scan.phase == 1; loudness: Scan.phase == 1 ? 0.5 : 0; }
+    }
+    if !Look.square: Rectangle {
+        opacity: root.told;
+        VerticalLayout {
+            x: 24px; width: root.width - 48px;
+            y: root.start - 16px * (1 - root.told); height: root.above - 12px;
+            alignment: end;
+            spacing: 4px;
+            Heading { text: root.title; horizontal-alignment: center; wrap: word-wrap; }
+            if root.note != "": Muted { text: root.note; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        Ways { x: 0px; width: root.width; y: root.start + root.above + root.tall + root.tail + 12px + 24px * (1 - root.told); height: 92px; }
+    }
+    if Look.square: VerticalLayout {
+        opacity: root.told;
+        x: 16px + root.wide + 20px + 24px * (1 - root.told); width: root.width - 16px - root.wide - 32px;
+        y: root.top; height: root.room;
+        alignment: center;
+        spacing: 8px;
+        Heading { text: root.title; font-size: 16px; wrap: word-wrap; }
+        if root.note != "": Muted { text: root.note; font-size: 12px; wrap: word-wrap; }
+        Ways { beside: true; }
+    }
+    Finder {
+        width: root.from-size + (root.wide - root.from-size) * root.lens;
+        height: root.from-size + (root.tall - root.from-size) * root.lens;
+        x: root.from-x + (root.to-x - root.from-x) * root.lens - self.width / 2;
+        y: root.from-y + (root.to-y - root.from-y) * root.lens - self.height / 2;
+        tail: root.tail;
+        lens: root.lens;
+        from-size: root.from-size;
+        from-time: root.from-time;
+        bare: root.bare;
+    }
+}

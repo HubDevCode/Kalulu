@@ -33,7 +33,7 @@ pub struct Film {
     draining: bool,
     skip_to: Option<u64>,
     /// Su Android la rete la legge Kalulu. Si libera dopo `format`, che la usa.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     pipe: Option<crate::decoder::Pipe>,
 }
 
@@ -72,7 +72,7 @@ impl Film {
             side,
             draining: false,
             skip_to: None,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             pipe: None,
         };
         let address = text(source)?;
@@ -90,7 +90,7 @@ impl Film {
             // Un elenco scaricato non deve poter leggere altro.
             let allowed = if web { c"https,tls,tcp,crypto" } else { c"file" };
             ff::av_dict_set(&mut options, c"protocol_whitelist".as_ptr(), allowed.as_ptr(), 0);
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             if web {
                 let media = crate::web::Web::open(source, headers).map_err(|e| Error::Read(e.to_string()))?;
                 let len = media.len();

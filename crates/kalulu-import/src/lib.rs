@@ -13,7 +13,7 @@ pub use export::{Format, export};
 pub use importer::{Check, Destination, Finder, Importer, Job, Origin, Outcome, Progress, Report, Status, Step};
 pub use matching::Doubt;
 pub use text::{Columns, Csv, decode, parse, prepare_file, video_id};
-pub use web::{Provider, load as load_link, provider_of};
+pub use web::{One, Provider, load as load_link, provider_of};
 
 use std::path::PathBuf;
 

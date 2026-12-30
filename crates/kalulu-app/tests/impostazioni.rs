@@ -231,12 +231,6 @@ fn every_setting_does_what_it_says() {
     stage.rest(300);
     stage.shot("impostazioni-senza-icona");
     prefs.invoke_close();
-    app.global::<Nav>().set_setup(true);
-    app.global::<Nav>().set_setup_step(9);
-    prefs.invoke_toggled("tray".into(), false);
-    stage.rest(1500);
-    stage.shot("impostazioni-abitudini");
-    app.global::<Nav>().set_setup(false);
 
     // E resta scritto.
     stage.rest(500);

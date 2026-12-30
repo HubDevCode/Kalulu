@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "android")]
 #[path = "capture/aaudio.rs"]
 mod system;
+#[cfg(target_os = "ios")]
+#[path = "capture/iphone.rs"]
+mod system;
 #[cfg(target_os = "linux")]
 #[path = "capture/pipewire.rs"]
 mod system;

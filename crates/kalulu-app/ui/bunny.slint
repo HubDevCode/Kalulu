@@ -14,12 +14,13 @@ export component Bunny inherits Rectangle {
     in-out property <float> time;
     property <duration> last;
     property <float> search: root.phase == 2 ? 1 : 0;
-    property <float> dance: root.phase == 1 ? 1 : 0;
+    // Nell'app minimale non balla: respira e alza le orecchie con la musica, a metà dei disegni.
+    property <float> dance: root.phase == 1 && !Look.minimal ? 1 : 0;
     animate search, dance { duration: 600ms; easing: ease-in-out; }
     property <length> thick: root.width * 17 / 560;
     init => { root.last = animation-tick(); }
     Timer {
-        interval: root.phase == 0 && root.joy == 0 ? 66ms : 16ms;
+        interval: root.phase == 0 && root.joy == 0 ? 66ms : Look.minimal ? 33ms : 16ms;
         running: root.visible && !root.still;
         triggered => {
             root.time = root.time > 3000 ? 0 : root.time + min(80, (animation-tick() - root.last) / 1ms) / 1000;
@@ -56,7 +57,7 @@ export component Sleuth inherits Rectangle {
     changed on => { root.last = animation-tick(); }
     init => { root.last = animation-tick(); }
     Timer {
-        interval: 16ms; running: root.visible && root.on;
+        interval: 16ms; running: root.visible && root.on && !Look.minimal;
         triggered => {
             // I movimenti della fine si ripetono ogni 5 secondi: tornando indietro di tanti giri interi non si vede.
             root.time += min(80, (animation-tick() - root.last) / 1ms) / 1000 - (root.time > 1310 ? 1300 : 0);
@@ -69,7 +70,8 @@ export component Sleuth inherits Rectangle {
         width: root.width * 1140 / 560 + (self.line ? root.thick : 0px); height: self.width;
         y: (root.height - self.height) / 2 - root.width * 120 / 560;
         viewbox-x: -240; viewbox-y: -360; viewbox-width: 1140; viewbox-height: 1140;
-        commands: Wave.sleuth(layer, root.time);
+        // Senza muoversi resta con la lente in mano.
+        commands: Wave.sleuth(layer, Look.minimal ? 1.65 : root.time);
         stroke: self.line ? root.ink : transparent; stroke-width: self.line ? root.thick : 0px;
         stroke-line-cap: round; stroke-line-join: round;
         fill: self.line ? transparent : layer == 2 ? root.under : root.ink;
@@ -98,7 +100,7 @@ export component BunnyButton inherits Rectangle {
     accessible-action-default => { Catalog.recognize(); }
     init => { root.last = animation-tick(); }
     Timer {
-        interval: 16ms; running: root.visible && (root.waves > 0 || root.melt > 0);
+        interval: 16ms; running: root.visible && !Look.minimal && (root.waves > 0 || root.melt > 0);
         triggered => {
             root.pulse = mod(root.pulse + min(80, (animation-tick() - root.last) / 1ms) / 2000, 1);
             root.turned = root.turned > 90000 ? 0 : root.turned + min(80, (animation-tick() - root.last) / 1ms);
@@ -142,6 +144,9 @@ export component Greeting inherits Rectangle {
     property <bool> leaving;
     property <length> side: clamp(min(root.width, root.height) * 46%, 130px, 340px);
     property <float> grown: clamp((root.leave - 0.4) / 0.45, 0, 1);
+    // Si parte dal fondo chiaro o scuro con cui la finestra si è aperta, e il colore arriva sfumando.
+    property <float> warming: clamp((root.time - 0.1) / 1.2, 0, 1);
+    property <float> warm: root.warming * root.warming * (3 - 2 * root.warming);
     init => { root.last = animation-tick(); }
     Timer {
         interval: 16ms; running: true;
@@ -157,7 +162,7 @@ export component Greeting inherits Rectangle {
         }
     }
     // Il fondo ha il colore della forma, così il coniglio si legge anche quando ne esce.
-    background: Theme.primary-container;
+    background: Theme.primary-container.mix(Theme.ground, root.warm);
     opacity: root.leave < 0.85 ? 1 : 1 - (root.leave - 0.85) / 0.15;
     clip: true;
     accessible-role: progress-indicator;
@@ -170,7 +175,7 @@ export component Greeting inherits Rectangle {
         y: (root.height - self.height) / 2 - root.side * 0.16 * (1 - root.grown);
         viewbox-width: 48; viewbox-height: 48;
         commands: Wave.loading(root.time * 1000);
-        fill: Theme.primary-container.mix(Theme.on-primary-container, 86%).mix(Theme.surface, 1 - min(1, root.grown * 3));
+        fill: Theme.primary-container.mix(Theme.on-primary-container, 86%).mix(Theme.surface, 1 - min(1, root.grown * 3)).mix(Theme.ground, root.warm);
     }
     bunny := Rectangle {
         // Il quadrato del disegno è di 900 unità, il coniglio ne occupa 520.

@@ -6,7 +6,7 @@ import { Lyrics } from "lyrics.slint";
 import { AccountList } from "accounts.slint";
 import { Outside, Translator } from "extra.slint";
 import { DiscordAccount, DiscordPreview } from "discord.slint";
-import { CoverChoice, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Mix, Transition } from "settings.slint";
+import { CoverChoice, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Autopilot, Mix, Transition } from "settings.slint";
 import { Icon, Label, Muted, IconButton, Button, Slider, Field } from "widgets.slint";
 
 export enum SettingKind { toggle, choice, slider, link, action, field, info, colors, widget }
@@ -383,6 +383,7 @@ export component SettingRow inherits Rectangle {
             TransitionChoice { }
             if Mix.mode == Transition.crossfade: CrossfadeLength { }
             if Mix.mode == Transition.dj: StyleChoice { }
+            if Mix.mode == Transition.dj: Autopilot { }
             if Mix.mode != Transition.none: MixBasics { }
         }
         if setting.id == "w:tuning": VerticalLayout { padding: 16px; MixTuning { } }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// I ruoli di Material 3, nell'ordine in cui li scrive `kalulu_palette`. Nascono dalla copertina e arrivano a tutte
+/// I ruoli di Material 3, decisi dal motore. Nascono dalla copertina e arrivano a tutte
 /// le viste da `@Environment(\.colors)`: anche il vetro di iOS si tinge con questi.
 struct Palette: Equatable {
     var primary, onPrimary, primaryContainer, onPrimaryContainer: Color
@@ -12,21 +12,29 @@ struct Palette: Equatable {
     /// Il bagliore dietro alle testate.
     var glow: Color { primaryContainer.mix(with: surface, by: 0.66) }
 
-    init(seed: UInt32, light: Bool, black: Bool, style: Int) {
-        var raw = [UInt32](repeating: 0, count: Int(KALULU_ROLES))
-        kalulu_palette(seed, light, black, Int32(style), &raw)
-        let c = raw.map { Color(hex: $0) }
-        (primary, onPrimary, primaryContainer, onPrimaryContainer) = (c[0], c[1], c[2], c[3])
-        (secondaryContainer, onSecondaryContainer) = (c[4], c[5])
-        (tertiary, tertiaryContainer, onTertiaryContainer) = (c[6], c[7], c[8])
-        (surface, containerLow, container, containerHigh, containerHighest) = (c[9], c[10], c[11], c[12], c[13])
-        (onSurface, onSurfaceVariant, outlineVariant, primaryFixed) = (c[14], c[15], c[16], c[17])
+    init(_ k: K.Palette) {
+        func ink(_ value: UInt32) -> Color { Color(hex: value) }
+        (primary, onPrimary, primaryContainer, onPrimaryContainer) = (ink(k.primary), ink(k.onPrimary), ink(k.primaryContainer), ink(k.onPrimaryContainer))
+        (secondaryContainer, onSecondaryContainer) = (ink(k.secondaryContainer), ink(k.onSecondaryContainer))
+        (tertiary, tertiaryContainer, onTertiaryContainer) = (ink(k.tertiary), ink(k.tertiaryContainer), ink(k.onTertiaryContainer))
+        (surface, containerLow, container) = (ink(k.surface), ink(k.containerLow), ink(k.container))
+        (containerHigh, containerHighest) = (ink(k.containerHigh), ink(k.containerHighest))
+        (onSurface, onSurfaceVariant) = (ink(k.onSurface), ink(k.onSurfaceVariant))
+        (outlineVariant, primaryFixed) = (ink(k.outlineVariant), ink(k.primaryFixed))
     }
 
-    /// I colori tra cui si sceglie quando non vengono dalla copertina.
-    static let seeds: [UInt32] = [
-        0x7A5AF0, 0x5C6BC0, 0x2196F3, 0x00ACC1, 0x009688, 0x43A047, 0x9E9D24, 0xF9A825, 0xF4511E, 0xE53935, 0xEC407A, 0x8D6E63,
-    ]
+    /// Una tavolozza sempre scura, da un colore.
+    init(dark seed: UInt32) {
+        var c = [UInt32](repeating: 0, count: Int(KALULU_ROLES))
+        kalulu_palette(seed, false, false, 0, &c)
+        self.init(K.Palette(
+            primary: c[0], onPrimary: c[1], primaryContainer: c[2], onPrimaryContainer: c[3], secondaryContainer: c[4], onSecondaryContainer: c[5],
+            tertiary: c[6], tertiaryContainer: c[7], onTertiaryContainer: c[8], surface: c[9], containerLow: c[10], container: c[11],
+            containerHigh: c[12], containerHighest: c[13], onSurface: c[14], onSurfaceVariant: c[15], outlineVariant: c[16], primaryFixed: c[17]
+        ))
+    }
+
+    static let first = Palette(dark: 0x7A5AF0)
 }
 
 extension Color {
@@ -45,62 +53,35 @@ enum Radius {
 }
 
 extension EnvironmentValues {
-    @Entry var colors = Palette(seed: Palette.seeds[0], light: false, black: false, style: 0)
+    @Entry var colors = Palette.first
 }
 
-/// Tiene la tavolozza pari alla copertina e alle scelte di chi usa l'app.
-@Observable
+/// Segue la tavolozza del motore, che la cambia con la copertina e con le scelte di chi usa l'app.
+@Observable @MainActor
 final class Look {
-    private(set) var palette = Palette(seed: Palette.seeds[0], light: false, black: false, style: 0)
-    /// La stessa tavolozza, sempre scura: sopra al Canvas le scritte devono restare chiare.
-    private(set) var night = Palette(seed: Palette.seeds[0], light: false, black: false, style: 0)
-    private let prefs: Prefs
-    private var cover: UInt32?
-    private var systemIsLight = false
+    private(set) var palette = Palette.first
+    /// La stessa, sempre scura: sopra al Canvas le scritte devono restare chiare.
+    private(set) var night = Palette.first
+    private(set) var light = false
 
-    init(prefs: Prefs) {
-        self.prefs = prefs
-        refresh(animated: false)
-    }
+    /// Quale aspetto chiedere a iOS: quello che ha deciso il motore, che conosce la scelta e il telefono.
+    var scheme: ColorScheme { light ? .light : .dark }
 
-    /// Quale aspetto chiedere a iOS; `nil` segue il telefono.
-    var scheme: ColorScheme? {
-        switch prefs.pick("mode") {
-        case 0: nil
-        case 1: .light
-        default: .dark
+    func follow(_ k: K.Palette) {
+        // Prima che arrivi dal motore è tutta a zero.
+        guard k.primary != 0 else { return }
+        let c = k.surface
+        let isLight = (c >> 16 & 255) + (c >> 8 & 255) + (c & 255) > 384
+        withAnimation(.easeInOut(duration: 0.3)) {
+            palette = Palette(k)
+            night = isLight ? Palette(dark: k.primary) : palette
+            light = isLight
         }
     }
 
-    func system(isLight: Bool) {
-        systemIsLight = isLight
-        refresh()
-    }
-
-    @MainActor
-    func follow(_ song: Song?) async {
-        guard let song else { return }
-        let color = await Covers.shared.mainColor(of: song)
-        guard !Task.isCancelled else { return }
-        cover = color
-        refresh()
-    }
-
-    func refresh(animated: Bool = true) {
-        let mode = prefs.pick("mode")
-        let seed: UInt32 = if prefs.flag("material-you") {
-            prefs.flag("dynamic") ? cover ?? Palette.seeds[0] : Palette.seeds[0]
-        } else {
-            Palette.seeds[min(prefs.pick("seed"), Palette.seeds.count - 1)]
-        }
-        let light = mode == 1 || mode == 0 && systemIsLight
-        let new = Palette(seed: seed, light: light, black: mode == 3, style: prefs.pick("palette"))
-        night = light ? Palette(seed: seed, light: false, black: false, style: prefs.pick("palette")) : new
-        guard new != palette else { return }
-        if animated {
-            withAnimation(.easeInOut(duration: 0.3)) { palette = new }
-        } else {
-            palette = new
-        }
+    /// Se il telefono è scuro: si guarda lo schermo e non la finestra, che può avere un aspetto imposto da noi.
+    static var phoneIsDark: Bool {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.screen.traitCollection.userInterfaceStyle != .light
     }
 }

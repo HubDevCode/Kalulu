@@ -85,6 +85,10 @@ pub enum Shortcut {
     Lyrics,
     Queue,
     Devices,
+    /// Mette o toglie il brano dai preferiti.
+    Like,
+    Home,
+    Library,
 }
 
 /// Per la finestra che le elenca, divise per gruppo.
@@ -98,13 +102,14 @@ pub const LIST: &[(&str, &[(&str, &str)])] = &[
             ("→", mark("Forward a few seconds")),
             ("←", mark("Back a few seconds")),
             ("0 – 9", mark("Jump to a tenth of the song")),
-            ("S", mark("Shuffle")),
-            ("R", mark("Repeat")),
+            ("S, Ctrl S", mark("Shuffle")),
+            ("R, Ctrl R", mark("Repeat")),
+            (mark("Alt Shift B"), mark("Like")),
         ],
     ),
     (
         "Volume",
-        &[("↑, +", mark("Up")), ("↓, -", mark("Down")), ("M", mark("Mute"))],
+        &[("↑, +, Ctrl ↑", mark("Up")), ("↓, -, Ctrl ↓", mark("Down")), (mark("M, Ctrl Shift ↓"), mark("Mute"))],
     ),
     (
         mark("View"),
@@ -112,7 +117,7 @@ pub const LIST: &[(&str, &[(&str, &str)])] = &[
             ("T", mark("Large player")),
             ("F", mark("Full screen")),
             ("L", mark("Lyrics")),
-            ("Q", mark("Queue")),
+            (mark("Q, Alt Shift Q"), mark("Queue")),
             ("V", "Video"),
             ("C", mark("Lyrics over the video")),
             ("D", mark("Devices")),
@@ -121,12 +126,14 @@ pub const LIST: &[(&str, &[(&str, &str)])] = &[
     (
         mark("General"),
         &[
-            ("Ctrl K, Ctrl F, /", mark("Search")),
-            ("Ctrl ,", mark("Settings")),
+            ("Ctrl F, Ctrl K, Ctrl L, /", mark("Search")),
+            (mark("Alt Shift H"), "Home"),
+            (mark("Alt Shift 0"), mark("Library")),
+            ("Ctrl ,, Ctrl P", mark("Settings")),
             ("Ctrl /, Ctrl `", mark("Shortcuts")),
             (mark("Ctrl Shift L"), mark("Error reports")),
             ("F5", mark("Refresh")),
-            ("Esc", mark("Close or go back")),
+            ("Esc, Alt ←", mark("Close or go back")),
         ],
     ),
 ];
@@ -156,7 +163,8 @@ impl Shortcut {
             Key::Char('/') if !alt => Some(Self::Help),
             Key::Char('`') => Some(Self::Help),
             Key::Char('l') if shift => Some(Self::Reports),
-            Key::Char(',') => Some(Self::Settings),
+            Key::Char('l') => Some(Self::Search),
+            Key::Char(',' | 'p') => Some(Self::Settings),
             _ => None,
         }
         .filter(|_| ctrl || logo);
@@ -177,12 +185,28 @@ impl Shortcut {
             return match key {
                 Key::Right if !shift && !alt => Some(Self::Next),
                 Key::Left if !shift && !alt => Some(Self::Previous),
+                Key::Up if !shift && !alt => Some(Self::VolumeUp),
+                Key::Down if !shift && !alt => Some(Self::VolumeDown),
+                Key::Up | Key::Down if !alt => Some(Self::Mute),
+                Key::Char('s') if !shift && !alt => Some(Self::Shuffle),
+                Key::Char('r') if !shift && !alt => Some(Self::Repeat),
+                _ => None,
+            };
+        }
+        if alt {
+            return match key {
+                Key::Left if !shift => Some(Self::Back),
+                Key::Char('b') if shift => Some(Self::Like),
+                Key::Char('h') if shift => Some(Self::Home),
+                Key::Char('q') if shift => Some(Self::Queue),
+                // Sulla tastiera italiana Maiusc+0 è "=", su quella americana ")".
+                Key::Char('0' | '=' | ')') if shift => Some(Self::Library),
                 _ => None,
             };
         }
         // Su molte tastiere questi si scrivono con Maiusc.
         let symbol = matches!(key, Key::Char('/' | '+' | '=' | '0'..='9'));
-        if alt || (shift && !symbol) {
+        if shift && !symbol && !matches!(key, Key::Left | Key::Right) {
             return None;
         }
         Some(match key {
@@ -222,13 +246,18 @@ pub struct Shortcuts {
 }
 
 impl Shortcuts {
-    /// `Some(None)` vuol dire che il tasto è nostro ma adesso non fa niente.
+    /// `Some(None)` vuol dire che il tasto è nostro ma adesso non fa niente. `again` se è la tastiera che lo ripete.
     pub fn pressed(
         &mut self,
         key: Key,
         modifiers: Modifiers,
         context: Context,
+        again: bool,
     ) -> Option<Option<Shortcut>> {
+        // Il rilascio può essersi perso, se intanto la tastiera era passata altrove: una pressione nuova vale sempre.
+        if !again {
+            self.held.remove(&key);
+        }
         if self.held.contains(&key) {
             return Some(None);
         }
@@ -326,7 +355,18 @@ mod tests {
         };
         assert_eq!(find(Key::Char('L'), both), Some(Shortcut::Reports));
         assert_eq!(find(Key::Right, both), None);
-        assert_eq!(find(Key::Char('s'), CTRL), None);
+        assert_eq!(find(Key::Char('l'), CTRL), Some(Shortcut::Search));
+        assert_eq!(find(Key::Char('s'), CTRL), Some(Shortcut::Shuffle));
+        assert_eq!(find(Key::Char('r'), CTRL), Some(Shortcut::Repeat));
+        assert_eq!(find(Key::Up, CTRL), Some(Shortcut::VolumeUp));
+        assert_eq!(find(Key::Down, both), Some(Shortcut::Mute));
+        assert_eq!(find(Key::Char('z'), CTRL), None);
+        let alt = Modifiers { alt: true, ..NONE };
+        let alt_shift = Modifiers { alt: true, ..SHIFT };
+        assert_eq!(find(Key::Left, alt), Some(Shortcut::Back));
+        assert_eq!(find(Key::Char('B'), alt_shift), Some(Shortcut::Like));
+        assert_eq!(find(Key::Char('='), alt_shift), Some(Shortcut::Library));
+        assert_eq!(find(Key::Char('b'), alt), None);
         assert_eq!(find(Key::F5, CTRL), None);
     }
 
@@ -376,15 +416,18 @@ mod tests {
     fn tenendo_premuto() {
         let mut keys = Shortcuts::default();
         let (m, up) = (Key::Char('m'), Key::Up);
-        assert_eq!(keys.pressed(m, NONE, free()), Some(Some(Shortcut::Mute)));
-        assert_eq!(keys.pressed(m, NONE, free()), Some(None));
+        assert_eq!(keys.pressed(m, NONE, free(), false), Some(Some(Shortcut::Mute)));
+        assert_eq!(keys.pressed(m, NONE, free(), true), Some(None));
         assert!(keys.released(m) && !keys.released(m));
-        assert_eq!(keys.pressed(m, NONE, free()), Some(Some(Shortcut::Mute)));
+        // Il secondo rilascio non è mai arrivato: la pressione dopo vale lo stesso.
+        for _ in 0..2 {
+            assert_eq!(keys.pressed(m, NONE, free(), false), Some(Some(Shortcut::Mute)));
+        }
         keys.clear();
         for _ in 0..2 {
             let louder = Some(Some(Shortcut::VolumeUp));
-            assert_eq!(keys.pressed(up, NONE, free()), louder);
+            assert_eq!(keys.pressed(up, NONE, free(), true), louder);
         }
-        assert_eq!(keys.pressed(Key::Char('z'), NONE, free()), None);
+        assert_eq!(keys.pressed(Key::Char('z'), NONE, free(), false), None);
     }
 }

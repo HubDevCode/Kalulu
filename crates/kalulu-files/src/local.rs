@@ -200,8 +200,11 @@ impl LocalFiles {
 
     /// Un file solo, anche fuori dalle cartelle guardate.
     pub fn song_at(&self, path: &Path) -> kalulu_data::Result<Option<Song>> {
-        #[cfg(unix)]
+        #[cfg(all(unix, not(target_os = "ios")))]
         let path = path.canonicalize();
+        // Su iPhone la cartella dell'app cambia nome a ogni aggiornamento: si tiene il percorso com'è.
+        #[cfg(target_os = "ios")]
+        let path = path.metadata().map(|_| path);
         // Su Windows diventerebbe `\\?\C:\…`, che non è il nome trovato guardando nelle cartelle.
         #[cfg(windows)]
         let path = path.metadata().and_then(|_| std::path::absolute(path));

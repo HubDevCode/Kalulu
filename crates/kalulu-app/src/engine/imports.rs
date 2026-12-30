@@ -108,12 +108,12 @@ fn links(text: &str) -> Option<Vec<String>> {
 }
 
 /// Il link di un album: qui resta un album. Quelli di YouTube sono già playlist.
-fn is_album(link: &str) -> bool {
+pub(super) fn is_album(link: &str) -> bool {
     provider_of(link).is_some_and(|p| p != Provider::YouTube) && (link.contains("/album") || link.starts_with("spotify:album:"))
 }
 
 /// Con le colonne già scelte e almeno un brano.
-fn tidy(mut source: Source) -> Result<Source, Refused> {
+pub(super) fn tidy(mut source: Source) -> Result<Source, Refused> {
     if let Some(csv) = source.csv.take() {
         source.tracks = csv.tracks(&csv.guess(), &|_| None)?;
     }
@@ -456,6 +456,9 @@ impl Engine {
     /// Aggiunge a una playlist importata i brani arrivati dopo.
     pub(super) fn refresh_import(&self, id: String) {
         let (Some(origin), Ok(Some(playlist))) = (self.importer.origin(&id), self.data.playlist(&id)) else { return };
+        if self.spotify.is_off() && origin.from.starts_with("spotify:") {
+            return self.toast(&kalulu_spotify::model::Error::Off.to_string());
+        }
         let (importer, library) = (self.importer.clone(), self.reader.library.clone());
         let shelf: Option<Shelf> = origin.from.strip_prefix("spotify:").and_then(|s| s.parse().ok()).filter(|_| self.spotify.is_logged_in());
         let job = Job {
@@ -747,7 +750,7 @@ impl Engine {
     }
 }
 
-fn capital(text: &str) -> String {
+pub(super) fn capital(text: &str) -> String {
     let mut letters = text.chars();
     letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }

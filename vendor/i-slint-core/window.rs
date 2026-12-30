@@ -702,6 +702,11 @@ pub struct WindowInner {
 
     /// ItemRC that currently have the focus (possibly an instance of TextInput)
     pub focus_item: RefCell<crate::item_tree::ItemWeak>,
+    /// Kalulu: il primo `FocusScope` che ha avuto la tastiera, cioè le scorciatoie dell'app. I tasti che nessun altro
+    /// può ricevere vanno a lui.
+    first_focus: RefCell<crate::item_tree::ItemWeak>,
+    /// Kalulu: qualcuno ha chiesto la tastiera dall'ultima pressione del mouse.
+    pub(crate) focus_asked: Cell<bool>,
     focus_item_visibility_tracker: ChangeTracker,
     focus_item_position_tracker: ChangeTracker,
     /// The last text that was sent to the input method
@@ -793,6 +798,8 @@ impl WindowInner {
                 ),
             }),
             focus_item: Default::default(),
+            first_focus: Default::default(),
+            focus_asked: Default::default(),
             focus_item_visibility_tracker: Default::default(),
             focus_item_position_tracker: Default::default(),
             last_ime_text: Default::default(),
@@ -1053,6 +1060,7 @@ impl WindowInner {
 
         if pressed_event {
             self.had_popup_on_press.set(!active_popups.borrow().is_empty());
+            self.focus_asked.set(false);
         }
 
         let mut popup_to_close = active_popups.borrow().last().and_then(|popup| {
@@ -1250,6 +1258,19 @@ impl WindowInner {
             WindowInner::from_pub(parent_adapter.window()).close_popup(popup_id);
         }
 
+        // Kalulu: sul computer un clic fuori dal campo in cui si scrive ridà i tasti alle scorciatoie.
+        #[cfg(not(target_os = "android"))]
+        if released_event && !self.focus_asked.get() && !self.had_popup_on_press.get() {
+            let field = self.focus_item.borrow().upgrade();
+            let first = self.first_focus.borrow().upgrade();
+            if let (Some(field), Some(first)) = (field, first)
+                && field.downcast::<crate::items::TextInput>().is_some()
+                && first.is_visible_or_clipped_by_flickable()
+            {
+                self.set_focus_item(&first, true, FocusReason::PointerClick);
+            }
+        }
+
         self.ensure_tree_instantiated();
         if let Some(position) = hover_position_after_drop {
             self.process_mouse_input(MouseEvent::Moved {
@@ -1438,6 +1459,37 @@ impl WindowInner {
             item = None;
         }
 
+        // Kalulu: senza nessuno scelto i tasti andrebbero persi. Mentre si scrive in un campo, invece, gli passano
+        // davanti solo le scorciatoie con un modificatore, F5 ed Esc.
+        let first = self.first_focus.borrow().upgrade();
+        let fallback = match &item {
+            None => {
+                item = first.filter(|i| i.is_visible_or_clipped_by_flickable());
+                None
+            }
+            Some(i) if i.downcast::<crate::items::TextInput>().is_some() => first.filter(|_| {
+                let event = &internal_key_event.key_event;
+                event.modifiers.control
+                    || event.modifiers.meta
+                    || event.modifiers.alt
+                    || event.text.starts_with(key_codes::F5)
+                    || internal_key_event.event_type == KeyEventType::KeyReleased
+            }),
+            _ => None,
+        };
+        if internal_key_event.event_type == KeyEventType::KeyPressed
+            && internal_key_event.key_event.text.starts_with(key_codes::Escape)
+            && self.active_popups.borrow().is_empty()
+            && let (Some(field), Some(_)) = (&item, self.first_focus.borrow().upgrade())
+            && field.downcast::<crate::items::TextInput>().is_some()
+        {
+            // Esc lascia il campo, e basta.
+            let field = field.clone();
+            self.set_focus_item(&field, false, FocusReason::Programmatic);
+            self.ensure_tree_instantiated();
+            return crate::input::KeyEventResult::EventAccepted;
+        }
+
         let item_list = {
             let mut tmp = Vec::new();
             let mut item = item.clone();
@@ -1474,6 +1526,14 @@ impl WindowInner {
                 return crate::input::KeyEventResult::EventAccepted;
             }
             item = focus_item.parent_item(ParentItemTraversalMode::StopAtPopups);
+        }
+
+        if let Some(first) = fallback
+            && first.borrow().as_ref().key_event(&internal_key_event, &self.window_adapter(), &first)
+                == crate::input::KeyEventResult::EventAccepted
+        {
+            self.ensure_tree_instantiated();
+            return crate::input::KeyEventResult::EventAccepted;
         }
 
         // Make Tab/Backtab handle keyboard focus
@@ -1573,6 +1633,9 @@ impl WindowInner {
         if self.prevent_focus_change.get() {
             return;
         }
+        if set_focus {
+            self.focus_asked.set(true);
+        }
 
         let popup_wa = self.active_popups.borrow().last().and_then(|p| match &p.location {
             PopupWindowLocation::TopLevel(wa) => Some(wa.clone()),
@@ -1641,6 +1704,11 @@ impl WindowInner {
         match item {
             Some(item) => {
                 *self.focus_item.borrow_mut() = item.downgrade();
+                if self.first_focus.borrow().upgrade().is_none()
+                    && item.downcast::<crate::items::FocusScope>().is_some()
+                {
+                    *self.first_focus.borrow_mut() = item.downgrade();
+                }
                 let result = item.borrow().as_ref().focus_event(
                     &FocusEvent::FocusIn(reason),
                     &self.window_adapter(),

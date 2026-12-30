@@ -75,8 +75,8 @@ fn news_come_once_after_an_update() {
             stage.window.dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
             stage.rest(600);
         };
-        // «Continua», in fondo a destra.
-        let next = || press(920.0, 718.0);
+        // «Continua», in fondo a sinistra.
+        let next = || press(320.0, 716.0);
         next();
         assert_eq!(nav.get_setup_step(), 1, "si va avanti senza scegliere");
         start.invoke_leave_there();

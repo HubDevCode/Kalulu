@@ -4,6 +4,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 pub const MAX_BODY: usize = 4 * 1024 * 1024;
@@ -51,10 +52,15 @@ impl From<u16> for Response {
 
 type Handler = dyn Fn(&mut Request) -> Response + Send + Sync;
 
-/// Smette di ascoltare quando viene buttato.
+/// Quanto si aspetta che la porta si liberi, prima di lasciar perdere.
+const CLOSING: Duration = Duration::from_secs(2);
+
+/// Smette di ascoltare quando viene buttato: dopo, la porta è già libera.
 pub struct Server {
     pub port: u16,
     stop: Arc<AtomicBool>,
+    /// Si chiude quando chi ascoltava ha lasciato la porta.
+    closed: Receiver<()>,
 }
 
 impl Server {
@@ -69,8 +75,14 @@ impl Server {
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
-        std::thread::spawn(move || accept(&listener, &stopped, &handler));
-        Ok(Self { port, stop })
+        let (open, closed) = channel::<()>();
+        std::thread::spawn(move || {
+            accept(&listener, &stopped, &handler);
+            // Prima la porta, poi l'avviso.
+            drop(listener);
+            drop(open);
+        });
+        Ok(Self { port, stop, closed })
     }
 }
 
@@ -80,6 +92,7 @@ impl Drop for Server {
         // Sveglia chi aspetta un collegamento, e così la porta si libera.
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
         TcpStream::connect_timeout(&address, Duration::from_secs(1)).ok();
+        self.closed.recv_timeout(CLOSING).ok();
     }
 }
 

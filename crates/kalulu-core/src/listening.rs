@@ -8,12 +8,18 @@ use kalulu_services::discord::{self, Discord};
 use kalulu_services::scrobble::{Account, Rules, Scrobbler};
 use kalulu_services::sponsor::{Segment, Sponsor, skip_target};
 use kalulu_youtube::pages::Song;
-use kalulu_youtube::{Reporter, YouTube};
+use kalulu_youtube::{Reporter, Tracking, YouTube};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, UNIX_EPOCH};
 
 const TICK: Duration = Duration::from_millis(500);
+/// Quando si chiedono a YouTube gli indirizzi per la cronologia: prima parte la musica, e chi salta subito
+/// un brano non lo sta ascoltando. Senza rete si riprova un paio di volte.
+const ASK_AFTER: [Duration; 3] = [Duration::from_secs(2), Duration::from_secs(10), Duration::from_secs(30)];
+/// Il formato da dichiarare quando non si sa: l'Opus che YouTube dà di solito.
+const USUAL_FORMAT: u32 = 251;
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -51,6 +57,8 @@ enum Message {
     Player(Box<Event>),
     Options(Box<Options>),
     Segments(String, Vec<Segment>),
+    /// Dove raccontare l'ascolto numero tale, e in che formato.
+    Tracking(u64, Box<Tracking>, u32),
     /// La foto dell'artista, per Discord.
     Artist(String, Option<String>),
 }
@@ -65,6 +73,8 @@ struct Core {
     youtube: YouTube,
     options: Options,
     reporter: Reporter,
+    /// Il numero dell'ascolto in corso: una risposta per quello di prima non serve più.
+    turn: Arc<AtomicU64>,
     scrobbler: Arc<Scrobbler>,
     discord: Discord,
     sponsor: Arc<Sponsor>,
@@ -96,6 +106,7 @@ impl Listening {
             messages: messages.clone(),
             state: player.state(),
             reporter: Reporter::new(youtube.clone()),
+            turn: Default::default(),
             player,
             data,
             youtube,
@@ -153,6 +164,12 @@ impl Core {
                 }
             }
             Message::Segments(id, segments) => self.segments = (id, segments),
+            Message::Tracking(turn, tracking, itag) => {
+                // Non dal profilo dell'audio: questi li ha dati il client web, con l'account.
+                if turn == self.turn.load(Relaxed) && self.reports() {
+                    self.reporter.start(*tracking, "", itag, None, self.player.position().ms);
+                }
+            }
             Message::Artist(id, photo) => {
                 self.artist = (id, photo);
                 self.show();
@@ -174,28 +191,13 @@ impl Core {
                 }
             }
             Event::Started {
-                song,
-                tracking,
-                profile,
-                itag,
+                song, itag, ..
             } => {
                 let again =
                     self.last_song.as_ref() == Some(&song.id) && self.state.repeat != Repeat::Off;
                 self.last_song = Some(song.id.clone());
                 self.scrobbler.update(Some(&song), true, again);
-                let report = self.options.report_to_youtube && !self.options.pause_history;
-                if let Some(tracking) =
-                    tracking.filter(|_| report && self.youtube.is_authenticated())
-                {
-                    let position = self.player.position().ms;
-                    self.reporter.start(
-                        tracking,
-                        &profile.unwrap_or_default(),
-                        itag,
-                        None,
-                        position,
-                    );
-                }
+                self.tell_youtube(&song, itag);
                 self.look_up(&song);
             }
             Event::Listened {
@@ -204,6 +206,7 @@ impl Core {
                 heard_ms,
                 ..
             } => {
+                self.turn.fetch_add(1, Relaxed);
                 self.reporter.finish(None);
                 if !self.options.pause_history
                     && heard_ms >= u64::from(self.options.min_seconds) * 1000
@@ -216,6 +219,41 @@ impl Core {
             }
             Event::Dj => {}
         }
+    }
+
+    /// Si può dire a YouTube che cosa si ascolta.
+    fn reports(&self) -> bool {
+        self.options.report_to_youtube && !self.options.pause_history && self.youtube.is_authenticated()
+    }
+
+    /// Il brano va nella cronologia di YouTube Music, da qualunque parte arrivi l'audio: rete, cache o scaricati.
+    fn tell_youtube(&self, song: &Song, itag: u32) {
+        let turn = self.turn.fetch_add(1, Relaxed) + 1;
+        if !self.reports() || kalulu_youtube::elsewhere::is_unknown(&song.id) {
+            return;
+        }
+        let (youtube, messages, now, id) = (self.youtube.clone(), self.messages.clone(), self.turn.clone(), song.id.clone());
+        let itag = if itag == 0 { USUAL_FORMAT } else { itag };
+        std::thread::spawn(move || {
+            for wait in ASK_AFTER {
+                std::thread::sleep(wait);
+                if now.load(Relaxed) != turn {
+                    return;
+                }
+                match youtube.tracking(&id) {
+                    Ok(tracking) => {
+                        messages.send(Message::Tracking(turn, tracking.into(), itag)).ok();
+                        return;
+                    }
+                    Err(e) => {
+                        eprintln!("cronologia di YouTube, {id}: {e}");
+                        if !e.is_network() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
     }
 
     fn sounds(&self) -> bool {

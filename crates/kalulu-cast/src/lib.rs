@@ -6,16 +6,20 @@ mod dlna;
 mod fcast;
 mod google;
 mod proxy;
+mod sendspin;
 mod session;
 mod wire;
 
 use discovery::Discovery;
 use kalulu_player::library::Body;
-use kalulu_player::{Cue, Opened, Player, Speaker, SpeakerEvent};
+use kalulu_player::{Cue, Opened, Player, Speaker, SpeakerEvent, Tap};
 use proxy::Proxy;
+pub use sendspin::Prompt;
+use sendspin::{Asker, Fault, Keys, Target};
 use session::{Media, Now, Session};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -36,6 +40,10 @@ pub enum Protocol {
     GoogleCast,
     Dlna,
     Sonos,
+    /// Una cassa.
+    Sendspin,
+    /// Music Assistant e simili.
+    SendspinServer,
 }
 
 impl Protocol {
@@ -45,7 +53,13 @@ impl Protocol {
             Self::GoogleCast => "google_cast",
             Self::Dlna => "dlna",
             Self::Sonos => "sonos",
+            Self::Sendspin => "sendspin",
+            Self::SendspinServer => "sendspin_server",
         }
+    }
+
+    fn is_sendspin(self) -> bool {
+        matches!(self, Self::Sendspin | Self::SendspinServer)
     }
 
     fn needs_common_format(self) -> bool {
@@ -60,7 +74,7 @@ pub struct Device {
     pub protocol: Protocol,
     pub host: IpAddr,
     pub port: u16,
-    /// Dove si legge la descrizione, per DLNA e Sonos.
+    /// Dove si legge la descrizione, per DLNA e Sonos; il percorso, per Sendspin.
     pub description: Option<String>,
 }
 
@@ -87,6 +101,8 @@ pub enum Problem {
     PortBusy,
     /// L'apparecchio non riesce a scaricare il brano da qui: di solito è il firewall.
     Unreachable,
+    /// La cassa suona per qualcun altro.
+    TakenOver,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -96,6 +112,8 @@ pub struct State {
     pub connection: Connection,
     pub device: Option<Device>,
     pub problem: Option<Problem>,
+    /// Quello che deve fare chi ascolta per collegarsi a `device`.
+    pub prompt: Option<Prompt>,
 }
 
 enum Msg {
@@ -103,6 +121,7 @@ enum Msg {
     /// Vero se la musica deve tornare qui.
     Disconnect(bool),
     Load(Box<Cue>),
+    Tune(Box<Tap>),
     Playing(bool),
     Seek(u64),
     Volume(f32),
@@ -116,6 +135,8 @@ struct Shared {
     heard: Mutex<Option<(u64, Now)>>,
     /// Cresce a ogni brano o cambio di apparecchio: chi aspettava il precedente si ferma.
     wanted: AtomicU64,
+    /// La risposta a [`State::prompt`].
+    answer: Mutex<Option<String>>,
 }
 
 impl Shared {
@@ -138,12 +159,14 @@ pub struct Caster {
 
 impl Caster {
     /// `port` è quella da cui gli apparecchi scaricano i brani, di solito [`DEFAULT_PORT`]; 0 per una qualsiasi.
-    pub fn new(player: Player, port: u16) -> Self {
+    /// `keys` è il file con i segreti di Sendspin.
+    pub fn new(player: Player, port: u16, keys: Option<PathBuf>) -> Self {
         let (jobs, messages) = channel();
         let shared = Arc::new(Shared {
             state: Mutex::default(),
             heard: Mutex::default(),
             wanted: AtomicU64::new(0),
+            answer: Mutex::default(),
         });
         let worker = Worker {
             player,
@@ -151,6 +174,8 @@ impl Caster {
             jobs: jobs.clone(),
             shared: shared.clone(),
             link: None,
+            file: keys,
+            keys: None,
         };
         std::thread::Builder::new()
             .name("kalulu-cast".into())
@@ -193,6 +218,18 @@ impl Caster {
         self.send(Msg::Disconnect(true));
     }
 
+    /// Quello che chi ascolta ha scritto per [`State::prompt`]. Per lasciar stare c'è [`Caster::disconnect`].
+    pub fn answer(&self, text: &str) {
+        *self.shared.answer.lock().unwrap() = Some(text.into());
+    }
+
+    /// Toglie l'invito a scegliere l'ingresso, che non aspetta risposta.
+    pub fn dismiss_prompt(&self) {
+        self.shared.change(|s| {
+            s.prompt.take_if(|p| *p == Prompt::ChooseInput);
+        });
+    }
+
     pub fn clear_problem(&self) {
         self.shared.change(|s| s.problem = None);
     }
@@ -214,6 +251,7 @@ struct Remote {
     jobs: Sender<(u64, Msg)>,
     shared: Arc<Shared>,
     common: bool,
+    takes_sound: bool,
 }
 
 impl Remote {
@@ -224,6 +262,12 @@ impl Remote {
 }
 
 impl Speaker for Remote {
+    fn takes_sound(&self) -> bool {
+        self.takes_sound
+    }
+    fn tune(&self, tap: Tap) {
+        self.send(Msg::Tune(Box::new(tap)));
+    }
     fn needs_common_format(&self) -> bool {
         self.common
     }
@@ -262,7 +306,8 @@ impl Speaker for Remote {
 struct Link {
     device: Device,
     session: Box<dyn Session>,
-    proxy: Proxy,
+    /// Chi riceve il suono già pronto non scarica niente.
+    proxy: Option<Proxy>,
     /// Il brano caricato, il suo indirizzo e da quando si aspetta che lo scarichi.
     key: Option<u64>,
     url: String,
@@ -279,6 +324,9 @@ struct Worker {
     jobs: Sender<(u64, Msg)>,
     shared: Arc<Shared>,
     link: Option<Link>,
+    file: Option<PathBuf>,
+    /// Si leggono al primo apparecchio Sendspin.
+    keys: Option<Arc<Keys>>,
 }
 
 impl Worker {
@@ -301,8 +349,8 @@ impl Worker {
                 Err(_) => {}
             }
             if let Some(link) = &mut self.link {
-                match link.session.poll() {
-                    Ok(()) => self.tell(),
+                match link.session.poll().and_then(|()| self.tell()) {
+                    Ok(()) => {}
                     Err(_) => self.lost(),
                 }
             }
@@ -310,14 +358,15 @@ impl Worker {
     }
 
     fn lost(&mut self) {
-        self.disconnect(false, true, Some(Problem::PlaybackFailed));
+        let problem = self.link.as_ref().map_or(Problem::PlaybackFailed, |l| l.session.problem());
+        self.disconnect(false, true, Some(problem));
     }
 
     fn on(&mut self, id: u64, message: Msg) -> io::Result<()> {
         let message = match message {
             Msg::Connect(device) => {
                 if self.shared.wanted.load(Relaxed) == id {
-                    self.connect(*device);
+                    self.connect(id, *device);
                 }
                 return Ok(());
             }
@@ -333,6 +382,7 @@ impl Worker {
         let session = &mut link.session;
         match message {
             Msg::Load(cue) => return self.load(id, *cue),
+            Msg::Tune(tap) => session.tune(*tap),
             Msg::Playing(playing) => {
                 // Il brano finito non si può fermare: il player lo ricarica se serve.
                 if link.key.is_some() && !session.now().ended {
@@ -360,7 +410,7 @@ impl Worker {
         Ok(())
     }
 
-    fn connect(&mut self, device: Device) {
+    fn connect(&mut self, id: u64, device: Device) {
         self.disconnect(true, true, None);
         let state = self.player.state();
         let problem = if state.in_room {
@@ -377,15 +427,15 @@ impl Worker {
             (s.connection, s.device, s.problem) =
                 (Connection::Connecting, Some(device.clone()), None);
         });
-        let link = match self.open(device.clone()) {
+        let link = match self.open(id, device.clone()) {
             Ok(link) => link,
             Err(problem) => {
                 return self.shared.change(|s| {
-                    (s.connection, s.device, s.problem) = (Connection::Off, None, Some(problem));
+                    (s.connection, s.device, s.problem, s.prompt) = (Connection::Off, None, problem, None);
                 });
             }
         };
-        let volume = link.session.now().volume;
+        let (volume, takes_sound) = (link.session.now().volume, link.session.takes_sound());
         self.link = Some(link);
         *self.shared.heard.lock().unwrap() = None;
         self.shared.change(|s| s.connection = Connection::On);
@@ -393,18 +443,25 @@ impl Worker {
             jobs: self.jobs.clone(),
             shared: self.shared.clone(),
             common: device.protocol.needs_common_format(),
+            takes_sound,
         };
         if !self.player.attach_speaker(Arc::new(remote), volume) {
             self.disconnect(false, false, Some(Problem::NoMusic));
         }
     }
 
-    fn open(&self, device: Device) -> Result<Link, Problem> {
-        let failed = |_: io::Error| Problem::ConnectionFailed;
-        let proxy = Proxy::start(device.host, self.port).map_err(|e| match e.kind() {
-            io::ErrorKind::AddrInUse => Problem::PortBusy,
-            _ => Problem::ConnectionFailed,
-        })?;
+    /// `Err(None)` se chi ascolta ha lasciato stare.
+    fn open(&mut self, id: u64, device: Device) -> Result<Link, Option<Problem>> {
+        let failed = |_: io::Error| Some(Problem::ConnectionFailed);
+        let proxy = if device.protocol.is_sendspin() {
+            None
+        } else {
+            let started = Proxy::start(device.host, self.port).map_err(|e| match e.kind() {
+                io::ErrorKind::AddrInUse => Problem::PortBusy,
+                _ => Problem::ConnectionFailed,
+            });
+            Some(started?)
+        };
         let to = SocketAddr::new(device.host, device.port);
         let session: Box<dyn Session> = match device.protocol {
             Protocol::GoogleCast => Box::new(google::Google::connect(to).map_err(failed)?),
@@ -412,6 +469,21 @@ impl Worker {
             Protocol::Dlna | Protocol::Sonos => {
                 let location = device.description.as_deref().unwrap_or_default();
                 Box::new(dlna::Dlna::connect(location).map_err(failed)?)
+            }
+            Protocol::Sendspin | Protocol::SendspinServer => {
+                let path = device.description.as_deref().unwrap_or(sendspin::DEFAULT_PATH);
+                let target = Target { to, path, name: &device.name };
+                let keys = self.keys.get_or_insert_with(|| Arc::new(Keys::open(self.file.take())));
+                let asker = Asker { shared: self.shared.clone(), id };
+                let lost = |fault| match fault {
+                    Fault::Cancelled => None,
+                    Fault::Of(problem) => Some(problem),
+                };
+                if device.protocol == Protocol::Sendspin {
+                    Box::new(sendspin::Speaker::connect(&target, keys, &asker).map_err(lost)?)
+                } else {
+                    Box::new(sendspin::Server::connect(&target, keys, &asker).map_err(lost)?)
+                }
             }
         };
         Ok(Link {
@@ -439,7 +511,9 @@ impl Worker {
             self.disconnect(true, true, Some(Problem::Unsupported));
             return Ok(());
         };
-        media.url = link.proxy.add(cue.opened.clone(), media.len);
+        if let Some(proxy) = &mut link.proxy {
+            media.url = proxy.add(cue.opened.clone(), media.len);
+        }
         link.key = None;
         let starting = Now::starting(&media, cue.position_ms, cue.playing, link.told.volume);
         *self.shared.heard.lock().unwrap() = Some((cue.key, starting));
@@ -456,9 +530,11 @@ impl Worker {
                 .load(&media, cue.position_ms, cue.playing, &superseded);
         }
         result?;
-        link.proxy.keep_only(&media.url);
+        if let Some(proxy) = &mut link.proxy {
+            proxy.keep_only(&media.url);
+        }
         (link.url, link.key) = (media.url, Some(cue.key));
-        link.waiting_since = cue.playing.then(Instant::now);
+        link.waiting_since = (cue.playing && link.proxy.is_some()).then(Instant::now);
         link.asked = Some((cue.playing, Instant::now()));
         link.told = Now {
             playing: cue.playing,
@@ -474,12 +550,17 @@ impl Worker {
     }
 
     /// Racconta al player quello che è cambiato.
-    fn tell(&mut self) {
-        let Some(link) = &mut self.link else { return };
+    fn tell(&mut self) -> io::Result<()> {
+        let Some(link) = &mut self.link else { return Ok(()) };
         let now = *link.session.now();
         let event = |e| self.player.speaker_event(e);
         if now.volume != link.told.volume {
             event(SpeakerEvent::Volume(now.volume));
+        }
+        if link.session.takes_sound() {
+            link.told = now;
+            link.session.asked().into_iter().for_each(event);
+            return link.session.follow(&self.player.state(), self.player.position());
         }
         if link
             .asked
@@ -506,7 +587,7 @@ impl Worker {
         } else {
             link.told.volume = now.volume;
         }
-        let requested = link.proxy.is_requested(&link.url);
+        let requested = link.proxy.as_ref().is_some_and(|p| p.is_requested(&link.url));
         let problem = self.shared.state.lock().unwrap().problem;
         if requested {
             link.waiting_since = None;
@@ -518,6 +599,7 @@ impl Worker {
             self.shared
                 .change(|s| s.problem = Some(Problem::Unreachable));
         }
+        Ok(())
     }
 
     /// `stop` per fermare anche l'apparecchio, `resume` per riprendere qui.
@@ -536,7 +618,7 @@ impl Worker {
             link.session.stop().ok();
         }
         self.shared.change(|s| {
-            (s.connection, s.device, s.problem) = (Connection::Off, None, problem);
+            (s.connection, s.device, s.problem, s.prompt) = (Connection::Off, None, problem, None);
         });
     }
 }

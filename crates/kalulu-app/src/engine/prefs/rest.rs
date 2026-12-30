@@ -59,7 +59,7 @@ fn limit_name(mb: u32) -> String {
     }
 }
 
-fn weight(bytes: u64) -> String {
+pub(in crate::engine) fn weight(bytes: u64) -> String {
     let mb = bytes as f64 / f64::from(1 << 20);
     if mb >= 1024.0 { kalulu_lang::decimal(format!("{:.1} GB", mb / 1024.0)) } else { format!("{mb:.0} MB") }
 }
@@ -206,7 +206,7 @@ impl Engine {
         let c = &saved.choices;
         let space = self.space.get();
         let total = space.downloads + space.songs + space.images + space.films;
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         let folder = self.download_folder();
         let films = u32::try_from(saved.motion.disk_bytes >> 20).unwrap_or(u32::MAX);
         let storage = page("storage", tr("Storage"), "", vec![
@@ -214,7 +214,7 @@ impl Engine {
             group(tr("Downloads"), vec![
                 Row::info(tr("Downloaded songs"), tr("Managed from the Downloaded page")).shows(weight(space.downloads)),
                 // Sul telefono la cartella è quella che Android dà a Kalulu.
-                #[cfg(not(target_os = "android"))]
+                #[cfg(not(phone))]
                 Row::action("folder", tr("Download location"), &folder.to_string_lossy(), |e| {
                     let now = e.download_folder();
                     work(
@@ -226,7 +226,7 @@ impl Engine {
                         },
                     );
                 }),
-                #[cfg(not(target_os = "android"))]
+                #[cfg(not(phone))]
                 Row::action("folder-reset", tr("Reset location"), tr("Songs already downloaded stay where they are"), |e| e.move_downloads(String::new())).when(!c.folder.is_empty()),
             ]),
             group(tr("Song cache"), vec![
@@ -257,7 +257,7 @@ impl Engine {
             group(tr("Animated covers and videos"), vec![
                 limit_row("film-cache", tr("Maximum size"), films, 1, space.films, |e, mb| {
                     e.saved.borrow_mut().motion.disk_bytes = u64::from(mb) << 20;
-                    e.visuals.set_settings(e.saved.borrow().motion.clone());
+                    e.visuals.set_settings(e.used().motion);
                     e.save_settings();
                     e.show_cache();
                 }),
@@ -270,10 +270,18 @@ impl Engine {
             ]),
         ]);
         let backup = page("backup", tr("Backup and restore"), "", vec![
-            group(tr("Automatic backup"), vec![Row::choice("auto-backup", tr("Frequency"), tr("A copy in Kalulu's data folder, without account sign-ins"), &[tr("Never"), tr("Daily"), tr("Weekly"), tr("Monthly")], c.auto_backup, |s, i| s.choices.auto_backup = i)]),
+            group(tr("Automatic backup"), vec![
+                Row::choice("auto-backup", tr("Frequency"), tr("A copy in Kalulu's data folder, without account sign-ins"), &[tr("Never"), tr("Daily"), tr("Weekly"), tr("Monthly")], c.auto_backup, |s, i| s.choices.auto_backup = i),
+                Row::action("backup-folder", tr("Also save to a folder"), &match c.backup_folder_name.as_str() {
+                    "" => tr("The backups stay there even if you uninstall Kalulu").to_owned(),
+                    name if self.outside_trouble.get() => trf!("I couldn't write to {folder}: choose it again", folder = name),
+                    name => name.to_owned(),
+                }, |e| e.choose_backup_folder()),
+                Row::action("backup-folder-off", tr("Stop saving to the folder"), tr("The backups already there stay"), |e| e.use_backup_folder(String::new(), String::new())).when(!c.backup_folder.is_empty()),
+            ]),
             group(tr("Manual backup"), vec![
                 Row::action("backup-make", tr("Create backup"), tr("Library, playlists, history and settings in a single file"), |e| e.backup()),
-                Row::action("backup-restore", tr("Restore backup"), tr("Meld's backups work too"), |e| e.restore()).asks(tr("Your current library and settings will be replaced with those in the backup.")),
+                Row::action("backup-restore", tr("Restore backup"), tr("From an automatic backup or a file. Meld's work too"), |e| e.restore()),
             ]),
             group(tr("Import"), vec![Row::action("import", tr("Import playlists"), tr("From Spotify, YouTube and other services, or from a file"), |e| {
                 e.ui(|app| app.global::<crate::Prefs>().set_open(false));
@@ -288,13 +296,13 @@ impl Engine {
         self.toast(tr("Space freed"));
     }
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     pub(in crate::engine) fn download_folder(&self) -> PathBuf {
         let own = &self.saved.borrow().choices.folder;
         if own.is_empty() { default_downloads() } else { PathBuf::from(own) }
     }
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(phone))]
     fn move_downloads(self: &Rc<Self>, folder: String) {
         self.choose(|s| s.choices.folder = folder);
         self.downloads.set_folder(self.download_folder());
@@ -311,7 +319,7 @@ impl Engine {
                     e.close_prefs();
                     e.begin_setup();
                 }),
-                Row::action("tour", tr("Watch the tour again"), tr("Four short clips: accounts, importing, covers and Canvas"), |e| {
+                Row::action("tour", tr("Watch the tour again"), tr("Five short clips: accounts, importing, search, covers and Canvas"), |e| {
                     e.close_prefs();
                     e.begin_tour();
                 }),

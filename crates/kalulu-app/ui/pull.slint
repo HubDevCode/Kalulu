@@ -67,51 +67,74 @@ export component Puller inherits SwipeGestureHandler {
     cancelled => { root.speed = 0; root.by-x = 0px; root.by-y = 0px; root.drop(); }
 }
 
-// Una riga che scorre di lato e si ferma sempre su un elemento. Segue il dito uno a uno; quando lo si lascia
-// si sa già dove arriva, dal punto e dalla velocità, e ci va con un'animazione sola.
+// Una riga che scorre di lato. Segue il dito uno a uno; quando lo si lascia continua alla velocità che aveva e
+// rallenta da sola, fermandosi dove capita. Solo a pagine arriva sempre su una pagina intera.
 export component Glide inherits TouchArea {
     // Quanto è lungo un passo, e l'ultimo a cui si può arrivare, anche a metà.
     in property <length> step: 100px;
     in property <float> end;
     // Una pagina alla volta, per quanto forte sia il lancio.
     in property <bool> paged;
-    out property <float> pos;
+    // Non usa `animate`: deve scorrere anche nell'app minimale, dove il resto sta fermo.
+    out property <float> pos: !root.gliding ? root.goal
+        : root.left + (root.goal - root.left) * (1 - pow(1 - clamp((animation-tick() - root.began) / root.long, 0, 1), 4));
     out property <length> offset: root.pos * root.step;
     property <float> goal;
+    // Dove si è arrivati: chi smonta la riga lo tiene da parte e la ritrova lì.
+    in-out property <float> kept;
+    init => { root.goal = max(0, root.kept); }
+    property <float> left;
+    property <duration> began;
+    property <duration> long: 1ms;
+    property <bool> gliding;
     property <float> from;
     property <bool> held;
-    property <bool> direct;
-    animate pos { duration: root.direct ? 0ms : 460ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
-    function settle(to: float) { root.direct = false; root.held = false; root.goal = clamp(to, 0, root.end); root.pos = root.goal; }
-    public function leap(by: int) { root.settle(round(root.goal) + by); }
-    changed end => { if root.goal > root.end { root.settle(root.end); } }
+    // Parte alla velocità che gli si dà, in pixel al millesimo: la curva comincia quattro volte più svelta della sua media.
+    function glide(to: float, speed: float) {
+        root.held = false;
+        root.left = root.pos;
+        root.began = animation-tick();
+        root.goal = clamp(to, 0, root.end);
+        root.kept = root.goal;
+        root.long = speed < 0.05 ? 480ms : clamp(4 * abs(root.goal - root.left) * (root.step / 1px) / speed, 260, root.paged ? 560 : 900) * 1ms;
+        root.gliding = true;
+        arrived.restart();
+    }
+    function stay(at: float) { root.goal = at; root.kept = at; root.gliding = false; }
+    // La pagina dove si va: basta averla spostata di un po', da una parte o dall'altra.
+    pure function page(by: float) -> float { return round(root.from) + (by > 0.15 ? max(1, round(by)) : by < -0.15 ? min(-1, round(by)) : 0); }
+    public function leap(by: int) { root.glide(round(root.goal) + by, 0); }
+    changed end => { if root.goal > root.end { root.glide(root.end, 0); } }
+    arrived := Timer { interval: root.long + 20ms; running: root.gliding; triggered => { root.gliding = false; } }
     scroll-event(e) => {
         if root.end > 0 && abs(e.delta-x / 1px) > abs(e.delta-y / 1px) {
-            root.direct = true;
-            root.pos = clamp(root.pos - e.delta-x / root.step, 0, root.end);
+            if !wheel.running { root.from = root.pos; }
+            root.stay(clamp(root.pos - e.delta-x / root.step, 0, root.end));
             wheel.running = true;
             wheel.restart();
             return accept;
         }
         return reject;
     }
-    wheel := Timer { interval: 140ms; running: false; triggered => { self.running = false; root.settle(round(root.pos)); } }
+    wheel := Timer { interval: 140ms; running: false; triggered => { self.running = false; if root.paged { root.glide(root.page(root.pos - root.from), 0); } } }
     finger := Puller {
         width: 100%; height: 100%;
         handle-swipe-left: root.end > 0;
         handle-swipe-right: root.end > 0;
         dragged => {
-            if !root.held { root.from = root.pos; root.held = true; root.direct = true; wheel.running = false; }
-            root.pos = root.from - self.by-x / root.step < 0 ? (root.from - self.by-x / root.step) * 0.3
+            if !root.held { root.from = root.pos; root.held = true; wheel.running = false; }
+            root.stay(root.from - self.by-x / root.step < 0 ? (root.from - self.by-x / root.step) * 0.3
                 : root.from - self.by-x / root.step > root.end ? root.end + (root.from - self.by-x / root.step - root.end) * 0.3
-                : root.from - self.by-x / root.step;
+                : root.from - self.by-x / root.step);
         }
         let-go => {
             if root.paged {
-                root.settle(self.speed < -self.fling ? floor(root.from + 0.5) + 1 : self.speed > self.fling ? floor(root.from + 0.5) - 1 : round(root.pos));
-            } else {
+                root.glide(self.speed < -self.fling ? floor(root.from + 0.5) + 1 : self.speed > self.fling ? floor(root.from + 0.5) - 1 : root.page(root.pos - root.from), abs(self.speed));
+            } else if root.pos < 0 || root.pos > root.end || abs(self.speed) > 0.05 {
                 // Dove si fermerebbe da solo.
-                root.settle(round(root.pos - self.speed * 240px / root.step));
+                root.glide(root.pos - self.speed * 225px / root.step, abs(self.speed));
+            } else {
+                root.held = false;
             }
         }
         @children

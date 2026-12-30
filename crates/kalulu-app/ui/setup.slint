@@ -1,67 +1,75 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Look, CoverStyle, Song, Wave } from "theme.slint";
-import { AccountList } from "accounts.slint";
-import { Lyrics, WordsSample } from "lyrics.slint";
-import { Stage } from "show.slint";
-import { Prefs, Setting, SettingKind, SettingRow } from "prefs.slint";
-import { CoverChoice, TransitionChoice, CrossfadeLength, StyleChoice, Mix, Transition } from "settings.slint";
-import { Icon, Label, Muted, Button, Art, Vinyl } from "widgets.slint";
+import { Nav, Dialog } from "state.slint";
+import { Accounts } from "accounts.slint";
+import { Presence } from "discord.slint";
+import { Prefs, Setting } from "prefs.slint";
+import { Mix, Transition } from "settings.slint";
+import { Icon, Label, Muted, Button, Art, Vinyl, PageBars } from "widgets.slint";
+import { Restoring } from "backup.slint";
+
+// Un punto della pagina, in parti della sua larghezza e della sua altezza.
+export struct Pin { x: float, y: float }
 
 export struct SetupStep {
-    // Che cosa si vede sopra alle scelte.
+    // Che pagina è: decide la scena e le scelte.
     kind: string,
     title: string,
     text: string,
+    // La tinta della pagina, in gradi.
+    hue: float,
     rows: [Setting],
 }
 
-// I passi della configurazione iniziale: li scrive Rust, con le stesse righe delle impostazioni.
+// Le pagine della configurazione iniziale: le scrive Rust, con le stesse righe delle impostazioni.
 export global Start {
     in property <[SetupStep]> steps;
-    // Il passo che si guarda.
-    in-out property <string> kind;
+    // La prima pagina in cui si sceglie qualcosa.
+    in property <int> choices-from;
+    // I dischi che scorrono nella prima pagina.
+    in property <[Song]> covers;
+    // Il colore scelto tra quelli pronti, -1 se viene da altro.
+    in property <int> seed: -1;
+    callback paint(int);
+    // Dove stanno le figure di una pagina. La forma: 0 alta, 1 larga, 2 quadrata.
+    pure callback figures(/* pagina */ string, /* forma */ int) -> [Pin];
+    // Il filo tra due pagine, guardato dalla pagina `at`.
+    pure callback thread(/* pagine */ int, /* larghezza */ float, /* altezza */ float, /* forma */ int, /* at */ float, /* da */ float, /* a */ float) -> string;
     // L'installazione su Linux: 0 da scegliere, 1 al lavoro, 2 installato, 3 lasciato dov'è, 4 non riuscito.
     in-out property <int> install;
     callback install-here;
     callback leave-there;
 }
 
+// I colori della pagina: chi racconta ha la sua tinta, chi fa scegliere ha i colori dell'app.
+global Tone {
+    in-out property <float> hue;
+    // Quanto valgono quelli dell'app, da 0 a 1.
+    in-out property <float> own;
+    out property <color> ground: Theme.surface.mix(oklch(0.17, 0.025, root.hue), root.own);
+    out property <color> glow: Theme.glow.mix(oklch(0.31, 0.078, root.hue), root.own);
+    out property <color> box: Theme.container-high.mix(oklch(0.25, 0.035, root.hue), root.own);
+    out property <color> raised: Theme.container-highest.mix(oklch(0.32, 0.05, root.hue), root.own);
+    out property <color> ink: Theme.on-surface.mix(oklch(0.95, 0.02, root.hue), root.own);
+    out property <color> soft: Theme.on-surface-variant.mix(oklch(0.78, 0.035, root.hue), root.own);
+    out property <color> accent: Theme.primary.mix(oklch(0.79, 0.14, root.hue), root.own);
+    out property <color> on-accent: Theme.on-primary.mix(oklch(0.23, 0.06, root.hue), root.own);
+}
+
 component Promise inherits HorizontalLayout {
     in property <string> text;
     spacing: 12px;
-    VerticalLayout { alignment: center; Rectangle { width: 28px; height: 28px; border-radius: 14px; background: Theme.primary-container; Icon { width: 18px; height: 18px; source: @image-url("../assets/icons/check.svg"); tint: Theme.on-primary-container; } } }
-    Label { horizontal-stretch: 1; text: root.text; font-size: 15px; wrap: word-wrap; vertical-alignment: center; }
+    VerticalLayout { alignment: center; Rectangle { width: 28px; height: 28px; border-radius: 14px; background: Tone.raised; Icon { width: 18px; height: 18px; source: @image-url("../assets/icons/check.svg"); tint: Tone.accent; } } }
+    Label { horizontal-stretch: 1; color: Tone.ink; text: root.text; font-size: 15px; wrap: word-wrap; vertical-alignment: center; }
 }
 
 // Installare è la scelta da fare: grande e piena. Lasciarlo dov'è si può, ma sotto e in piccolo.
 component InstallStep inherits VerticalLayout {
     property <bool> done: Start.install == 2;
-    alignment: center;
     spacing: 20px;
     HorizontalLayout {
-        alignment: center;
-        Rectangle {
-            width: 132px; height: 132px;
-            Rectangle {
-                width: 116px; height: 116px;
-                border-radius: root.done ? 36px : 58px;
-                animate border-radius { duration: 400ms; easing: ease-out-back; }
-                clip: true;
-                Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
-            }
-            Rectangle {
-                x: 88px; y: 88px; width: 40px; height: 40px;
-                border-radius: 20px;
-                background: Theme.primary;
-                border-width: 3px; border-color: Theme.container;
-                Icon { width: 22px; height: 22px; source: root.done ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); tint: Theme.on-primary; }
-            }
-        }
-    }
-    HorizontalLayout {
-        alignment: center;
         VerticalLayout {
-            width: min(440px, root.width);
+            horizontal-stretch: 1;
             spacing: 12px;
             Promise { text: @tr("You find it in your applications, with its icon"); }
             Promise { text: @tr("You update it from inside, and it stays in its place"); }
@@ -69,29 +77,28 @@ component InstallStep inherits VerticalLayout {
         }
     }
     HorizontalLayout {
-        alignment: center;
         VerticalLayout {
-            width: min(440px, root.width);
+            horizontal-stretch: 1;
             spacing: 8px;
             if !root.done: big := Rectangle {
                 height: 64px;
                 border-radius: hit.pressed ? 18px : 32px;
                 animate border-radius { duration: 200ms; easing: ease-out-back; }
-                background: Theme.primary.mix(Theme.on-primary, hit.pressed ? 84% : hit.has-hover ? 92% : 100%);
-                drop-shadow-blur: 24px; drop-shadow-offset-y: 6px; drop-shadow-color: Theme.primary.with-alpha(45%);
+                background: Tone.accent.mix(Tone.on-accent, hit.pressed ? 84% : hit.has-hover ? 92% : 100%);
+                drop-shadow-blur: 24px; drop-shadow-offset-y: 6px; drop-shadow-color: Tone.accent.with-alpha(45%);
                 accessible-role: button;
                 accessible-label: @tr("Install Kalulu");
                 accessible-enabled: Start.install != 1;
                 accessible-action-default => { Start.install-here(); }
                 HorizontalLayout {
                     alignment: center; spacing: 12px;
-                    VerticalLayout { alignment: center; Icon { width: 26px; height: 26px; source: @image-url("../assets/icons/download.svg"); tint: Theme.on-primary; } }
-                    Label { text: Start.install == 1 ? @tr("Installing…") : @tr("Install Kalulu"); font-size: 19px; font-weight: 700; color: Theme.on-primary; }
+                    VerticalLayout { alignment: center; Icon { width: 26px; height: 26px; source: @image-url("../assets/icons/download.svg"); tint: Tone.on-accent; } }
+                    Label { text: Start.install == 1 ? @tr("Installing…") : @tr("Install Kalulu"); font-size: 19px; font-weight: 700; color: Tone.on-accent; }
                 }
                 hit := TouchArea { enabled: Start.install != 1; mouse-cursor: pointer; clicked => { Start.install-here(); } }
             }
-            if root.done: Label { height: 64px; text: @tr("Installed! You find Kalulu in your applications."); font-size: 17px; font-weight: 700; color: Theme.primary; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
-            if Start.install == 4: Muted { text: @tr("I couldn't install it. Try again, or leave it where it is."); wrap: word-wrap; horizontal-alignment: center; }
+            if root.done: Label { height: 64px; text: @tr("Installed! You find Kalulu in your applications."); font-size: 17px; font-weight: 700; color: Tone.accent; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+            if Start.install == 4: Muted { color: Tone.soft; text: @tr("I couldn't install it. Try again, or leave it where it is."); wrap: word-wrap; horizontal-alignment: center; }
             Rectangle {
                 height: 36px;
                 if !root.done: leave := TouchArea {
@@ -101,42 +108,87 @@ component InstallStep inherits VerticalLayout {
                     accessible-label: words.text;
                     accessible-action-default => { Start.leave-there(); }
                     clicked => { Start.leave-there(); }
-                    words := Muted { text: Start.install == 3 ? @tr("It stays where it is: you can install it later from settings") : @tr("No thanks, leave it where it is"); font-size: 13px; color: Theme.on-surface-variant.with-alpha(leave.has-hover ? 100% : 75%); }
+                    words := Muted { text: Start.install == 3 ? @tr("It stays where it is: you can install it later from settings") : @tr("No thanks, leave it where it is"); font-size: 13px; color: Tone.soft.with-alpha(leave.has-hover ? 100% : 75%); }
                 }
             }
         }
     }
 }
 
-// Una scelta con tutte le possibilità in vista.
-component Chips inherits VerticalLayout {
-    in property <Setting> setting;
-    spacing: 8px;
-    padding-top: 4px; padding-bottom: 4px;
-    HorizontalLayout { padding-left: 4px; Label { text: setting.title; font-size: 14px; font-weight: 600; color: Theme.primary; } }
-    FlexboxLayout {
-        spacing: 8px;
-        for name[i] in setting.options: Rectangle {
-            property <bool> on: i == setting.chosen;
-            height: 40px;
-            border-radius: self.on ? 20px : 12px;
-            animate border-radius { duration: 200ms; easing: ease-out; }
-            background: self.on ? Theme.primary : Theme.container-high.mix(Theme.on-surface, tap.pressed ? 88% : tap.has-hover ? 94% : 100%);
-            animate background { duration: 200ms; }
-            opacity: setting.enabled ? 1 : 0.4;
-            accessible-role: radio-button;
-            accessible-label: name;
-            accessible-checked: self.on;
-            accessible-action-default => { Prefs.picked(setting.id, i); }
-            HorizontalLayout { padding-left: 16px; padding-right: 16px; Label { text: name; font-size: 14px; font-weight: 600; color: on ? Theme.on-primary : Theme.on-surface; } }
-            tap := TouchArea { enabled: setting.enabled; clicked => { Prefs.picked(setting.id, i); } }
+// Un elenco lungo, come le lingue: si scorre nel suo riquadro e si apre su quella scelta.
+// Un tasto in piccolo, coi colori della pagina.
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <bool> small;
+    callback clicked;
+    height: root.small ? 34px : 44px;
+    opacity: root.enabled ? 1 : 0.5;
+    border-radius: tap.pressed ? 12px : self.height / 2;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    background: Tone.raised.mix(Tone.ink, tap.pressed ? 84% : tap.has-hover ? 92% : 100%);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 14px; spacing: 7px; alignment: center;
+        VerticalLayout { alignment: center; Icon { width: 18px; height: 18px; source: root.icon; tint: Tone.accent; } }
+        Label { text: root.text; font-size: root.small ? 12px : 14px; font-weight: 600; color: Tone.ink; }
+    }
+    tap := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Le copie trovate da Kalulu: toccarne una basta per ripartire.
+component BackupStep inherits VerticalLayout {
+    in property <bool> small;
+    // Quante se ne vedono: le altre si aprono cercando il file.
+    in property <int> most;
+    property <length> tall: root.small ? 46px : 60px;
+    spacing: root.small ? 7px : 10px;
+    if Restoring.searching: Label { height: 44px; text: @tr("Looking for your backups…"); font-size: 15px; font-weight: 600; color: Tone.accent; vertical-alignment: center; }
+    if !Restoring.searching && Restoring.copies.length == 0: Label {
+        text: Restoring.looked ? @tr("There are no backups in this folder.") : @tr("I didn't find any backups on my own. If you have one, show me where it is.");
+        font-size: root.small ? 12.5px : 15px; color: Tone.ink; wrap: word-wrap;
+    }
+    if !Restoring.searching && Restoring.copies.length > 0: VerticalLayout {
+        for one[i] in Restoring.copies: Rectangle {
+            visible: i < root.most;
+            height: i < root.most ? root.tall + root.spacing : 0px;
+            Rectangle {
+                y: 0; height: root.tall;
+                opacity: Restoring.busy ? 0.5 : 1;
+                border-radius: 20px;
+                background: (i == 0 ? Tone.accent : Tone.raised).mix(i == 0 ? Tone.on-accent : Tone.ink, hit.pressed ? 84% : hit.has-hover ? 92% : 100%);
+                accessible-role: button;
+                accessible-label: one.title;
+                accessible-description: one.note;
+                accessible-enabled: !Restoring.busy;
+                accessible-action-default => { if !Restoring.busy { Restoring.open(i); } }
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px; spacing: 14px;
+                    VerticalLayout { alignment: center; Icon { width: 24px; height: 24px; source: @image-url("../assets/icons/history.svg"); tint: i == 0 ? Tone.on-accent : Tone.accent; } }
+                    VerticalLayout {
+                        horizontal-stretch: 1; alignment: center; spacing: 2px;
+                        Label { text: one.title; font-size: root.small ? 13px : 16px; font-weight: 700; color: i == 0 ? Tone.on-accent : Tone.ink; }
+                        Muted { text: one.note; font-size: root.small ? 11px : 13px; color: i == 0 ? Tone.on-accent.with-alpha(80%) : Tone.soft; }
+                    }
+                }
+                hit := TouchArea { enabled: i < root.most && !Restoring.busy; mouse-cursor: pointer; clicked => { Restoring.open(i); } }
+            }
         }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Pill { horizontal-stretch: 1; small: root.small; enabled: !Restoring.busy; text: @tr("Look in a folder"); icon: @image-url("../assets/icons/search.svg"); clicked => { Restoring.folder(); } }
+        Pill { horizontal-stretch: 1; small: root.small; enabled: !Restoring.busy; text: @tr("Choose a file"); icon: @image-url("../assets/icons/open.svg"); clicked => { Restoring.other(); } }
     }
 }
 
-// Un elenco lungo, come le lingue: si scorre nel suo riquadro e si apre su quella scelta.
 component LongChoice inherits VerticalLayout {
     in property <Setting> setting;
+    callback done;
     spacing: 8px;
     HorizontalLayout {
         padding-left: 4px; padding-right: 4px;
@@ -160,13 +212,13 @@ component LongChoice inherits VerticalLayout {
                 accessible-role: radio-button;
                 accessible-label: name;
                 accessible-checked: i == setting.chosen;
-                accessible-action-default => { Prefs.picked(setting.id, i); }
+                accessible-action-default => { Prefs.picked(setting.id, i); root.done(); }
                 HorizontalLayout {
                     padding-left: 14px; padding-right: 14px;
                     Label { horizontal-stretch: 1; text: name; font-size: 15px; vertical-alignment: center; color: i == setting.chosen ? Theme.on-secondary-container : Theme.on-surface; }
                     if i == setting.chosen: VerticalLayout { alignment: center; Icon { width: 20px; height: 20px; source: @image-url("../assets/icons/check.svg"); tint: Theme.on-secondary-container; } }
                 }
-                tap := TouchArea { clicked => { Prefs.picked(setting.id, i); } }
+                tap := TouchArea { clicked => { Prefs.picked(setting.id, i); root.done(); } }
             }
         }
     }
@@ -175,7 +227,7 @@ component LongChoice inherits VerticalLayout {
 // Gli sfondi del player disegnati coi colori di adesso: si somigliano a quelli veri anche senza un brano.
 component BackdropSample inherits Rectangle {
     in property <int> kind;
-    property <float> turn: root.kind == 2 ? mod(animation-tick() / 12s, 1) : 0;
+    property <float> turn: root.kind == 2 && !Look.minimal ? mod(animation-tick() / 12s, 1) : 0;
     clip: true;
     background: root.kind == 3 ? Theme.surface : @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
     if root.kind == 1 || root.kind == 2: Rectangle {
@@ -197,7 +249,7 @@ component PlayerSample inherits Rectangle {
     in property <bool> canvas;
     in property <bool> alone;
     property <color> ink: Look.mono ? Theme.on-surface : Theme.primary;
-    property <float> beat: Look.wavy || root.canvas ? mod(animation-tick() / 1000ms, 3600) : 0;
+    property <float> beat: !Look.minimal && (Look.wavy || root.canvas) ? mod(animation-tick() / 1000ms, 3600) : 0;
     width: 178px; height: 262px;
     border-radius: 26px;
     clip: true;
@@ -254,95 +306,389 @@ component PlayerSample inherits Rectangle {
     }
 }
 
-// I colori scelti su un pezzetto di app.
-component ThemeSample inherits Rectangle {
-    in property <Song> song;
-    height: 150px;
-    border-radius: 24px;
+// Una scelta fra poche: riempie la riga in parti uguali.
+component Segments inherits Rectangle {
+    in property <[string]> options;
+    in property <int> chosen;
+    in property <length> tall: 50px;
+    in property <length> letters: 15px;
+    callback picked(int);
+    property <length> gap: 5px;
+    property <length> one: (root.width - (options.length - 1) * root.gap) / max(1, options.length);
+    height: root.tall;
+    for name[i] in options: Rectangle {
+        property <bool> on: i == root.chosen;
+        property <length> outer: root.tall / 2;
+        property <length> inner: self.on ? root.tall / 2 : 10px;
+        animate inner { duration: Theme.quick; easing: ease-out; }
+        x: i * (root.one + root.gap); width: root.one; height: root.tall;
+        border-top-left-radius: i == 0 ? self.outer : self.inner;
+        border-bottom-left-radius: i == 0 ? self.outer : self.inner;
+        border-top-right-radius: i == options.length - 1 ? self.outer : self.inner;
+        border-bottom-right-radius: i == options.length - 1 ? self.outer : self.inner;
+        // Si anima quanto è scelto e non il colore: la tinta della pagina cambia già da sola.
+        property <float> lit: self.on ? 1 : 0;
+        animate lit { duration: Theme.quick; }
+        background: Tone.accent.mix(Tone.box.mix(Tone.ink, tap.pressed ? 88% : tap.has-hover ? 94% : 100%), self.lit);
+        accessible-role: radio-button;
+        accessible-label: name;
+        accessible-checked: self.on;
+        accessible-action-default => { root.picked(i); }
+        Label { x: 6px; width: parent.width - 12px; height: 100%; text: name; font-size: root.letters; font-weight: 650; horizontal-alignment: center; color: on ? Tone.on-accent : Tone.ink; }
+        tap := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+    }
+}
+
+component Caption inherits Label { font-size: 13px; font-weight: 600; color: Tone.accent; }
+
+// Tre strisce di dischi: quella in mezzo va nell'altro verso.
+component Strips inherits Rectangle {
+    in property <length> cell;
+    property <length> gap: self.cell * 0.09;
+    property <length> pace: self.cell + self.gap;
+    property <float> time: Look.minimal || Look.asleep ? 4 : animation-tick() / 1s;
+    property <int> each: Start.covers.length / 3;
     clip: true;
-    background: Theme.surface;
-    animate background { duration: 300ms; }
-    border-width: 1px;
-    border-color: Theme.outline-variant;
-    VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        HorizontalLayout {
-            spacing: 8px;
-            for tint in [Theme.primary, Theme.secondary-container, Theme.tertiary, Theme.primary-container, Theme.container-highest]: Rectangle { height: 26px; border-radius: 13px; background: tint; animate background { duration: 300ms; } }
+    lane := Rectangle {
+        width: root.width * 1.16; height: root.pace * 3;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        transform-rotation: -7deg;
+        for song[i] in Start.covers: Art {
+            property <int> lane-of: floor(i / max(1, root.each));
+            property <float> along: mod(mod(i, max(1, root.each)) + (self.lane-of == 1 ? 1 : -1) * root.time * (self.lane-of == 1 ? 0.13 : 0.17) + self.lane-of * 0.4, max(1, root.each));
+            x: (self.along - 1) * root.pace; y: self.lane-of * root.pace;
+            width: root.cell; height: root.cell;
+            visible: self.x < parent.width && self.x + self.width > 0px;
+            border-radius: root.cell * 0.15;
+            song: song;
         }
-        Rectangle {
-            border-radius: 20px;
-            background: Theme.primary-container;
-            animate background { duration: 300ms; }
-            HorizontalLayout {
-                padding: 12px;
-                spacing: 12px;
-                VerticalLayout { alignment: center; Art { width: 48px; height: 48px; border-radius: 14px; song: root.song; } }
-                VerticalLayout {
-                    horizontal-stretch: 1; alignment: center; spacing: 2px;
-                    Label { text: @tr("Now playing"); font-size: 15px; font-weight: 700; color: Theme.on-primary-container; }
-                    Muted { text: @tr("This is how Kalulu looks"); color: Theme.on-primary-container.with-alpha(70%); }
-                }
-                VerticalLayout { alignment: center; Rectangle { width: 44px; height: 44px; border-radius: Look.square-play ? 14px : 22px; background: Theme.primary; Icon { source: @image-url("../assets/icons/play.svg"); tint: Theme.on-primary; } } }
+    }
+}
+
+component Rabbit inherits Rectangle {
+    border-radius: self.width / 2;
+    clip: true;
+    Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
+}
+
+// Una figura attaccata al filo. Accesa diventa tonda e piena.
+component Node inherits Rectangle {
+    in property <Pin> spot;
+    in property <length> size;
+    in property <image> icon;
+    in property <string> letter;
+    in property <string> name;
+    in property <bool> on;
+    Rectangle {
+        width: root.size; height: root.size;
+        x: root.width * spot.x - self.width / 2; y: root.height * spot.y - self.height / 2;
+        border-radius: root.on ? root.size / 2 : root.size * 0.34;
+        animate border-radius { duration: Look.minimal ? 0ms : 400ms; easing: ease-out-back; }
+        property <float> lit: root.on ? 1 : 0;
+        animate lit { duration: 300ms; }
+        background: Tone.accent.mix(Tone.raised, self.lit);
+        if root.letter == "": Icon { width: root.size * 0.46; height: self.width; source: root.icon; tint: root.on ? Tone.on-accent : Tone.accent; }
+        if root.letter != "": Text { text: root.letter; font-size: root.size * 0.48; font-weight: 900; color: Tone.accent; }
+    }
+    if root.name != "": Rectangle {
+        x: root.width * spot.x - self.width / 2; y: root.height * spot.y + root.size / 2 + 7px;
+        width: words.width + 14px; height: words.preferred-height + 4px;
+        border-radius: 9px;
+        // Il filo può passarci sotto.
+        background: Tone.ground.with-alpha(72%);
+        words := Text { text: root.name; font-size: 13px; font-weight: 600; color: Tone.soft; }
+    }
+}
+
+component Feature inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> small;
+    height: root.small ? 27px : 38px;
+    border-radius: self.height / 2;
+    background: Tone.box;
+    HorizontalLayout {
+        padding-left: root.small ? 9px : 12px; padding-right: root.small ? 12px : 16px;
+        spacing: root.small ? 6px : 8px;
+        VerticalLayout { alignment: center; Icon { width: root.small ? 15px : 19px; height: self.width; source: root.icon; tint: Tone.accent; } }
+        Label { text: root.text; font-size: root.small ? 12px : 14px; font-weight: 600; color: Tone.ink; }
+    }
+}
+
+// Un servizio da collegare. Chi è collegato si scollega dalle impostazioni, non per sbaglio da qui.
+component Service inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> name;
+    in property <Dialog> kind;
+    in property <length> tall;
+    property <bool> on: root.name != "";
+    height: root.tall;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: root.on ? 28px : 18px;
+    animate border-radius { duration: Theme.quick; easing: ease-out; }
+    background: root.on ? Tone.accent : Tone.box.mix(Tone.ink, tap.pressed ? 88% : tap.has-hover ? 94% : 100%);
+    accessible-role: button;
+    accessible-label: root.on ? root.title + ": " + root.name : root.title;
+    accessible-action-default => { tap.clicked(); }
+    VerticalLayout {
+        alignment: center;
+        spacing: root.tall < 56px ? 2px : 6px;
+        padding-left: 4px; padding-right: 4px;
+        HorizontalLayout { alignment: center; Icon { width: root.tall < 56px ? 18px : 24px; height: self.width; source: root.icon; tint: root.on ? Tone.on-accent : Tone.accent; } }
+        Label { min-width: 0px; text: root.on ? root.name : root.title; font-size: root.tall < 56px ? 11px : 12px; font-weight: 600; horizontal-alignment: center; color: root.on ? Tone.on-accent : Tone.ink; }
+    }
+    tap := TouchArea {
+        mouse-cursor: root.on ? default : pointer;
+        clicked => {
+            if !root.on {
+                if root.kind == Dialog.discord { Presence.login(); } else { Accounts.error = ""; Nav.dialog = root.kind; }
             }
         }
+    }
+}
+
+component Services inherits VerticalLayout {
+    in property <length> tall;
+    spacing: 7px;
+    HorizontalLayout {
+        spacing: 7px;
+        Service { tall: root.tall; title: "YouTube Music"; name: Accounts.google; kind: Dialog.google; icon: @image-url("../assets/icons/youtube-music.svg"); }
+        Service { tall: root.tall; title: "Spotify"; name: Accounts.spotify; kind: Dialog.spotify; icon: @image-url("../assets/icons/spotify.svg"); }
+        Service { tall: root.tall; title: "Discord"; name: Presence.signed ? (Presence.name != "" ? Presence.name : "Discord") : ""; kind: Dialog.discord; icon: @image-url("../assets/icons/discord.svg"); }
+    }
+    HorizontalLayout {
+        spacing: 7px;
+        Service { tall: root.tall; title: "Last.fm"; name: Accounts.lastfm; kind: Dialog.lastfm; icon: @image-url("../assets/icons/lastfm.svg"); }
+        Service { tall: root.tall; title: "ListenBrainz"; name: Accounts.listenbrainz; kind: Dialog.listenbrainz; icon: @image-url("../assets/icons/listenbrainz.svg"); }
+        Service { tall: root.tall; title: "Sonosphere"; name: Accounts.sonosphere; kind: Dialog.sonosphere; icon: @image-url("../assets/icons/sonosphere.svg"); }
+    }
+    HorizontalLayout {
+        spacing: 7px;
+        // Si entra con un account di Bluesky.
+        Service { tall: root.tall; title: "teal.fm"; name: Accounts.teal; kind: Dialog.teal; icon: @image-url("../assets/icons/bluesky.svg"); }
+        Service { tall: root.tall; title: "NetEase"; name: Accounts.netease; kind: Dialog.netease; icon: @image-url("../assets/icons/netease.svg"); }
+        Service { tall: root.tall; title: "QQ Music"; name: Accounts.qqmusic; kind: Dialog.qqmusic; icon: @image-url("../assets/icons/qqmusic-mono.svg"); }
+    }
+}
+
+// Due brani e come si passa dall'uno all'altro: staccati, accavallati, o a tempo.
+component Waves inherits Rectangle {
+    property <float> part: Mix.mode == Transition.none ? 0.49 : Mix.mode == Transition.crossfade ? 0.62 : 0.76;
+    animate part { duration: Look.minimal ? 0ms : 600ms; easing: cubic-bezier(0.5, 0, 0.1, 1); }
+    for side in 2: Rectangle {
+        x: side == 0 ? 0px : root.width - self.width;
+        y: side == 0 ? 0px : root.height - self.height;
+        width: root.width * root.part; height: root.height * 0.42;
+        for i in 40: Rectangle {
+            property <float> far: side == 0 ? (40 - i) / 14 : (i + 1) / 14;
+            width: parent.width / 40 * 0.6; height: parent.height * (0.16 + 0.8 * abs(sin((i * 51 + side * 110) * 1deg) * cos((i * 21 + side * 70) * 1deg)));
+            x: i * parent.width / 40; y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: side == 0 ? Tone.accent : Theme.tertiary;
+            opacity: Mix.mode == Transition.crossfade ? clamp(self.far, 0.12, 1) : 1;
+        }
+    }
+}
+
+// Ciò che sta dietro al filo.
+component Backdrop inherits Rectangle {
+    in property <int> shape;
+    in property <float> u;
+    property <bool> wide: root.shape == 1;
+    property <bool> square: root.shape == 2;
+    Rectangle {
+        y: -Look.top; height: root.wide || root.square ? root.height + Look.top + Look.bottom : root.height * 0.56 + Look.top;
+        Strips { width: 100%; height: 100%; cell: root.square ? 78px * root.u : root.wide ? max(196px * root.u, root.width / 7.5) : max(136px * root.u, root.width / 3); }
+        if root.wide || root.square: Rectangle { background: @linear-gradient(90deg, Tone.ground.with-alpha(96%) 0%, Tone.ground.with-alpha(80%) 34%, Tone.ground.with-alpha(0%) 66%); }
+        if !root.wide && !root.square: Rectangle { background: @linear-gradient(180deg, Tone.ground.with-alpha(0%) 62%, Tone.ground 100%); }
     }
 }
 
 component StepPage inherits Rectangle {
     in property <SetupStep> step;
     in property <Song> song;
+    in property <int> shape;
+    // Quanto è grande la finestra rispetto a quella per cui sono pensate le misure.
+    in property <float> u;
     property <string> kind: step.kind;
-    // La figura resta ferma in alto, le scelte scorrono sotto.
-    VerticalLayout {
-        spacing: Look.square ? 8px : 14px;
-        Label { text: step.title; font-size: Look.square ? 21px : Look.compact ? 26px : 32px; font-weight: 700; wrap: word-wrap; }
-        Muted { text: step.text; font-size: Look.square ? 13px : 15px; wrap: word-wrap; }
-        if root.kind == "rabbit": Rectangle {
-            vertical-stretch: 1;
-            Rectangle {
-                width: Look.square ? 128px : 200px; height: self.width;
-                border-radius: self.width / 2;
-                clip: true;
-                Image { width: 100%; height: 100%; source: @image-url("../assets/coniglio.png"); }
-            }
+    property <[Pin]> spots: Start.figures(root.kind, root.shape);
+    property <bool> wide: root.shape == 1;
+    property <bool> square: root.shape == 2;
+    property <bool> choosing: root.kind == "language" || root.kind == "look" || root.kind == "sound" || root.kind == "accounts";
+    // Sullo schermo quadrato, dove si sceglie serve tutto il posto.
+    property <bool> staged: !root.square || !(root.choosing || root.kind == "backup");
+    property <length> node: root.square ? 38px * root.u : root.wide ? 98px * root.u : 74px * root.u;
+    property <length> option: root.square ? 36px * root.u : max(40px, 50px * root.u);
+    property <length> letters: root.square ? 12px : min(15px, max(12.5px, 14.5px * root.u));
+    // L'elenco dei paesi è lungo: aperto, prende il posto del resto.
+    property <bool> listing;
+
+    // La scena
+    if root.staged && root.kind == "sources": Rectangle {
+        Node { spot: root.spots[0]; size: root.node; name: root.square ? "" : "YouTube Music"; icon: @image-url("../assets/icons/youtube-music.svg"); }
+        Node { spot: root.spots[1]; size: root.node; name: root.square ? "" : "Spotify"; icon: @image-url("../assets/icons/spotify.svg"); }
+        Node { spot: root.spots[2]; size: root.node; name: root.square ? "" : @tr("Your files"); icon: @image-url("../assets/icons/note.svg"); }
+        Node { spot: root.spots[3]; size: root.node; name: root.square ? "" : @tr("Podcasts"); icon: @image-url("../assets/icons/podcast.svg"); }
+    }
+    if root.staged && (root.kind == "sources" || root.kind == "follow"): Vinyl {
+        property <Pin> spot: root.spots[root.kind == "sources" ? 4 : 2];
+        width: root.node * (root.wide ? 2.5 : 1.95); height: self.width;
+        x: root.width * self.spot.x - self.width / 2; y: root.height * self.spot.y - self.height / 2;
+        arm: false; sample: true; playing: true;
+        song: Start.covers[root.kind == "sources" ? 1 : 5];
+    }
+    if root.staged && root.kind == "backup": Rectangle {
+        Node { spot: root.spots[0]; size: root.node; name: @tr("Playlists"); icon: @image-url("../assets/icons/library.svg"); }
+        Node { spot: root.spots[1]; size: root.node; name: @tr("Liked songs"); icon: @image-url("../assets/icons/heart.svg"); }
+        Node { spot: root.spots[2]; size: root.node * 1.3; name: @tr("History"); icon: @image-url("../assets/icons/history.svg"); }
+    }
+    if root.staged && root.kind == "name": Rectangle {
+        Node { spot: root.spots[0]; size: root.node * 1.15; name: root.square ? "" : @tr("One app for every source"); icon: @image-url("../assets/icons/headphones.svg"); }
+        Node { spot: root.spots[1]; size: root.node * 1.15; name: root.square ? "" : @tr("A name said as a joke"); letter: "K"; }
+    }
+    if root.staged && root.kind == "follow": Rectangle {
+        Node { spot: root.spots[0]; size: root.node; name: root.square ? "" : @tr("Phone"); icon: @image-url("../assets/icons/phone.svg"); }
+        Node { spot: root.spots[1]; size: root.node; name: root.square ? "" : @tr("Computer"); icon: @image-url("../assets/icons/computer.svg"); }
+    }
+    if root.kind == "hello" || root.kind == "install" || root.kind == "name" || root.kind == "ready": Rabbit {
+        property <Pin> spot: root.spots[root.kind == "name" ? 2 : 0];
+        width: root.node * (root.kind == "name" ? 1.6 : root.kind == "ready" ? (root.wide ? 3.6 : 2.9) : root.wide ? 2.7 : 2.2);
+        height: self.width;
+        x: root.width * self.spot.x - self.width / 2; y: root.height * self.spot.y - self.height / 2;
+    }
+    if root.kind == "install" && !root.square: Rectangle {
+        width: root.node * 0.72; height: self.width;
+        x: root.width * root.spots[0].x + root.node * 0.6; y: root.height * root.spots[0].y + root.node * 0.55;
+        border-radius: self.width / 2;
+        background: Tone.accent;
+        border-width: 4px; border-color: Tone.ground;
+        Icon { width: parent.width * 52%; height: self.width; source: Start.install == 2 ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/download.svg"); tint: Tone.on-accent; }
+    }
+    if root.staged && root.kind == "language": Rectangle {
+        for word in [{ t: "Hello", x: 0.2, y: 0.1 }, { t: "Hola", x: 0.74, y: 0.08 }, { t: "Bonjour", x: 0.78, y: 0.37 }, { t: "你好", x: 0.2, y: 0.38 }]: Text {
+            x: (root.wide ? 0.46 + word.x * 0.54 : word.x) * root.width - self.width / 2;
+            y: (root.wide ? 0.08 + word.y * 2.1 : word.y) * root.height - self.height / 2;
+            text: word.t; font-size: (root.wide ? 32px : 22px) * root.u; font-weight: 700; color: Tone.soft.with-alpha(38%);
         }
-        if root.kind == "install": InstallStep { vertical-stretch: 1; }
-        // Dove manca l'altezza le figure scorrono con le scelte, e il piccolo player ci sta di fianco.
-        if root.kind == "theme" && !Look.square: ThemeSample { song: root.song; }
-        if (root.kind == "player" || root.kind == "canvas") && !Look.square: HorizontalLayout { alignment: center; PlayerSample { song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; } }
-        if root.kind == "visualizer": Rectangle { height: Look.square ? 90px : Look.compact ? 220px : 240px; border-radius: 24px; clip: true; Stage { width: 100%; height: 100%; } }
-        if root.kind == "lyrics" && !Look.square: Rectangle { height: 176px; border-radius: 24px; clip: true; background: Theme.container-low; WordsSample { x: 18px; width: parent.width - 36px; height: 100%; } }
-        if root.kind != "rabbit" && root.kind != "install": HorizontalLayout {
-            vertical-stretch: 1;
-            spacing: 10px;
-            if Look.square && (root.kind == "player" || root.kind == "canvas"): Rectangle {
-                width: 178px * 0.48;
-                PlayerSample { x: (parent.width - self.width) / 2; y: (262px * 0.48 - self.height) / 2; transform-scale: 0.48; song: root.song; canvas: root.kind == "canvas" && root.step.rows[0].on; alone: Look.canvas-only; }
+        Text { x: (root.wide ? 0.73 : 0.5) * root.width - self.width / 2; y: (root.wide ? 0.45 : 0.215) * root.height - self.height / 2; text: @tr("Hi!"); font-size: (root.wide ? 150px : 88px) * root.u; font-weight: 900; color: Tone.ink; }
+    }
+    if root.staged && root.kind == "look": PlayerSample {
+        x: root.width * root.spots[0].x - self.width / 2; y: root.height * root.spots[0].y - self.height / 2;
+        transform-scale: (root.wide ? 1.95 : 1.2) * root.u;
+        song: root.song.id != "" ? root.song : Start.covers[1];
+    }
+    if root.staged && root.kind == "sound": Waves {
+        width: root.width * (root.wide ? 0.44 : 0.84); height: root.height * (root.wide ? 0.6 : 0.33);
+        x: root.width * root.spots[0].x - self.width / 2; y: root.height * root.spots[0].y - self.height / 2;
+    }
+    if root.staged && root.kind == "accounts": Rectangle {
+        Node { spot: root.spots[0]; size: root.node * 1.45; on: Accounts.google != ""; icon: @image-url("../assets/icons/youtube-music.svg"); }
+        Node { spot: root.spots[1]; size: root.node * 1.45; on: Accounts.spotify != ""; icon: @image-url("../assets/icons/spotify.svg"); }
+        Node { spot: root.spots[2]; size: root.node * 1.45; on: Presence.signed; icon: @image-url("../assets/icons/discord.svg"); }
+    }
+    // Le parole e le scelte: se non ci stanno, scorrono.
+    ScrollView {
+        x: root.wide ? root.width * 0.065 : root.square ? 16px * root.u : 28px * root.u;
+        y: root.wide ? 44px : root.square ? 24px * root.u : root.height * (root.choosing ? 0.43 : root.kind == "install" || root.kind == "backup" ? 0.42 : 0.54);
+        width: root.wide ? root.width * 0.37 : root.square && root.staged ? root.width * 0.52 : root.width - self.x * 2;
+        height: root.height - self.y - (root.wide ? root.height * 0.065 + 76px * root.u : root.square ? 68px * root.u : 108px * root.u);
+        content-width: self.visible-width;
+        VerticalLayout {
+            alignment: root.wide ? center : start;
+            spacing: root.square ? 7px : max(9px, (root.wide ? 18px : 13px) * root.u);
+            padding-bottom: 4px;
+            // Sullo schermo quadrato accanto al titolo c'è «Salta».
+            HorizontalLayout { padding-right: root.square && root.choosing ? 60px * root.u : 0px; Text { text: step.title; font-size: root.square ? 23px * root.u : root.wide ? max(26px, 58px * root.u) : max(27px, 37px * root.u); font-weight: 800; wrap: word-wrap; color: Tone.ink; } }
+            if step.text != "" && !root.listing: Text { text: step.text; font-size: root.square ? 12.5px * min(root.u, 1.3) : max(13px, (root.wide ? 19px : 16.5px) * root.u); wrap: word-wrap; color: Tone.soft; }
+            if root.kind == "install": InstallStep { }
+            if root.kind == "backup": BackupStep { small: root.square; most: root.wide ? 3 : 2; }
+            // Sullo schermo quadrato una sotto l'altra, così resta il posto per la scritta.
+            if root.kind == "sources" && root.square: VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout { alignment: start; Feature { small: true; text: @tr("Synced lyrics"); icon: @image-url("../assets/icons/lyrics.svg"); } }
+                HorizontalLayout { alignment: start; Feature { small: true; text: "DJ Mixer"; icon: @image-url("../assets/icons/dj.svg"); } }
+                HorizontalLayout { alignment: start; Feature { small: true; text: @tr("Listen together"); icon: @image-url("../assets/icons/group.svg"); } }
             }
-        scroll := ScrollView {
-            horizontal-stretch: 1;
-            content-width: self.visible-width;
-            VerticalLayout {
-                alignment: start;
-                spacing: 12px;
-                padding-bottom: 12px;
-                if root.kind == "theme" && Look.square: ThemeSample { song: root.song; }
-                if root.kind == "lyrics" && Look.square: Rectangle { height: 130px; border-radius: 24px; clip: true; background: Theme.container-low; WordsSample { x: 18px; width: parent.width - 36px; height: 100%; } }
-                if root.kind == "player": CoverChoice { song: root.song; }
-                if root.kind == "mix": TransitionChoice { }
-                if root.kind == "mix" && Mix.mode == Transition.crossfade: CrossfadeLength { }
-                if root.kind == "mix" && Mix.mode == Transition.dj: StyleChoice { }
-                if root.kind == "accounts": AccountList { all: false; }
-                for row in root.step.rows: VerticalLayout {
-                    if row.kind == SettingKind.choice && row.options.length > 12: LongChoice { setting: row; }
-                    if row.kind == SettingKind.choice && row.options.length <= 12: Chips { setting: row; }
-                    if row.kind != SettingKind.choice: SettingRow { setting: row; first: true; last: true; }
+            if root.kind == "sources" && !root.square: FlexboxLayout {
+                spacing: 8px;
+                Feature { text: @tr("Synced lyrics"); icon: @image-url("../assets/icons/lyrics.svg"); }
+                Feature { text: "DJ Mixer"; icon: @image-url("../assets/icons/dj.svg"); }
+                Feature { text: @tr("Listen together"); icon: @image-url("../assets/icons/group.svg"); }
+            }
+            if root.kind == "language" && !root.listing: VerticalLayout {
+                spacing: 7px;
+                Caption { text: @tr("Language"); }
+                Segments { tall: root.option; letters: root.letters; options: step.rows[0].options; chosen: step.rows[0].chosen; picked(i) => { Prefs.picked(step.rows[0].id, i); } }
+            }
+            if root.kind == "language" && !root.listing: VerticalLayout {
+                spacing: 7px;
+                Caption { text: @tr("Recommendations and charts from"); }
+                Segments { tall: root.option; letters: root.letters; options: [step.rows[1].shown != "" ? step.rows[1].shown : step.rows[1].options[step.rows[1].chosen], @tr("Another country…")]; chosen: 0; picked(i) => { root.listing = i == 1; } }
+            }
+            if root.kind == "language" && root.listing: LongChoice { setting: step.rows[1]; done => { root.listing = false; } }
+            if root.kind == "look": Segments { tall: root.option; letters: min(root.letters, 13px); options: step.rows[0].options; chosen: step.rows[0].chosen; picked(i) => { Prefs.picked(step.rows[0].id, i); } }
+            if root.kind == "look" && !Look.minimal: Segments { tall: root.option; letters: root.letters; options: [@tr("Vinyl"), @tr("Cover")]; chosen: Look.cover == CoverStyle.vinyl ? 0 : 1; picked(i) => { Look.cover = i == 0 ? CoverStyle.vinyl : CoverStyle.rounded; } }
+            if root.kind == "look": VerticalLayout {
+                spacing: 6px;
+                Segments { tall: root.option; letters: root.letters; options: [@tr("Complete"), @tr("Minimal")]; chosen: Look.minimal ? 1 : 0; picked(i) => { if (i == 1) != Look.minimal { Prefs.toggled("minimal", i == 1); } } }
+                Text { text: Look.minimal ? @tr("Nothing moves: light, for older devices and long batteries.") : @tr("Animations, visualizer and DJ Mixer: everything Kalulu can do."); font-size: root.square ? 11px : 12.5px; wrap: word-wrap; color: Tone.soft; }
+            }
+            if root.kind == "look": dots := Rectangle {
+                property <length> one: min(root.square ? 26px : 40px, (self.width - (Theme.seeds.length - 1) * 8px) / max(1, Theme.seeds.length));
+                height: self.one;
+                for tint[i] in Theme.seeds: Rectangle {
+                    x: i * (dots.one + 8px); width: dots.one; height: dots.one;
+                    border-radius: Start.seed == i ? self.width * 0.3 : self.width / 2;
+                    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+                    background: tint;
+                    accessible-role: radio-button;
+                    accessible-label: @tr("Color ") + (i + 1);
+                    accessible-checked: Start.seed == i;
+                    accessible-action-default => { Start.paint(i); }
+                    if Start.seed == i: Icon { width: parent.width * 55%; height: self.width; source: @image-url("../assets/icons/check.svg"); tint: white; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Start.paint(i); } }
                 }
             }
+            if root.kind == "sound": Segments {
+                tall: root.option; letters: root.letters;
+                options: Look.minimal ? [@tr("None"), @tr("Crossfade")] : [@tr("None"), @tr("Crossfade"), "DJ Mixer"];
+                chosen: Mix.mode == Transition.none ? 0 : Mix.mode == Transition.crossfade ? 1 : 2;
+                picked(i) => { Mix.mode = i == 0 ? Transition.none : i == 1 ? Transition.crossfade : Transition.dj; }
+            }
+            if root.kind == "sound": VerticalLayout {
+                spacing: 7px;
+                Caption { text: @tr("Audio quality"); }
+                Segments { tall: root.option; letters: root.letters; options: step.rows[0].options; chosen: step.rows[0].chosen; picked(i) => { Prefs.picked(step.rows[0].id, i); } }
+            }
+            if root.kind == "accounts": Services { tall: root.square ? 50px * root.u : root.wide ? max(52px, 64px * root.u) : max(50px, 57px * root.u); }
         }
-        }
+    }
+}
+
+// Il filo: spento dove si deve ancora arrivare, acceso fin qui, con una luce che lo percorre.
+component Thread inherits Rectangle {
+    in property <float> at;
+    in property <int> shape;
+    in property <float> u;
+    property <int> count: Start.steps.length;
+    property <float> first: max(0, floor(root.at));
+    property <float> last: min(root.count, floor(root.at) + 2);
+    property <length> thick: root.shape == 2 ? 5px : clamp(7px * root.u, 4px, 9px);
+    property <float> beat: Look.minimal || Look.asleep ? -1 : mod(animation-tick() / 3200ms, 1);
+    for part in [0, 1, 2]: Path {
+        width: 100%; height: 100%;
+        viewbox-width: root.width / 1px; viewbox-height: root.height / 1px;
+        visible: part < 2 || root.beat >= 0;
+        commands: part == 0 ? Start.thread(root.count, root.width / 1px, root.height / 1px, root.shape, root.at, root.first, root.last)
+            : part == 1 ? Start.thread(root.count, root.width / 1px, root.height / 1px, root.shape, root.at, root.first, root.at + 1)
+            : root.beat >= 0 ? Start.thread(root.count, root.width / 1px, root.height / 1px, root.shape, root.at, root.at + root.beat, min(root.at + 1, root.at + root.beat + 0.05)) : "";
+        stroke: part == 0 ? Tone.raised : part == 1 ? Tone.accent : white.with-alpha(75%);
+        stroke-width: part == 2 ? root.thick * 0.42 : root.thick;
+        stroke-line-cap: round;
+        stroke-line-join: round;
     }
 }
 
@@ -350,65 +696,87 @@ export component Setup inherits Rectangle {
     in property <Song> song;
     in-out property <int> step;
     callback done;
-    property <int> last: max(0, Start.steps.length - 1);
-    // Il passo che si vede, anche a metà tra due: avanti e indietro scorrono di lato.
+    property <int> count: Start.steps.length;
+    property <int> last: max(0, root.count - 1);
+    // La pagina che si vede, anche a metà tra due: scorre tutto insieme, come un foglio solo.
     property <float> at: root.step;
-    animate at { duration: 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
-    property <string> kind: root.step < Start.steps.length ? Start.steps[root.step].kind : "";
+    animate at { duration: Look.minimal ? 0ms : 850ms; easing: cubic-bezier(0.5, 0, 0.12, 1); }
+    property <int> before: clamp(floor(root.at), 0, root.last);
+    property <int> after: clamp(ceil(root.at), 0, root.last);
+    property <float> hue: root.count == 0 ? 0 : Start.steps[root.before].hue + (Start.steps[root.after].hue - Start.steps[root.before].hue) * (root.at - root.before);
+    property <float> own: clamp(root.at - Start.choices-from + 1, 0, 1);
+    property <string> kind: root.step < root.count ? Start.steps[root.step].kind : "";
     // Il passo dell'installazione vuole una risposta: finché manca non lo si salta.
-    property <bool> waits: Start.install != 2 && Start.install != 3;
-    property <bool> stuck: root.kind == "install" && root.waits;
-    property <int> asked: Start.steps.length > 1 && Start.steps[1].kind == "install" ? 1 : -1;
-    init => { Start.kind = root.kind; }
-    changed kind => { Start.kind = root.kind; }
-    background: @linear-gradient(200deg, Theme.glow 0%, Theme.surface 75%);
+    property <bool> stuck: root.kind == "install" && Start.install != 2 && Start.install != 3;
+    function tint() { Tone.hue = root.hue; Tone.own = root.own; }
+    init => { root.tint(); }
+    // Arrivati alla pagina delle copie, Kalulu le cerca da solo.
+    changed kind => { if root.kind == "backup" { Restoring.search(); } }
+    changed hue => { root.tint(); }
+    changed own => { root.tint(); }
+    background: Tone.ground;
+    clip: true;
+    Rectangle { background: @linear-gradient(195deg, Tone.glow 0%, Tone.glow.with-alpha(0%) 68%); }
     TouchArea { }
-    card := Rectangle {
-        property <length> edge: Look.square ? 10px : Look.compact ? 20px : 36px;
-        width: Look.compact ? root.width : min(760px, root.width - 80px);
-        height: Look.compact ? root.height - Look.top - max(Look.bottom, Look.keys) : min(root.height - 48px, 760px);
-        y: Look.compact ? Look.top : (root.height - self.height) / 2;
-        border-radius: Look.compact ? 0px : Theme.extra-large;
-        background: Look.compact ? transparent : Theme.container;
-        clip: true;
-        HorizontalLayout {
-            x: card.edge; y: card.edge; height: 40px; width: parent.width - card.edge * 2;
-            spacing: 6px;
-            for i in Start.steps.length: VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: i == root.step ? 28px : 8px;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: i <= root.step ? Theme.primary : Theme.container-highest;
-                    animate width { duration: 300ms; easing: ease-out-back; }
-                }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            if root.step < root.last && !root.stuck: VerticalLayout { alignment: center; Button { text: @tr("Skip"); clicked => { root.step = root.asked > root.step && root.waits ? root.asked : root.last; } } }
-        }
+    room := Rectangle {
+        property <int> shape: Look.square ? 2 : self.width > self.height * 1.1 ? 1 : 0;
+        property <float> u: self.shape == 2 ? min(self.width, self.height) / 360px : self.shape == 1 ? clamp(min(self.width / 1280px, self.height / 800px), 0.45, 1.5) : clamp(min(self.width / 390px, self.height / 800px), 0.7, 1.6);
+        property <length> edge: self.shape == 1 ? self.width * 0.065 : self.shape == 2 ? 14px * self.u : 24px * self.u;
+        property <length> tall: self.shape == 2 ? 46px * self.u : max(46px, 62px * self.u);
+        x: Look.left; width: root.width - Look.left - Look.right;
+        y: Look.top; height: root.height - Look.top - max(Look.bottom, Look.keys);
+        // Il filo sta dietro alle figure e davanti ai dischi.
+        if root.at < 0.999: Backdrop { x: -root.at * room.width; width: room.width; height: room.height; clip: false; shape: room.shape; u: room.u; }
+        Thread { width: 100%; height: 100%; at: root.at; shape: room.shape; u: room.u; }
         for one[i] in Start.steps: cell := Rectangle {
-            x: (i - root.at) * parent.width;
-            y: card.edge + (Look.square ? 42px : 52px);
-            width: parent.width;
-            height: parent.height - self.y - card.edge - (Look.square ? 48px : 60px);
+            x: (i - root.at) * room.width; width: room.width; height: room.height;
             visible: abs(i - root.at) < 0.999;
-            if cell.visible: StepPage { x: card.edge; width: parent.width - self.x * 2; height: 100%; step: one; song: root.song; }
+            if cell.visible: StepPage { width: 100%; height: 100%; step: one; song: root.song; shape: room.shape; u: room.u; }
         }
-        HorizontalLayout {
-            x: card.edge; width: parent.width - card.edge * 2;
-            y: parent.height - card.edge - self.height; height: 44px;
-            if root.step > 0: Button { text: @tr("Back"); icon: @image-url("../assets/icons/back.svg"); clicked => { root.step -= 1; } }
-            Rectangle { horizontal-stretch: 1; }
-            Button {
-                // Il testo cambia: con la misura del primo gli altri non ci starebbero.
-                min-width: 136px;
-                text: root.step == 0 ? @tr("Start") : root.step == root.last ? @tr("Listen") : @tr("Continue");
-                tonal: true;
-                enabled: !root.stuck;
-                icon: root.step == root.last ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/forward.svg");
-                clicked => { if root.step >= root.last { root.done(); } else { root.step += 1; } }
-            }
+    }
+    bars := PageBars { x: 16px + Look.left; y: Look.top + 10px; width: root.width - 32px - Look.left - Look.right; count: root.count; at: root.step; ink: Tone.ink; }
+    // Si salta solo dove si sceglie: tutto resta com'è.
+    if root.step >= Start.choices-from && root.step < root.last && root.count > 0: Button {
+        x: root.width - Look.right - self.width - 8px; y: Look.top + (Look.square ? 14px : 22px);
+        width: self.preferred-width; height: Look.square ? 30px : 40px;
+        text: @tr("Skip"); ink: Tone.soft;
+        clicked => { root.step = root.last; }
+    }
+    // Indietro compare dalla seconda pagina e stringe quello grande.
+    back := Rectangle {
+        property <float> shown: root.step > 0 ? 1 : 0;
+        animate shown { duration: Look.minimal ? 0ms : 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        x: room.x + room.edge; y: next.y;
+        width: room.tall * self.shown; height: room.tall;
+        border-radius: self.height / 2;
+        clip: true;
+        visible: self.shown > 0;
+        background: Tone.raised.mix(Tone.ink, back-tap.pressed ? 84% : back-tap.has-hover ? 92% : 100%);
+        accessible-role: button;
+        accessible-label: @tr("Back");
+        accessible-action-default => { back-tap.clicked(); }
+        Icon { width: room.tall * 0.4; height: self.width; source: @image-url("../assets/icons/back.svg"); tint: Tone.ink; }
+        back-tap := TouchArea { mouse-cursor: pointer; clicked => { if root.step > 0 { root.step -= 1; } } }
+    }
+    next := Rectangle {
+        x: room.x + room.edge + (room.tall + 12px) * back.shown;
+        y: room.y + room.height - self.height - (room.shape == 1 ? room.height * 0.065 : room.shape == 2 ? 12px * room.u : 26px * room.u);
+        width: room.shape == 1 ? min(max(170px, 260px * room.u), room.width * 0.3) : room.width - room.edge * 2 - (room.tall + 12px) * back.shown;
+        height: room.tall;
+        opacity: root.stuck ? 0.4 : 1;
+        border-radius: next-tap.pressed ? self.height * 0.3 : self.height / 2;
+        animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+        background: Tone.accent.mix(Tone.on-accent, next-tap.pressed ? 86% : next-tap.has-hover ? 93% : 100%);
+        accessible-role: button;
+        accessible-label: words.text;
+        accessible-enabled: !root.stuck;
+        accessible-action-default => { next-tap.clicked(); }
+        words := Label {
+            width: parent.width - 24px; height: 100%;
+            horizontal-alignment: center;
+            font-size: room.shape == 2 ? 15px : 18px; font-weight: 700; color: Tone.on-accent;
+            text: root.step == 0 ? @tr("Let's start") : root.kind == "backup" ? @tr("Start from scratch") : root.step == root.last ? @tr("Listen") : root.kind == "accounts" && Accounts.google == "" && Accounts.spotify == "" ? @tr("Continue without") : @tr("Continue");
         }
+        next-tap := TouchArea { enabled: !root.stuck; mouse-cursor: pointer; clicked => { if !root.stuck { if root.step >= root.last { root.done(); } else { root.step += 1; } } } }
     }
 }

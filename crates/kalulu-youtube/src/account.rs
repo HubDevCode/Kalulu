@@ -5,7 +5,8 @@ use kalulu_lang::tr;
 use crate::client::WEB_REMIX;
 use crate::pages::json::*;
 use crate::pages::*;
-use crate::{Error, YouTube, video_id};
+use crate::player::PlayerResponse;
+use crate::{Error, Tracking, YouTube, video_id};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::File;
@@ -607,6 +608,33 @@ impl YouTube {
         Ok(found)
     }
 
+    /// Gli indirizzi per dire a YouTube che si ascolta un brano. Vanno chiesti con l'account: quelli arrivati
+    /// con l'audio di solito sono di nessuno, e l'ascolto non finisce nella cronologia.
+    pub fn tracking(&self, id: &str) -> Result<Tracking, Error> {
+        if !self.is_authenticated() {
+            return Err(Error::SignedOut);
+        }
+        self.ask_tracking(id)
+    }
+
+    fn ask_tracking(&self, id: &str) -> Result<Tracking, Error> {
+        video_id(id)?;
+        let mut body = json!({ "videoId": id, "contentCheckOk": true, "racyCheckOk": true });
+        let config = self.session.watch_config(id)?;
+        if let Ok(timestamp) = self.cipher.timestamp(&config.player) {
+            body["playbackContext"] = json!({ "contentPlaybackContext": { "signatureTimestamp": timestamp } });
+        }
+        let response = self.session.post(&WEB_REMIX, "player", body, true)?;
+        if self.is_authenticated() && signed_out(&response) {
+            return Err(Error::SignedOut);
+        }
+        serde_json::from_value::<PlayerResponse>(response)
+            .ok()
+            .and_then(|r| r.playback_tracking)
+            .filter(|t| t.playback.is_some())
+            .ok_or_else(|| Error::Unexpected(tr("YouTube's answer can't be read").into()))
+    }
+
     // --- Podcast ---
 
     pub fn podcast(&self, id: &str) -> Result<PodcastPage, Error> {
@@ -735,6 +763,17 @@ mod tests {
     fn menu(icon: &str, endpoint: &str, token: &str) -> Value {
         json!({ "menuRenderer": { "items": [{ "toggleMenuServiceItemRenderer": {
             "defaultIcon": { "iconType": icon }, endpoint: { "feedbackEndpoint": { "feedbackToken": token } } } }] } })
+    }
+
+    /// Senza account gli indirizzi ci sono lo stesso, ma non sono di nessuno: basta a vedere che si chiedono bene.
+    #[test]
+    #[ignore = "usa la rete"]
+    fn indirizzi_per_la_cronologia() {
+        let youtube = YouTube::new(crate::Locale::system(), None);
+        let tracking = youtube.ask_tracking("dQw4w9WgXcQ").unwrap();
+        assert!(tracking.playback.unwrap().contains("/api/stats/playback"));
+        assert!(tracking.watchtime.unwrap().contains("/api/stats/watchtime"));
+        assert!(matches!(youtube.tracking("dQw4w9WgXcQ"), Err(Error::SignedOut)));
     }
 
     #[test]

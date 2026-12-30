@@ -1,9 +1,10 @@
 import { Update } from "update.slint";
+import { Restoring, BackupCopy } from "backup.slint";
 import { ScrollView, Palette as Desktop } from "std-widgets.slint";
 import { Clock, Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo } from "theme.slint";
-import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning } from "settings.slint";
+import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Autopilot } from "settings.slint";
 import { Tour, TourStep, TourView } from "tour.slint";
-import { Setup, Start, SetupStep } from "setup.slint";
+import { Setup, Start, SetupStep, Pin } from "setup.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, ImportRow, ImportStep, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
@@ -26,15 +27,17 @@ import { Cinema, CinemaView, Aside } from "cinema.slint";
 import { Greeting } from "bunny.slint";
 import { ImportsPage } from "imports.slint";
 import { Singers, SingerLine, Bench } from "singers.slint";
+import { Versions } from "versions.slint";
 import { HomePage } from "home.slint";
 import { NavSections, NavFoot } from "nav.slint";
 import { Spots, Spot, SpotGroup } from "spots.slint";
 import { Match } from "heard.slint";
+import { Scan } from "scan.slint";
 import { Poster, Present, PosterKind, PosterFamily, PosterStyle, Swatch } from "poster.slint";
 import { HistoryPage, Past, Day, Played } from "past.slint";
 import { SmallCover, CoverSlide, StageKeys, CanvasBack } from "slide.slint";
 import { PopupMenu, Dialogs, Toast } from "menu.slint";
-import { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap } from "extra.slint";
+import { Device, Asking, Pairing, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap } from "extra.slint";
 import { RecapStory } from "story.slint";
 import { Marquee, SkeletonShelf } from "touches.slint";
 import { QueuePage, QueueList, DownloadsPage, StatsPage, Stats, Ranked } from "more.slint";
@@ -43,15 +46,16 @@ import { TogetherPage, Together, Person, Wish } from "together.slint";
 import { Icon, Label, Muted, Heading, IconButton, PageTitle, Button, PlayButton, Art, SongRow, Card, Panel, Slider, Shelf, Transport, Timeline, ChipRow } from "widgets.slint";
 
 export { Update }
+export { Restoring, BackupCopy }
 export { Tour, TourStep }
-export { Singers, Bench }
+export { Singers, Bench, Versions }
 export { Clock, Theme, Look, CoverStyle, Song, Item, Kind, Palette, Wave }
 
 export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, ImportRow, ImportStep, Choice, Loading, MenuEntry, MenuGroup }
 
-export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap }
+export { Device, Asking, Pairing, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap }
 
-export { Cinema, Aside, Tilt, Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Present, PosterKind, PosterFamily, PosterStyle, Swatch, Library, Match, Past, Day, Played }
+export { Cinema, Aside, Tilt, Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Pin, Poster, Present, PosterKind, PosterFamily, PosterStyle, Swatch, Library, Match, Scan, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
@@ -79,6 +83,7 @@ component DjPage inherits ScrollView {
         if Mix.mode == Transition.dj: VerticalLayout {
             spacing: 20px;
             MixEditor { }
+            Panel { VerticalLayout { padding: 20px; Autopilot { } } }
             Panel {
                 VerticalLayout {
                     padding: 20px;
@@ -114,11 +119,10 @@ component DjPage inherits ScrollView {
     }
 }
 
-// La riga che si sta cantando, con quella prima e quella dopo: lo stesso testo del player grande.
+// La riga che si sta cantando, con quelle vicine: lo stesso testo del player grande, in piccolo.
 component SungLines inherits Rectangle {
     height: 112px;
-    LyricsView { width: 100%; height: 100%; size: 18 / Lyrics.size; tight: true; brief: true; }
-    TouchArea { mouse-cursor: pointer; clicked => { Nav.expanded = true; } }
+    LyricsView { width: 100%; height: 100%; size: 18 / Lyrics.size; tight: true; brief: true; tapped => { Nav.expanded = true; } }
 }
 
 component SidePanel inherits Rectangle {
@@ -288,7 +292,7 @@ component PlayerKeys inherits VerticalLayout {
         IconButton { filled: true; label: @tr("Start radio"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/radio.svg"); clicked => { Player.radio(root.song); } }
         IconButton { filled: true; label: @tr("Like"); selected: root.liked; icon: root.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Player.like(); } }
         IconButton { filled: true; label: @tr("Share"); enabled: Player.songs.length > 0; icon: @image-url("../assets/icons/share.svg"); clicked => { Nav.share({ kind: Kind.song, song: root.song }); } }
-        IconButton { filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
+        if !Look.minimal: IconButton { filled: true; label: "DJ"; icon: @image-url("../assets/icons/dj.svg"); clicked => { root.open-dj(); } }
         if !root.narrow: PaneKeys { tools(x, y) => { root.tools(x, y); } }
     }
     if root.narrow: HorizontalLayout {
@@ -361,7 +365,7 @@ component FullPlayer inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             if Look.cast-button || Devices.elsewhere != "": IconButton { filled: true; label: Devices.elsewhere == "" ? @tr("Devices") : @tr("Music is playing on ") + Devices.elsewhere; selected: Devices.elsewhere != ""; icon: @image-url("../assets/icons/cast.svg"); clicked => { Nav.dialog = Dialog.devices; } }
             IconButton { filled: true; label: Sound.sleep-left == "" ? @tr("Sleep timer") : @tr("Music stops in ") + Sound.sleep-left; selected: Sound.sleep-left != ""; icon: @image-url("../assets/icons/sleep.svg"); clicked => { Nav.dialog = Dialog.sleep; } }
-            IconButton { filled: true; label: @tr("Full-screen visualizer"); icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Show.set-full(true); } }
+            if !Look.minimal: IconButton { filled: true; label: @tr("Full-screen visualizer"); icon: @image-url("../assets/icons/visualizer.svg"); clicked => { Show.set-full(true); } }
             IconButton { filled: true; label: Nav.full ? @tr("Exit full screen") : @tr("Full screen"); icon: Nav.full ? @image-url("../assets/icons/fullscreen-exit.svg") : @image-url("../assets/icons/fullscreen.svg"); clicked => { Nav.set-full(!Nav.full); } }
         }
         HorizontalLayout {
@@ -486,7 +490,8 @@ export component App inherits Window {
     default-font-family: Look.font;
 
     property <float> blend: Theme.side;
-    animate blend { duration: 300ms; easing: ease-out; }
+    // All'avvio il colore arriva con più calma.
+    animate blend { duration: Nav.starting ? 900ms : 300ms; easing: ease-out; }
     changed blend => { Theme.blend = root.blend; }
 
     // Sotto questa larghezza l'app diventa quella del telefono.
@@ -501,6 +506,8 @@ export component App inherits Window {
     changed edge-top => { if !root.clean || root.edge-top > Look.top { Look.top = root.edge-top; } }
     property <length> edge-bottom: root.safe-area-insets.bottom;
     changed edge-bottom => { Look.bottom = root.edge-bottom; }
+    property <float> dense: 1px / 1phx;
+    changed dense => { Look.dense = root.dense; Look.rescaled(); }
     property <length> edge-left: root.safe-area-insets.left;
     changed edge-left => { Look.left = root.edge-left; }
     property <length> edge-right: root.safe-area-insets.right;
@@ -515,7 +522,7 @@ export component App inherits Window {
     property <length> way: max(1px, root.height - Bars.all);
     property <float> rise: Rise.pulling ? Rise.at : Nav.expanded ? 1 : 0;
     animate rise { duration: Rise.pulling ? 0ms : 420ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
-    init => { Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.square = root.square; Look.over = root.compact ? root.edge-top : 0px; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; Look.system-changed(root.dark); keys.focus(); }
+    init => { Look.dense = root.dense; Look.top = root.edge-top; Look.bottom = root.edge-bottom; Look.left = root.edge-left; Look.right = root.edge-right; Look.compact = root.compact; Look.square = root.square; Look.over = root.compact ? root.edge-top : 0px; Look.under = root.under; Lyrics.watched = root.sees-lyrics; Sound.watched = root.sees-sound; Show.watched = root.sees-show; Nav.cover-seen = root.sees-cover; root.tell-scheme(); keys.focus(); }
     property <bool> panel: true;
     property <bool> side-panel: root.panel && root.width >= 1060px;
 
@@ -532,8 +539,10 @@ export component App inherits Window {
     property <CoverStyle> cover-style: Look.cover;
     changed cover-style => { Nav.settings-changed(); }
     // Il computer passa dal chiaro allo scuro.
-    property <bool> dark: Desktop.color-scheme != ColorScheme.light;
-    changed dark => { Look.system-changed(root.dark); }
+    // Finché non si sa vale quello dell'ultima volta.
+    property <ColorScheme> scheme: Desktop.color-scheme;
+    changed scheme => { root.tell-scheme(); }
+    function tell-scheme() { if root.scheme != ColorScheme.unknown { Look.system-changed(root.scheme != ColorScheme.light); } }
     property <bool> canvas-only: Look.canvas-only;
     changed canvas-only => { Nav.settings-changed(); }
     property <Page> page: Nav.page;
@@ -542,8 +551,8 @@ export component App inherits Window {
     property <bool> sees-lyrics: !Look.asleep && root.watches-lyrics;
     property <bool> watches-lyrics: Show.full ? false : root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue || Nav.alone : root.side-panel;
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
-    property <bool> sees-sound: !Look.asleep && Nav.page == Page.equalizer;
-    property <bool> sees-show: !Look.asleep && (Show.full || (Nav.setup && Start.kind == "visualizer") || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open));
+    property <bool> sees-sound: !Look.asleep && !Look.minimal && Nav.page == Page.equalizer;
+    property <bool> sees-show: !Look.asleep && !Look.minimal && (Show.full || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open));
     changed sees-show => { Show.watched = root.sees-show; Nav.watching(); }
     property <bool> show-full: Show.full;
     changed show-full => { Nav.watching(); }
@@ -569,7 +578,7 @@ export component App inherits Window {
     keys := FocusScope {
         pure function held(m: KeyboardModifiers) -> int { return (m.control ? 1 : 0) + (m.alt ? 2 : 0) + (m.shift ? 4 : 0) + (m.meta ? 8 : 0); }
         key-pressed(e) => {
-            return Nav.key(e.text, self.held(e.modifiers), true) ? accept : reject;
+            return Nav.key(e.text, self.held(e.modifiers) + (e.repeat ? 16 : 0), true) ? accept : reject;
         }
         key-released(e) => { return Nav.key(e.text, self.held(e.modifiers), false) ? accept : reject; }
     }
@@ -672,5 +681,5 @@ export component App inherits Window {
     // Sul telefono il sito è una pagina vera di Android, sopra a tutto.
     if !Look.phone: SitePage { width: 100%; height: 100%; }
     if Nav.starting: Greeting { width: 100%; height: 100%; }
-    Toast { x: 0; y: root.height - self.height - (root.compact ? max(Bars.all + 10px, Look.keys + 12px) : 108px); width: 100%; height: 60px; }
+    Toast { x: 0; y: root.height - self.height - (root.compact ? max(Bars.all + Look.aside, Look.keys + (Look.flush ? 0px : 12px)) : 108px); width: 100%; height: 60px; }
 }

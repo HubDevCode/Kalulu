@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "dev.kalulu.app",
+    "sha256_cert_fingerprints": ["30:D4:DA:17:55:AF:99:39:84:DB:37:51:E0:1C:C9:95:05:EA:96:C4:FE:70:76:AB:FC:32:6F:34:6B:48:6D:BF"]
+  }
+}]

@@ -1,95 +1,88 @@
 import SwiftUI
 
-/// Le copertine: quelle dell'app, quelle in rete e, finché mancano, il disegno nei colori del brano.
-actor Covers {
+/// Le copertine: le scarica, le conserva e le ritaglia il motore. Qui si tengono pronte quelle viste da poco.
+final class Covers: @unchecked Sendable {
     static let shared = Covers()
-    private let pictures = NSCache<NSString, UIImage>()
-    private var tints: [String: UInt32] = [:]
+    private let ready = NSCache<NSString, UIImage>()
+    /// Ognuna aspetta la rete: in fila, poche alla volta, e mai nel thread della grafica.
+    private let hands = OperationQueue()
 
-    private static func key(_ song: Song) -> String {
-        song.asset ?? song.cover?.absoluteString ?? "\(song.tint)-\(song.shade)"
+    private init() {
+        ready.totalCostLimit = 96 << 20
+        hands.maxConcurrentOperationCount = 8
+        hands.qualityOfService = .userInitiated
     }
 
-    func picture(of song: Song) async -> UIImage {
-        let key = Self.key(song)
-        if let ready = pictures.object(forKey: key as NSString) { return ready }
-        let image = await load(song)
-        pictures.setObject(image, forKey: key as NSString)
-        return image
-    }
+    private static func key(_ address: String, _ side: Int) -> NSString { "\(side) \(address)" as NSString }
 
-    private func load(_ song: Song) async -> UIImage {
-        if let asset = song.asset, let image = UIImage(named: asset) { return image }
-        if let url = song.cover, let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) { return image }
-        return Self.drawn(tint: song.tint, shade: song.shade, side: 300)
-    }
+    func kept(_ address: String, side: Int) -> UIImage? { ready.object(forKey: Self.key(address, side)) }
 
-    /// Il colore da cui nasce il tema.
-    func mainColor(of song: Song) async -> UInt32 {
-        let key = Self.key(song)
-        if let ready = tints[key] { return ready }
-        guard let image = await picture(of: song).cgImage else { return song.tint }
-        let side = 64
-        var pixels = [UInt8](repeating: 0, count: side * side * 4)
-        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-            ) else { return false }
-            context.interpolationQuality = .medium
-            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-            return true
-        }
-        guard drawn else { return song.tint }
-        let color = kalulu_main_color(pixels, side * side)
-        tints[key] = color
-        return color
-    }
-
-    /// Un sole e delle onde nei colori del brano, come `demo.rs`.
-    private static func drawn(tint: UInt32, shade: UInt32, side: Int) -> UIImage {
-        func part(_ color: UInt32, _ at: UInt32) -> Float { Float(color >> at & 255) }
-        let from = [part(shade, 16), part(shade, 8), part(shade, 0)]
-        let to = [part(tint, 16) * 1.25, part(tint, 8) * 1.25, part(tint, 0) * 1.25]
-        var pixels = [UInt8](repeating: 255, count: side * side * 4)
-        for row in 0..<side {
-            let y = Float(row) / Float(side)
-            for column in 0..<side {
-                let x = Float(column) / Float(side)
-                let wave = (sin(x * 9) * 0.05 + y - 0.62) * 9
-                let sun = 1 - min(1, pow(hypot(x - 0.62, y - 0.36) / 0.24, 6))
-                let light = min(1, max(0, 0.25 + 0.5 * (1 - y) + 0.6 * sun - 0.3 * min(1, max(0, wave))))
-                let at = (row * side + column) * 4
-                for i in 0..<3 {
-                    pixels[at + i] = UInt8(min(255, max(0, from[i] + (to[i] - from[i]) * light)))
-                }
+    /// `side` è in punti dello schermo veri, non in quelli di SwiftUI.
+    func picture(_ address: String, side: Int) async -> UIImage? {
+        if address.isEmpty { return nil }
+        if let image = kept(address, side: side) { return image }
+        return await withCheckedContinuation { waiting in
+            hands.addOperation { [ready] in
+                let image = kalulu_cover(address, UInt32(side)).image.map { UIImage(cgImage: $0) }
+                if let image { ready.setObject(image, forKey: Self.key(address, side), cost: Int(image.size.width * image.size.height) * 4) }
+                waiting.resume(returning: image)
             }
         }
-        guard let data = CGDataProvider(data: Data(pixels) as CFData), let image = CGImage(
-            width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-            provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-        ) else { return UIImage() }
-        return UIImage(cgImage: image)
     }
 }
 
-/// Una copertina che riempie lo spazio che le si dà. La forma gliela dà chi la usa.
-struct Cover: View {
-    let song: Song
-    @State private var image: UIImage?
+extension kalulu_picture {
+    /// Senza copiare i punti: li restituisce al motore quando l'immagine non serve più.
+    var image: CGImage? {
+        guard let owner else { return nil }
+        guard let bytes, width > 0, height > 0, let data = CGDataProvider(dataInfo: owner, data: bytes, size: length, releaseData: { owner, _, _ in kalulu_picture_free(owner) }) else {
+            kalulu_picture_free(owner)
+            return nil
+        }
+        let alpha: CGImageAlphaInfo = channels == 4 ? .premultipliedLast : .none
+        return CGImage(
+            width: Int(width), height: Int(height), bitsPerComponent: 8, bitsPerPixel: Int(channels) * 8, bytesPerRow: Int(width * channels),
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue),
+            provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        )
+    }
+}
+
+extension Picture {
+    var image: CGImage? { shown ? kalulu_picture_get(number).image : nil }
+}
+
+/// Un'immagine disegnata dal motore: Canvas, video, visualizer, riepilogo, cartoline, codici.
+struct PictureView: View {
+    let picture: Picture
+    var mode = ContentMode.fill
 
     var body: some View {
-        Color(hex: song.shade)
+        if let image = picture.image { Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: mode) }
+    }
+}
+
+/// Una copertina che riempie lo spazio che le si dà. La forma gliela dà chi la usa. `side` è quanto sarà grande a
+/// schermo: serve solo a chiederla della misura giusta.
+struct Cover: View {
+    let song: Song
+    var side: CGFloat = 160
+    @State private var image: UIImage?
+
+    /// Poche misure uguali per tutti: così la stessa copertina si riusa.
+    private var points: Int { side <= 60 ? 180 : side <= 200 ? 480 : 1080 }
+
+    var body: some View {
+        LinearGradient(colors: [Color(hex: song.tint), Color(hex: song.shade)], startPoint: .topLeading, endPoint: .bottomTrailing)
             .overlay {
-                if let image {
+                if let image = image ?? Covers.shared.kept(song.art, side: points) {
                     Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
                 }
             }
             .clipped()
-            .task(id: song.id + (song.asset ?? "")) {
-                let new = await Covers.shared.picture(of: song)
-                if image == nil { image = new } else { withAnimation(.easeInOut(duration: 0.3)) { image = new } }
+            .task(id: song.art) {
+                let new = await Covers.shared.picture(song.art, side: points)
+                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.2)) { image = new } }
             }
             .accessibilityHidden(true)
     }
@@ -99,25 +92,24 @@ struct Cover: View {
 struct Artwork: View {
     let song: Song
     var size: CGFloat
-    @Environment(Prefs.self) private var prefs
 
     var body: some View {
         switch song.kind {
         case .artist:
-            Cover(song: song).frame(width: size, height: size).clipShape(ArtistShape(id: song.id))
+            Cover(song: song, side: size).frame(width: size, height: size).clipShape(ArtistShape(id: song.id))
         case .album:
             ZStack(alignment: .leading) {
                 Record().frame(width: size * 0.7, height: size * 0.7).offset(x: size * 0.3)
-                Cover(song: song).frame(width: size * 0.84, height: size * 0.84).clipShape(.rect(cornerRadius: corner))
+                Cover(song: song, side: size).frame(width: size * 0.84, height: size * 0.84).clipShape(.rect(cornerRadius: corner))
             }
             .frame(width: size, height: size, alignment: .leading)
         default:
-            Cover(song: song).frame(width: size, height: size).clipShape(.rect(cornerRadius: corner))
+            Cover(song: song, side: size).frame(width: size, height: size).clipShape(.rect(cornerRadius: corner))
         }
     }
 
     private var corner: CGFloat {
-        let soft = prefs.flag("rounder")
+        let soft = K.look.rounder
         return size > 90 ? (soft ? 22 : 12) : (soft ? 14 : 8)
     }
 }

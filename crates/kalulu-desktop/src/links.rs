@@ -4,7 +4,7 @@
 #[cfg_attr(not(windows), path = "links/register.rs")]
 mod register;
 
-#[cfg(not(any(windows, target_os = "android")))]
+#[cfg(not(any(windows, target_os = "android", target_os = "ios")))]
 pub(crate) use register::icon;
 #[cfg(target_os = "linux")]
 pub(crate) use register::unlist;
@@ -15,6 +15,8 @@ use url::Url;
 const MUSIC: &str = "https://music.youtube.com";
 /// Quelli di Meld portano agli stessi posti.
 const SCHEMES: [&str; 2] = ["kalulu://", "metrolist://"];
+/// Il nostro sito: `/insieme/` è la pagina degli inviti.
+const SITE: &str = "kalulu.vercel.app";
 /// Un link può contenerne un altro, ma non all'infinito.
 const MAX_NESTED: usize = 4;
 
@@ -82,7 +84,7 @@ impl Link {
         if !plain {
             return None;
         }
-        if is_metrolist(host) {
+        if is_metrolist(host) || (host == SITE && url.path().starts_with("/insieme")) {
             return room(&url).map(Self::Room);
         }
         youtube(host, &url)
@@ -208,7 +210,7 @@ fn room(url: &Url) -> Option<String> {
         .or_else(in_path)?;
     let valid = match kind {
         "party" => is_id(&code) && code.len() <= 64,
-        "listen" | "listen-together" => {
+        "listen" | "listen-together" | "insieme" => {
             code.len() == 8 && code.bytes().all(|b| b.is_ascii_alphanumeric())
         }
         _ => false,
@@ -466,11 +468,16 @@ mod tests {
             ("metrolist://listen?code=ROOM1234", "ROOM1234"),
             ("https://metrolist.cc/listen?code=room1234", "ROOM1234"),
             ("metrolist://listen-together/ROOM1234", "ROOM1234"),
+            ("https://kalulu.vercel.app/insieme/?code=room1234", "ROOM1234"),
+            ("https://kalulu.vercel.app/insieme?code=ROOM1234", "ROOM1234"),
+            ("kalulu://listen?code=ROOM1234", "ROOM1234"),
         ] {
             assert_eq!(Link::parse(link), Some(Link::Room(code.into())), "{link}");
         }
         assert_eq!(Link::parse("https://metrolist.cc/listen?code=corto"), None);
         assert_eq!(Link::parse("https://metrolist.cc/party"), None);
+        assert_eq!(Link::parse("https://kalulu.vercel.app/"), None);
+        assert_eq!(Link::parse("https://kalulu.vercel.app/party?r=ROOM1234"), None);
     }
 
     #[test]

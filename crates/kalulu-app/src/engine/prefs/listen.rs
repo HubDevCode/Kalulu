@@ -115,7 +115,7 @@ impl Engine {
         // Chiudere la finestra e il tasto della notifica sul computer hanno già le loro voci.
         let phone = &c.phone;
         let mut habits = Vec::new();
-        if cfg!(target_os = "android") {
+        if cfg!(phone) {
             habits.extend([
                 Row::toggle("stop-on-close", tr("Stop playback when the app closes"), tr("Stops playback when Kalulu is swiped away from recent apps. When off, the music continues and you control it from the notification"), phone.stop_on_close, |s, on| s.choices.phone.stop_on_close = on),
                 Row::toggle("like-first", tr("Replace Previous with Like"), tr("Puts Like among Android's main media controls. The Previous button moves to the extra actions and may be hidden on some devices"), phone.like_first, |s, on| s.choices.phone.like_first = on),

@@ -128,7 +128,7 @@ pub(super) fn connect(app: &App) {
 
 impl Engine {
     pub(super) fn fill_words(&self, app: &App) {
-        let saved = self.saved.borrow();
+        let saved = self.used();
         let (style, lyrics) = (&saved.style, app.global::<Lyrics>());
         lyrics.set_effect(style.animation);
         lyrics.set_size(style.text_size);
@@ -150,7 +150,10 @@ impl Engine {
         self.ui(|app| {
             let lyrics = app.global::<Lyrics>();
             let style = &mut self.saved.borrow_mut().style;
-            style.animation = lyrics.get_effect();
+            // Nell'app minimale è spento per forza: la scelta resta quella di prima.
+            if !crate::still() {
+                style.animation = lyrics.get_effect();
+            }
             style.text_size = lyrics.get_size();
             style.align = lyrics.get_align();
             style.translate = lyrics.get_translate();
@@ -164,7 +167,7 @@ impl Engine {
     }
 
     /// L'anticipo del brano più quello di tutti.
-    fn lyrics_offset(&self) -> i64 {
+    pub(super) fn lyrics_offset(&self) -> i64 {
         self.words.offset.get() + i64::from(self.saved.borrow().style.offset)
     }
 
@@ -273,7 +276,10 @@ impl Engine {
                 return;
             }
             let at = self.position().ms.saturating_add_signed(self.lyrics_offset());
-            lyrics.set_now(at as i32);
+            // Senza parole che si accendono una a una conta solo quando cambia la riga.
+            if !crate::still() {
+                lyrics.set_now(at as i32);
+            }
             let mut track = self.words.track.borrow_mut();
             track.update(at, self.saved.borrow().style.real_timing);
             let lit = self.words.lit.borrow();

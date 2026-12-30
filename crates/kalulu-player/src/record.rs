@@ -16,10 +16,12 @@ const BLOCK: usize = 1024;
 const SOUND: i64 = 192_000;
 
 /// Dal più comodo: i primi li può usare chiunque, gli altri vogliono la scheda grafica giusta.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const ENCODERS: [&CStr; 7] = [c"libx264", c"libopenh264", c"h264_nvenc", c"h264_qsv", c"h264_amf", c"h264_videotoolbox", c"h264_mf"];
 #[cfg(target_os = "android")]
 const ENCODERS: [&CStr; 1] = [c"h264_mediacodec"];
+#[cfg(target_os = "ios")]
+const ENCODERS: [&CStr; 1] = [c"h264_videotoolbox"];
 
 fn check(code: c_int) -> Result<(), Error> {
     if code >= 0 { Ok(()) } else { Err(Error::Decode(message(code))) }

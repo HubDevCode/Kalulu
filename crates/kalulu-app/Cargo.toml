@@ -9,11 +9,20 @@ license.workspace = true
 name = "kalulu"
 path = "src/main.rs"
 
+[features]
+# Il motore senza finestra, comandato da un'altra grafica: lo usa `kalulu-ios`.
+vetro = ["dep:kalulu-phone"]
+
 [dependencies]
+kalulu-phone = { path = "../kalulu-phone", optional = true }
 kalulu-lang = { path = "../kalulu-lang" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# L'app minimale ferma le animazioni da lì: è la copia ritoccata in `vendor`.
+i-slint-core = { version = "=1.19.1", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 kalulu-cina = { path = "../kalulu-cina" }
+kalulu-camera = { path = "../kalulu-camera" }
+kalulu-codes = { path = "../kalulu-codes" }
 kalulu-cast = { path = "../kalulu-cast" }
 kalulu-connect = { path = "../kalulu-connect" }
 kalulu-core = { path = "../kalulu-core" }
@@ -22,6 +31,7 @@ kalulu-desktop = { path = "../kalulu-desktop" }
 kalulu-files = { path = "../kalulu-files" }
 kalulu-import = { path = "../kalulu-import" }
 kalulu-home = { path = "../kalulu-home" }
+kalulu-ear = { path = "../kalulu-ear" }
 kalulu-hum = { path = "../kalulu-hum" }
 kalulu-lyrics = { path = "../kalulu-lyrics" }
 kalulu-remote = { path = "../kalulu-remote" }
@@ -42,10 +52,18 @@ rustfft = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-slint = { version = "1.19", features = ["renderer-software", "unstable-fontique-012"] }
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "renderer-software", "unstable-fontique-012"] }
 ureq = "3"
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
+# Su iPhone non c'è una finestra di Slint: né winit né altri modi di disegnare.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+slint = "1.19"
+
+# Le icone e le figure le legge lo stesso.
+[target.'cfg(target_os = "ios")'.dependencies]
+i-slint-core = { version = "=1.19.1", default-features = false, features = ["image-decoders", "svg"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 kalulu-stems = { path = "../kalulu-stems" }
 rfd = { version = "0.15", default-features = false }
 
@@ -66,6 +84,7 @@ slint = { version = "1.19", features = ["backend-android-activity-06"] }
 slint-build = "1.19"
 
 [dev-dependencies]
+tempfile = "3"
 # Per far arrivare ai test un dito vero e non un mouse.
 i-slint-core = "=1.19.1"
 png = "0.18"

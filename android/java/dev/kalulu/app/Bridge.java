@@ -20,6 +20,9 @@ final class Bridge {
 
     static native void tell(String what, String text);
 
+    /** Un'immagine della fotocamera. Con quella davanti `turn` è negativo: -1 meno i gradi. */
+    static native void frame(java.nio.ByteBuffer y, java.nio.ByteBuffer u, java.nio.ByteBuffer v, int width, int height, int row, int chromaRow, int chromaStep, int turn);
+
     /** Prima che Rust sia pronto le notizie si tengono da parte. */
     static void say(String what, String text) {
         synchronized (waiting) {
@@ -87,6 +90,22 @@ final class Bridge {
             case "now":
                 Playing.show(context, new JSONObject(text));
                 return "ok";
+            case "can-install":
+                return context.getPackageManager().canRequestPackageInstalls() ? "1" : "";
+            case "tree-list":
+                return Folder.list(context, text);
+            case "tree-put": {
+                JSONObject job = new JSONObject(text);
+                return Folder.put(context, job.getString("tree"), job.getString("from"), job.getString("name"));
+            }
+            case "tree-remove": {
+                JSONObject job = new JSONObject(text);
+                return Folder.remove(context, job.getString("tree"), job.getString("name"));
+            }
+            case "tree-bring":
+                return Folder.bring(context, text);
+            case "tree-forget":
+                return Folder.forget(context, text);
             case "choices":
                 Playing.choose(new JSONObject(text));
                 return "ok";

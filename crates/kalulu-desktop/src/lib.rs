@@ -1,9 +1,9 @@
 //! Quello che serve a un programma del computer e non riguarda la musica.
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[cfg_attr(windows, path = "windows/awake.rs")]
 pub mod awake;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[cfg_attr(windows, path = "windows/bluetooth.rs")]
 pub mod bluetooth;
 pub mod crashes;
@@ -12,7 +12,7 @@ pub mod instance;
 pub mod links;
 pub mod matugen;
 pub mod shortcuts;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[cfg_attr(windows, path = "windows/tray.rs")]
 pub mod tray;
 #[cfg(target_os = "linux")]

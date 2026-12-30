@@ -1,144 +1,38 @@
-import SwiftUI
+import Foundation
 
-enum Kind: String, Hashable, Codable { case song, album, artist, playlist, podcast }
+typealias Kind = K.Kind
 
-/// Un brano o una raccolta: come nel resto di Kalulu, ciò che si vede in una casella.
+/// Un brano o una raccolta: ciò che si vede in una casella. Dentro c'è quello del motore, coi suoi campi
+/// (`title`, `artist`, `tint`, `shade`, `art`, `length`, `spotify`, `gone`).
+@dynamicMemberLookup
 struct Song: Identifiable, Hashable {
-    var id: String
-    var title: String
-    var artist: String
-    var album = ""
+    var raw: K.Song
     var kind = Kind.song
-    /// I due colori con cui si disegna la copertina finché non c'è quella vera.
-    var tint: UInt32 = 0x7A5AF0
-    var shade: UInt32 = 0x1D1040
-    /// Una copertina che sta nell'app.
-    var asset: String?
-    var cover: URL?
-    /// Il Canvas: un filmato in rete o sul telefono, oppure un'immagine dell'app per le prove.
-    var film: URL?
-    var filmAsset: String?
-    var seconds = 204.0
-    var explicit = false
 
-    var hasCanvas: Bool { film != nil || filmAsset != nil }
+    init(_ raw: K.Song, _ kind: Kind = .song) { (self.raw, self.kind) = (raw, kind) }
+    init(_ item: K.Item) { self.init(item.song, item.kind) }
+
+    var id: String { raw.id }
+    /// Come lo vuole il motore.
+    var item: K.Item { K.Item(kind: kind, song: raw) }
+    subscript<T>(dynamicMember path: KeyPath<K.Song, T>) -> T { raw[keyPath: path] }
 }
 
-struct Shelf: Identifiable, Hashable {
-    enum Style { case dial, carousel, songs, moods, list }
-    var id: String
-    var label: String?
-    var title: String
-    var style: Style
-    var items: [Song]
-    /// L'artista di cui si parla, col suo ritratto accanto al titolo.
-    var portrait: Song?
+/// Un elemento di un elenco col suo posto. Lo stesso brano può starci due volte: il nome da solo non basta a SwiftUI.
+struct Placed: Identifiable {
+    let id: String
+    let at: Int
+    let song: Song
 }
 
-struct Contents {
-    var item: Song
-    var note: String
-    var songs: [Song]
-    var related: [Shelf]
-}
-
-struct Word: Hashable {
-    var text: String
-    var start, end: Double
-}
-
-struct Verse: Identifiable, Hashable {
-    var id: Int
-    var text: String
-    var start, end: Double
-    var words: [Word] = []
-    var translation = ""
-    var echo = ""
-    /// 0 di tutti, 1 a sinistra, 3 a destra: i duetti.
-    var side = 0
-    /// Una pausa strumentale.
-    var gap = false
-}
-
-struct Played: Identifiable, Hashable {
-    var id: Int
-    var song: Song
-    var when: String
-}
-
-struct Day: Identifiable, Hashable {
-    var id: String
-    var rows: [Played]
-}
-
-struct Ranked: Identifiable, Hashable {
-    var song: Song
-    var note: String
-    var part: Double
-    var id: String { song.id }
-}
-
-struct Listening {
-    var time, plays, streak, hour: String
-    var days: [Double]
-    var habits: [[Double]]
-    var hours: [Double]
-    var songs, artists, albums: [Ranked]
-}
-
-struct Loading: Identifiable {
-    var song: Song
-    var progress: Double
-    var failed: String?
-    var id: String { song.id }
-}
-
-struct Device: Identifiable, Hashable {
-    var id: String
-    var name: String
-    var note: String
-    var icon: String
-}
-
-struct Person: Identifiable, Hashable {
-    var id: Int
-    var name: String
-    var host = false
-    var me = false
-    var online = true
-}
-
-struct Wish: Identifiable, Hashable {
-    var id: Int
-    var song: Song
-    var from: String
-}
-
-struct Episode: Identifiable, Hashable {
-    var song: Song
-    var about: String
-    var stats: String
-    var part: Double
-    var played: Bool
-    var id: String { song.id }
-}
-
-struct Shows {
-    var lists, shows, channels: [Song]
-    var going, episodes: [Episode]
-}
-
-/// Un lato del mixer.
-struct Deck {
-    struct Section: Identifiable {
-        var from, to: Double
-        /// 0 intro o pausa, 1 strofa, 2 ritornello o drop.
-        var kind: Int
-        var id: Double { from }
+func placed(_ songs: [Song]) -> [Placed] {
+    var seen: [String: Int] = [:]
+    return songs.enumerated().map { at, song in
+        let again = seen[song.id, default: 0]
+        seen[song.id] = again + 1
+        return Placed(id: again == 0 ? song.id : "\(song.id)#\(again)", at: at, song: song)
     }
-    var tempo, key, clock: String
-    var chip: UInt32
-    var wave: [Double]
-    var mark: Double
-    var sections: [Section]
 }
+
+extension [K.Song] { var boxes: [Song] { map { Song($0) } } }
+extension [K.Item] { var boxes: [Song] { map { Song($0) } } }

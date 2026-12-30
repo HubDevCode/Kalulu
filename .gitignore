@@ -2,3 +2,4 @@
 /riferimenti
 *.keystore
 __pycache__/
+/ipa/

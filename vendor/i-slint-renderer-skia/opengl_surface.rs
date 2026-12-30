@@ -113,6 +113,13 @@ impl super::Surface for OpenGLSurface {
 
         let gr_context = &mut self.gr_context.borrow_mut();
 
+        // Kalulu: how much of what isn't on screen anymore stays on the graphics card (it's also the
+        // computer's memory, when the card is integrated). The first is Skia's own default.
+        let most = if i_slint_core::animations::still() { 32 << 20 } else { 256 << 20 };
+        if gr_context.resource_cache_limit() != most {
+            gr_context.set_resource_cache_limit(most);
+        }
+
         let mut surface = self.surface.borrow_mut();
 
         let width = size.width.try_into().ok();

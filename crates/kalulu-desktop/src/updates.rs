@@ -244,6 +244,9 @@ impl Published {
 }
 
 /// Come finisce il nome del pacchetto per questo dispositivo, dal più adatto.
+#[cfg(target_os = "ios")]
+const PACKAGES: &[&str] = &["-ios.ipa"];
+#[cfg(not(target_os = "ios"))]
 const PACKAGES: &[&str] = match (cfg!(target_os = "android"), cfg!(windows), cfg!(target_arch = "aarch64")) {
     (true, _, true) => &["-android-arm64-v8a.apk", "-android-universal.apk"],
     (true, ..) => &["-android-x86_64.apk", "-android-universal.apk"],

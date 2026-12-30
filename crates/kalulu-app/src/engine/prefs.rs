@@ -5,8 +5,11 @@ use kalulu_lang::{mark, tr};
 mod listen;
 mod look;
 mod rest;
+pub(super) use rest::weight;
 mod services;
+mod famous;
 mod setup;
+mod thread;
 pub(super) use services::service_name;
 
 use super::*;
@@ -25,22 +28,22 @@ pub(super) enum Value {
 type Act = Box<dyn Fn(&Rc<Engine>, Value)>;
 
 pub(super) struct Row {
-    data: Setting,
+    pub(super) data: Setting,
     act: Act,
 }
 
 pub(super) struct Group {
-    title: &'static str,
+    pub(super) title: &'static str,
     note: &'static str,
-    rows: Vec<Row>,
+    pub(super) rows: Vec<Row>,
 }
 
 pub(super) struct Page {
-    id: &'static str,
-    title: &'static str,
+    pub(super) id: &'static str,
+    pub(super) title: &'static str,
     /// Da dove ci si arriva; vuoto se sta nell'elenco.
     parent: &'static str,
-    groups: Vec<Group>,
+    pub(super) groups: Vec<Group>,
 }
 
 /// L'elenco a sinistra: titolo, pagine con icona e sottotitolo.
@@ -59,7 +62,7 @@ const ROOT: [(&str, &[(&str, i32, &str, &str)]); 5] = [
         ("storage", 13, mark("Storage"), mark("Cache, downloads")),
         ("backup", 7, mark("Backup and restore"), mark("Backups and imports")),
     ]),
-    (mark("App and about"), &[("updates", 8, mark("App update"), mark("New versions and changelogs")), ("about", 9, mark("About"), if cfg!(target_os = "android") { mark("Version, diagnostics") } else { mark("Version, shortcuts, diagnostics") })]),
+    (mark("App and about"), &[("updates", 8, mark("App update"), mark("New versions and changelogs")), ("about", 9, mark("About"), if cfg!(phone) { mark("Version, diagnostics") } else { mark("Version, shortcuts, diagnostics") })]),
 ];
 const SERVICES: &str = "services";
 
@@ -106,7 +109,7 @@ impl Row {
     }
 
     /// `range` è da, a, passo.
-    fn slider(id: &str, title: &str, note: &str, value: f32, initial: f32, range: (f32, f32, f32), shown: String, set: impl Fn(&mut Saved, f32) + 'static) -> Self {
+    pub(super) fn slider(id: &str, title: &str, note: &str, value: f32, initial: f32, range: (f32, f32, f32), shown: String, set: impl Fn(&mut Saved, f32) + 'static) -> Self {
         Self::knob(id, title, note, value, initial, range, shown, move |e, v| e.choose(|s| set(s, v)))
     }
 
@@ -116,6 +119,11 @@ impl Row {
         (row.data.from, row.data.to, row.data.step) = range;
         (row.data.value, row.data.initial, row.data.shown) = (value, initial, shown.into());
         row
+    }
+
+    /// Come toccarla nella finestra.
+    pub(super) fn touch(&self, e: &Rc<Engine>, value: Value) {
+        (self.act)(e, value);
     }
 
     fn says(mut self, note: &str) -> Self {
@@ -210,7 +218,7 @@ pub(super) fn page(id: &'static str, title: &'static str, parent: &'static str, 
 }
 
 /// Le parole cercate ci sono tutte, senza badare a maiuscole e accenti.
-fn matches(query: &str, texts: &[&str]) -> bool {
+pub(super) fn matches(query: &str, texts: &[&str]) -> bool {
     let plain = |text: &str| -> String {
         let bare = |c| match c {
             'à' | 'á' => 'a',
@@ -268,7 +276,6 @@ pub(super) fn sample(app: &App) {
 
 pub(super) fn connect(app: &App) {
     show_root(app);
-    #[cfg(target_os = "linux")]
     setup::connect(app);
     let prefs = app.global::<crate::Prefs>();
     prefs.on_show(|page| with(|e| e.open_prefs(&page)));
@@ -290,14 +297,17 @@ pub(super) fn connect(app: &App) {
 }
 
 impl Engine {
-    fn pages(&self) -> Vec<Page> {
+    pub(super) fn pages(&self) -> Vec<Page> {
         let mut all = self.look_pages();
         all.extend(self.listen_pages());
         all.extend(self.rest_pages());
         all.push(self.update_page());
         all.extend(self.service_pages());
-        if cfg!(target_os = "android") {
+        if cfg!(phone) {
             all.iter_mut().for_each(for_phone);
+        }
+        if self.minimal() {
+            minimal::quiet(&mut all);
         }
         all
     }

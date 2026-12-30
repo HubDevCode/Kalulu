@@ -133,7 +133,7 @@ impl Data {
     pub fn quick_picks(&self) -> Result<Vec<Song>> {
         let sql = format!(
             "SELECT {SONG} FROM (SELECT related_id, COUNT(*) AS times FROM related WHERE song_id IN (
-                 SELECT song_id FROM (SELECT song_id FROM event ORDER BY id DESC LIMIT 5)
+                 SELECT song_id FROM (SELECT song_id FROM event ORDER BY at DESC, id DESC LIMIT 5)
                  UNION SELECT song_id FROM (SELECT song_id FROM event WHERE at > ?1 GROUP BY song_id
                      ORDER BY SUM(heard_ms) DESC LIMIT 5)
                  UNION SELECT id FROM (SELECT id FROM song ORDER BY play_ms DESC LIMIT 10)

@@ -4,7 +4,7 @@ import { Player, Catalog, Nav, Dialog } from "state.slint";
 import { Past, Day } from "past.slint";
 import { LoadingShape } from "shapes.slint";
 import { Bunny, Sleuth } from "bunny.slint";
-import { Icon, Label, Muted, Heading, IconButton, Button, Art, SongRow } from "widgets.slint";
+import { Icon, Label, Muted, Heading, IconButton, Button, Art, SongRow, ArtistName } from "widgets.slint";
 
 // Il brano che il coniglio ha riconosciuto, e quelli di prima.
 export global Match {
@@ -16,9 +16,13 @@ export global Match {
     // Canticchiando: quanto somiglia, come «34%», e gli altri brani possibili con la loro percentuale in `length`.
     in property <string> sure;
     in property <[Song]> others;
+    // Nessuno è abbastanza sicuro: sono tutti in `others`, e si sceglie.
+    in property <bool> unsure;
     callback pick(int);
     // Lo sta ancora cercando su YouTube Music.
     in property <bool> resolving;
+    // Viene da un codice inquadrato, non da ciò che si è sentito.
+    in property <bool> scanned;
     in property <bool> playable;
     in property <bool> liked;
     // La pagina si sta abbassando; `retry` se poi si riascolta subito.
@@ -71,6 +75,22 @@ component Action inherits Rectangle {
     tap := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
+// I brani possibili, ognuno con quanto somiglia.
+component Guesses inherits VerticalLayout {
+    callback picked(int);
+    spacing: 3px;
+    for one[i] in Match.others: SongRow {
+        song: one;
+        timed: true;
+        more: true;
+        first: i == 0;
+        last: i == Match.others.length - 1;
+        current: one.id == Player.song.id;
+        clicked => { root.picked(i); }
+        menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: one }, x, y); }
+    }
+}
+
 // La forma su cui sta il coniglio si allarga dal centro fino a coprire la pagina e diventa del suo colore.
 // Se il brano c'è lui fa festa, salta via e lo lascia vedere; se no si mette il cappello da investigatore.
 export component MatchPage inherits Rectangle {
@@ -91,12 +111,12 @@ export component MatchPage inherits Rectangle {
     pure function soft(x: float) -> float { return x * x * (3 - 2 * x); }
     property <float> grown: pow(root.between(0.1, 0.55), 2);
     property <float> shown: root.soft(root.between(0.58, 0.95));
+    // Letto un codice il coniglio spunta dal riquadro della fotocamera, non c'era già.
+    property <float> popped: Match.scanned ? root.soft(root.between(0, 0.16)) : 1;
     property <bool> whole: root.at >= 0.62;
     init => { bunny.time = root.from-time; root.turned = root.from-turned; root.at = 1; }
     property <float> turned;
     Timer { interval: 16ms; running: !root.whole; triggered => { root.turned += 16; } }
-    // Finito di abbassarsi, la pagina non c'è più.
-    Timer { interval: 420ms; running: Match.leaving; triggered => { self.running = false; if Match.retry { Match.again(); } else { Match.close(); } } }
 
     // Dove si mette l'investigatore, e lo spazio per le parole.
     property <length> head: 56px + Look.over;
@@ -117,7 +137,7 @@ export component MatchPage inherits Rectangle {
         if !root.whole: Path {
             // Grande abbastanza da coprire l'angolo più lontano anche con la forma più stretta.
             property <length> far: 2.9 * (max(root.from-x, root.width - root.from-x) + max(root.from-y, root.height - root.from-y));
-            width: root.from-size * 1.42 + self.far * root.grown; height: self.width;
+            width: root.from-size * 1.42 * root.popped + self.far * root.grown; height: self.width;
             x: root.from-x - self.width / 2; y: root.from-y - self.height / 2;
             viewbox-width: 48; viewbox-height: 48;
             commands: Wave.loading(root.turned);
@@ -126,7 +146,7 @@ export component MatchPage inherits Rectangle {
         bunny := Bunny {
             property <float> up: root.found ? pow(root.between(0.56, 0.74), 2) : 0;
             visible: root.at < 0.75;
-            width: root.from-size * 80%;
+            width: root.from-size * 80% * max(0.01, root.popped);
             x: root.from-x + (root.found ? 0px : (root.to-x - root.from-x) * root.moved) - self.width / 2;
             y: root.from-y + (root.found ? 0px : (root.to-y - root.from-y) * root.moved) - self.height / 2 - (root.from-y + self.height) * self.up;
             phase: root.found ? 0 : 2;
@@ -175,7 +195,12 @@ export component MatchPage inherits Rectangle {
                 x: (parent.width - self.width) / 2;
                 width: min(parent.width - 32px, 460px);
                 alignment: start;
-                HorizontalLayout {
+                if Match.unsure: VerticalLayout {
+                    spacing: 6px;
+                    Heading { text: @tr("It could be one of these"); horizontal-alignment: center; wrap: word-wrap; }
+                    Muted { text: @tr("I'm not sure. Tap the one you had in mind."); horizontal-alignment: center; wrap: word-wrap; }
+                }
+                if !Match.unsure: HorizontalLayout {
                     alignment: center;
                     Rectangle {
                         border-radius: 8px;
@@ -188,18 +213,19 @@ export component MatchPage inherits Rectangle {
                         }
                     }
                 }
-                Rectangle { height: 20px; }
-                HorizontalLayout { alignment: center; Art { width: 200px * (0.9 + 0.1 * root.shown); height: self.width; border-radius: 28px; song: Match.song; drop-shadow-blur: 24px; drop-shadow-color: #00000070; } }
-                Rectangle { height: 20px; }
-                Text { text: Match.song.title; font-size: 24px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; color: Theme.on-surface; }
-                Rectangle { height: 4px; }
-                Label { text: Match.song.artist; font-size: 16px; horizontal-alignment: center; color: Theme.on-surface-variant; }
+                if !Match.unsure: Rectangle { height: 20px; }
+                if !Match.unsure: HorizontalLayout { alignment: center; Art { width: 200px * (0.9 + 0.1 * root.shown); height: self.width; border-radius: 28px; song: Match.song; drop-shadow-blur: 24px; drop-shadow-color: #00000070; } }
+                if !Match.unsure: Rectangle { height: 20px; }
+                if !Match.unsure: Text { text: Match.song.title; font-size: 24px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; color: Theme.on-surface; }
+                if !Match.unsure: Rectangle { height: 4px; }
+                if !Match.unsure: ArtistName { item: { kind: Kind.song, song: Match.song }; on: Match.playable; size: 16px; align: center; }
                 if Match.album != "": Muted { text: Match.album; horizontal-alignment: center; height: 22px; }
-                if !Match.playable && !Match.resolving: Muted { text: @tr("I can't find this song on YouTube Music"); horizontal-alignment: center; height: 40px; }
+                if !Match.playable && !Match.resolving && !Match.unsure: Muted { text: @tr("I can't find this song on YouTube Music"); horizontal-alignment: center; height: 40px; }
+                if Match.unsure: Guesses { padding-top: 20px; picked(i) => { Match.pick(i); top.content-y = 0px; } }
                 Rectangle { height: 24px; }
                 VerticalLayout {
                     spacing: 8px;
-                    HorizontalLayout {
+                    if !Match.unsure: HorizontalLayout {
                         spacing: 2px;
                         if Match.playable: Action { horizontal-stretch: 1; first: true; strong: true; labelled: true; text: @tr("Play on Kalulu"); icon: @image-url("../assets/icons/play.svg"); clicked => { Match.play(); } }
                         if Match.playable: Action { width: 64px; text: @tr("Like"); strong: Match.liked; icon: Match.liked ? @image-url("../assets/icons/heart.svg") : @image-url("../assets/icons/heart-line.svg"); clicked => { Match.like(); } }
@@ -209,25 +235,16 @@ export component MatchPage inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 2px;
-                        Action { horizontal-stretch: 1; first: true; labelled: true; text: @tr("Listen again"); icon: @image-url("../assets/icons/mic.svg"); clicked => { Match.listen-again(); } }
+                        Action { horizontal-stretch: 1; first: true; labelled: true; text: Match.scanned ? @tr("Scan another") : @tr("Listen again"); icon: Match.scanned ? @image-url("../assets/icons/camera.svg") : @image-url("../assets/icons/mic.svg"); clicked => { Match.listen-again(); } }
                         Action { width: 64px; last: true; text: @tr("Close"); icon: @image-url("../assets/icons/close.svg"); clicked => { Match.leave(); } }
                     }
                 }
                 // Toccandone uno prende il posto di quello grande; tenendolo premuto c'è il menu di sempre.
-                if Match.others.length > 0: VerticalLayout {
+                if Match.others.length > 0 && !Match.unsure: VerticalLayout {
                     padding-top: 28px;
                     spacing: 3px;
                     Label { text: @tr("It could also be"); font-weight: 600; color: Theme.primary; height: 28px; }
-                    for one[i] in Match.others: SongRow {
-                        song: one;
-                        timed: true;
-                        more: true;
-                        first: i == 0;
-                        last: i == Match.others.length - 1;
-                        current: one.id == Player.song.id;
-                        clicked => { Match.pick(i + 1); top.content-y = 0px; }
-                        menu(x, y) => { Nav.open-menu-at({ kind: Kind.song, song: one }, x, y); }
-                    }
+                    Guesses { picked(i) => { Match.pick(i + 1); top.content-y = 0px; } }
                 }
             }
         }

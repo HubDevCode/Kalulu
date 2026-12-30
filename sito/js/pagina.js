@@ -651,57 +651,6 @@ function coniglioGrande() {
   } };
 }
 
-/* ---------- Scaricamento ---------- */
-const FILE = Object.keys(KALULU.file);
-function scaricamento() {
-  const tasto = $("#prendi"), scritta = $("span", tasto), detto = $(".versione"), riprova = $("#riprova"), elenco = $(".file");
-  let mio = null, uscita = null, stato = "cerca", preso = "";
-  const peso = (voce) => T("f.peso", { t: T(`f.${voce}.t`), m: uscita.file[voce].mega });
-  /** Collega un pulsante al suo file, o lo spegne: senza indirizzo non si può premere. */
-  const collega = (a, voce) => {
-    const file = uscita?.file[voce];
-    if (file) { a.href = file.indirizzo; a.removeAttribute("aria-disabled"); a.removeAttribute("role"); } else { a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); a.setAttribute("role", "link"); }
-    a.onclick = file ? () => { preso = voce; dire(); } : null;
-  };
-  const righe = FILE.map((voce) => {
-    const riga = document.createElement("li"), a = document.createElement("a"), icona = $("svg", tasto).cloneNode(true);
-    a.rel = "noreferrer"; a.append(...["b", "span", "small"].map((t) => document.createElement(t)), icona); riga.append(a); elenco.append(riga);
-    return { voce, a };
-  });
-  function dire() {
-    for (const { voce, a } of righe) {
-      const [nome, per, quanto] = a.children;
-      collega(a, voce); a.setAttribute("aria-current", mio?.file === voce);
-      nome.textContent = T(`f.${voce}`); per.textContent = T(`f.${voce}.p`);
-      quanto.textContent = uscita?.file[voce] ? peso(voce) : stato === "pronta" ? T("j.manca") : "";
-    }
-    const voce = mio?.file, c_e = voce && uscita?.file[voce], sistema = voce && T(`f.${voce.split("-")[0]}`);
-    riprova.hidden = stato !== "rete"; tasto.hidden = stato === "rete" || (mio && !voce);
-    collega(tasto, voce);
-    scritta.textContent = voce ? T(c_e || stato === "cerca" ? "j.prendi" : "j.presto", { s: sistema }) : T("scarica");
-    const frasi = [];
-    if (preso) frasi.push(T("j.partito"), T(`j.dopo.${preso.split("-")[0]}`));
-    else {
-      if (mio?.caso) frasi.push(T(`j.${mio.caso}`));
-      if (stato === "cerca") frasi.push(T("j.cerca"));
-      else if (stato === "rete") frasi.push(T("j.rete"));
-      else if (uscita.prima) frasi.push(T("j.vecchia"), uscita.numero && T("j.prima", { n: uscita.numero }));
-      else frasi.push(c_e ? T("j.versione", { n: uscita.numero, f: peso(voce) }) : voce ? T("j.senza", { n: uscita.numero, s: sistema }) : T("j.scegli", { n: uscita.numero }));
-    }
-    detto.textContent = frasi.filter(Boolean).join(" ");
-  }
-  async function cerca() {
-    stato = "cerca"; dire();
-    mio ??= await KALULU.sistema();
-    try { uscita = await KALULU.ultima(); stato = "pronta"; if (KALULU.inArrivo && uscita.numero.localeCompare(KALULU.inArrivo, "en", { numeric: true }) >= 0) radice.classList.remove("in-arrivo"); } catch { stato = "rete"; }
-    dire();
-  }
-  riprova.onclick = async () => { await cerca(); (riprova.hidden && !tasto.hidden ? tasto : riprova).focus(); };
-  document.addEventListener("lingua", dire); dire();
-  const una = new IntersectionObserver((v) => { if (v.some((x) => x.isIntersecting)) { una.disconnect(); cerca(); } }, { rootMargin: "600px" });
-  una.observe($("#scarica"));
-}
-
 /* ---------- Il motore ---------- */
 let sporco = true, inCoda = 0, prima = 0, tempo = 0.8, barra;
 /** Se scorrendo i fotogrammi arrivano in ritardo, la pagina si alleggerisce da sola. */
@@ -761,7 +710,7 @@ function avvia() {
   if (!MOTO) testi();
   if (MOTO) { con(player(), ".atto-player"); con(testi(), ".atto-testi"); con(schermo()); }
   con(dj(), ".atto-dj"); con(coniglioGrande());
-  tuo(); scaricamento(); segnaTema(); misura();
+  tuo(); KALULU.scaricamento(T); segnaTema(); misura();
   if (MOTO) { giro = K.Giro(pagina, tappe); giro.misura(); }
   if (prima.attesa) {
     const pronto = () => { prima.attesa.pronta = true; };

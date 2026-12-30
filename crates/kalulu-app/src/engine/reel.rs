@@ -107,7 +107,7 @@ impl Drop for Reel {
             making.stop.store(true, Relaxed);
         }
         // Sul telefono l'app che l'ha ricevuto può leggerlo anche dopo: si toglie al prossimo.
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(phone))]
         if let Some((.., path)) = &self.made {
             std::fs::remove_file(path).ok();
         }
@@ -134,7 +134,7 @@ fn sung(text: &Text, offset: i64) -> Vec<Sung> {
 
 /// Dove si scrivono i video da mandare: uno solo alla volta.
 fn workshop() -> PathBuf {
-    let base = if cfg!(target_os = "android") { std::env::temp_dir() } else { dir("XDG_CACHE_HOME", ".cache") };
+    let base = if cfg!(phone) { std::env::temp_dir() } else { dir("XDG_CACHE_HOME", ".cache") };
     base.join("condivisi")
 }
 
@@ -166,7 +166,7 @@ fn take(online: &Online, song: &yt::Song, start: f32, seconds: f32, stop: &Atomi
 
 /// Gira finché non la si ferma: le scelte nuove entrano al volo, senza ricominciare da capo.
 fn play(stage: &Stage) {
-    #[cfg(target_os = "android")]
+    #[cfg(phone)]
     crate::phone::step_aside();
     let mut film: Option<(Film, f32, f32)> = None;
     let mut clock = Instant::now();
@@ -477,7 +477,7 @@ impl Engine {
         let online = self.online.clone();
         work(
             move || {
-                #[cfg(target_os = "android")]
+                #[cfg(phone)]
                 kalulu_phone::ask("awake", "1");
                 let made = (|| {
                     let start = poster.at;
@@ -490,7 +490,7 @@ impl Engine {
                     let done = studio::export(Job { poster, style, lines, clip, sound, start, path: path.clone() }, &progress)?;
                     Ok(done.then_some(path))
                 })();
-                #[cfg(target_os = "android")]
+                #[cfg(phone)]
                 kalulu_phone::ask("awake", "");
                 made
             },

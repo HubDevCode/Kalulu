@@ -4,11 +4,8 @@ import SwiftUI
 /// di iOS 26: il vetro, lo stringersi scorrendo e il fondersi tra loro li fa il sistema.
 struct Root: View {
     @Environment(\.colors) private var colors
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Look.self) private var look
     @Environment(Nav.self) private var nav
     @Environment(Player.self) private var player
-    @Environment(Prefs.self) private var prefs
     /// Lo zoom dal mini lettore riesce solo se chi apre il lettore è uno `@State`: `nav.player` lo segue.
     @State private var open = false
     @Namespace private var room
@@ -30,28 +27,75 @@ struct Root: View {
         .fullScreenCover(isPresented: $open) {
             PlayerPage()
                 .navigationTransition(.zoom(sourceID: "player", in: room))
-                .sheet(item: $nav.sheet) { SheetView(sheet: $0) }
+                .sheets(when: true)
                 .overlay(alignment: .top) { Message() }
         }
-        .sheet(item: Binding { open ? nil : nav.sheet } set: { if !open { nav.sheet = $0 } }) { SheetView(sheet: $0) }
-        .modifier(Covers3(nav: nav))
+        .sheets(when: !open && !K.nav.setup)
+        .modifier(Whole())
+        .modifier(Followed())
         .onChange(of: open) { nav.player = open }
         .onChange(of: nav.player) { open = nav.player }
-        .onChange(of: scheme, initial: true) { look.system(isLight: scheme == .light) }
-        .task(id: player.song) { await look.follow(player.song) }
         .sensoryFeedback(.selection, trigger: nav.tab)
     }
 }
 
-/// Le pagine che coprono tutto.
-private struct Covers3: ViewModifier {
-    @Bindable var nav: Nav
+/// Le finestre dal basso si aprono da chi sta più in alto: la pagina, il lettore o la configurazione iniziale.
+private struct Sheets: ViewModifier {
+    let when: Bool
+    @Environment(Nav.self) private var nav
+
+    func body(content: Content) -> some View {
+        content.sheet(item: Binding { when ? nav.sheet : nil } set: { if when { nav.sheet = $0 } }) { SheetView(sheet: $0) }
+    }
+}
+
+extension View {
+    func sheets(when: Bool) -> some View { modifier(Sheets(when: when)) }
+}
+
+/// Le pagine che coprono tutto. Se ci sono lo dice il motore.
+private struct Whole: ViewModifier {
+    @Environment(Nav.self) private var nav
 
     func body(content: Content) -> some View {
         content
-            .background { Color.clear.fullScreenCover(isPresented: $nav.visualizer) { VisualizerPage() } }
-            .background { Color.clear.fullScreenCover(isPresented: $nav.story) { StoryPage() } }
-            .background { Color.clear.fullScreenCover(isPresented: $nav.setup) { SetupPage() } }
+            .background { Color.clear.fullScreenCover(isPresented: Binding { K.show.full && !nav.player } set: { if !$0 { K.show.setFull(false) } }) { VisualizerPage() } }
+            .background { Color.clear.fullScreenCover(isPresented: Binding { K.recap.open } set: { if !$0 { K.recap.open = false } }) { StoryPage().overlay(alignment: .top) { Message() } } }
+            .background { Color.clear.fullScreenCover(isPresented: Binding { K.nav.setup } set: { _ in }) { SetupPage().sheets(when: true).overlay(alignment: .top) { Message() } } }
+    }
+}
+
+/// Ciò che il motore apre da sé: pagine, finestre, menu, impostazioni.
+private struct Followed: ViewModifier {
+    @Environment(Nav.self) private var nav
+
+    private struct Settings: Equatable { let open: Bool; let page: String }
+    private struct Place: Equatable { let page: K.Page; let item: String }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: Place(page: K.nav.page, item: K.nav.item.song.id)) { nav.follow() }
+            .onChange(of: K.nav.dialog) { _, dialog in
+                if dialog != .none { nav.sheet = .dialog(dialog) } else if case .dialog = nav.sheet { nav.sheet = nil }
+            }
+            .onChange(of: K.nav.menu) { _, on in
+                if on { nav.sheet = .menu } else if nav.sheet == .menu { nav.sheet = nil }
+            }
+            // Chiusa una finestra col dito, lo sa anche il motore.
+            .onChange(of: nav.sheet) { old, new in
+                if case .dialog = old, K.nav.dialog != .none {
+                    if case .dialog = new {} else { K.nav.dialog = .none }
+                }
+                if old == .menu, new != .menu, K.nav.menu { K.nav.menu = false }
+                if case let .dialog(dialog)? = new, K.nav.dialog != dialog { K.nav.dialog = dialog }
+            }
+            .onChange(of: K.nav.expanded) { _, up in if up { nav.player = true } }
+            .onChange(of: nav.player) { _, up in if K.nav.expanded != up { K.nav.expanded = up } }
+            .onChange(of: Settings(open: K.prefs.open, page: K.prefs.page)) { _, new in
+                if new.open { nav.follow(prefs: new.page) }
+            }
+            // Il giro guidato mostra l'app degli altri telefoni: qui non serve.
+            .onChange(of: K.tour.open, initial: true) { _, on in if on { K.tour.leave() } }
     }
 }
 
@@ -74,8 +118,6 @@ struct PageView: View {
     var body: some View {
         switch page {
         case let .collection(item): CollectionPage(item: item)
-        case let .show(item): ShowPage(show: item)
-        case .radio: RadioPage()
         case .podcasts: PodcastsPage()
         case .equalizer: EqualizerPage()
         case .dj: MixerPage()
@@ -83,7 +125,7 @@ struct PageView: View {
         case .together: TogetherPage()
         case .stats: StatsPage()
         case .downloads: DownloadsPage()
-        case .local: LocalPage()
+        case .imports: ImportsPage()
         case .settings: SettingsPage()
         case let .prefs(id): PrefsPage(id: id)
         }
@@ -95,39 +137,46 @@ struct SheetView: View {
 
     var body: some View {
         switch sheet {
+        case .menu: MenuSheet()
         case .queue: QueueSheet()
         case .lyrics: LyricsSheet()
         case .lyricsTools: LyricsTools()
-        case .devices: DevicesSheet()
-        case .sleep: SleepSheet()
-        case .tempo: TempoSheet()
-        case .account: AccountSheet()
         case .newPlaylist: NewPlaylistSheet()
-        case .importing: ImportSheet()
-        case .nickname: NicknameSheet()
-        case let .addTo(song): AddToSheet(song: song)
-        case let .share(song): ShareSheet(song: song)
-        case let .details(song): DetailsSheet(song: song)
+        case .recognized: RecognizedSheet()
+        case let .dialog(dialog): DialogView(dialog: dialog)
         }
     }
 }
 
-/// Due parole in una goccia di vetro, in alto.
+/// Due parole in una goccia di vetro, in alto, e a volte come tornare indietro.
 private struct Message: View {
     @Environment(\.colors) private var colors
-    @Environment(Nav.self) private var nav
+    @State private var shown = false
 
     var body: some View {
-        if let text = nav.message {
-            Text(text)
+        ZStack {
+            if shown, !K.nav.toast.isEmpty {
+                HStack(spacing: 14) {
+                    Text(K.nav.toast).foregroundStyle(colors.onSurface)
+                    if !K.nav.toastAction.isEmpty {
+                        Button(K.nav.toastAction) { K.nav.undo(); withAnimation(.snappy) { shown = false } }.foregroundStyle(colors.primary)
+                    }
+                }
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(colors.onSurface)
                 .padding(.horizontal, 20)
                 .frame(minHeight: 44)
                 .glass(touch: false)
+                .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .task(id: K.nav.toasts) {
+            guard K.nav.toasts > 0, !K.nav.toast.isEmpty else { return }
+            withAnimation(.snappy) { shown = true }
+            try? await Task.sleep(for: .seconds(K.nav.toastAction.isEmpty ? 2.6 : 5))
+            if !Task.isCancelled { withAnimation(.snappy) { shown = false } }
         }
     }
 }
@@ -136,7 +185,6 @@ private struct Message: View {
 private struct Drawer: View {
     @Environment(\.colors) private var colors
     @Environment(Nav.self) private var nav
-    @Environment(Prefs.self) private var prefs
     @State private var pull: CGFloat = 0
 
     var body: some View {
@@ -164,11 +212,11 @@ private struct Drawer: View {
 
     private var panel: some View {
         VStack(spacing: 0) {
-            Button { nav.drawer = false; nav.sheet = .account } label: {
+            Button { nav.drawer = false; nav.sheet = .dialog(.account) } label: {
                 VStack(alignment: .leading, spacing: 10) {
-                    Bunny(ink: colors.onPrimaryContainer, still: true).frame(width: 64).glass(colors.primaryContainer, in: Circle())
+                    AccountFace(size: 64)
                     Image("logo").renderingMode(.template).resizable().scaledToFit().frame(height: 20).foregroundStyle(colors.onSurface)
-                    Text(tr("Sign in with your accounts")).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant)
+                    Text(who).font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant)
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -178,20 +226,16 @@ private struct Drawer: View {
             .buttonStyle(.plain)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Spot.groups.indices, id: \.self) { i in
-                        let group = Spot.groups[i]
-                        let shown = group.spots.filter { prefs.shows($0) }
-                        if !shown.isEmpty {
-                            Text(group.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(colors.primary).padding(.leading, 16).padding(.top, 14).padding(.bottom, 4)
-                            ForEach(shown) { row($0) }
-                        }
+                    ForEach(K.spots.groups, id: \.title) { group in
+                        Text(group.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(colors.primary).padding(.leading, 16).padding(.top, 14).padding(.bottom, 4)
+                        ForEach(group.rows, id: \.id) { row($0) }
                     }
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
             }
             HStack {
-                Text("Kalulu 3.2.0 · open source").font(.system(size: 12)).foregroundStyle(colors.onSurfaceVariant)
+                Text("Kalulu \(K.nav.version) · open source").font(.system(size: 12)).foregroundStyle(colors.onSurfaceVariant)
                 Spacer()
                 RoundButton(tr("Edit"), icon: "pencil", size: 38) { nav.open(.prefs("spots")) }
             }
@@ -200,12 +244,18 @@ private struct Drawer: View {
         .clipShape(.rect(cornerRadius: Radius.sheet))
     }
 
-    private func row(_ spot: Spot) -> some View {
-        let here = spot == .home && nav.tab == .home || spot == .search && nav.tab == .search || spot == .library && nav.tab == .library
-        return Button { nav.go(spot) } label: {
+    private var who: String {
+        let names = [K.accounts.google, K.accounts.spotify].filter { !$0.isEmpty }
+        return names.isEmpty ? tr("Sign in with your accounts") : names.joined(separator: " · ")
+    }
+
+    private func row(_ spot: K.Spot) -> some View {
+        let top = nav.paths[nav.tab]?.isEmpty ?? true
+        let here = top && (spot.id == "home" && nav.tab == .home || spot.id == "search" && nav.tab == .search || spot.id == "library" && nav.tab == .library)
+        return Button { nav.visit(spot.id) } label: {
             HStack(spacing: 14) {
-                Image(systemName: spot.icon).font(.system(size: 17)).frame(width: 26)
-                Text(spot.title).font(.system(size: 15, weight: here ? .bold : .medium))
+                Image(systemName: SpotIcon.name(spot.id)).font(.system(size: 17)).frame(width: 26)
+                Text(spot.text).font(.system(size: 15, weight: here ? .bold : .medium))
                 Spacer(minLength: 0)
             }
             .foregroundStyle(here ? colors.onSecondaryContainer : colors.onSurface)
@@ -216,5 +266,20 @@ private struct Drawer: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(here ? .isSelected : [])
+    }
+}
+
+/// La faccia di chi usa l'app: la foto dell'account, o il coniglio.
+struct AccountFace: View {
+    let size: CGFloat
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        ZStack {
+            if K.accounts.photo.shown { PictureView(picture: K.accounts.photo) } else { Bunny(ink: colors.onPrimaryContainer, still: true).background(colors.primaryContainer) }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.circle)
+        .accessibilityHidden(true)
     }
 }

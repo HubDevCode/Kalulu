@@ -158,6 +158,14 @@ pub enum Style {
     Swap,
 }
 
+/// Un effetto dentro al passaggio, sul brano che esce (0) o su quello che entra (1). Le battute si contano dall'inizio del passaggio.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Accent {
+    pub trick: crate::autopilot::Trick,
+    pub deck: usize,
+    pub cues: Vec<crate::console::Cue>,
+}
+
 /// Una transizione pronta da eseguire. I tempi sono in secondi.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Transition {
@@ -184,6 +192,8 @@ pub struct Transition {
     pub parts: bool,
     /// Le due tonalità stonano: con le parti separate si sovrappongono solo le batterie.
     pub clash: bool,
+    /// Il tocco del pilota automatico dentro al passaggio.
+    pub accent: Option<Accent>,
 }
 
 impl Transition {
@@ -256,6 +266,7 @@ pub fn plan_edited(a: Option<&Analysis>, b: Option<&Analysis>, settings: &Settin
         in_delay: 0.0,
         parts: false,
         clash: false,
+        accent: None,
     })
 }
 
@@ -275,6 +286,7 @@ fn crossfade(a: Option<&Analysis>, b: Option<&Analysis>, s: &Settings) -> Transi
         in_delay: 0.0,
         parts: false,
         clash: false,
+        accent: None,
     };
     if s.skip_silence {
         t.out_start = a.map(|a| a.last_sound - s.crossfade).filter(|&start| start > 1.0);
@@ -385,6 +397,7 @@ fn drop_mix(a: &Analysis, b: &Analysis, s: &Settings, start: Option<f64>, entry:
         curves: None,
         parts: s.parts,
         clash: false,
+        accent: None,
     }
 }
 
@@ -437,6 +450,7 @@ fn mashup(a: &Analysis, b: &Analysis, s: &Settings, beats: u32, start: Option<f6
         curves: None,
         parts: true,
         clash: false,
+        accent: None,
     }
 }
 
@@ -464,6 +478,7 @@ fn swap(a: &Analysis, b: &Analysis, s: &Settings, beats: u32, start: Option<f64>
         curves: None,
         parts: s.parts,
         clash: camelot_distance(a, b) > 1,
+        accent: None,
     }
 }
 
@@ -580,6 +595,7 @@ fn dj(a: &Analysis, b: &Analysis, s: &Settings) -> Transition {
         in_delay: (-entry).max(0.0) / in_rate,
         parts: s.parts && style == Style::Blend,
         clash: key_distance > 1,
+        accent: None,
     }
 }
 

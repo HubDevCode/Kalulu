@@ -7,19 +7,19 @@ mod challenge;
 mod chromium;
 #[cfg(target_os = "linux")]
 mod login;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod messages;
 #[cfg(target_os = "linux")]
 mod page;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 mod phone;
 mod sites;
 #[cfg(windows)]
 mod webview;
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub use phone::Browser;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 use phone::{Page, agent};
 
 #[cfg(target_os = "linux")]
@@ -30,13 +30,13 @@ use kalulu_youtube::catalog::TokenKind;
 use kalulu_youtube::{TokenProvider, Tokens};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -53,6 +53,16 @@ const SCRIPT_LIMIT: Duration = Duration::from_secs(17);
 /// Un token pronto si riusa per questo tempo.
 const KEEP: Duration = Duration::from_secs(600);
 const IDLE: Duration = Duration::from_secs(120);
+static HURRY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Con `true` la pagina si chiude quasi subito: riaprirla costa poco, tenerla aperta parecchia memoria.
+pub fn hurry(on: bool) {
+    HURRY.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn idle() -> Duration {
+    if HURRY.load(std::sync::atomic::Ordering::Relaxed) { IDLE / 6 } else { IDLE }
+}
 
 /// Ciò che ci vuole per aprire una pagina, col nome da cercare per installarlo.
 #[cfg(windows)]
@@ -63,20 +73,20 @@ pub const NEEDED: &str = "WebKitGTK 4.1";
 type Made<T> = Result<T, String>;
 
 /// Il browser che la pagina dice di essere: dev'essere quello vero, altrimenti YouTube nega gli ascolti.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn agent() -> String {
     AGENT.into()
 }
 
 /// Il processo con la pagina.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 struct Page {
     child: Child,
     input: ChildStdin,
     answers: Receiver<Value>,
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 impl Drop for Page {
     fn drop(&mut self) {
         self.child.kill().ok();
@@ -84,7 +94,7 @@ impl Drop for Page {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 impl Page {
     fn open(program: &PathBuf) -> Made<Self> {
         let command = Command::new(program)
@@ -178,15 +188,15 @@ pub enum Seen {
     Unavailable,
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const HIDDEN: &str = "--pagina-nascosta";
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const ENTER: &str = "--accedi";
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 /// Il programma sa fare da pagina: si può rilanciare lui stesso, senza cercarne un altro.
 static SERVES: AtomicBool = AtomicBool::new(false);
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 /// Da chiamare per prima cosa in `main`: se questo processo è stato lanciato per una pagina, fa solo quella.
 /// GTK e WebKit, o WebView2, restano così fuori dal processo della musica: se cadono, quella va avanti.
 pub fn serve_if_asked() {
@@ -204,13 +214,13 @@ pub fn serve_if_asked() {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 /// Se si può aprire il sito dentro Kalulu.
 pub fn can_login() -> bool {
     beside_app().exists()
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn beside_app() -> PathBuf {
     #[cfg(windows)]
     if SERVES.load(Relaxed) {
@@ -225,7 +235,7 @@ fn beside_app() -> PathBuf {
     std::env::current_exe().unwrap_or_default().with_file_name(format!("kalulu-token{}", std::env::consts::EXE_SUFFIX))
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 /// Un sito vero in un processo a parte, senza finestra: chi lo apre ne mostra le immagini e gli manda
 /// clic e tasti. Buttandolo via si chiude.
 pub struct Browser {
@@ -233,7 +243,7 @@ pub struct Browser {
     input: Mutex<ChildStdin>,
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 impl Browser {
     /// Apre `google`, `spotify` o un indirizzo https. `seen` viene chiamata da un altro thread.
     pub fn open(site: &str, seen: impl Fn(Seen) + Send + 'static) -> Option<Self> {
@@ -309,7 +319,7 @@ impl Browser {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 impl Drop for Browser {
     fn drop(&mut self) {
         // Se è già finito, chi legge le immagini lo sta raccogliendo.
@@ -319,7 +329,7 @@ impl Drop for Browser {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn next_seen(from: &mut impl Read) -> Option<Seen> {
     let mut head = [0; 5];
     from.read_exact(&mut head).ok()?;
@@ -345,7 +355,7 @@ fn next_seen(from: &mut impl Read) -> Option<Seen> {
     })
 }
 
-#[cfg(all(test, not(target_os = "android")))]
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 mod browser_tests {
     use super::*;
 
@@ -363,12 +373,12 @@ mod browser_tests {
 }
 
 /// Sul telefono la pagina c'è sempre.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub fn can_login() -> bool {
     true
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 fn beside_app() -> PathBuf {
     PathBuf::new()
 }
@@ -509,9 +519,10 @@ impl PageTokens {
     fn close_later(&self) {
         let state = self.state.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(IDLE);
+            let idle = idle();
+            std::thread::sleep(idle);
             let mut state = state.lock().unwrap();
-            if state.used.is_some_and(|used| used.elapsed() >= IDLE) {
+            if state.used.is_some_and(|used| used.elapsed() >= idle) {
                 state.minter = None;
             }
         });
@@ -527,7 +538,7 @@ fn make(page: &mut Page, identifier: &str) -> Made<String> {
 
 impl TokenProvider for PageTokens {
     fn kinds(&self) -> Vec<TokenKind> {
-        if self.broken.load(Relaxed) || (cfg!(not(target_os = "android")) && !self.program.is_file()) {
+        if self.broken.load(Relaxed) || (cfg!(not(any(target_os = "android", target_os = "ios"))) && !self.program.is_file()) {
             Vec::new()
         } else {
             vec![TokenKind::Page]

@@ -12,6 +12,7 @@ mod tests;
 pub use api::{Action, Deck, Now};
 pub use clients::{Client, ClientError, MAX_CLIENTS};
 pub use kalulu_home::filter::Options as FilterOptions;
+pub use service::{Fault, Operation, Operations, Permits};
 
 use api::Api;
 use clients::Clients;
@@ -22,7 +23,7 @@ use kalulu_files::LocalFiles;
 use kalulu_import::{Finder, Importer};
 use kalulu_youtube::YouTube;
 use serde::{Deserialize, Serialize};
-use service::{Access, Operations};
+use service::{Access, Joined};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -38,6 +39,23 @@ pub struct Settings {
     pub network: bool,
     /// Offre le operazioni anche come strumenti MCP.
     pub mcp: bool,
+    /// Chi comanda può anche cancellare: playlist, cronologia, scarichi, profili.
+    pub delete: bool,
+    /// Chi comanda può far ascoltare il microfono, o ciò che suona il computer.
+    pub microphone: bool,
+}
+
+impl Settings {
+    fn access(&self) -> Access {
+        Access {
+            network: self.network,
+            mcp: self.mcp,
+            permits: Permits {
+                delete: self.delete,
+                microphone: self.microphone,
+            },
+        }
+    }
 }
 
 impl Default for Settings {
@@ -47,6 +65,8 @@ impl Default for Settings {
             port: DEFAULT_PORT,
             network: false,
             mcp: false,
+            delete: false,
+            microphone: false,
         }
     }
 }
@@ -96,10 +116,26 @@ impl Remote {
     /// Resta fermo finché le impostazioni non lo accendono. `clients` è il file dei programmi autorizzati.
     pub fn new(parts: Parts, clients: PathBuf) -> Self {
         let finder = Box::new(parts.youtube.clone());
-        Self::with_finder(parts, finder, clients)
+        Self::build(parts, finder, clients, None)
     }
 
+    /// Come [`Self::new`], con in più le operazioni di chi apre: stanno nello stesso elenco.
+    pub fn with_desk(parts: Parts, clients: PathBuf, desk: Arc<dyn Operations>) -> Self {
+        let finder = Box::new(parts.youtube.clone());
+        Self::build(parts, finder, clients, Some(desk))
+    }
+
+    #[cfg(test)]
     fn with_finder(parts: Parts, finder: Box<dyn Finder>, clients: PathBuf) -> Self {
+        Self::build(parts, finder, clients, None)
+    }
+
+    fn build(
+        parts: Parts,
+        finder: Box<dyn Finder>,
+        clients: PathBuf,
+        desk: Option<Arc<dyn Operations>>,
+    ) -> Self {
         let finder: Arc<dyn Finder> = finder.into();
         let importer = Importer::with_finder(
             Box::new(finder.clone()),
@@ -116,19 +152,19 @@ impl Remote {
             parts.deck,
             FilterOptions::default(),
         ));
-        Self::with(api.clone(), Some(api), clients)
+        let operations: Arc<dyn Operations> = match desk {
+            Some(desk) => Arc::new(Joined::new(vec![api.clone(), desk])),
+            None => api.clone(),
+        };
+        Self::with(operations, Some(api), clients)
     }
 
     fn with(operations: Arc<dyn Operations>, api: Option<Arc<Api>>, clients: PathBuf) -> Self {
-        let access = Access {
-            network: false,
-            mcp: false,
-        };
         Self(Arc::new(Inner {
             operations,
             api,
             clients: Arc::new(Clients::new(clients)),
-            access: Arc::new(Mutex::new(access)),
+            access: Arc::default(),
             running: Mutex::default(),
         }))
     }
@@ -140,19 +176,16 @@ impl Remote {
     /// Accende, spegne o sposta il server. Se non era partito ci riprova.
     pub fn set_settings(&self, new: Settings) -> State {
         let mut running = self.0.running.lock().unwrap();
-        *self.0.access.lock().unwrap() = Access {
-            network: new.network,
-            mcp: new.mcp,
-        };
+        *self.0.access.lock().unwrap() = new.access();
         let old = std::mem::replace(&mut running.settings, new.clone());
         let same = (old.port, old.network) == (new.port, new.network);
         if new.enabled && same && running.server.is_some() {
             return running.state.clone();
         }
-        running.server = None;
+        let moved = running.server.take().is_some();
         running.state = State::Stopped;
         if new.enabled {
-            match self.listen(&new) {
+            match self.listen_again(&new, moved) {
                 Ok(server) => {
                     running.state = State::Running {
                         port: server.port,
@@ -164,6 +197,21 @@ impl Remote {
             }
         }
         running.state.clone()
+    }
+
+    /// Se la porta era nostra fino a un attimo fa, il sistema può metterci un momento a ridarla.
+    fn listen_again(&self, settings: &Settings, moved: bool) -> std::io::Result<Server> {
+        const TRIES: u32 = 10;
+        let mut left = if moved { TRIES } else { 0 };
+        loop {
+            match self.listen(settings) {
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && left > 0 => {
+                    left -= 1;
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                }
+                result => return result,
+            }
+        }
     }
 
     fn listen(&self, settings: &Settings) -> std::io::Result<Server> {

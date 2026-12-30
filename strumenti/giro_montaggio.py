@@ -10,8 +10,8 @@ import cv2, numpy as np
 RITMO, STACCO = 30, 0.4
 FORME = {"telefono": dict(punti=(412, 915), esce=(720, 1600), zoom=1.24, dito=17), "computer": dict(punti=(1440, 900), esce=(1600, 1000), zoom=1.3, dito=19)}
 CAPITOLI = {
-    "telefono": {"1": ["1a"], "2": ["2a", "2b", "2sito"], "3": ["3a", "3b", "3c", "3d", "3e"], "4": ["4a"]},
-    "computer": {"1": ["1a"], "2": ["2a", "2b", "2sito"], "3": ["3a"], "4": ["4a"]},
+    "telefono": {"1": ["1a"], "2": ["2a", "2b", "2sito"], "3": ["3a", "3b"], "4": ["4a", "4b", "4c", "4d", "4e"], "5": ["5a"]},
+    "computer": {"1": ["1a"], "2": ["2a", "2b", "2sito"], "3": ["3a", "3b"], "4": ["4a"], "5": ["5a"]},
 }
 VIOLA = np.array([255, 139, 168], np.float32)  # BGR del viola di Kalulu
 
@@ -202,5 +202,5 @@ def monta(riprese, tipo, capitolo, uscita):
 
 if __name__ == "__main__":
     riprese, tipo, uscita, *capitoli = sys.argv[1:]
-    for c in capitoli or "1234":
+    for c in capitoli or "12345":
         monta(riprese, tipo, c, f"{uscita}/{c}.mp4")

@@ -1,7 +1,7 @@
 //! La ricerca degli altri dispositivi in rete con mDNS.
 
 use crate::net;
-use mdns_sd::{ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
+use kalulu_bonjour::{ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
 use std::net::IpAddr;
 
 const SERVICE: &str = "_metrolist-connect._tcp.local.";
@@ -34,7 +34,7 @@ pub enum DeviceKind {
 
 impl DeviceKind {
     /// L'apparecchio su cui gira Kalulu.
-    pub const HERE: Self = if cfg!(target_os = "android") { Self::Phone } else { Self::Desktop };
+    pub const HERE: Self = if cfg!(target_os = "ios") { Self::Ios } else if cfg!(target_os = "android") { Self::Phone } else { Self::Desktop };
 
     pub fn name(self) -> &'static str {
         match self {
@@ -83,7 +83,7 @@ impl Discovery {
         port: u16,
         mut seen: impl FnMut(Sighting) + Send + 'static,
     ) -> Result<Self, String> {
-        let text = |e: mdns_sd::Error| e.to_string();
+        let text = |e: kalulu_bonjour::Error| e.to_string();
         let daemon = ServiceDaemon::new().map_err(text)?;
         daemon.set_service_name_len_max(MAX_SERVICE).map_err(text)?;
         let found = Self {

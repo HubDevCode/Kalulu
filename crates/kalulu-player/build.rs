@@ -1,5 +1,5 @@
 //! Genera i collegamenti a FFmpeg: su Linux dalla versione installata, così seguono i suoi aggiornamenti; su
-//! Android e Windows da quella costruita apposta, messa dentro all'app.
+//! Android, iPhone e Windows da quella costruita apposta, messa dentro all'app.
 
 use std::path::PathBuf;
 
@@ -28,6 +28,28 @@ fn main() {
         println!("cargo:rerun-if-changed={}", folder.join("lib/libavcodec.a").display());
         include.push(folder.join("include"));
     }
+    let (mut arguments, ios) = (Vec::new(), system == "ios");
+    if ios {
+        // Quella ridotta di `ios/ffmpeg.sh`: una per l'iPhone e una per il simulatore.
+        let target = std::env::var("TARGET").unwrap_or_default();
+        let (kind, sdk) = if target.ends_with("-sim") { ("simulatore", "iphonesimulator") } else { ("iphone", "iphoneos") };
+        let folder = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../target/ios/ffmpeg").join(kind);
+        assert!(folder.join("lib/libavcodec.a").exists(), "prima serve: ios/ffmpeg.sh {kind}");
+        println!("cargo:rustc-link-search=native={}", folder.join("lib").display());
+        for lib in ["avformat", "avcodec", "swresample", "swscale", "avutil"] {
+            println!("cargo:rustc-link-lib=static={lib}");
+        }
+        for framework in ["AudioToolbox", "CoreFoundation", "CoreMedia", "CoreVideo", "VideoToolbox"] {
+            println!("cargo:rustc-link-lib=framework={framework}");
+        }
+        println!("cargo:rustc-link-lib=z");
+        println!("cargo:rerun-if-changed={}", folder.join("ricetta").display());
+        include.push(folder.join("include"));
+        let found = std::process::Command::new("xcrun").args(["--sdk", sdk, "--show-sdk-path"]).output();
+        if let Ok(path) = found.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()) {
+            arguments.push(format!("-isysroot{path}"));
+        }
+    }
     if windows {
         let folder = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../target/windows/ffmpeg");
         assert!(folder.join("lib/libavcodec.a").exists(), "prima serve: windows/ffmpeg.sh");
@@ -43,7 +65,7 @@ fn main() {
         include.push(folder.join("include"));
     }
     for lib in ["libavformat", "libavcodec", "libswresample", "libswscale", "libavutil"] {
-        if android || windows {
+        if android || windows || ios {
             break;
         }
         let found =
@@ -52,6 +74,7 @@ fn main() {
     }
     let bindings = bindgen::Builder::default()
         .header("src/ffmpeg.h")
+        .clang_args(arguments)
         .clang_args(include.iter().map(|p| format!("-I{}", p.display())))
         .allowlist_function("av_(malloc|free|freep|frame_.*|packet_.*|read_frame|seek_frame|strerror|find_best_stream|log_set_level|opt_set.*|dict_.*)")
         .allowlist_function("av(format|codec|io)_(alloc_context3?|open_input|open2|close_input|find_stream_info|parameters_to_context|find_decoder|free_context|flush_buffers|send_packet|receive_frame|context_free)")

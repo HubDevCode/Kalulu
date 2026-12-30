@@ -897,6 +897,10 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         self_rc: &i_slint_core::items::ItemRc,
         _size: LogicalSize,
     ) {
+        // Kalulu: blurring a shadow is the heaviest thing to draw, and it stays in memory.
+        if i_slint_core::animations::still() {
+            return;
+        }
         let offset = LogicalPoint::from_lengths(box_shadow.offset_x(), box_shadow.offset_y())
             * self.scale_factor;
         let inset = box_shadow.inset();
