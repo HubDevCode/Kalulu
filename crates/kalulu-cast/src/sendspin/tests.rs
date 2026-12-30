@@ -94,11 +94,45 @@ fn una_cassa_finta_segue_la_coda() {
     assert!((s.player.state().volume - 0.4).abs() < 0.01);
     s.player.seek(58_500);
     s.wait("il brano dopo da solo", |s| s.song() == "due" && s.is_playing());
-    let titles = said(&heard, "server/state").iter().filter_map(|v| v["metadata"]["title"].as_str().map(String::from)).collect::<Vec<_>>();
-    assert!(titles.contains(&"Titolo di uno".into()) && titles.contains(&"Titolo di due".into()), "{titles:?}");
+    let told = |title: &str| said(&heard, "server/state").iter().any(|v| v["metadata"]["title"] == title);
+    s.wait("dice i titoli", |_| told("Titolo di uno") && told("Titolo di due"));
     s.caster.disconnect();
     s.wait("saluta", |s| s.is_playing() && !said(&heard, "gone").is_empty());
     assert_eq!(s.caster.state().problem, None);
+}
+
+#[test]
+fn i_mix_arrivano_anche_alla_cassa() {
+    let (port, heard) = speaker(Manner::Open);
+    let s = scene("uno due");
+    let transition = kalulu_player::Settings::default().transition;
+    let transition = kalulu_dj::Settings { mode: kalulu_dj::Mode::Crossfade, crossfade: 3.0, ..transition };
+    s.player.set_settings(kalulu_player::Settings { autoplay: false, transition, ..Default::default() });
+    s.join(Protocol::Sendspin, port);
+    s.wait("collegata", |s| s.is_on() && s.is_playing() && s.player.can_mix());
+    s.player.seek(54_000);
+    s.wait("passaggio pronto", |s| s.player.next_transition().is_some_and(|t| (t.length - 3.0).abs() < 0.01));
+    s.wait("si mescolano", |s| s.player.position().mix.is_some());
+    s.wait("il brano dopo", |s| s.song() == "due" && s.player.position().mix.is_none());
+    // Tutto in un flusso solo: a buttare quello mandato è stato soltanto il salto.
+    assert!(said(&heard, "stream/clear").len() <= 1 && said(&heard, "stream/end").is_empty());
+}
+
+#[test]
+fn in_pausa_la_cassa_non_perde_musica() {
+    let (port, heard) = speaker(Manner::Open);
+    let s = scene("uno");
+    s.join(Protocol::Sendspin, port);
+    s.wait("suona", |s| s.is_on() && s.is_playing() && s.player.position().ms > 1500);
+    s.player.pause();
+    s.wait("si ferma", |_| !said(&heard, "stream/end").is_empty());
+    let at = s.player.position().ms;
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(s.player.position().ms, at);
+    s.player.resume();
+    s.wait("riprende", |s| s.player.position().ms > at);
+    // Da dov'era, non da dove era arrivata la musica già mandata.
+    assert!(s.player.position().ms < at + 300, "{} dopo {at}", s.player.position().ms);
 }
 
 #[test]

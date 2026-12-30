@@ -31,7 +31,7 @@ pub use library::{Elsewhere, Library, More, Online, OpenError, Opened, Preferenc
 pub use mpris::Mpris as Controls;
 #[cfg(windows)]
 pub use smtc::Smtc as Controls;
-pub use output::{Output, Silent, SystemOutput};
+pub use output::{Output, Silent, SystemOutput, Tap};
 pub use player::{Booth, Remixing, write_wav};
 pub use player::{Continuation, DjStatus, Event, Player, Position, Repeat, Separation, Session, Settings, State, Status};
 pub use queue::{Entry, Queue};

@@ -3188,6 +3188,7 @@ dependencies = [
  "base64 0.22.1",
  "if-addrs",
  "kalulu-connect",
+ "kalulu-dj",
  "kalulu-lang",
  "kalulu-player",
  "kalulu-youtube",

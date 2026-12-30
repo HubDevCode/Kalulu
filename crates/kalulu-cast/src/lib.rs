@@ -12,7 +12,7 @@ mod wire;
 
 use discovery::Discovery;
 use kalulu_player::library::Body;
-use kalulu_player::{Cue, Opened, Player, Speaker, SpeakerEvent};
+use kalulu_player::{Cue, Opened, Player, Speaker, SpeakerEvent, Tap};
 use proxy::Proxy;
 pub use sendspin::Prompt;
 use sendspin::{Asker, Fault, Keys, Target};
@@ -121,6 +121,7 @@ enum Msg {
     /// Vero se la musica deve tornare qui.
     Disconnect(bool),
     Load(Box<Cue>),
+    Tune(Box<Tap>),
     Playing(bool),
     Seek(u64),
     Volume(f32),
@@ -250,6 +251,7 @@ struct Remote {
     jobs: Sender<(u64, Msg)>,
     shared: Arc<Shared>,
     common: bool,
+    takes_sound: bool,
 }
 
 impl Remote {
@@ -260,6 +262,12 @@ impl Remote {
 }
 
 impl Speaker for Remote {
+    fn takes_sound(&self) -> bool {
+        self.takes_sound
+    }
+    fn tune(&self, tap: Tap) {
+        self.send(Msg::Tune(Box::new(tap)));
+    }
     fn needs_common_format(&self) -> bool {
         self.common
     }
@@ -341,8 +349,8 @@ impl Worker {
                 Err(_) => {}
             }
             if let Some(link) = &mut self.link {
-                match link.session.poll() {
-                    Ok(()) => self.tell(),
+                match link.session.poll().and_then(|()| self.tell()) {
+                    Ok(()) => {}
                     Err(_) => self.lost(),
                 }
             }
@@ -374,6 +382,7 @@ impl Worker {
         let session = &mut link.session;
         match message {
             Msg::Load(cue) => return self.load(id, *cue),
+            Msg::Tune(tap) => session.tune(*tap),
             Msg::Playing(playing) => {
                 // Il brano finito non si può fermare: il player lo ricarica se serve.
                 if link.key.is_some() && !session.now().ended {
@@ -426,7 +435,7 @@ impl Worker {
                 });
             }
         };
-        let volume = link.session.now().volume;
+        let (volume, takes_sound) = (link.session.now().volume, link.session.takes_sound());
         self.link = Some(link);
         *self.shared.heard.lock().unwrap() = None;
         self.shared.change(|s| s.connection = Connection::On);
@@ -434,6 +443,7 @@ impl Worker {
             jobs: self.jobs.clone(),
             shared: self.shared.clone(),
             common: device.protocol.needs_common_format(),
+            takes_sound,
         };
         if !self.player.attach_speaker(Arc::new(remote), volume) {
             self.disconnect(false, false, Some(Problem::NoMusic));
@@ -504,7 +514,6 @@ impl Worker {
         if let Some(proxy) = &mut link.proxy {
             media.url = proxy.add(cue.opened.clone(), media.len);
         }
-        link.session.prepare(&cue);
         link.key = None;
         let starting = Now::starting(&media, cue.position_ms, cue.playing, link.told.volume);
         *self.shared.heard.lock().unwrap() = Some((cue.key, starting));
@@ -541,12 +550,17 @@ impl Worker {
     }
 
     /// Racconta al player quello che è cambiato.
-    fn tell(&mut self) {
-        let Some(link) = &mut self.link else { return };
+    fn tell(&mut self) -> io::Result<()> {
+        let Some(link) = &mut self.link else { return Ok(()) };
         let now = *link.session.now();
         let event = |e| self.player.speaker_event(e);
         if now.volume != link.told.volume {
             event(SpeakerEvent::Volume(now.volume));
+        }
+        if link.session.takes_sound() {
+            link.told = now;
+            link.session.asked().into_iter().for_each(event);
+            return link.session.follow(&self.player.state(), self.player.position());
         }
         if link
             .asked
@@ -585,6 +599,7 @@ impl Worker {
             self.shared
                 .change(|s| s.problem = Some(Problem::Unreachable));
         }
+        Ok(())
     }
 
     /// `stop` per fermare anche l'apparecchio, `resume` per riprendere qui.

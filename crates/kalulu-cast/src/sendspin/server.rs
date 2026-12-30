@@ -1,26 +1,25 @@
-//! Un server Sendspin come Music Assistant: Kalulu è uno dei suoi ingressi dal vivo, e lui suona dove vuole.
+//! Un server Sendspin come Music Assistant: Kalulu è uno dei suoi ingressi dal vivo, e lui suona dove vuole quello che
+//! esce dal motore.
 //! Portato da Meld 1.1.0, `cast/sendspin/SendspinSourceSession.kt` (GPL-3.0).
 
-use super::audio::{CHUNK_MS, Encoder, Format, Pcm};
+use super::audio::{BLOCK, CHUNK_MS, Encoder, Format, Shaper};
 use super::clock::{TimeFilter, now_us, sleep_until};
 use super::curve;
 use super::keys::{Category, Psk};
 use super::noise::Key;
 use super::pairing::{Agreed, Cpace, MAX_ROUNDS, NONCE_LABEL, PSK_LABEL, commitment, digits, session_id, token};
 use super::wire::{self, Channel, Fields, Incoming, Message, Socket, encode, wait_for};
-use super::{Asker, Fault, Keys, PATIENCE, Problem, Prompt, Target, Track, clip, local_name, spawn, wrong};
-use crate::session::{Media, Now, Session};
-use kalulu_player::Cue;
+use super::{Asker, Fault, Keys, PATIENCE, Problem, Prompt, Target, clip, local_name, spawn, wrong};
+use crate::session::{Now, Session};
+use kalulu_player::{SpeakerEvent, Tap};
 use serde_json::{Value, json};
 use std::io;
-use std::sync::mpsc::{Receiver, TryRecvError, channel, sync_channel};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 const ROLE: &str = "source@v1";
 const AUDIO: u8 = 12;
-/// Due secondi già pronti.
-const BUFFERED: usize = 100;
 const BURST: usize = 8;
 const MAX_LAG_US: i64 = 200_000;
 /// Fra un brano e l'altro il segnale resta; dopo questo silenzio si dice che non c'è più.
@@ -36,15 +35,6 @@ const HINT: Duration = Duration::from_secs(3);
 
 fn format() -> Format {
     Format { codec: "flac".into(), rate: 48_000, channels: 2, bits: 16 }
-}
-
-type Chunk = Result<Vec<[i16; 2]>, Fault>;
-
-/// Il brano che entra. I pezzi finiscono quando finisce lui.
-struct Feed {
-    start_ms: u64,
-    chunks: Receiver<Chunk>,
-    played: u64,
 }
 
 /// L'ultimo tentativo di abbinamento cominciato dal server.
@@ -75,12 +65,12 @@ struct State {
     rounds: u32,
     attempt: Option<Attempt>,
 
-    track: Option<Track>,
-    feed: Option<Feed>,
+    /// Da dove arriva il suono.
+    tap: Option<Tap>,
     playing: bool,
-    buffering: bool,
-    ended: bool,
-    position_ms: u64,
+    /// Il server ha smesso: finché qui non ci si ferma, quello che dice il motore non conta.
+    halted: bool,
+    asked: Vec<SpeakerEvent>,
     volume: Option<f32>,
     /// L'ultima cosa detta: c'è suono o no.
     signal: Option<bool>,
@@ -100,7 +90,6 @@ struct Inner {
 
 pub struct Server {
     inner: Arc<Inner>,
-    next: Option<Track>,
     now: Now,
 }
 
@@ -124,7 +113,7 @@ impl Server {
             changed: Condvar::new(),
         });
         inner.listen(incoming);
-        let mut server = Self { inner, next: None, now: Now::default() };
+        let mut server = Self { inner, now: Now::default() };
         let ready = server.set_up();
         server.inner.asker.clear();
         ready?;
@@ -154,12 +143,8 @@ impl Server {
         let state = self.inner.state.lock().unwrap();
         self.now = Now {
             playing: state.playing,
-            buffering: state.playing && state.buffering,
-            position_ms: state.position(),
-            at: Instant::now(),
-            duration_ms: state.duration(),
             volume: state.volume.unwrap_or(1.0),
-            ended: state.ended,
+            ..Default::default()
         };
     }
 
@@ -171,13 +156,12 @@ impl Server {
 }
 
 impl State {
-    fn duration(&self) -> u64 {
-        self.track.as_ref().map_or(0, |t| t.duration_ms)
-    }
-
-    fn position(&self) -> u64 {
-        let position = self.feed.as_ref().map_or(self.position_ms, |f| f.start_ms + f.played * CHUNK_MS);
-        if self.duration() > 0 { position.min(self.duration()) } else { position }
+    /// Guarda se il motore sta suonando. Vero se è cambiato.
+    fn look(&mut self) -> bool {
+        let playing = self.tap.as_ref().is_some_and(Tap::is_playing);
+        self.halted &= playing;
+        let playing = playing && !self.halted;
+        std::mem::replace(&mut self.playing, playing) != playing
     }
 }
 
@@ -210,7 +194,7 @@ impl Inner {
     fn fail(&self, fault: Fault) {
         let mut state = self.state.lock().unwrap();
         state.fault.get_or_insert(fault);
-        (state.stream, state.feed) = (None, None);
+        (state.stream, state.tap) = (None, None);
         drop(state);
         self.changed.notify_all();
         self.channel.close();
@@ -485,30 +469,6 @@ impl Inner {
         Ok(())
     }
 
-    /// Prepara il brano da `position`; quello di prima si ferma da solo quando non trova più chi lo prende.
-    fn feed(&self, state: &mut State, position: u64) {
-        state.feed = None;
-        state.position_ms = position;
-        let Some(track) = state.track.clone() else { return };
-        let (sender, chunks) = sync_channel::<Chunk>(BUFFERED);
-        spawn("brano", move || {
-            let format = format();
-            let read = || -> Result<(), Fault> {
-                let mut pcm = Pcm::open(&track.opened, position, format.rate)?;
-                while let Some(chunk) = pcm.chunk(format.frames())? {
-                    if sender.send(Ok(chunk)).is_err() {
-                        break;
-                    }
-                }
-                Ok(())
-            };
-            if let Err(fault) = read() {
-                sender.send(Err(fault)).ok();
-            }
-        });
-        state.feed = Some(Feed { start_ms: position, chunks, played: 0 });
-    }
-
     fn open_stream(self: &Arc<Self>, state: &mut State) -> Result<(), Fault> {
         if state.stream.is_some() || !state.active || !state.playback {
             return Ok(());
@@ -535,38 +495,32 @@ impl Inner {
         }
         self.channel.say("client-stream/end", json!({"roles": ["source"]}))?;
         // Il server ha smesso di suonare: qui è come una pausa.
-        (state.playing, state.buffering) = (false, false);
+        if state.playing {
+            state.asked.push(SpeakerEvent::Playing(false));
+        }
+        (state.playing, state.halted) = (false, true);
         if state.signal == Some(true) {
             self.say_state(state, false)?;
         }
         Ok(())
     }
 
-    /// Manda il brano in tempo reale, e silenzio quando è fermo, in arrivo o fra un brano e l'altro.
+    /// Manda il suono in tempo reale, e silenzio quando è fermo, in arrivo o fra un brano e l'altro.
     fn stream(&self, id: u64, mut encoder: Encoder) -> Result<(), Fault> {
-        let silence = vec![[0i16; 2]; encoder.format.frames()];
         let mut captured = now_us();
         let mut idle_since: Option<i64> = None;
+        let mut block = [[0.0; 2]; BLOCK];
+        let mut shaper = Shaper::default();
         loop {
             {
                 let state = &mut *self.state.lock().unwrap();
                 if state.stream != Some(id) {
                     return Ok(());
                 }
-                let mut chunk = None;
-                if let Some(feed) = state.feed.as_mut().filter(|_| state.playing) {
-                    match feed.chunks.try_recv() {
-                        Ok(next) => {
-                            feed.played += 1;
-                            chunk = Some(next?);
-                            state.buffering = false;
-                        }
-                        Err(TryRecvError::Empty) => state.buffering = true,
-                        Err(TryRecvError::Disconnected) => {
-                            (state.playing, state.buffering, state.ended) = (false, false, true);
-                            (state.feed, state.position_ms) = (None, state.duration());
-                        }
-                    }
+                match &mut state.tap {
+                    // In pausa il motore chiude da solo il volume, senza schiocchi.
+                    Some(tap) => _ = tap.pull(&mut block),
+                    None => block.fill([0.0; 2]),
                 }
                 let now = now_us();
                 idle_since = if state.playing { None } else { idle_since.or(Some(now)) };
@@ -578,11 +532,9 @@ impl Inner {
                     captured = now;
                 }
                 let gain = state.volume.unwrap_or(1.0).powf(LOUDNESS);
-                if let Some(chunk) = chunk.as_mut().filter(|_| gain < 1.0) {
-                    chunk.as_flattened_mut().iter_mut().for_each(|s| *s = (f32::from(*s) * gain).round() as i16);
-                }
+                block.as_flattened_mut().iter_mut().for_each(|s| *s *= gain);
                 let at = state.clock.server_time(captured);
-                let audio = encoder.encode(chunk.as_ref().unwrap_or(&silence));
+                let audio = encoder.encode(&shaper.shape(&block, &encoder.format));
                 self.channel.binary(|_| [&[AUDIO], at.to_be_bytes().as_slice(), &audio].concat())?;
             }
             captured += CHUNK_MS as i64 * 1000;
@@ -592,42 +544,16 @@ impl Inner {
 }
 
 impl Session for Server {
-    fn prepare(&mut self, cue: &Cue) {
-        self.next = Some(Track::new(cue));
+    fn takes_sound(&self) -> bool {
+        true
     }
 
-    fn load(&mut self, _: &Media, position_ms: u64, playing: bool, _: &dyn Fn() -> bool) -> io::Result<()> {
-        let next = self.next.clone();
-        self.act(|inner, state| {
-            state.track = next;
-            (state.playing, state.buffering, state.ended) = (playing, playing, false);
-            inner.feed(state, position_ms);
-            inner.say_signal(state)
-        })
+    fn tune(&mut self, tap: Tap) {
+        self.inner.state.lock().unwrap().tap = Some(tap);
     }
 
-    fn set_playing(&mut self, playing: bool) -> io::Result<()> {
-        self.act(|inner, state| {
-            if !playing {
-                (state.playing, state.buffering) = (false, false);
-            } else if state.track.is_none() {
-                return Ok(());
-            } else {
-                if state.ended {
-                    inner.feed(state, 0);
-                }
-                (state.playing, state.buffering, state.ended) = (true, state.stream.is_none(), false);
-            }
-            inner.say_signal(state)
-        })
-    }
-
-    fn seek(&mut self, ms: u64) -> io::Result<()> {
-        self.act(|inner, state| {
-            state.ended = false;
-            inner.feed(state, ms);
-            Ok(())
-        })
+    fn asked(&mut self) -> Vec<SpeakerEvent> {
+        std::mem::take(&mut self.inner.state.lock().unwrap().asked)
     }
 
     /// Il server ha il suo volume: questo vale per il suono che gli si manda.
@@ -639,21 +565,27 @@ impl Session for Server {
     }
 
     fn stop(&mut self) -> io::Result<()> {
-        self.set_playing(false)?;
-        self.act(|_, state| {
-            (state.track, state.feed, state.position_ms) = (None, None, 0);
-            Ok(())
+        self.act(|inner, state| {
+            state.tap = None;
+            if state.look() { inner.say_signal(state) } else { Ok(()) }
         })
     }
 
     fn poll(&mut self) -> io::Result<()> {
-        self.refresh();
-        let mut state = self.inner.state.lock().unwrap();
-        if state.signal_since.is_some_and(|since| since.elapsed() > HINT) {
-            state.signal_since = None;
-            self.inner.asker.show(Prompt::ChooseInput);
-        }
-        state.fault.map_or(Ok(()), |f| Err(f.into()))
+        self.act(|inner, state| {
+            if let Some(fault) = state.fault {
+                return Err(fault);
+            }
+            // Solo quando ricomincia: in pausa il segnale resta ancora un po', e lo toglie chi manda il suono.
+            if state.look() {
+                inner.say_signal(state)?;
+            }
+            if state.signal_since.is_some_and(|since| since.elapsed() > HINT) {
+                state.signal_since = None;
+                inner.asker.show(Prompt::ChooseInput);
+            }
+            Ok(())
+        })
     }
 
     fn now(&self) -> &Now {
@@ -675,7 +607,7 @@ impl Session for Server {
 impl Drop for Server {
     fn drop(&mut self) {
         let mut state = self.inner.state.lock().unwrap();
-        (state.stream, state.feed) = (None, None);
+        (state.stream, state.tap) = (None, None);
         if state.fault.is_none() {
             self.inner.channel.say("client/goodbye", json!({"reason": "user_request"})).ok();
         }

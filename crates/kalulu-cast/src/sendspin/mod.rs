@@ -1,6 +1,6 @@
 //! Sendspin, il protocollo aperto per il suono in rete di Music Assistant (<https://www.sendspin-audio.com>).
-//! Con una cassa Kalulu fa il server e le manda il brano ([`speaker`]); con Music Assistant fa l'ingresso dal vivo
-//! ([`server`]). Portato in Rust da Meld 1.1.0, `cast/sendspin` (GPL-3.0), che segue il protocollo 1.0.0-rc2.
+//! Con una cassa Kalulu fa il server ([`speaker`]); con Music Assistant fa l'ingresso dal vivo ([`server`]). A tutti e
+//! due manda il suono del motore, già mescolato: mix del DJ, equalizzatore e coda sono gli stessi di quando suona qui. Portato in Rust da Meld 1.1.0, `cast/sendspin` (GPL-3.0), che segue il protocollo 1.0.0-rc2.
 
 mod audio;
 mod clock;
@@ -18,7 +18,7 @@ pub use server::Server;
 pub use speaker::Speaker;
 
 use crate::{Problem, Shared};
-use kalulu_player::{Cue, Opened};
+use kalulu_youtube::pages::Song;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -144,10 +144,9 @@ pub struct Target<'a> {
     pub name: &'a str,
 }
 
-/// Il brano da mandare.
-#[derive(Clone)]
+/// Il brano che si sente, per chi ne mostra il nome.
+#[derive(Clone, PartialEq)]
 struct Track {
-    opened: Arc<Opened>,
     title: String,
     artist: Option<String>,
     album: Option<String>,
@@ -155,14 +154,13 @@ struct Track {
 }
 
 impl Track {
-    fn new(cue: &Cue) -> Self {
-        let artists: Vec<&str> = cue.song.artists.iter().map(|a| a.name.as_str()).collect();
+    fn new(song: &Song, duration_ms: u64) -> Self {
+        let artists: Vec<&str> = song.artists.iter().map(|a| a.name.as_str()).collect();
         Self {
-            opened: cue.opened.clone(),
-            title: cue.song.title.clone(),
+            title: song.title.clone(),
             artist: Some(artists.join(", ")).filter(|a| !a.is_empty()),
-            album: cue.song.album.as_ref().map(|a| a.name.clone()),
-            duration_ms: cue.duration_ms,
+            album: song.album.as_ref().map(|a| a.name.clone()),
+            duration_ms,
         }
     }
 }

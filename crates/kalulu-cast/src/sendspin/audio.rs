@@ -2,14 +2,16 @@
 
 use super::flac::{self, Flac};
 use super::wire::Fields;
-use super::{Fault, Problem};
+use super::Fault;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use kalulu_player::Opened;
-use kalulu_player::decoder::Decoder;
 use serde_json::{Value, json};
 
 pub const CHUNK_MS: u64 = 20;
+/// Quanti istanti del motore in un pezzo, qualunque sia il formato.
+pub const BLOCK: usize = kalulu_player::RATE as usize * CHUNK_MS as usize / 1000;
+
+pub type Frame = [f32; 2];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Format {
@@ -44,7 +46,7 @@ impl Format {
         self.rate as usize * CHUNK_MS as usize / 1000
     }
 
-    fn max_chunk(&self) -> usize {
+    pub fn max_chunk(&self) -> usize {
         let over = if self.codec == "flac" { flac::MAX_OVERHEAD } else { 0 };
         self.frames() * (self.channels * self.bits / 8) as usize + over
     }
@@ -91,37 +93,54 @@ impl Encoder {
     }
 }
 
-/// Il brano già decodificato, un pezzo alla volta.
-pub struct Pcm {
-    decoder: Decoder,
-    ready: Vec<[f32; 2]>,
-    over: bool,
+/// Dal suono del motore ai campioni del formato, un pezzo alla volta.
+#[derive(Default)]
+pub struct Shaper {
+    /// Gli ultimi istanti del pezzo di prima: servono a passare a 44100 senza giunte.
+    last: [Frame; 3],
 }
 
-fn broken<E>(_: E) -> Fault {
-    Problem::PlaybackFailed.into()
-}
-
-impl Pcm {
-    pub fn open(opened: &Opened, position_ms: u64, rate: u32) -> Result<Self, Fault> {
-        let mut decoder = Decoder::stereo(opened.media().map_err(broken)?, rate).map_err(broken)?;
-        if position_ms > 0 {
-            decoder.seek(position_ms).map_err(broken)?;
+impl Shaper {
+    /// `block` ha [`BLOCK`] istanti; ne escono [`Format::frames`].
+    pub fn shape(&mut self, block: &[Frame], format: &Format) -> Vec<[i16; 2]> {
+        let sample = |s: f32| (s * 32_768.0).round() as i16;
+        if format.frames() == block.len() {
+            return block.iter().map(|f| f.map(sample)).collect();
         }
-        Ok(Self { decoder, ready: Vec::new(), over: false })
+        let all = [&self.last[..], block].concat();
+        self.last.copy_from_slice(&all[block.len()..]);
+        let step = block.len() as f64 / format.frames() as f64;
+        (0..format.frames())
+            .map(|i| {
+                let at = i as f64 * step;
+                let (k, t) = (at as usize, at.fract() as f32);
+                [0, 1].map(|c| {
+                    let [a, b, d, e] = [0, 1, 2, 3].map(|n| all[k + n][c]);
+                    let (one, two, three) = ((d - a) / 2.0, a - 2.5 * b + 2.0 * d - e / 2.0, (e - a) / 2.0 + 1.5 * (b - d));
+                    sample(((three * t + two) * t + one) * t + b)
+                })
+            })
+            .collect()
     }
+}
 
-    /// I prossimi `frames` istanti, col silenzio in fondo al brano. `None` se è finito.
-    pub fn chunk(&mut self, frames: usize) -> Result<Option<Vec<[i16; 2]>>, Fault> {
-        while !self.over && self.ready.len() < frames {
-            self.over = !self.decoder.next(&mut self.ready).map_err(broken)?;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_44100_resta_la_stessa_nota_senza_giunte() {
+        let format = Format { codec: "pcm".into(), rate: 44_100, channels: 2, bits: 16 };
+        let note = |i: usize, rate: f32| (i as f32 / rate * 440.0 * std::f32::consts::TAU).sin() * 0.5;
+        let mut shaper = Shaper::default();
+        let sound: Vec<Frame> = (0..BLOCK * 5).map(|i| [note(i, 48_000.0), 0.0]).collect();
+        let out: Vec<[i16; 2]> = sound.chunks(BLOCK).flat_map(|b| shaper.shape(b, &format)).collect();
+        assert_eq!(out.len(), 882 * 5);
+        // Due istanti di ritardo, per guardare avanti.
+        let late = 2.0 / 48_000.0;
+        for (i, f) in out.iter().enumerate().skip(10) {
+            let wanted = ((i as f32 / 44_100.0 - late) * 440.0 * std::f32::consts::TAU).sin() * 0.5;
+            assert!((f32::from(f[0]) / 32_768.0 - wanted).abs() < 0.002, "{i}");
         }
-        if self.ready.is_empty() {
-            return Ok(None);
-        }
-        let len = frames.min(self.ready.len());
-        let mut out: Vec<[i16; 2]> = self.ready.drain(..len).map(|f| f.map(|s| (s * 32_768.0).round() as i16)).collect();
-        out.resize(frames, [0; 2]);
-        Ok(Some(out))
     }
 }

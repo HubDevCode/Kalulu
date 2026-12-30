@@ -2,7 +2,7 @@
 
 use crate::Problem;
 use kalulu_lang::tr;
-use kalulu_player::Cue;
+use kalulu_player::{Position, SpeakerEvent, State, Tap};
 use std::io;
 use std::time::{Duration, Instant};
 
@@ -85,18 +85,37 @@ impl Now {
 /// Un collegamento aperto. Un errore vuol dire che si è perso, tranne in `load`, che si può riprovare
 /// finché [`Session::is_alive`].
 pub trait Session: Send {
-    /// Il brano intero, prima di [`Session::load`]: serve a chi manda il suono invece dell'indirizzo.
-    fn prepare(&mut self, _: &Cue) {}
+    /// Vuole il suono del motore invece dei brani: allora valgono solo [`Session::tune`], [`Session::follow`],
+    /// [`Session::asked`], volume e fine.
+    fn takes_sound(&self) -> bool {
+        false
+    }
+    /// Da dove prendere il suono.
+    fn tune(&mut self, _: Tap) {}
+    /// Che cosa si sente adesso, per chi lo mostra.
+    fn follow(&mut self, _: &State, _: Position) -> io::Result<()> {
+        Ok(())
+    }
+    /// I comandi dati dall'apparecchio dall'ultima volta.
+    fn asked(&mut self) -> Vec<SpeakerEvent> {
+        Vec::new()
+    }
     /// Aspetta che l'apparecchio accetti il brano. `stop` dice se intanto non serve più.
     fn load(
         &mut self,
-        media: &Media,
-        position_ms: u64,
-        playing: bool,
-        stop: &dyn Fn() -> bool,
-    ) -> io::Result<()>;
-    fn set_playing(&mut self, playing: bool) -> io::Result<()>;
-    fn seek(&mut self, ms: u64) -> io::Result<()>;
+        _media: &Media,
+        _position_ms: u64,
+        _playing: bool,
+        _stop: &dyn Fn() -> bool,
+    ) -> io::Result<()> {
+        Ok(())
+    }
+    fn set_playing(&mut self, _playing: bool) -> io::Result<()> {
+        Ok(())
+    }
+    fn seek(&mut self, _ms: u64) -> io::Result<()> {
+        Ok(())
+    }
     fn set_volume(&mut self, volume: f32) -> io::Result<()>;
     fn stop(&mut self) -> io::Result<()>;
     /// Legge le novità, senza aspettarle.

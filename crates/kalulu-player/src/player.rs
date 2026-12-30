@@ -284,7 +284,13 @@ struct Shared {
 }
 
 impl Shared {
+    /// L'apparecchio che suona i brani da solo, al posto del motore.
     fn speaker(&self) -> Option<Arc<dyn Speaker>> {
+        self.attached().filter(|s| !s.takes_sound())
+    }
+
+    /// L'apparecchio da cui esce la musica, in un modo o nell'altro.
+    fn attached(&self) -> Option<Arc<dyn Speaker>> {
         self.speaker.lock().unwrap().clone()
     }
 
@@ -494,6 +500,11 @@ impl Player {
     /// Come si passerà al prossimo brano. `None` se non è pronto o se si attacca senza mix.
     pub fn next_transition(&self) -> Option<Transition> {
         self.shared.transition.lock().unwrap().clone()
+    }
+
+    /// Falso se la musica la suona da solo un altro apparecchio: lì i brani non si possono mescolare.
+    pub fn can_mix(&self) -> bool {
+        self.shared.speaker().is_none()
     }
 
     pub fn dj_status(&self) -> DjStatus {
@@ -863,7 +874,7 @@ impl Player {
     pub fn enter_room(&self, guest: Option<Sender<Asked>>) {
         self.ask(move |c| {
             // In una stanza si resta allineati agli altri: un altro apparecchio non ci riesce.
-            if let Some(speaker) = c.shared.speaker() {
+            if let Some(speaker) = c.shared.attached() {
                 let position = c.shared.position_ms();
                 speaker.released();
                 c.speaker_volume = None;
@@ -892,7 +903,7 @@ impl Player {
     /// La musica torna sul computer, da questo punto.
     pub fn detach_speaker(&self, position_ms: u64, playing: bool) {
         self.ask(move |c| {
-            if c.shared.speaker().is_some() {
+            if c.shared.attached().is_some() {
                 c.speaker_volume = None;
                 c.playing = playing && !c.queue.is_empty();
                 c.move_sound(None, position_ms);
@@ -1685,8 +1696,15 @@ impl Core {
     }
 
     fn on_speaker(&mut self, event: SpeakerEvent) {
-        if self.shared.speaker().is_none() {
-            return;
+        let Some(speaker) = self.shared.attached() else { return };
+        if speaker.takes_sound() {
+            // Qui suona il motore: contano solo i comandi dati da lì.
+            match event {
+                SpeakerEvent::Playing(playing) => return self.set_playing(playing),
+                SpeakerEvent::Seek(ms) => return self.seek(ms),
+                SpeakerEvent::Volume(_) => {}
+                _ => return,
+            }
         }
         match event {
             SpeakerEvent::Started(key) => self.on_sound(engine::Event::Started(key)),
@@ -1704,7 +1722,7 @@ impl Core {
                     };
                 }
             }
-            SpeakerEvent::Playing(_) => {}
+            SpeakerEvent::Playing(_) | SpeakerEvent::Seek(_) => {}
             SpeakerEvent::Volume(volume) => {
                 // Mentre il timer sfuma il volume, quello che torna è già abbassato.
                 let faded = self.sleep.is_some()
@@ -1722,7 +1740,11 @@ impl Core {
     fn move_sound(&mut self, to: Option<Arc<dyn Speaker>>, position_ms: u64) {
         self.drop_next();
         self.shared.engine.stop();
-        *self.shared.speaker.lock().unwrap() = to;
+        *self.shared.speaker.lock().unwrap() = to.clone();
+        match to.filter(|s| s.takes_sound()) {
+            Some(speaker) => speaker.tune(self.shared.engine.send_away()),
+            None => self.shared.engine.come_back(),
+        }
         self.recovery.new_song();
         self.next_failed = None;
         self.shared.resume_ms.store(position_ms, Relaxed);
@@ -2473,9 +2495,11 @@ impl Core {
             }
         }
         *self.shared.sleep_left.lock().unwrap() = left;
-        self.shared.engine.set_volume(self.volume * gain);
+        // L'apparecchio ha il suo volume.
+        let away = self.shared.attached().is_some_and(|s| s.takes_sound());
+        self.shared.engine.set_volume(if away { 1.0 } else { self.volume * gain });
         if let (Some((chosen, sent)), Some(speaker)) =
-            (&mut self.speaker_volume, self.shared.speaker())
+            (&mut self.speaker_volume, self.shared.attached())
             && *sent != *chosen * gain
         {
             *sent = *chosen * gain;

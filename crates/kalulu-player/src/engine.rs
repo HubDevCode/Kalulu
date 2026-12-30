@@ -3,7 +3,7 @@
 use crate::decoder::{self, RATE};
 use crate::equalizer::{Filters, Profile, Spectrum};
 use crate::gain::limit;
-use crate::output::{Output, Ring};
+use crate::output::{Output, Ring, Tap};
 use crate::silence::Silence;
 use crate::tempo::Stretch;
 use crate::track::{Shelf, Track};
@@ -51,6 +51,8 @@ enum Command {
     Score(u64, Score),
     Cue(Cue),
     Release,
+    /// Il suono va da un'altra parte: il dispositivo di qui resta spento.
+    Away(bool),
 }
 
 /// Quello che la console deve sapere di un brano prima che cominci.
@@ -137,6 +139,7 @@ impl Engine {
             finishing: None,
             paused_since: Some(Instant::now()),
             active: true,
+            away: false,
             console: Console::new(RATE),
             scores: HashMap::new(),
             on_console: None,
@@ -236,6 +239,17 @@ impl Engine {
         self.ring.effect(sound, sides);
     }
 
+    /// Da adesso il suono si prende dal rubinetto e qui si tace, finché non si chiama [`Engine::come_back`].
+    pub fn send_away(&self) -> Tap {
+        self.send(Command::Away(true));
+        self.ring.open_tap()
+    }
+
+    pub fn come_back(&self) {
+        self.ring.close_tap();
+        self.send(Command::Away(false));
+    }
+
     pub fn set_volume(&self, volume: f32) {
         self.ring.set_volume(volume);
     }
@@ -311,6 +325,7 @@ struct Worker {
     finishing: Option<Event>,
     paused_since: Option<Instant>,
     active: bool,
+    away: bool,
     console: Console,
     /// Le mosse dei prossimi brani, per posto.
     scores: HashMap<u64, Score>,
@@ -382,7 +397,7 @@ impl Worker {
     fn set_active(&mut self, active: bool) {
         if self.active != active {
             self.active = active;
-            self.output.set_active(active);
+            self.output.set_active(active && !self.away);
         }
     }
 
@@ -401,6 +416,12 @@ impl Worker {
                         next.deck.track.seek(0);
                     }
                     self.source = Playing::One(next.deck);
+                }
+            }
+            Command::Away(away) => {
+                if self.away != away {
+                    self.away = away;
+                    self.output.set_active(self.active && !away);
                 }
             }
             Command::Playing(playing) => {
@@ -532,7 +553,7 @@ impl Worker {
         };
         let mut marks = self.marks.lock().unwrap();
         // Dopo un taglio i segni vecchi non valgono più.
-        if self.ring.is_empty() {
+        if self.ring.is_drained() {
             marks.clear();
         }
         marks.push_back(mark);
@@ -547,7 +568,7 @@ impl Worker {
             self.announced = Some(key);
             self.events.send(Event::Started(key)).ok();
         }
-        if self.finishing.is_some() && self.ready.is_empty() && self.ring.is_empty() {
+        if self.finishing.is_some() && self.ready.is_empty() && self.ring.is_drained() {
             self.events
                 .send(self.finishing.take().expect("appena controllato"))
                 .ok();
@@ -583,7 +604,7 @@ impl Worker {
                         continue;
                     }
                     // Prima di dire che manca l'audio si finisce quello pronto.
-                    let starving = !matches!(self.source, Playing::Nothing) && self.ring.is_empty();
+                    let starving = !matches!(self.source, Playing::Nothing) && self.ring.is_drained();
                     // Pochi istanti di attesa, come dopo un salto, non meritano un avviso.
                     let since = starving.then(|| *self.starving.get_or_insert_with(Instant::now));
                     self.starving = since;

@@ -1,14 +1,14 @@
-//! Una cassa Sendspin: Kalulu fa il suo server e le manda il brano già decodificato, a pezzi con l'ora a cui suonarli.
+//! Una cassa Sendspin: Kalulu fa il suo server e le manda il suono del motore, a pezzi con l'ora a cui suonarli.
 //! Portato da Meld 1.1.0, `cast/sendspin/SendspinPlayerSession.kt` (GPL-3.0).
 
-use super::audio::{Encoder, Format, Pcm};
+use super::audio::{BLOCK, CHUNK_MS, Encoder, Format, Frame, Shaper};
 use super::clock::now_us;
 use super::keys::Category;
 use super::pairing::Pairing;
 use super::wire::{self, Channel, Fields, Incoming, Message, Socket, activation, encode, wait_for};
 use super::{Asker, Fault, Keys, Problem, Target, Track, clip, local_name, spawn, wrong};
-use crate::session::{Media, Now, Session, volume_percent};
-use kalulu_player::Cue;
+use crate::session::{Now, Session, volume_percent};
+use kalulu_player::{Position, RATE, SpeakerEvent, Status as Playback, Tap};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io;
@@ -22,7 +22,11 @@ const CONTROLLER: &str = "controller@v1";
 const AUDIO: u8 = 4;
 const CHUNK_HEADER: usize = 13;
 const MAX_LEAD_MS: i64 = 10_000;
-const MAX_AHEAD_US: i64 = 30_000_000;
+/// Quanto suono sta avanti nella cassa, oltre a quello che chiede lei: di più, e le mosse dal vivo arriverebbero tardi.
+const AHEAD_US: i64 = 1_500_000;
+const CHUNK_US: i64 = CHUNK_MS as i64 * 1000;
+/// Di quanto può spostarsi il punto del brano prima di ridirlo.
+const DRIFT_MS: i64 = 1500;
 const START_MARGIN_US: i64 = 100_000;
 const SETUP: Duration = Duration::from_secs(30);
 const AVAILABLE: Duration = Duration::from_secs(8);
@@ -112,13 +116,10 @@ struct State {
     connected: bool,
     track: Option<Track>,
     playing: bool,
-    ended: bool,
-    /// Dov'era quando si è fermata.
+    /// Il punto del brano detto l'ultima volta, e a che ora.
     position_ms: u64,
-    /// L'ora a cui si sente `position_ms`; `None` mentre si prepara.
-    anchor_us: Option<i64>,
-    /// Cresce ogni volta che si ferma o si ricomincia: chi mandava il pezzo di prima smette.
-    turn: u64,
+    at_us: i64,
+    asked: Vec<SpeakerEvent>,
     stream_open: bool,
     declares_playback: bool,
     active: Option<Format>,
@@ -131,10 +132,7 @@ impl State {
     }
 
     fn position(&self) -> u64 {
-        let gone = match self.anchor_us {
-            Some(at) if self.playing => (now_us() - at).max(0) as u64 / 1000,
-            _ => 0,
-        };
+        let gone = if self.playing { (now_us() - self.at_us).max(0) as u64 / 1000 } else { 0 };
         let position = self.position_ms + gone;
         if self.duration() > 0 { position.min(self.duration()) } else { position }
     }
@@ -176,7 +174,6 @@ struct Inner {
 
 pub struct Speaker {
     inner: Arc<Inner>,
-    next: Option<Track>,
     now: Now,
 }
 
@@ -193,7 +190,7 @@ impl Speaker {
         });
         let pairing = inner.listen(incoming);
         // Da qui in poi, se qualcosa va storto si saluta e si chiude.
-        let mut speaker = Self { inner, next: None, now: Now::default() };
+        let mut speaker = Self { inner, now: Now::default() };
         speaker.set_up(keys, asker, &pairing)?;
         speaker.refresh();
         Ok(speaker)
@@ -236,12 +233,8 @@ impl Speaker {
         let state = self.inner.state.lock().unwrap();
         self.now = Now {
             playing: state.playing,
-            buffering: state.playing && state.anchor_us.is_none_or(|at| now_us() < at),
-            position_ms: state.position(),
-            at: Instant::now(),
-            duration_ms: state.duration(),
             volume: state.volume(),
-            ended: state.ended,
+            ..Default::default()
         };
     }
 
@@ -282,7 +275,6 @@ impl Inner {
     fn fail(&self, fault: Fault) {
         let mut state = self.state.lock().unwrap();
         state.fault.get_or_insert(fault);
-        state.turn += 1;
         drop(state);
         self.changed.notify_all();
         self.channel.close();
@@ -354,15 +346,11 @@ impl Inner {
             return Err(Problem::TakenOver.into());
         }
         let Some(before) = before else {
-            self.say_metadata(state, now_us(), state.position_ms, false)?;
+            self.say_metadata(state)?;
             return self.say_controller(state);
         };
         if (before.volume, before.muted, &before.commands) != (status.volume, status.muted, &status.commands) {
             self.say_controller(state)?;
-        }
-        if before.preferred != status.preferred && state.stream_open && state.active.as_ref() != Some(&state.format()?) {
-            let position = state.position();
-            self.start(state, position)?;
         }
         Ok(())
     }
@@ -374,44 +362,25 @@ impl Inner {
             return Ok(());
         }
         let duration = state.duration() as i64;
+        // Coda e salti li tiene il player: glieli si chiede.
         match command.text("command")? {
-            "play" => self.play(state),
-            "pause" | "stop" => self.pause(state),
-            "seek" => match command.number("position_ms")? {
-                to if (0..=duration).contains(&to) => self.seek(state, to as u64),
-                _ => Ok(()),
-            },
-            "seek_relative" => {
-                let to = state.position() as i64 + command.number("offset_ms")?;
-                self.seek(state, to.clamp(0, duration) as u64)
+            "play" => state.asked.push(SpeakerEvent::Playing(true)),
+            "pause" | "stop" => state.asked.push(SpeakerEvent::Playing(false)),
+            "seek" => {
+                let to = command.number("position_ms")?;
+                if (0..=duration).contains(&to) {
+                    state.asked.push(SpeakerEvent::Seek(to as u64));
+                }
             }
-            "volume" => self.set_volume(state, command.number("volume")?.clamp(0, 100)),
-            "mute" => self.mute(state, command.flag("mute")?),
-            _ => Ok(()),
+            "seek_relative" => {
+                let to = (state.position() as i64).saturating_add(command.number("offset_ms")?);
+                state.asked.push(SpeakerEvent::Seek(to.clamp(0, duration) as u64));
+            }
+            "volume" => self.set_volume(state, command.number("volume")?.clamp(0, 100))?,
+            "mute" => self.mute(state, command.flag("mute")?)?,
+            _ => {}
         }
-    }
-
-    fn play(self: &Arc<Self>, state: &mut State) -> Result<(), Fault> {
-        if state.track.is_none() || (state.playing && state.stream_open) {
-            return Ok(());
-        }
-        let position = if state.ended { 0 } else { state.position() };
-        (state.playing, state.ended) = (true, false);
-        self.start(state, position)
-    }
-
-    fn pause(&self, state: &mut State) -> Result<(), Fault> {
-        let position = state.position();
-        state.turn += 1;
-        (state.playing, state.position_ms, state.anchor_us) = (false, position, None);
-        self.close_stream(state)?;
-        self.say_metadata(state, now_us(), position, false)
-    }
-
-    fn seek(self: &Arc<Self>, state: &mut State, ms: u64) -> Result<(), Fault> {
-        state.turn += 1;
-        (state.position_ms, state.anchor_us, state.ended) = (ms, None, false);
-        if state.playing { self.start(state, ms) } else { self.say_metadata(state, now_us(), ms, false) }
+        Ok(())
     }
 
     fn set_volume(&self, state: &mut State, percent: i64) -> Result<(), Fault> {
@@ -429,27 +398,6 @@ impl Inner {
             state.status.as_mut().expect("lo sa fare").muted = mute;
             self.say_controller(state)?;
         }
-        Ok(())
-    }
-
-    /// Ricomincia a mandare il brano da `position`.
-    fn start(self: &Arc<Self>, state: &mut State, position: u64) -> Result<(), Fault> {
-        let Some(track) = state.track.clone() else { return Ok(()) };
-        let encoder = Encoder::new(state.format()?);
-        state.turn += 1;
-        (state.position_ms, state.anchor_us) = (position, None);
-        if state.stream_open {
-            self.channel.say_at("stream/clear", |now| json!({"server_transmitted": now, "roles": ["player"]}))?;
-        }
-        state.sent = Sent { capacity: state.hello.as_ref().map_or(0, |h| h.capacity), chunks: VecDeque::new() };
-        let (inner, turn) = (self.clone(), state.turn);
-        spawn("suono", move || {
-            if let Err(fault) = inner.pump(turn, &track, encoder, position)
-                && inner.state.lock().unwrap().turn == turn
-            {
-                inner.fail(fault);
-            }
-        });
         Ok(())
     }
 
@@ -482,83 +430,23 @@ impl Inner {
         Ok(())
     }
 
-    /// Manda il brano, in anticipo quanto la cassa può tenere, finché è il suo turno.
-    fn pump(&self, turn: u64, track: &Track, mut encoder: Encoder, start_ms: u64) -> Result<(), Fault> {
-        let (rate, count) = (i64::from(encoder.format.rate), encoder.format.frames());
-        let mut pcm = Pcm::open(&track.opened, start_ms, encoder.format.rate)?;
-        // `base` è l'ora dell'istante `base_frames`.
-        let (mut frames, mut base, mut base_frames) = (0i64, 0i64, 0i64);
-        while let Some(samples) = pcm.chunk(count)? {
-            let chunk = encoder.encode(&samples);
-            let size = chunk.len() + CHUNK_HEADER;
-            let mut starts = base + (frames - base_frames) * 1_000_000 / rate;
-            let mut state = loop {
+    /// Manda il suono, un po' in anticipo, finché il rubinetto è aperto.
+    fn pump(&self, tap: Tap) -> Result<(), Fault> {
+        let mut pump = Pump { tap, encoder: None, shaper: Shaper::default(), next: None, sent: VecDeque::new(), back: VecDeque::new(), idle: None };
+        while pump.tap.is_open() {
+            let wait = {
                 let mut state = self.state.lock().unwrap();
-                if state.turn != turn {
+                if state.fault.is_some() {
                     return Ok(());
                 }
-                let (now, delay) = (now_us(), state.delay_us());
-                let wait = state.sent.wait_for(size, delay, now).max(starts - now - MAX_AHEAD_US);
-                if frames == 0 || wait <= 0 {
-                    break state;
-                }
-                drop(state);
-                // Non di più: se cambia brano si deve smettere presto.
-                std::thread::sleep(Duration::from_micros(wait.clamp(1000, 100_000) as u64));
+                pump.step(self, &mut state)?
             };
-            if frames == 0 {
-                self.open_stream(&mut state, &encoder)?;
-            }
-            if starts - state.delay_us() < now_us() {
-                // Il primo pezzo, o la rete è rimasta indietro: si riprende da dove si era interrotta.
-                let lead = state.status.as_ref().map_or(0, |s| s.lead_us);
-                starts = now_us() + lead + state.delay_us() + START_MARGIN_US;
-                (base, base_frames) = (starts, frames);
-                let position = start_ms + (frames * 1000 / rate) as u64;
-                (state.position_ms, state.anchor_us) = (position, Some(starts));
-                self.say_metadata(&state, starts, position, true)?;
-            }
-            state.sent.chunks.push_back((starts + count as i64 * 1_000_000 / rate, size));
-            self.channel.binary(|now| {
-                let mut message = Vec::with_capacity(size);
-                message.push(AUDIO);
-                message.extend(starts.to_be_bytes());
-                message.extend(((starts - now).clamp(0, u32::MAX.into()) as u32).to_be_bytes());
-                message.extend(chunk);
-                message
-            })?;
-            frames += count as i64;
-        }
-        if !self.rest(turn, base + (frames - base_frames) * 1_000_000 / rate) {
-            return Ok(());
-        }
-        {
-            let state = &mut *self.state.lock().unwrap();
-            if state.turn != turn {
-                return Ok(());
-            }
-            (state.playing, state.ended, state.anchor_us) = (false, true, None);
-            state.position_ms = state.duration();
-        }
-        if self.rest(turn, now_us() + IDLE_US) {
-            let state = &mut *self.state.lock().unwrap();
-            if state.turn == turn {
-                self.close_stream(state)?;
+            if wait > 0 {
+                // Non di più: a una pausa o a un salto si deve ubbidire presto.
+                std::thread::sleep(Duration::from_micros(wait.clamp(1000, 20_000) as u64));
             }
         }
-        Ok(())
-    }
-
-    /// Aspetta quell'ora; falso se intanto il turno è finito.
-    fn rest(&self, turn: u64, until: i64) -> bool {
-        while self.state.lock().unwrap().turn == turn {
-            let left = until - now_us();
-            if left <= 0 {
-                return true;
-            }
-            std::thread::sleep(Duration::from_micros(left.min(50_000) as u64));
-        }
-        false
+        self.close_stream(&mut self.state.lock().unwrap())
     }
 
     fn say_group(&self, playing: bool) -> Result<(), Fault> {
@@ -566,12 +454,11 @@ impl Inner {
         self.channel.say("group/update", json!({"playback_state": state, "group_id": self.group, "group_name": clip(&self.name, 64)}))
     }
 
-    /// Il brano come si sente dall'ora `at`, che può essere più avanti.
-    fn say_metadata(&self, state: &State, at: i64, position: u64, playing: bool) -> Result<(), Fault> {
+    fn say_metadata(&self, state: &State) -> Result<(), Fault> {
         if state.status.is_none() || !state.has_role(METADATA) {
             return Ok(());
         }
-        let mut metadata = json!({"timestamp": at});
+        let mut metadata = json!({"timestamp": state.at_us});
         if let Some(track) = &state.track {
             metadata["title"] = clip(&track.title, 255).into();
             for (key, value) in [("artist", &track.artist), ("album", &track.album)] {
@@ -579,8 +466,8 @@ impl Inner {
                     metadata[key] = clip(value, 255).into();
                 }
             }
-            let speed = if playing { 1000 } else { 0 };
-            metadata["progress"] = json!({"track_progress": position, "track_duration": track.duration_ms, "playback_speed": speed});
+            let speed = if state.playing { 1000 } else { 0 };
+            metadata["progress"] = json!({"track_progress": state.position_ms, "track_duration": track.duration_ms, "playback_speed": speed});
         }
         self.channel.say("server/state", json!({"metadata": metadata}))
     }
@@ -604,33 +491,157 @@ impl Inner {
     }
 }
 
-impl Session for Speaker {
-    fn prepare(&mut self, cue: &Cue) {
-        self.next = Some(Track::new(cue));
+/// Un pezzo partito, con la musica che c'è dentro.
+struct Piece {
+    starts: i64,
+    sound: Vec<Frame>,
+}
+
+/// Il lavoro di chi manda il suono alla cassa.
+struct Pump {
+    tap: Tap,
+    encoder: Option<Encoder>,
+    shaper: Shaper,
+    /// A che ora comincia il prossimo pezzo; `None` se si deve ripartire.
+    next: Option<i64>,
+    /// Quelli che la cassa non ha ancora finito di suonare.
+    sent: VecDeque<Piece>,
+    /// Musica già presa dal motore e mai sentita, per una pausa: è la prima da rimandare.
+    back: VecDeque<Frame>,
+    /// Da quando non c'è musica da mandare.
+    idle: Option<i64>,
+}
+
+impl Pump {
+    /// Una mossa sola; dice fra quanti microsecondi fare la prossima.
+    fn step(&mut self, inner: &Inner, state: &mut State) -> Result<i64, Fault> {
+        let now = now_us();
+        self.sent.retain(|p| p.starts + CHUNK_US > now);
+        if self.tap.was_cut() {
+            self.back.clear();
+            self.sent.clear();
+            self.restart(inner, state)?;
+        }
+        if !self.tap.is_playing() {
+            if self.next.is_some() {
+                self.take_back(now);
+                self.next = None;
+            }
+            inner.close_stream(state)?;
+            self.tap.set_delay(self.back.len());
+            return Ok(20_000);
+        }
+        let format = state.format()?;
+        if self.encoder.as_ref().is_none_or(|e| e.format != format) {
+            self.take_back(now);
+            self.restart(inner, state)?;
+            self.encoder = Some(Encoder::new(format));
+        }
+        self.tap.set_delay(self.back.len() + self.sent.iter().map(|p| p.left(now)).sum::<usize>());
+        let (lead, delay) = (state.status.as_ref().map_or(0, |s| s.lead_us), state.delay_us());
+        let ready = self.back.len() + self.tap.ready();
+        self.idle = if ready > 0 { None } else { self.idle.or(Some(now)) };
+        // Finita la coda il flusso resta aperto ancora un po', se mai arriva altro.
+        if self.idle.is_some_and(|since| now - since > IDLE_US) {
+            self.next = None;
+            inner.close_stream(state)?;
+        }
+        // Il primo pezzo, o la rete è rimasta indietro: si riparte con il margine che serve.
+        let first = self.next.filter(|at| at - delay >= now);
+        if first.is_none() && ready == 0 {
+            return Ok(5000);
+        }
+        let starts = first.unwrap_or(now + lead + delay + START_MARGIN_US);
+        let early = starts - delay - now;
+        if early > lead + AHEAD_US {
+            return Ok(early - lead - AHEAD_US);
+        }
+        // Il motore può essere un attimo in ritardo: il silenzio si manda solo se non c'è più tempo.
+        if ready < BLOCK && early > lead.max(START_MARGIN_US) {
+            return Ok(5000);
+        }
+        // Il più grande possibile: se ci sta quello ci sta anche questo.
+        let encoder = self.encoder.as_mut().expect("appena fatto");
+        let wait = state.sent.wait_for(encoder.format.max_chunk() + CHUNK_HEADER, delay, now);
+        if wait > 0 {
+            return Ok(wait);
+        }
+        let mut block = vec![[0.0; 2]; BLOCK];
+        let old = self.back.len().min(BLOCK);
+        for (to, from) in block.iter_mut().zip(self.back.drain(..old)) {
+            *to = from;
+        }
+        let music = if old < BLOCK { old + self.tap.pull(&mut block[old..]) } else { old };
+        let chunk = encoder.encode(&self.shaper.shape(&block, &encoder.format));
+        inner.open_stream(state, encoder)?;
+        state.sent.chunks.push_back((starts + CHUNK_US, chunk.len() + CHUNK_HEADER));
+        inner.channel.binary(|now| {
+            let ahead = (starts - now).clamp(0, u32::MAX.into()) as u32;
+            [&[AUDIO], starts.to_be_bytes().as_slice(), &ahead.to_be_bytes(), &chunk].concat()
+        })?;
+        block.truncate(music);
+        self.sent.push_back(Piece { starts, sound: block });
+        self.next = Some(starts + CHUNK_US);
+        Ok(0)
     }
 
-    fn load(&mut self, _: &Media, position_ms: u64, playing: bool, _: &dyn Fn() -> bool) -> io::Result<()> {
-        let next = self.next.clone();
-        self.act(|inner, state| {
-            state.turn += 1;
-            state.track = next;
-            (state.playing, state.ended, state.position_ms, state.anchor_us) = (playing, false, position_ms, None);
-            if playing {
-                inner.start(state, position_ms)?;
-            } else {
-                inner.close_stream(state)?;
-                inner.say_metadata(state, now_us(), position_ms, false)?;
+    /// Riprende quello che è partito e non si è sentito.
+    fn take_back(&mut self, now: i64) {
+        let mut all: VecDeque<Frame> = self.sent.drain(..).flat_map(|p| p.sound[p.sound.len() - p.left(now)..].to_vec()).collect();
+        all.append(&mut self.back);
+        self.back = all;
+    }
+
+    /// La cassa butta quello che ha: si ricomincia da capo.
+    fn restart(&mut self, inner: &Inner, state: &mut State) -> Result<(), Fault> {
+        self.next = None;
+        state.sent = Sent { capacity: state.hello.as_ref().map_or(0, |h| h.capacity), chunks: VecDeque::new() };
+        if state.stream_open {
+            inner.channel.say_at("stream/clear", |now| json!({"server_transmitted": now, "roles": ["player"]}))?;
+        }
+        Ok(())
+    }
+}
+
+impl Piece {
+    /// Quanti istanti di musica mancano ancora.
+    fn left(&self, now: i64) -> usize {
+        let gone = (now - self.starts).max(0) * i64::from(RATE) / 1_000_000;
+        self.sound.len().saturating_sub(gone as usize)
+    }
+}
+
+impl Session for Speaker {
+    fn takes_sound(&self) -> bool {
+        true
+    }
+
+    fn tune(&mut self, tap: Tap) {
+        let inner = self.inner.clone();
+        spawn("suono", move || {
+            if let Err(fault) = inner.pump(tap) {
+                inner.fail(fault);
             }
-            inner.say_controller(state)
+        });
+    }
+
+    fn follow(&mut self, player: &kalulu_player::State, position: Position) -> io::Result<()> {
+        let track = player.song.as_ref().map(|s| Track::new(s, position.duration_ms));
+        let playing = player.status == Playback::Playing;
+        self.act(|inner, state| {
+            let drift = position.ms as i64 - state.position() as i64;
+            if state.track == track && state.playing == playing && drift.abs() < DRIFT_MS {
+                return Ok(());
+            }
+            let longer = state.duration() != track.as_ref().map_or(0, |t| t.duration_ms);
+            (state.track, state.playing, state.position_ms, state.at_us) = (track, playing, position.ms, now_us());
+            inner.say_metadata(state)?;
+            if longer { inner.say_controller(state) } else { Ok(()) }
         })
     }
 
-    fn set_playing(&mut self, playing: bool) -> io::Result<()> {
-        self.act(|inner, state| if playing { inner.play(state) } else { inner.pause(state) })
-    }
-
-    fn seek(&mut self, ms: u64) -> io::Result<()> {
-        self.act(|inner, state| inner.seek(state, ms))
+    fn asked(&mut self) -> Vec<SpeakerEvent> {
+        std::mem::take(&mut self.inner.state.lock().unwrap().asked)
     }
 
     fn set_volume(&mut self, volume: f32) -> io::Result<()> {
@@ -643,9 +654,8 @@ impl Session for Speaker {
 
     fn stop(&mut self) -> io::Result<()> {
         self.act(|inner, state| {
-            inner.pause(state)?;
-            state.track = None;
-            Ok(())
+            (state.track, state.playing) = (None, false);
+            inner.close_stream(state)
         })
     }
 
@@ -674,7 +684,6 @@ impl Session for Speaker {
 impl Drop for Speaker {
     fn drop(&mut self) {
         let mut state = self.inner.state.lock().unwrap();
-        state.turn += 1;
         if state.stream_open && state.fault.is_none() {
             self.inner.channel.say("stream/end", json!({})).ok();
         }

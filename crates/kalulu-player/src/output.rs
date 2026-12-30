@@ -37,6 +37,11 @@ pub struct Ring {
     delay: AtomicU64,
     pub underruns: AtomicU64,
     effects: Mutex<Vec<Effect>>,
+    /// Il rubinetto aperto, se il suono va altrove; 0 se esce da qui.
+    tap: AtomicU64,
+    taps: AtomicU64,
+    /// Quante volte si è buttato l'audio pronto.
+    cuts: AtomicU64,
 }
 
 fn pack(f: Frame) -> u64 {
@@ -59,6 +64,9 @@ impl Default for Ring {
             delay: AtomicU64::new(0),
             underruns: AtomicU64::new(0),
             effects: Mutex::default(),
+            tap: AtomicU64::new(0),
+            taps: AtomicU64::new(0),
+            cuts: AtomicU64::new(0),
         }
     }
 }
@@ -101,9 +109,32 @@ impl Ring {
         self.space() == RING
     }
 
+    /// Non c'è più niente da sentire. Un apparecchio in rete ne tiene un po' anche quando qui è finito.
+    pub fn is_drained(&self) -> bool {
+        self.is_empty() && (self.tap.load(Relaxed) == 0 || self.delay.load(Relaxed) == 0)
+    }
+
+    /// Da adesso il suono si prende da qui e l'uscita del sistema tace.
+    pub fn open_tap(self: &Arc<Self>) -> Tap {
+        let id = self.taps.fetch_add(1, Relaxed) + 1;
+        self.delay.store(0, Relaxed);
+        self.tap.store(id, Release);
+        Tap { ring: self.clone(), id, voice: Voice::default(), cuts: self.cuts.load(Relaxed) }
+    }
+
+    /// Il suono torna all'uscita del sistema; il rubinetto di prima non dà più niente.
+    pub fn close_tap(&self) {
+        self.tap.store(0, Release);
+        self.delay.store(0, Relaxed);
+    }
+
     /// Un effetto breve sopra alla musica, forte `sides` in ogni orecchio. Non passa dalla coda: si sente subito,
     /// anche mentre la musica cambia.
     pub fn effect(&self, sound: Arc<[Frame]>, sides: Frame) {
+        // Dall'altra stanza, e in ritardo, non avrebbe senso.
+        if self.tap.load(Relaxed) != 0 {
+            return;
+        }
         let mut all = self.effects.lock().unwrap();
         // Tanti insieme sarebbero solo confusione.
         if all.len() < EFFECTS {
@@ -131,6 +162,7 @@ impl Ring {
     /// Butta l'audio pronto e non ancora suonato.
     pub fn flush(&self) {
         self.discard.store(self.written.load(Relaxed), Release);
+        self.cuts.fetch_add(1, Release);
     }
 
     pub fn set_playing(&self, playing: bool) {
@@ -142,6 +174,14 @@ impl Ring {
     }
 
     fn pull(&self, out: &mut [Frame], voice: &mut Voice) {
+        if self.tap.load(Acquire) != 0 {
+            return out.fill([0.0; 2]);
+        }
+        self.draw(out, voice);
+        self.sprinkle(out);
+    }
+
+    fn draw(&self, out: &mut [Frame], voice: &mut Voice) {
         let playing = self.playing.load(Acquire);
         let volume = f32::from_bits(self.volume.load(Relaxed));
         let discard = self.discard.load(Acquire);
@@ -152,6 +192,7 @@ impl Ring {
             voice.tail = voice.last;
             at = discard;
         }
+        voice.from = at;
         let written = self.written.load(Acquire);
         for frame in &mut *out {
             let open = playing && at < written;
@@ -178,7 +219,54 @@ impl Ring {
             voice.last = *frame;
         }
         self.read.store(at, Release);
-        self.sprinkle(out);
+    }
+}
+
+/// Il suono del motore, già mescolato, per chi lo manda da un'altra parte.
+pub struct Tap {
+    ring: Arc<Ring>,
+    id: u64,
+    voice: Voice,
+    cuts: u64,
+}
+
+impl Tap {
+    /// Falso se intanto il suono è tornato qui, o l'ha preso un altro.
+    pub fn is_open(&self) -> bool {
+        self.ring.tap.load(Acquire) == self.id
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.ring.playing.load(Acquire)
+    }
+
+    /// Quanti istanti di musica sono già pronti.
+    pub fn ready(&self) -> usize {
+        RING - self.ring.space()
+    }
+
+    /// Vero una volta sola dopo un salto o un cambio di brano: quello già mandato non vale più.
+    pub fn was_cut(&mut self) -> bool {
+        let cuts = self.ring.cuts.load(Acquire);
+        std::mem::replace(&mut self.cuts, cuts) != cuts
+    }
+
+    /// Riempie `out`, col silenzio dove la musica manca. Dice quanti istanti di musica ha preso.
+    pub fn pull(&mut self, out: &mut [Frame]) -> usize {
+        if !self.is_open() {
+            out.fill([0.0; 2]);
+            return 0;
+        }
+        self.ring.draw(out, &mut self.voice);
+        // `draw` parte da quello che non è stato buttato.
+        (self.ring.read.load(Relaxed) - self.voice.from) as usize
+    }
+
+    /// Quanti istanti di musica presi non si sono ancora sentiti.
+    pub fn set_delay(&self, frames: usize) {
+        if self.is_open() {
+            self.ring.delay.store(frames as u64, Relaxed);
+        }
     }
 }
 
@@ -201,6 +289,8 @@ struct Voice {
     last: Frame,
     tail: Frame,
     was_open: bool,
+    /// Da dove è cominciata l'ultima lettura.
+    from: u64,
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -321,6 +411,35 @@ mod tests {
             .map(|w| (w[1][0] - w[0][0]).abs())
             .fold(0.0, f32::max);
         assert!(step < 0.01, "salto di {step}");
+    }
+
+    #[test]
+    fn dal_rubinetto_esce_quello_che_qui_non_si_sente_piu() {
+        let ring = Arc::new(Ring::default());
+        ring.set_playing(true);
+        let (mut tap, mut voice) = (ring.open_tap(), Voice { volume: 1.0, ..Default::default() });
+        ring.write(&[[0.5; 2]; 3000]);
+        assert_eq!(pull(&ring, &mut voice, 100), vec![[0.0; 2]; 100]);
+        let mut out = [[0.0; 2]; 2000];
+        assert_eq!((tap.ready(), tap.pull(&mut out), tap.ready()), (3000, 2000, 1000));
+        assert!(out[1999][0] > 0.4);
+        // Preso non vuol dire sentito.
+        tap.set_delay(1500);
+        assert_eq!(ring.heard(), 500);
+        assert_eq!(tap.pull(&mut out), 1000);
+        assert!(ring.is_empty() && !ring.is_drained());
+        tap.set_delay(0);
+        assert!(ring.is_drained());
+        assert!(!tap.was_cut());
+        ring.flush();
+        assert!(tap.was_cut() && !tap.was_cut());
+        // Un rubinetto nuovo chiude quello di prima.
+        let next = ring.open_tap();
+        ring.write(&[[0.5; 2]; 100]);
+        assert_eq!((tap.is_open(), tap.pull(&mut out), next.is_open()), (false, 0, true));
+        ring.close_tap();
+        assert!(!next.is_open());
+        assert_ne!(pull(&ring, &mut voice, 100), vec![[0.0; 2]; 100]);
     }
 
     #[test]
