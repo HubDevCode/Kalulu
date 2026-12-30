@@ -305,6 +305,29 @@ fn schermate() {
         nav.set_dialog(dialog);
         shot(&format!("riquadro-{name}"));
     }
+    // I modi di abbinarsi a una cassa Sendspin o a Music Assistant.
+    let devices = app.global::<kalulu_app::Devices>();
+    let pair = |kind: &str| {
+        let text = match kind {
+            "show-token" => format!("SP:0{}", "A7K2".repeat(26)),
+            "show-code" => "123-456".into(),
+            _ => String::new(),
+        };
+        let rejected = kind == "code";
+        devices.set_pairing(kalulu_app::Pairing { kind: kind.into(), name: "Cucina".into(), text: text.into(), digits: 6, rejected, ..Default::default() });
+    };
+    nav.set_dialog(Dialog::Devices);
+    for kind in ["wait", "code", "token", "show-code", "show-token", "input"] {
+        pair(kind);
+        shot(&format!("abbinamento-{kind}"));
+    }
+    window.set_size(PhysicalSize::new(412, 915));
+    for kind in ["code", "show-token"] {
+        pair(kind);
+        shot(&format!("abbinamento-telefono-{kind}"));
+    }
+    window.set_size(PhysicalSize::new(SIZE.0, SIZE.1));
+    pair("");
     app.global::<kalulu_app::Lyrics>().set_from(2);
     nav.set_dialog(Dialog::Verses);
     shot("riquadro-parole");
