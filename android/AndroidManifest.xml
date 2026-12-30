@@ -67,6 +67,25 @@
                 <data android:host="youtube.com" />
                 <data android:host="youtu.be" />
             </intent-filter>
+            <!-- Gli inviti di Ascolta insieme. Il sito dice che siamo noi (`sito/.well-known/assetlinks.json`): si aprono qui senza chiedere. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="kalulu.vercel.app" />
+                <data android:pathPrefix="/insieme" />
+            </intent-filter>
+            <!-- Gli inviti fatti con Meld e Metrolist: il loro sito non è nostro, li si può scegliere a mano. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="metrolist.cc" />
+                <data android:pathPrefix="/listen" />
+                <data android:pathPrefix="/party" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

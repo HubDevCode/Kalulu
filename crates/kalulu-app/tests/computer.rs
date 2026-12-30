@@ -128,6 +128,26 @@ fn sung(app: &App, count: usize) -> Vec<(f32, f32)> {
     found.into_iter().map(|(_, y, h)| (y, h)).collect()
 }
 
+/// Il centro del pulsante con questo nome, se c'è.
+fn button(app: &App, name: &str) -> Option<(f32, f32)> {
+    fn look(item: ItemRc, name: &str) -> Option<(f32, f32)> {
+        if item.accessible_string_property(AccessibleStringProperty::Label).is_some_and(|l| l == name) {
+            let place = item.geometry();
+            let at = item.map_to_window(LogicalPoint::new(place.origin.x + place.size.width / 2.0, place.origin.y + place.size.height / 2.0));
+            return Some((at.x, at.y));
+        }
+        let mut next = item.first_child();
+        while let Some(one) = next {
+            next = one.next_sibling();
+            if let Some(found) = look(one, name) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    look(ItemRc::new_root(WindowInner::from_pub(app.window()).component()), name)
+}
+
 /// Il testo piccolo a destra: le frasi non si accavallano mai, si scorrono, e poi si torna a quella cantata.
 fn small_lyrics(app: &App, mouse: &Mouse) {
     const COUNT: usize = 14;
@@ -185,6 +205,17 @@ fn small_lyrics(app: &App, mouse: &Mouse) {
     apart("scorso a mano");
     mouse.rest(4200);
     assert!((middle(5) - home).abs() < 1.0, "non torna alla frase cantata: {} e {home}", middle(5));
+    // Senza aspettare: l'icona riporta subito alla frase cantata, poi sparisce.
+    assert!(button(app, "Auto-scroll").is_none(), "l'icona resta anche quando non serve");
+    mouse.to(1240.0, home);
+    wheel(-150.0);
+    mouse.rest(300);
+    mouse.shot("testo-piccolo-icona");
+    let (x, y) = button(app, "Auto-scroll").expect("scorso a mano manca l'icona per tornare");
+    mouse.click(x, y);
+    mouse.rest(700);
+    assert!((middle(5) - home).abs() < 1.0, "l'icona non riporta alla frase cantata");
+    assert!(button(app, "Auto-scroll").is_none() && !app.global::<Nav>().get_expanded());
     // Trascinare scorre, un clic apre il player.
     mouse.drag((1240.0, home + 20.0), (1240.0, home - 40.0));
     assert!(!app.global::<Nav>().get_expanded(), "trascinare apre il player");

@@ -639,6 +639,16 @@ export component LyricsView inherits Rectangle {
             }
         }
     }
+    // Nel riquadro piccolo basta l'icona; se non la si tocca ci si torna comunque da soli.
+    if root.free && root.brief && Lyrics.verses.length > 0: IconButton {
+        x: root.width - self.width - 2px;
+        y: root.height - self.height - 2px;
+        width: 34px; height: 34px;
+        selected: true;
+        label: @tr("Auto-scroll");
+        icon: @image-url("../assets/icons/history.svg");
+        clicked => { root.resume(); }
+    }
     if root.free && !root.brief && Lyrics.auto-scroll && Lyrics.synced && Lyrics.verses.length > 0: Rectangle {
         x: (root.width - self.width) / 2;
         y: root.height - 56px;
