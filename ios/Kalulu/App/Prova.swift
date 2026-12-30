@@ -58,6 +58,7 @@ enum Prova {
             nav.open(page)
             await shot(name)
         }
+        say("configurazione aperta: \(K.nav.setup)")
         say("fine")
     }
 
@@ -68,6 +69,9 @@ enum Prova {
             K.nav.setupStep = at
             await shot("inizio-\(at)-\(step.kind)", wait: 2.5)
         }
+        // Come il tasto «Ascolta».
+        K.nav.setup = false
+        K.nav.setupStep = 0
         K.nav.setupDone()
         await pause(2)
     }
@@ -79,11 +83,12 @@ enum Prova {
         await pause(1.2)
     }
 
-    /// Lascia caricare, dice il nome e resta ferma il tempo di una foto.
+    /// Lascia caricare, dice il nome e resta ferma finché la foto non è fatta: la cartella del Mac si legge anche da qui.
     private static func shot(_ name: String, wait: Double = 4) async {
         await pause(wait)
         say("foto \(name)")
-        await pause(3)
+        let done = (UserDefaults.standard.string(forKey: "foto") ?? "") + "/" + name + ".fatta"
+        for _ in 0..<150 where !FileManager.default.fileExists(atPath: done) { await pause(0.2) }
     }
 
     private static func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
