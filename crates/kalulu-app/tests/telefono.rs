@@ -767,7 +767,7 @@ fn il_dito() {
     nav.set_setup_step(0);
     phone.rest(600);
     let steps = app.global::<Start>().get_steps().row_count() as i32;
-    assert!(steps > 9);
+    assert_eq!(steps, 9);
     for step in 0..steps {
         assert_eq!(nav.get_setup_step(), step);
         phone.shot(&format!("passo-{:02}", step + 1));

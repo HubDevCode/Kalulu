@@ -637,7 +637,7 @@ impl Engine {
         let name = |lastfm: bool| -> SharedString {
             let found = secrets.scrobble.iter().find_map(|a| match &a.service {
                 Service::LastFm { name, .. } if lastfm => Some(name),
-                Service::ListenBrainz { name, .. } if !lastfm => Some(name),
+                Service::ListenBrainz { name, .. } if !lastfm && prefs::service_name(&a.service).0 == "ListenBrainz" => Some(name),
                 _ => None,
             });
             found.map(String::as_str).unwrap_or_default().into()
@@ -650,6 +650,12 @@ impl Engine {
             app.global::<Stats>().set_can_lastfm(!name(true).is_empty());
             accounts.set_lastfm(name(true));
             accounts.set_listenbrainz(name(false));
+            let other = |which: &str| -> SharedString { secrets.scrobble.iter().map(|a| prefs::service_name(&a.service)).find(|s| s.0 == which).map(|s| s.1).unwrap_or_default().into() };
+            accounts.set_sonosphere(other("Sonosphere"));
+            accounts.set_teal(other("teal.fm"));
+            let china = |service| -> SharedString { secrets.china.iter().find(|c| c.0 == service).map(|c| c.1.name.as_str()).unwrap_or_default().into() };
+            accounts.set_netease(china(kalulu_cina::Service::NetEase));
+            accounts.set_qqmusic(china(kalulu_cina::Service::Qq));
             accounts.set_spotify_off(self.spotify.is_off());
             accounts.set_spotify_note(match (&likes.result, likes.syncing) {
                 _ if self.spotify.is_off() => tr("Off").into(),

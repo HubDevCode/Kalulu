@@ -6,7 +6,9 @@ mod listen;
 mod look;
 mod rest;
 mod services;
+mod famous;
 mod setup;
+mod thread;
 pub(super) use services::service_name;
 
 use super::*;
@@ -273,7 +275,6 @@ pub(super) fn sample(app: &App) {
 
 pub(super) fn connect(app: &App) {
     show_root(app);
-    #[cfg(target_os = "linux")]
     setup::connect(app);
     let prefs = app.global::<crate::Prefs>();
     prefs.on_show(|page| with(|e| e.open_prefs(&page)));

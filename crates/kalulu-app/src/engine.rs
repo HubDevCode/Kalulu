@@ -988,6 +988,7 @@ fn connect(app: &App) {
     nav.on_setup_done(|| {
         with(|e| {
             e.saved.borrow_mut().setup_done = true;
+            e.ui(|app| app.global::<crate::Start>().set_covers(Default::default()));
             e.save_settings();
             if !e.minimal() {
                 e.begin_tour();
@@ -1669,7 +1670,7 @@ impl Engine {
         self.ui(|app| {
             let (player, catalog, nav) = (app.global::<Player>(), app.global::<Catalog>(), app.global::<Nav>());
             let (lists, stats) = (app.global::<Lists>(), app.global::<Stats>());
-            for model in [player.get_songs(), catalog.get_songs(), lists.get_ready(), app.global::<Library>().get_songs(), app.global::<Recap>().get_covers()] {
+            for model in [player.get_songs(), catalog.get_songs(), lists.get_ready(), app.global::<Library>().get_songs(), app.global::<Recap>().get_covers(), app.global::<crate::Start>().get_covers()] {
                 repaint(&model, |song| self.paint(song));
             }
             let far = self.home_far.borrow();

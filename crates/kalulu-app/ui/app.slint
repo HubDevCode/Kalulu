@@ -4,7 +4,7 @@ import { ScrollView, Palette as Desktop } from "std-widgets.slint";
 import { Clock, Theme, Brand, Look, CoverStyle, Song, Item, Kind, Palette, Wave, Row, HomeShelf, DeckInfo, SectionInfo } from "theme.slint";
 import { Transition, Mix, TransitionChoice, CrossfadeLength, StyleChoice, MixBasics, MixTuning, Autopilot } from "settings.slint";
 import { Tour, TourStep, TourView } from "tour.slint";
-import { Setup, Start, SetupStep } from "setup.slint";
+import { Setup, Start, SetupStep, Pin } from "setup.slint";
 import { Prefs, PrefsOverlay, Setting, SettingGroup, SettingKind } from "prefs.slint";
 import { Tray } from "tray.slint";
 import { Player, Mixing, Catalog, Nav, Page, Dialog, Action, About, Fact, Lists, Imports, ImportRow, ImportStep, Choice, Loading, MenuEntry, MenuGroup } from "state.slint";
@@ -55,7 +55,7 @@ export { Transition, Mix, DeckInfo, SectionInfo, Row, HomeShelf, Player, Mixing,
 
 export { Device, Asking, Devices, Outside, Motion, Translator, Keys, Help, StoryLine, Recap }
 
-export { Cinema, Aside, Tilt, Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Poster, Present, PosterKind, PosterFamily, PosterStyle, Swatch, Library, Match, Scan, Past, Day, Played }
+export { Cinema, Aside, Tilt, Fresh, Podcasts, Episode, PodcastShelf, Start, SetupStep, Pin, Poster, Present, PosterKind, PosterFamily, PosterStyle, Swatch, Library, Match, Scan, Past, Day, Played }
 
 export { Prefs, Setting, SettingGroup, SettingKind, Tray }
 
@@ -552,7 +552,7 @@ export component App inherits Window {
     property <bool> watches-lyrics: Show.full ? false : root.compact ? Nav.expanded : Nav.expanded ? !Nav.queue || Nav.alone : root.side-panel;
     changed sees-lyrics => { Lyrics.watched = root.sees-lyrics; Nav.watching(); }
     property <bool> sees-sound: !Look.asleep && !Look.minimal && Nav.page == Page.equalizer;
-    property <bool> sees-show: !Look.asleep && !Look.minimal && (Show.full || (Nav.setup && Start.kind == "visualizer") || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open));
+    property <bool> sees-show: !Look.asleep && !Look.minimal && (Show.full || (Sound.visualizer == 0 && !root.compact && root.side-panel && !Nav.expanded && !Prefs.open));
     changed sees-show => { Show.watched = root.sees-show; Nav.watching(); }
     property <bool> show-full: Show.full;
     changed show-full => { Nav.watching(); }

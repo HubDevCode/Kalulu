@@ -291,33 +291,6 @@ component Sentence inherits FlexboxLayout {
     }
 }
 
-// Un verso d'esempio che si canta da solo, con l'effetto scelto: per sceglierlo guardandolo.
-export component WordsSample inherits Rectangle {
-    property <[Word]> words: [
-        { parts: [{ text: @tr("Stay"), start: 300, end: 800, letters: [], first: 0, roman: "" }], start: 300, end: 800, count: 5, space: true, held: false },
-        { parts: [{ text: @tr("for one"), start: 800, end: 1500, letters: [], first: 0, roman: "" }], start: 800, end: 1500, count: 6, space: true, held: false },
-        { parts: [{ text: @tr("more"), start: 1500, end: 1800, letters: [], first: 0, roman: "" }], start: 1500, end: 1800, count: 2, space: true, held: false },
-        { parts: [{ text: @tr("spin"), start: 1800, end: 3900, letters: ["g", "i", "r", "o"], first: 0, roman: "" }], start: 1800, end: 3900, count: 4, space: true, held: true },
-    ];
-    property <int> now;
-    property <length> size: Look.compact ? 25px : 30px;
-    Timer { interval: 33ms; running: root.visible && Lyrics.effect != 4; triggered => { root.now = root.now >= 5200 ? 0 : root.now + 33; } }
-    VerticalLayout {
-        alignment: center;
-        spacing: 8px;
-        Text { text: @tr("I count my steps along the road"); font-size: root.size * 0.8; font-weight: 700; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(Lyrics.dim); }
-        HorizontalLayout {
-            alignment: Lyrics.align == 0 ? start : Lyrics.align == 1 ? center : end;
-            if Lyrics.effect == 4: Text { height: root.size * 1.4; text: @tr("Stay for one more spin"); font-size: root.size; font-weight: 700; letter-spacing: -0.5px; vertical-alignment: center; color: Lyrics.ink; }
-            if Lyrics.effect != 4: HorizontalLayout {
-                spacing: root.size * 0.24;
-                for word in root.words: Sung { part: word.parts[0]; word: word; size: root.size; tall: root.size * 1.4; light: 1; ink: Lyrics.ink; dim: Lyrics.dim; clock: root.now; }
-            }
-        }
-        Text { text: @tr("and the night answers me"); font-size: root.size * 0.8; font-weight: 700; horizontal-alignment: Lyrics.align == 0 ? left : Lyrics.align == 1 ? center : right; color: Lyrics.ink.with-alpha(Lyrics.dim); }
-    }
-}
-
 // L'anello ondulato delle pause lunghe.
 component Gap inherits Rectangle {
     in property <Verse> verse;

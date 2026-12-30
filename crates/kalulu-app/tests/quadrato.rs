@@ -250,8 +250,9 @@ fn schermo_quadrato() {
     phone.shot("impostazioni");
     prefs.set_open(false);
     nav.set_setup(true);
-    for step in 0..app.global::<Start>().get_steps().row_count().min(8) as i32 {
+    for step in 0..app.global::<Start>().get_steps().row_count() as i32 {
         nav.set_setup_step(step);
+        phone.rest(1000);
         phone.shot(&format!("configurazione-{}", step + 1));
     }
     nav.set_setup(false);

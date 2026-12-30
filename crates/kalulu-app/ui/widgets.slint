@@ -907,3 +907,25 @@ export component ChipRow inherits Flickable {
         }
     }
 }
+
+// Una barretta per pagina: quella in corso si allarga e le altre si stringono.
+export component PageBars inherits Rectangle {
+    in property <int> count;
+    in property <int> at;
+    // Quanto è passato di quella in corso.
+    in property <float> progress: 1;
+    in property <color> ink: Theme.on-surface;
+    property <length> gap: root.count > 12 ? 3px : 5px;
+    property <length> one: (root.width - (root.count - 1) * root.gap) / (root.count + 1.6);
+    height: 6px;
+    for i in root.count: Rectangle {
+        x: i * (root.one + root.gap) + (i > root.at ? root.one * 1.6 : 0px);
+        y: 0px;
+        width: i == root.at ? root.one * 2.6 : root.one;
+        height: i == root.at ? 6px : 4px;
+        animate x, width, height { duration: Look.minimal ? 0ms : 350ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        border-radius: self.height / 2;
+        background: root.ink.with-alpha(28%);
+        Rectangle { x: 0; height: 100%; border-radius: self.height / 2; width: parent.width * (i < root.at ? 1 : i == root.at ? root.progress : 0); background: root.ink; }
+    }
+}

@@ -28,7 +28,7 @@ fn it_turns_off_and_gives_back() {
     stage.rest(800);
     let before = saved();
     let all = kinds();
-    nav.set_setup_step(all.iter().position(|k| k == "weight").unwrap() as i32);
+    nav.set_setup_step(all.iter().position(|k| k == "look").unwrap() as i32);
     stage.rest(700);
     stage.shot("minimale-passo-completa");
 
@@ -37,7 +37,7 @@ fn it_turns_off_and_gives_back() {
     stage.shot("minimale-passo-minimale");
     assert!(look.get_minimal() && look.get_cover() == CoverStyle::Rounded && !look.get_wavy() && look.get_backdrop() == 3);
     assert_eq!((sound.get_visualizer(), lyrics.get_effect(), mix.get_mode()), (2, 4, Transition::Crossfade));
-    assert!(["player", "canvas", "visualizer", "mix"].iter().all(|k| !kinds().contains(&k.to_string())));
+    assert_eq!(kinds(), all);
     let light = saved();
     assert!(light.0 && light.1 == before.1, "ha scritto sopra alle scelte");
     // Un'altra scelta salvata intanto non si porta dietro quelle spente per forza.

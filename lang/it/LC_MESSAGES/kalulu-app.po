@@ -4137,108 +4137,72 @@ msgid "No log entries yet"
 msgstr "Ancora nessun log"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Welcome to Kalulu"
-msgstr "Benvenuto in Kalulu"
+msgid "Hi, I'm Kalulu"
+msgstr "Ciao, sono Kalulu"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "A few choices, each with a preview, and you're off. You can change them anytime in settings."
-msgstr "Qualche scelta, con l'anteprima di ognuna, e si comincia. Puoi cambiarle quando vuoi dalle impostazioni."
+msgid "All the music you love, in one place. This takes a minute."
+msgstr "Tutta la musica che ami, in un posto solo. Ci mettiamo un minuto."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "What music should I show you?"
-msgstr "Che musica ti mostro?"
+msgid "Many sources, one thread"
+msgstr "Tante fonti, un solo filo"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The language of the app, and the language and country of titles, recommendations and charts."
-msgstr "Lingua e paese di titoli, consigli e classifiche. I menu di Kalulu per ora sono solo in italiano."
+msgid "YouTube Music, your Spotify playlists, your files and your podcasts play together."
+msgstr "YouTube Music, le tue playlist di Spotify, i file e i podcast suonano insieme."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Complete or minimal?"
-msgstr "Completa o minimale?"
+msgid "A name born as a joke"
+msgstr "Un nome nato per scherzo"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Choose how much Kalulu asks of your device. You can change it anytime in Appearance."
-msgstr "Scegli quanto Kalulu chiede al tuo dispositivo. Puoi cambiare idea quando vuoi, in Aspetto."
+msgid "We were talking about the idea with friends and someone said “Kalulu”, like the footballer who played for Milan. Much later the translator told us that in Nyanja it means rabbit. And here it is."
+msgstr "Parlavamo dell'idea tra amici e qualcuno disse «Kalulu», come il calciatore che giocava nel Milan. Tempo dopo il traduttore ci ha svelato che in lingua nyanja vuol dire coniglio. Eccolo qui."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Pick your colors"
-msgstr "Scegli i colori"
+msgid "It goes where you go"
+msgstr "Ti segue dove vai"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Light or dark, with the colors of the cover you're playing or the one you like best."
-msgstr "Chiaro o scuro, con i colori della copertina che ascolti o con quello che preferisci tu."
+msgid "Pause on your phone and pick up on your computer. Or open a room and listen with your friends, at the same instant."
+msgstr "Metti in pausa sul telefono e riprendi sul computer. O apri una stanza e ascolta con gli amici, nello stesso istante."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The player's style"
-msgstr "Lo stile del lettore"
+msgid "What language do we speak?"
+msgstr "Che lingua parliamo?"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Tap the options and watch it change."
-msgstr "Tocca le scelte e guarda come cambia."
+msgid "The language of the app, and the country of recommendations and charts."
+msgstr "La lingua dell'app, e il paese dei consigli e delle classifiche."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Canvas and animated covers"
-msgstr "Canvas e copertine animate"
+msgid "Make it yours"
+msgstr "Fallo tuo"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The clips that move behind the song. They use more data than a still cover."
-msgstr "I filmati che si muovono dietro al brano. Usano più dati di una copertina ferma."
+msgid "From one song to the next"
+msgstr "Da un brano all'altro"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The visualizer"
-msgstr "Il visualizer"
+msgid "With the DJ Mixer Kalulu joins the songs on the beat, by itself."
+msgstr "Col DJ Mixer Kalulu unisce i brani a tempo, da solo."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The scene that moves to the beat."
-msgstr "La scena che si muove a tempo con la musica."
+msgid "Plug in your accounts"
+msgstr "Attacca i tuoi account"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The lyrics"
-msgstr "I testi"
+msgid "Only if you want to: Kalulu plays without them too."
+msgstr "Solo se vuoi: Kalulu suona anche senza."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "How the words light up as they're sung."
-msgstr "Come si accendono le parole mentre si cantano."
+msgid "The thread is plugged in"
+msgstr "Il filo è attaccato"
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "How do you go from one song to the next?"
-msgstr "Come passi da un brano all'altro?"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The DJ Mixer picks the right moment and joins the two songs on the beat."
-msgstr "Il DJ Mixer sceglie il punto giusto e unisce i due brani a tempo."
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "How do you want to listen?"
-msgstr "Come vuoi ascoltare"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Quality, volume and what happens when the queue ends."
-msgstr "Qualità, volume e che cosa succede quando finisce la coda."
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Your habits"
-msgstr "Le tue abitudini"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "What opens first and how Kalulu behaves when you're not looking."
-msgstr "Che cosa si apre per primo e come si comporta Kalulu quando non lo guardi."
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Your accounts"
-msgstr "I tuoi account"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "They're optional: you can listen without signing in."
-msgstr "Sono facoltativi: la musica si ascolta anche senza accedere."
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "You're all set"
-msgstr "È tutto pronto"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Setup complete. Start listening."
-msgstr "Configurazione completata. Comincia ad ascoltare."
+msgid "Enjoy the music. You can change everything else in settings, whenever you like."
+msgstr "Buon ascolto. Tutto il resto si cambia quando vuoi dalle impostazioni."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
 msgid "Install Kalulu"
@@ -4247,18 +4211,6 @@ msgstr "Installa Kalulu"
 #: crates/kalulu-app/src/engine/prefs/setup.rs
 msgid "One click, and Kalulu is on your computer like any other app."
 msgstr "Un clic e Kalulu è sul tuo computer come tutte le altre app."
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Content language"
-msgstr "Lingua dei contenuti"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "The song's clip instead of the background"
-msgstr "Il filmato del brano al posto dello sfondo"
-
-#: crates/kalulu-app/src/engine/prefs/setup.rs
-msgid "Canvas only"
-msgstr "Solo Canvas"
 
 #: crates/kalulu-app/src/engine/prefs.rs
 msgid "Interface"
@@ -8069,22 +8021,6 @@ msgid "Create"
 msgstr "Crea"
 
 #: crates/kalulu-app/ui/lyrics.slint
-msgid "Stay"
-msgstr "Resta"
-
-#: crates/kalulu-app/ui/lyrics.slint
-msgid "for one"
-msgstr "ancora"
-
-#: crates/kalulu-app/ui/lyrics.slint
-msgid "spin"
-msgstr "giro"
-
-#: crates/kalulu-app/ui/lyrics.slint
-msgid "Stay for one more spin"
-msgstr "Resta ancora un giro"
-
-#: crates/kalulu-app/ui/lyrics.slint
 msgid "Written by: "
 msgstr "Scritto da: "
 
@@ -8435,6 +8371,10 @@ msgstr "ora preferita"
 #: crates/kalulu-app/ui/more.slint
 msgid "Day by day"
 msgstr "Giorno per giorno"
+
+#: crates/kalulu-app/ui/more.slint
+msgid "Your habits"
+msgstr "Le tue abitudini"
 
 #: crates/kalulu-app/ui/more.slint
 msgid "One column per week, Monday to Sunday"
@@ -9157,28 +9097,68 @@ msgid "Your artist"
 msgstr "Il tuo artista"
 
 #: crates/kalulu-app/ui/setup.slint
-msgid "This is how Kalulu looks"
-msgstr "Così si vede Kalulu"
+msgid "Your files"
+msgstr "I tuoi file"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "One app for every source"
+msgstr "Un'app per ogni fonte"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "A name said as a joke"
+msgstr "Un nome detto per scherzo"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Phone"
+msgstr "Telefono"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Computer"
+msgstr "Computer"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Hi!"
+msgstr "Ciao!"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Synced lyrics"
+msgstr "Testi a tempo"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Language"
+msgstr "Lingua"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Recommendations and charts from"
+msgstr "Consigli e classifiche da"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Another country…"
+msgstr "Altro paese…"
 
 #: crates/kalulu-app/ui/setup.slint
 msgid "Complete"
 msgstr "Completa"
 
 #: crates/kalulu-app/ui/setup.slint
-msgid "Animations, vinyl, Canvas, music videos, visualizer and DJ Mixer: everything Kalulu can do."
-msgstr "Animazioni, vinile, Canvas, videoclip, visualizer e DJ Mixer: tutto quello che Kalulu sa fare."
+msgid "Nothing moves: light, for older devices and long batteries."
+msgstr "Non si muove niente: leggera, per dispositivi vecchi e batterie che durano."
 
 #: crates/kalulu-app/ui/setup.slint
-msgid "Same music, nothing that moves: no animations, effects, videos, visualizer or DJ Mixer. It uses much less processor, memory and battery, and suits older devices."
-msgstr "La stessa musica, niente che si muove: senza animazioni, effetti, video, visualizer e DJ Mixer. Usa molto meno processore, memoria e batteria, ed è adatta ai dispositivi più vecchi."
+msgid "Animations, visualizer and DJ Mixer: everything Kalulu can do."
+msgstr "Animazioni, visualizer e DJ Mixer: tutto ciò che Kalulu sa fare."
 
 #: crates/kalulu-app/ui/setup.slint
 msgid "Skip"
 msgstr "Salta"
 
 #: crates/kalulu-app/ui/setup.slint
-msgid "Start"
-msgstr "Inizia"
+msgid "Let's start"
+msgstr "Iniziamo"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Continue without"
+msgstr "Continua senza"
 
 #: crates/kalulu-app/ui/shapes.slint
 msgid "Loading"
@@ -9283,6 +9263,10 @@ msgstr "Reimposta"
 #: crates/kalulu-app/ui/sound.slint
 msgid "Cancel timer"
 msgstr "Annulla timer"
+
+#: crates/kalulu-app/ui/sound.slint
+msgid "Start"
+msgstr "Inizia"
 
 #: crates/kalulu-app/ui/sound.slint
 msgid "Flat"

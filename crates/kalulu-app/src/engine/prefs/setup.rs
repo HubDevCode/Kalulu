@@ -3,56 +3,83 @@
 
 use kalulu_lang::{mark, tr};
 use super::*;
-use crate::{SetupStep, Start};
+use crate::{SetupStep, Pin, Start};
 
 struct Step {
     kind: &'static str,
     title: &'static str,
     text: &'static str,
+    /// La tinta della pagina. Dalla prima scelta in poi valgono i colori dell'app.
+    hue: f32,
     rows: &'static [&'static str],
 }
 
-const fn step(kind: &'static str, title: &'static str, text: &'static str, rows: &'static [&'static str]) -> Step {
-    Step { kind, title, text, rows }
+const fn step(kind: &'static str, title: &'static str, text: &'static str, hue: f32, rows: &'static [&'static str]) -> Step {
+    Step { kind, title, text, hue, rows }
 }
 
-const STEPS: [Step; 13] = [
-    step("rabbit", mark("Welcome to Kalulu"), mark("A few choices, each with a preview, and you're off. You can change them anytime in settings."), &[]),
-    step("language", mark("What music should I show you?"), mark("The language of the app, and the language and country of titles, recommendations and charts."), &["app-language", "content-language", "content-country"]),
-    step("weight", mark("Complete or minimal?"), mark("Choose how much Kalulu asks of your device. You can change it anytime in Appearance."), &["minimal"]),
-    step("theme", mark("Pick your colors"), mark("Light or dark, with the colors of the cover you're playing or the one you like best."), &["mode", "material-you", "dynamic", "seed", "palette", "rounder"]),
-    step("player", mark("The player's style"), mark("Tap the options and watch it change."), &["backdrop", "slider", "thickness", "square-play", "mono"]),
-    step("canvas", mark("Canvas and animated covers"), mark("The clips that move behind the song. They use more data than a still cover."), &["canvas", "canvas-only", "covers"]),
-    step("visualizer", mark("The visualizer"), mark("The scene that moves to the beat."), &["show-style", "show-palette", "visualizer"]),
-    step("lyrics", mark("The lyrics"), mark("How the words light up as they're sung."), &["effect", "align", "ink", "size", "blur"]),
-    step("mix", mark("How do you go from one song to the next?"), mark("The DJ Mixer picks the right moment and joins the two songs on the beat."), &[]),
-    step("sound", mark("How do you want to listen?"), mark("Quality, volume and what happens when the queue ends."), &["quality", "loudness", "skip-silence", "autoplay"]),
-    step("phone", mark("Your habits"), mark("What opens first and how Kalulu behaves when you're not looking."), &["first-page", "density", "tray", "closing", "stop-on-close", "bluetooth", "like-first", "awake"]),
-    step("accounts", mark("Your accounts"), mark("They're optional: you can listen without signing in."), &[]),
-    step("rabbit", mark("You're all set"), mark("Setup complete. Start listening."), &[]),
+const STEPS: [Step; 9] = [
+    step("hello", mark("Hi, I'm Kalulu"), mark("All the music you love, in one place. This takes a minute."), 35.0, &[]),
+    step("sources", mark("Many sources, one thread"), mark("YouTube Music, your Spotify playlists, your files and your podcasts play together."), 20.0, &[]),
+    step("name", mark("A name born as a joke"), mark("We were talking about the idea with friends and someone said “Kalulu”, like the footballer who played for Milan. Much later the translator told us that in Nyanja it means rabbit. And here it is."), 75.0, &[]),
+    step("follow", mark("It goes where you go"), mark("Pause on your phone and pick up on your computer. Or open a room and listen with your friends, at the same instant."), 190.0, &[]),
+    step("language", mark("What language do we speak?"), mark("The language of the app, and the country of recommendations and charts."), 190.0, &["app-language", "content-country"]),
+    step("look", mark("Make it yours"), "", 190.0, &["mode"]),
+    step("sound", mark("From one song to the next"), mark("With the DJ Mixer Kalulu joins the songs on the beat, by itself."), 190.0, &["quality"]),
+    step("accounts", mark("Plug in your accounts"), mark("Only if you want to: Kalulu plays without them too."), 190.0, &[]),
+    step("ready", mark("The thread is plugged in"), mark("Enjoy the music. You can change everything else in settings, whenever you like."), 190.0, &[]),
 ];
 
-/// Solo da una AppImage che non è ancora al suo posto: senza rispondere non si va avanti.
-const INSTALL: Step = step("install", mark("Install Kalulu"), mark("One click, and Kalulu is on your computer like any other app."), &[]);
+/// La prima pagina in cui si sceglie: da qui si può anche saltare alla fine.
+const FIRST_CHOICE: &str = "language";
 
-/// Nell'app minimale queste cose non ci sono: non si chiedono.
-const HEAVY: [&str; 4] = ["player", "canvas", "visualizer", "mix"];
+/// Solo da una AppImage che non è ancora al suo posto: senza rispondere non si va avanti.
+const INSTALL: Step = step("install", mark("Install Kalulu"), mark("One click, and Kalulu is on your computer like any other app."), 28.0, &[]);
+
+fn all_steps(asks: bool) -> impl Iterator<Item = &'static Step> {
+    let (first, rest) = STEPS.split_at(1);
+    first.iter().chain(asks.then_some(&INSTALL)).chain(rest)
+}
 
 /// I passi da fare qui.
 fn steps(app: &App) -> impl Iterator<Item = &'static Step> {
     #[cfg(target_os = "linux")]
     let asks = app.global::<Start>().get_install() != 0 || (kalulu_desktop::appimage::file().is_some() && !kalulu_desktop::appimage::is_installed());
     #[cfg(not(target_os = "linux"))]
-    let asks = false;
-    let light = app.global::<Look>().get_minimal();
-    let (first, rest) = STEPS.split_at(1);
-    first.iter().chain(asks.then_some(&INSTALL)).chain(rest).filter(move |s| !light || !HEAVY.contains(&s.kind))
+    let asks = {
+        let _ = app;
+        false
+    };
+    all_steps(asks)
+}
+
+/// Il filo e le figure: servono anche senza motore.
+fn draw(app: &App) {
+    let start = app.global::<Start>();
+    start.on_figures(|kind, shape| list(thread::figures(&kind, shape.max(0) as usize).iter().map(|p| Pin { x: p.0, y: p.1 }).collect()));
+    start.on_thread(|count, w, h, shape, at, from, to| {
+        let kinds: Vec<&str> = all_steps(count as usize > STEPS.len()).map(|s| s.kind).collect();
+        thread::piece(&kinds, (w, h), shape.max(0) as usize, at, from, to).into()
+    });
 }
 
 /// Il passo dell'installazione. In [`Start`]: 0 da scegliere, 1 al lavoro, 2 installato, 3 lasciato dov'è, 4 non riuscito.
-#[cfg(target_os = "linux")]
 pub(super) fn connect(app: &App) {
+    draw(app);
     let start = app.global::<Start>();
+    // Chi sceglie un colore vuole quello: gli altri modi di averne uno si spengono.
+    start.on_paint(|i| {
+        with(|e| {
+            e.choose(|s| (s.choices.material_you, s.choices.matugen, s.choices.seed) = (false, false, i));
+            e.refresh_prefs();
+        })
+    });
+    #[cfg(target_os = "linux")]
+    connect_install(&start);
+}
+
+#[cfg(target_os = "linux")]
+fn connect_install(start: &Start) {
     start.on_install_here(|| {
         with(|e| {
             e.ui(|app| app.global::<Start>().set_install(1));
@@ -70,27 +97,31 @@ pub(super) fn connect(app: &App) {
 }
 
 fn show(app: &App, rows: Vec<ModelRc<Setting>>) {
-    let steps = steps(app).zip(rows).map(|(s, rows)| SetupStep { kind: s.kind.into(), title: tr(s.title).into(), text: tr(s.text).into(), rows });
-    app.global::<Start>().set_steps(list(steps.collect()));
+    let start = app.global::<Start>();
+    start.set_choices_from(steps(app).position(|s| s.kind == FIRST_CHOICE).unwrap_or(0) as i32);
+    let words = |text: &'static str| if text.is_empty() { SharedString::new() } else { tr(text).into() };
+    let steps = steps(app).zip(rows).map(|(s, rows)| SetupStep { kind: s.kind.into(), title: words(s.title), text: words(s.text), hue: s.hue, rows });
+    start.set_steps(list(steps.collect()));
 }
 
 /// Senza motore: gli stessi passi, con qualche riga da guardare.
 pub(super) fn sample(app: &App) {
+    draw(app);
     let rows = |step: &Step| -> Vec<Setting> {
         let choice = |id: &str, title: &str, options: &[&str], chosen| Row::choice(id, title, "", options, chosen, |_, _| {});
         let rows = match step.kind {
-            "language" => vec![choice("app-language", tr("App language"), &["English", "Italiano"], i32::from(!kalulu_lang::is_english())), choice("content-language", tr("Content language"), &[tr("Italian"); 20], 9)],
-            "weight" => vec![Row::toggle("minimal", tr("Minimal app"), "", false, |_, _| {})],
-            "theme" => vec![choice("mode", tr("Theme mode"), &[tr("Automatic"), tr("Light"), tr("Dark"), tr("Pure black")], 2)],
-            "player" => vec![choice("backdrop", tr("Background"), &[tr("Gradient"), tr("Blurred cover"), tr("Liquid"), tr("Solid color")], 2), choice("slider", tr("Slider style"), &[tr("Wavy"), tr("Straight")], 0)],
-            "canvas" => vec![Row::toggle("canvas", "Canvas", tr("The song's clip instead of the background"), true, |_, _| {}), Row::toggle("canvas-only", tr("Canvas only"), "", false, |_, _| {})],
-            "visualizer" => vec![choice("show-style", tr("Visualizer style"), &crate::visualizer::STYLES.map(tr), 0)],
-            "lyrics" => vec![choice("effect", tr("Word-by-word animation"), &["Apple Music", tr("Tight"), tr("Expressive"), tr("Simple"), tr("None")], 0)],
+            "language" => vec![choice("app-language", tr("App language"), &["English", "Italiano"], i32::from(!kalulu_lang::is_english())), choice("content-country", tr("Default country"), &[tr("Italy"); 20], 9)],
+            "look" => vec![choice("mode", tr("Theme mode"), &[tr("Automatic"), tr("Light"), tr("Dark"), tr("Pure black")], 2)],
+            "sound" => vec![choice("quality", tr("Audio quality"), &[tr("Low"), tr("Automatic"), tr("High")], 1)],
             _ => Vec::new(),
         };
         rows.into_iter().map(|r| r.data).collect()
     };
     show(app, steps(app).map(|s| list(rows(s))).collect());
+    app.global::<Start>().set_covers(list(famous::records().map(|(artist, title, _)| {
+        let (tint, shade) = colors(title);
+        Song { id: title.into(), title: title.into(), artist: artist.into(), tint, shade, ..Default::default() }
+    }).collect()));
 }
 
 impl Engine {
@@ -110,6 +141,18 @@ impl Engine {
         let Some(app) = self.app.upgrade() else { return };
         if !app.global::<Nav>().get_setup() {
             return;
+        }
+        let start = app.global::<Start>();
+        {
+            let c = &self.saved.borrow().choices;
+            start.set_seed(if c.material_you || c.matugen { -1 } else { c.seed });
+        }
+        if start.get_covers().row_count() == 0 {
+            let covers = famous::records().map(|(artist, title, url)| {
+                self.covers.borrow_mut().ask(&url, SMALL, true);
+                self.look(title, title, artist.into(), Some(&url))
+            });
+            start.set_covers(list(covers.collect()));
         }
         let mut all: HashMap<String, Row> =
             self.pages().into_iter().flat_map(|p| p.groups).flat_map(|g| g.rows).map(|r| (r.data.id.to_string(), r)).collect();
@@ -159,6 +202,7 @@ mod tests {
     fn a_setting_is_asked_only_once() {
         let mut seen = HashSet::new();
         assert!(STEPS.iter().flat_map(|s| s.rows).all(|id| seen.insert(id)));
-        assert_eq!((STEPS[0].kind, STEPS[STEPS.len() - 1].kind), ("rabbit", "rabbit"));
+        assert_eq!((STEPS[0].kind, STEPS[STEPS.len() - 1].kind), ("hello", "ready"));
+        assert!(STEPS.iter().any(|s| s.kind == FIRST_CHOICE));
     }
 }
