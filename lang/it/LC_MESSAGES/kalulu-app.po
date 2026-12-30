@@ -4493,8 +4493,8 @@ msgid "Choose an image"
 msgstr "Scegli un'immagine"
 
 #: crates/kalulu-app/src/engine/scanning.rs
-msgid "There's no Spotify code in this image, or it's too small to read"
-msgstr "In questa immagine non c'è un codice di Spotify, o è troppo piccolo per leggerlo"
+msgid "There's no code Kalulu can read in this image, or it's too small"
+msgstr "In questa immagine non c'è un codice che Kalulu sa leggere, o è troppo piccolo"
 
 #: crates/kalulu-app/src/engine/scanning.rs
 msgid "Couldn't open the camera. You can choose an image with the code."
@@ -7069,6 +7069,10 @@ msgid "cover not accepted"
 msgstr "copertina non accettata"
 
 #: crates/kalulu-youtube/src/account.rs
+msgid "YouTube's answer can't be read"
+msgstr "risposta di YouTube non leggibile"
+
+#: crates/kalulu-youtube/src/account.rs
 msgid "episode not saved"
 msgstr "episodio non salvato"
 
@@ -7347,10 +7351,6 @@ msgstr "campo Protobuf non valido"
 #: crates/kalulu-youtube/src/session.rs
 msgid "web player not found in the page"
 msgstr "player web non trovato nella pagina"
-
-#: crates/kalulu-youtube/src/session.rs
-msgid "YouTube's answer can't be read"
-msgstr "risposta di YouTube non leggibile"
 
 #: crates/kalulu-youtube/src/video.rs
 msgid "{} (not responding)"
@@ -8809,12 +8809,12 @@ msgid "No code read"
 msgstr "Nessun codice letto"
 
 #: crates/kalulu-app/ui/scan.slint
-msgid "Scan a Spotify code"
-msgstr "Inquadra un codice di Spotify"
+msgid "Scan a code"
+msgstr "Inquadra un codice"
 
 #: crates/kalulu-app/ui/scan.slint
-msgid "The bars next to the logo, at any angle"
-msgstr "Le barre accanto al logo, anche storte"
+msgid "The bars next to Spotify's logo, or the QR of a Listen Together room"
+msgstr "Le barre accanto al logo di Spotify o il QR di una stanza di Ascolta insieme"
 
 #: crates/kalulu-app/ui/settings.slint
 msgid "One song after another, no gaps"
@@ -9307,6 +9307,14 @@ msgstr "Inizia la sessione e condividi il codice. I tuoi amici ascolteranno cosa
 #: crates/kalulu-app/ui/together.slint
 msgid "Join a room"
 msgstr "Unisciti a una stanza"
+
+#: crates/kalulu-app/ui/together.slint
+msgid "QR code to join this room"
+msgstr "Codice QR per entrare in questa stanza"
+
+#: crates/kalulu-app/ui/together.slint
+msgid "Scan it with the camera in Kalulu's Search to join"
+msgstr "Per entrare inquadralo con la fotocamera in Cerca, su Kalulu"
 
 #: crates/kalulu-app/ui/together.slint
 msgid "Copy code"

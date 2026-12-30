@@ -1,6 +1,10 @@
 //! Il mouse sul computer: ciò che sul telefono si fa col dito. Senza finestra né rete.
 
-use kalulu_app::{App, Catalog, Cinema, CoverStyle, Fresh, Library, Look, Mini, MiniKind, Nav, Page, Player};
+use kalulu_app::{App, Catalog, Cinema, CoverStyle, Fresh, Library, Look, Lyrics, Mini, MiniKind, Nav, Page, Player, Verse};
+use i_slint_core::accessibility::AccessibleStringProperty;
+use i_slint_core::item_tree::ItemRc;
+use i_slint_core::lengths::LogicalPoint;
+use i_slint_core::window::WindowInner;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, Rgb8Pixel};
@@ -101,6 +105,101 @@ impl Mouse {
     }
 }
 
+/// Dove stanno nella finestra, in ordine, le frasi del testo piccolo: inizio e altezza.
+fn sung(app: &App, count: usize) -> Vec<(f32, f32)> {
+    fn walk(item: ItemRc, found: &mut Vec<(usize, f32, f32)>) {
+        let label = item.accessible_string_property(AccessibleStringProperty::Label);
+        if let Some(n) = label.and_then(|l| l.strip_prefix("frase ")?.split(' ').next()?.parse().ok()) {
+            let place = item.geometry();
+            found.push((n, item.map_to_window(LogicalPoint::new(place.origin.x, place.origin.y)).y, place.size.height));
+        }
+        let mut next = item.first_child();
+        while let Some(one) = next {
+            next = one.next_sibling();
+            walk(one, found);
+        }
+    }
+    let mut found = Vec::new();
+    walk(ItemRc::new_root(WindowInner::from_pub(app.window()).component()), &mut found);
+    found.sort_by_key(|f| f.0);
+    // Il testo dentro la frase ha lo stesso nome: vale la frase, che viene prima.
+    found.dedup_by_key(|f| f.0);
+    assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), (0..count).collect::<Vec<_>>());
+    found.into_iter().map(|(_, y, h)| (y, h)).collect()
+}
+
+/// Il testo piccolo a destra: le frasi non si accavallano mai, si scorrono, e poi si torna a quella cantata.
+fn small_lyrics(app: &App, mouse: &Mouse) {
+    const COUNT: usize = 14;
+    let lyrics = app.global::<Lyrics>();
+    let verse = |i: usize| Verse {
+        // Corte, lunghe su due o tre righe, e una pausa senza parole.
+        text: format!("frase {i} {}", "la la canto ancora ".repeat([0, 1, 4, 0, 2][i % 5])).into(),
+        start: i as i32 * 1000,
+        end: i as i32 * 1000 + 900,
+        gap: i == 6,
+        ..Default::default()
+    };
+    let list = |rows: Vec<bool>| slint::ModelRc::new(slint::VecModel::from(rows));
+    let line = |at: usize| {
+        lyrics.set_lit(list((0..COUNT).map(|i| i == at).collect()));
+        lyrics.set_last_lit(at as i32);
+        lyrics.set_line(at as i32);
+    };
+    let before = (lyrics.get_verses(), lyrics.get_lit(), lyrics.get_line(), lyrics.get_last_lit());
+    lyrics.set_verses(slint::ModelRc::new(slint::VecModel::from((0..COUNT).map(verse).collect::<Vec<_>>())));
+    line(0);
+    mouse.rest(700);
+    let apart = |what: &str| {
+        for (i, two) in sung(app, COUNT).windows(2).enumerate() {
+            assert!(two[0].0 + two[0].1 <= two[1].0 + 0.6, "{what}: la frase {i} copre la successiva, {two:?}");
+        }
+    };
+    // Prima piano, poi più svelte dello scorrimento, poi un salto indietro.
+    for (at, wait) in (1..8).map(|i| (i, 600)).chain((8..COUNT).map(|i| (i, 120))).chain([(2, 700), (3, 700)]) {
+        line(at);
+        for _ in 0..wait / 40 {
+            mouse.rest(30);
+            apart(&format!("alla frase {at}"));
+        }
+        if [2, 3, 7].contains(&at) {
+            mouse.shot(&format!("testo-piccolo-{at}"));
+        }
+    }
+    let middle = |at: usize| { let (y, h) = sung(app, COUNT)[at]; y + h / 2.0 };
+    let home = middle(3);
+    line(4);
+    mouse.rest(700);
+    assert!((middle(4) - home).abs() < 1.0, "la frase cantata non sta sempre in mezzo: {} e {home}", middle(4));
+    // La rotella porta altrove, e chi canta non lo riporta indietro subito.
+    mouse.to(1240.0, home);
+    let wheel = |by: f32| mouse.window.dispatch_event(WindowEvent::PointerScrolled { position: mouse.here(), delta_x: 0.0, delta_y: by });
+    wheel(-150.0);
+    mouse.rest(500);
+    let moved = home - middle(4);
+    assert!(moved > 100.0, "non si scorre: {moved}");
+    mouse.shot("testo-piccolo-scorso");
+    line(5);
+    mouse.rest(600);
+    assert!((home - middle(4) - moved).abs() < 1.0, "riportato indietro mentre si guarda");
+    apart("scorso a mano");
+    mouse.rest(4200);
+    assert!((middle(5) - home).abs() < 1.0, "non torna alla frase cantata: {} e {home}", middle(5));
+    // Trascinare scorre, un clic apre il player.
+    mouse.drag((1240.0, home + 20.0), (1240.0, home - 40.0));
+    assert!(!app.global::<Nav>().get_expanded(), "trascinare apre il player");
+    assert!(home - middle(5) > 20.0, "trascinando non si scorre");
+    mouse.rest(5000);
+    mouse.click(1240.0, home);
+    assert!(app.global::<Nav>().get_expanded(), "il clic non apre il player");
+    app.global::<Nav>().set_expanded(false);
+    lyrics.set_verses(before.0);
+    lyrics.set_lit(before.1);
+    lyrics.set_last_lit(before.3);
+    lyrics.set_line(before.2);
+    mouse.rest(900);
+}
+
 #[test]
 fn il_mouse() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -112,6 +211,7 @@ fn il_mouse() {
     let (nav, player, look, mini) = (app.global::<Nav>(), app.global::<Player>(), app.global::<Look>(), app.global::<Mini>());
     mouse.rest(300);
     assert!(!look.get_compact());
+    small_lyrics(&app, &mouse);
 
     // La pastiglia nella barra: di lato cambia brano, un tratto corto no; in su e col clic apre il player, in giù chiude.
     let heard = Rc::new(RefCell::new(Vec::new()));

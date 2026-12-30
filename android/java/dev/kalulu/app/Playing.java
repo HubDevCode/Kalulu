@@ -18,6 +18,7 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
+import android.media.VolumeProvider;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.wifi.WifiManager;
@@ -36,6 +37,8 @@ import org.json.JSONObject;
 /**
  * Tiene viva la musica a schermo spento e la mostra ad Android: notifica, schermata di blocco, cuffie, orologio.
  * Chi suona è Rust: qui si dice cosa si vede e si riportano i comandi.
+ * Quando la musica esce da un altro dispositivo (`remote`) si mostra e si comanda quella: l'audio di questo
+ * telefono, con cuffie, telefonate e volume, non c'entra.
  */
 public final class Playing extends Service {
     private static final String CHANNEL = "musica";
@@ -62,19 +65,32 @@ public final class Playing extends Service {
     private boolean shown;
     /** Il volume a zero ha messo in pausa: quando torna si riprende. */
     private boolean muted;
+    /** I tasti del volume regolano l'altro dispositivo; nullo se si suona qui. */
+    private VolumeProvider distance;
+    /** In pausa sull'altro dispositivo si resta collegati ancora un po', poi si lascia dormire il telefono. */
+    private static final long LINGER = 10 * 60_000;
+    private final Runnable rest = () -> {
+        awake.release();
+        wifi.release();
+    };
     private String coverOf = "";
     private Bitmap cover;
 
     private final BroadcastReceiver unplugged = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            Bridge.say("media", "pause");
+            if (!remote()) {
+                Bridge.say("media", "pause");
+            }
         }
     };
 
     private final BroadcastReceiver volume = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (remote()) {
+                return;
+            }
             boolean silent = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
             if (silent && choices.optBoolean("mute") && state.optBoolean("playing")) {
                 muted = true;
@@ -94,7 +110,7 @@ public final class Playing extends Service {
         public void onAudioDevicesAdded(AudioDeviceInfo[] all) {
             boolean first = !known;
             known = true;
-            if (first || !choices.optBoolean("bluetooth") || state.optBoolean("playing")) {
+            if (first || remote() || !choices.optBoolean("bluetooth") || state.optBoolean("playing")) {
                 return;
             }
             for (AudioDeviceInfo one : all) {
@@ -156,6 +172,10 @@ public final class Playing extends Service {
                 service.refresh();
             }
         });
+    }
+
+    private static boolean remote() {
+        return state.optBoolean("remote");
     }
 
     static void show(Context context, JSONObject now) {
@@ -280,6 +300,7 @@ public final class Playing extends Service {
         unregisterReceiver(volume);
         audio.unregisterAudioDeviceCallback(outputs);
         audio.abandonAudioFocusRequest(focus);
+        SCREEN.removeCallbacks(rest);
         awake.release();
         wifi.release();
         Bridge.playing(this, false);
@@ -293,6 +314,9 @@ public final class Playing extends Service {
     }
 
     private void focusChanged(int change) {
+        if (remote()) {
+            return;
+        }
         switch (change) {
             case AudioManager.AUDIOFOCUS_GAIN:
                 focused = true;
@@ -337,8 +361,10 @@ public final class Playing extends Service {
         focused = false;
         audio.abandonAudioFocusRequest(focus);
         Bridge.playing(this, false);
+        SCREEN.removeCallbacks(rest);
         awake.release();
         wifi.release();
+        sound(false);
         session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_NONE, 0, 0f).build());
         session.setActive(false);
         stopForeground(true);
@@ -349,12 +375,23 @@ public final class Playing extends Service {
 
     private void refresh() {
         boolean playing = state.optBoolean("playing");
-        if (!playing) {
+        boolean remote = remote();
+        if (remote) {
+            silenced = false;
+            yielding = false;
+            muted = false;
+        } else if (!playing) {
             yielding = false;
         } else if (!yielding) {
             silenced = false;
         }
-        if (playing && !focused && !yielding) {
+        if (remote) {
+            // L'audio di questo telefono resta libero per le altre app.
+            if (focused) {
+                focused = false;
+                audio.abandonAudioFocusRequest(focus);
+            }
+        } else if (playing && !focused && !yielding) {
             focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             if (!focused) {
                 // C'è una telefonata.
@@ -365,13 +402,18 @@ public final class Playing extends Service {
             audio.abandonAudioFocusRequest(focus);
         }
         Bridge.playing(this, playing);
-        if (playing) {
+        SCREEN.removeCallbacks(rest);
+        if (playing || remote) {
             awake.acquire();
             wifi.acquire();
+            if (!playing) {
+                SCREEN.postDelayed(rest, LINGER);
+            }
         } else {
             awake.release();
             wifi.release();
         }
+        sound(remote);
         fetchCover();
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, state.optString("title"))
@@ -401,6 +443,37 @@ public final class Playing extends Service {
             shown = true;
         } catch (IllegalStateException e) {
             Log.w("Kalulu", "servizio della musica", e);
+        }
+    }
+
+    /** Di chi è il volume che si regola coi tasti, anche a schermo bloccato. */
+    private void sound(boolean remote) {
+        int now = state.optInt("volume");
+        if (!remote) {
+            if (distance != null) {
+                distance = null;
+                session.setPlaybackToLocal(focus.getAudioAttributes());
+            }
+        } else if (distance == null) {
+            // 25 passi: lo sa anche `pocket.rs`.
+            distance = new VolumeProvider(VolumeProvider.VOLUME_CONTROL_ABSOLUTE, 25, now) {
+                @Override
+                public void onSetVolumeTo(int to) {
+                    int volume = Math.max(0, Math.min(25, to));
+                    setCurrentVolume(volume);
+                    Bridge.say("media", "volume:" + volume);
+                }
+
+                @Override
+                public void onAdjustVolume(int by) {
+                    if (by != 0) {
+                        onSetVolumeTo(getCurrentVolume() + by);
+                    }
+                }
+            };
+            session.setPlaybackToRemote(distance);
+        } else if (distance.getCurrentVolume() != now) {
+            distance.setCurrentVolume(now);
         }
     }
 

@@ -322,11 +322,14 @@ export component WordsSample inherits Rectangle {
 component Gap inherits Rectangle {
     in property <Verse> verse;
     in property <bool> active;
+    // Nel riquadro piccolo il posto è sempre lo stesso: aprendosi sposterebbe di colpo le righe sotto.
+    in property <bool> brief;
+    property <length> ring: root.brief ? 22px : 36px;
     property <float> done: root.active ? clamp((Lyrics.now - verse.start) / max(1, verse.end - verse.start), 0, 1) : 1;
     // Resta aperto finché l'anello non si è chiuso.
     property <bool> open;
     property <bool> shown;
-    height: root.active || root.open ? 72px : 0px;
+    height: root.brief ? 34px : root.active || root.open ? 72px : 0px;
     init => { self.open = root.active; self.shown = root.active; }
     changed active => {
         if root.active { root.open = true; }
@@ -337,8 +340,8 @@ component Gap inherits Rectangle {
     if root.active || root.open: Rectangle {
         property <float> closing;
         property <bool> leaving: !root.active;
-        width: 36px; height: 36px;
-        y: 10px;
+        width: root.ring; height: root.ring;
+        y: root.brief ? 6px : 10px;
         opacity: root.shown ? 1 : 0;
         animate opacity { duration: 200ms; }
         changed leaving => { self.closing = self.leaving ? 1 : 0; }
@@ -347,9 +350,9 @@ component Gap inherits Rectangle {
         for part in [{ from: 0.0, to: 1.0, faint: true }, { from: 0.0, to: 0.0, faint: false }]: Path {
             property <float> end: part.faint ? 1 : root.done;
             viewbox-width: 36; viewbox-height: 36;
-            width: 36px; height: 36px;
+            width: root.ring; height: root.ring;
             stroke: Lyrics.ink.with-alpha(part.faint ? 40% : 100%);
-            stroke-width: 4px;
+            stroke-width: root.brief ? 3px : 4px;
             stroke-line-cap: round;
             commands: part.faint ? "M 18 3 A 15 15 0 1 1 17.99 3" : Wave.ring(self.end, Clock.ms);
         }
@@ -413,7 +416,7 @@ component VerseView inherits Rectangle {
         border-radius: Theme.cover;
         background: root.picked ? Theme.primary.with-alpha(15%) : Theme.on-surface.with-alpha(6%);
     }
-    gap := Gap { visible: verse.gap; verse: verse; active: verse.gap && root.lit; }
+    gap := Gap { visible: verse.gap; brief: root.brief; verse: verse; active: verse.gap && root.lit; }
     column := VerticalLayout {
         visible: !verse.gap;
         x: (root.split && verse.side == 3 ? root.width * 10% : 0px) + 12px;
@@ -447,7 +450,8 @@ component VerseView inherits Rectangle {
     Timer { interval: 500ms; running: touch.pressed && !verse.gap; triggered => { touch.held = true; Lyrics.from = root.index; Nav.dialog = Dialog.verses; self.stop(); } }
     touch := TouchArea {
         property <bool> held;
-        enabled: !verse.gap;
+        // Nelle tre righe si tocca il riquadro, non la frase.
+        enabled: !verse.gap && !root.brief;
         pointer-event(e) => { if e.kind == PointerEventKind.down { self.held = false; } }
         clicked => { if !self.held && Lyrics.synced && Lyrics.tap-to-seek { Lyrics.seek(root.index); } }
     }
@@ -460,8 +464,10 @@ export component LyricsView inherits Rectangle {
     in property <float> size: 1;
     // Righe vicine, per gli spazi piccoli.
     in property <bool> tight;
-    // Tre righe sole, quella cantata e le due vicine: non si scorrono.
+    // Un riquadro da tre righe: quella cantata sta in mezzo. Scorso a mano, dopo un po' ci torna da solo.
     in property <bool> brief;
+    // Toccato il riquadro piccolo.
+    callback tapped;
     // Non c'è altro testo sopra: chi lo contiene può farsi trascinare giù.
     out property <bool> at-top: page.content-y > -1px;
     // Dove si vede la riga cantata, per chi ce la porta da fuori; e quanto se ne deve vedere intanto.
@@ -491,6 +497,9 @@ export component LyricsView inherits Rectangle {
     property <length> bottom;
     // Il punto del testo che sta in alto, e quello di prima.
     property <length> target;
+    // Nel riquadro piccolo le righe si muovono tutte insieme: una per volta, con così poco posto, si accavallano.
+    property <length> glide: root.free ? -page.content-y : root.target;
+    animate glide { duration: root.free ? 0ms : 450ms; easing: cubic-bezier(0.41, 0, 0.12, 0.99); }
     property <length> before;
     property <bool> free: !Lyrics.auto-scroll && !root.brief;
     property <bool> moving;
@@ -524,6 +533,11 @@ export component LyricsView inherits Rectangle {
     }
     function resume() {
         root.free = false;
+        if root.brief {
+            page.content-y = -root.target;
+            root.follow();
+            return;
+        }
         page.scroll-to({ x: 0px, y: root.target }, ScrollBehavior.smooth);
         root.follow();
     }
@@ -537,6 +551,7 @@ export component LyricsView inherits Rectangle {
     changed height => { root.follow(); }
     clip: true;
     Timer { interval: 1700ms; running: root.moving; triggered => { root.moving = false; } }
+    idle := Timer { interval: 4s; running: root.brief && root.free; triggered => { root.resume(); } }
     if Lyrics.searching && Lyrics.verses.length == 0: VerticalLayout {
         padding: 12px;
         padding-top: root.brief ? root.middle - root.text-size * 0.65 : 24px;
@@ -564,8 +579,11 @@ export component LyricsView inherits Rectangle {
         height: root.height;
         content-width: self.width;
         content-height: lines.preferred-height;
-        interactive: !root.brief;
-        flicked => { root.free = Lyrics.synced; }
+        flicked => {
+            root.free = Lyrics.synced;
+            if root.brief { idle.restart(); }
+        }
+        if root.brief: TouchArea { width: page.width; height: max(page.height, lines.preferred-height); mouse-cursor: pointer; clicked => { root.tapped(); } }
         lines := VerticalLayout {
             width: page.width;
             padding-top: Lyrics.synced && root.brief ? root.middle : 12px;
@@ -573,12 +591,12 @@ export component LyricsView inherits Rectangle {
             alignment: start;
             for verse[i] in Lyrics.verses: row := Rectangle {
                 property <int> steps: !Lyrics.synced || Lyrics.line < 0 ? 0 : clamp(root.down ? i - max(0, Lyrics.line - (Look.compact ? 2 : 4)) : Lyrics.line + (Look.compact ? 2 : 4) - i, 0, 12);
-                property <duration> wait: self.steps * 45ms;
+                property <duration> wait: root.brief ? 0ms : self.steps * 45ms;
                 // Dove deve stare la riga, e dove si vede mentre ci arriva.
                 property <length> goal: self.y - root.target;
                 property <length> seen: self.goal;
                 animate seen { delay: root.settled ? row.wait : 0ms; duration: root.settled ? 450ms : 0ms; easing: cubic-bezier(0.41, 0, 0.12, 0.99); }
-                property <length> shift: Lyrics.synced ? self.seen - self.goal - (root.moving ? root.bounce(self.wait) : 0px) : 0px;
+                property <length> shift: root.brief ? -page.content-y - root.glide : Lyrics.synced ? self.seen - self.goal - (root.moving ? root.bounce(self.wait) : 0px) : 0px;
                 // Sopra e sotto il testo svanisce.
                 property <length> at: self.y + page.content-y + self.shift;
                 function publish() {
@@ -589,12 +607,12 @@ export component LyricsView inherits Rectangle {
                 }
                 property <int> watch: Lyrics.line * 10000 + Lyrics.last-lit;
                 height: line.height + (verse.gap ? 0px : root.tight ? 2px : 16px);
-                property <bool> near: !root.brief || (i >= max(0, Lyrics.line) - 1 && i <= max(0, Lyrics.line, Lyrics.last-lit) + 1);
-                property <float> nearness: self.near ? 1 : 0;
-                animate nearness { duration: 450ms; easing: ease-in-out; }
+                // Nel riquadro piccolo sfuma quello che ne esce, quanto ne esce; la riga cantata si vede sempre.
+                property <length> out: max(0px, -self.at, self.at + self.height - root.height);
+                property <float> inside: i == max(0, Lyrics.line) && !root.free ? 1 : clamp(1 - self.out / max(1px, self.height * 0.75), 0, 1);
                 // Fuori vista non si percorre nemmeno.
                 visible: self.fade > 0 && self.at < root.height && self.at + self.height > 0px;
-                property <float> fade: root.brief ? self.nearness : !Lyrics.synced ? 1 : min(clamp((self.at + line.height / 2) / root.fade-top, 0, 1), clamp((root.height - self.at - line.height / 2) / root.fade-bottom, 0, 1));
+                property <float> fade: root.brief ? self.inside : !Lyrics.synced ? 1 : min(clamp((self.at + line.height / 2) / root.fade-top, 0, 1), clamp((root.height - self.at - line.height / 2) / root.fade-bottom, 0, 1));
                 init => { self.publish(); }
                 changed watch => { self.publish(); }
                 changed y => { self.publish(); }
@@ -621,7 +639,7 @@ export component LyricsView inherits Rectangle {
             }
         }
     }
-    if root.free && Lyrics.auto-scroll && Lyrics.synced && Lyrics.verses.length > 0: Rectangle {
+    if root.free && !root.brief && Lyrics.auto-scroll && Lyrics.synced && Lyrics.verses.length > 0: Rectangle {
         x: (root.width - self.width) / 2;
         y: root.height - 56px;
         width: back.preferred-width;

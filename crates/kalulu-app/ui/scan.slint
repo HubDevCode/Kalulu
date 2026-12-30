@@ -4,7 +4,7 @@ import { LoadingShape } from "shapes.slint";
 import { Bunny } from "bunny.slint";
 import { Icon, Label, Muted, Heading, IconButton, Button } from "widgets.slint";
 
-// Il lettore dei codici a barre di Spotify.
+// Il lettore dei codici: le barre di Spotify e i QR delle stanze.
 export global Scan {
     in-out property <bool> open;
     // 0 si inquadra, 1 si cerca a che cosa porta, 2 non è andata: lo dice `message`.
@@ -116,8 +116,8 @@ export component ScanPage inherits Rectangle {
     in property <float> from-time;
     // Il coniglio non torna: è già saltato fuori col brano.
     in property <bool> bare;
-    property <string> title: Scan.phase == 1 ? @tr("Looking for it…") : Scan.phase == 2 ? @tr("No code read") : @tr("Scan a Spotify code");
-    property <string> note: Scan.phase == 2 ? Scan.message : Scan.phase == 0 ? @tr("The bars next to the logo, at any angle") : "";
+    property <string> title: Scan.phase == 1 ? @tr("Looking for it…") : Scan.phase == 2 ? @tr("No code read") : @tr("Scan a code");
+    property <string> note: Scan.phase == 2 ? Scan.message : Scan.phase == 0 ? @tr("The bars next to Spotify's logo, or the QR of a Listen Together room") : "";
     property <length> room: root.height - root.top - Look.under;
     property <length> tail: Look.square ? 18px : 34px;
     // Ciò che sta sopra e sotto al riquadro.

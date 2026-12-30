@@ -290,6 +290,7 @@ fn more(app: &App, songs: &[Song]) {
     together.set_name("Alba".into());
     together.set_letter("A".into());
     together.set_shown("K4LU LU26".into());
+    together.set_qr(crate::engine::share::code("https://metrolist.cc/listen?code=K4LULU26").unwrap_or_default());
     together.on_letter_at(|t, i| t.chars().nth(i as usize).map(String::from).unwrap_or_default().into());
     together.set_title(songs[0].title.clone());
     together.set_artist(songs[0].artist.clone());

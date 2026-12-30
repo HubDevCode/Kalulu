@@ -116,11 +116,10 @@ component DjPage inherits ScrollView {
     }
 }
 
-// La riga che si sta cantando, con quella prima e quella dopo: lo stesso testo del player grande.
+// La riga che si sta cantando, con quelle vicine: lo stesso testo del player grande, in piccolo.
 component SungLines inherits Rectangle {
     height: 112px;
-    LyricsView { width: 100%; height: 100%; size: 18 / Lyrics.size; tight: true; brief: true; }
-    TouchArea { mouse-cursor: pointer; clicked => { Nav.expanded = true; } }
+    LyricsView { width: 100%; height: 100%; size: 18 / Lyrics.size; tight: true; brief: true; tapped => { Nav.expanded = true; } }
 }
 
 component SidePanel inherits Rectangle {

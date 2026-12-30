@@ -1,8 +1,9 @@
-//! Il lettore dei codici a barre di Spotify: dalla fotocamera o da un'immagine fino al brano.
+//! Il lettore dei codici: le barre di Spotify fino al brano, i QR fino alla stanza o a ciò che dice il link.
 
 use super::*;
 use kalulu_camera::{Camera, News, Shot};
-use kalulu_codes::{Code, Look as Picture};
+use kalulu_codes::Look as Picture;
+use kalulu_desktop::Link;
 use kalulu_lang::tr;
 use kalulu_services::Recognized;
 use kalulu_spotify::model::Track;
@@ -27,6 +28,20 @@ impl Drop for Scanner {
     fn drop(&mut self) {
         self.stop.store(true, Relaxed);
     }
+}
+
+/// Un codice letto.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Seen {
+    /// Il numero delle barre di Spotify.
+    Bars(u64),
+    /// Il link di un QR.
+    Link(Link),
+}
+
+/// Il QR di una stanza, o di un altro link che Kalulu sa aprire. Gli altri QR non contano.
+fn link_in(picture: Picture) -> Option<Link> {
+    kalulu_codes::find_qr(picture).and_then(|text| Link::parse(&text))
 }
 
 /// A che cosa porta un codice, già letto.
@@ -56,8 +71,8 @@ pub(super) fn connect(app: &App) {
                 Some(image::open(path).map(|picture| code_in(&picture)))
             },
             |e, read| match read {
-                Some(Ok(Some(code))) => e.scanned(code.number),
-                Some(Ok(None)) => e.scan_failed(tr("There's no Spotify code in this image, or it's too small to read")),
+                Some(Ok(Some(seen))) => e.saw(seen),
+                Some(Ok(None)) => e.scan_failed(tr("There's no code Kalulu can read in this image, or it's too small")),
                 Some(Err(why)) => {
                     eprintln!("code: {why}");
                     e.scan_failed(tr("Couldn't read this image"));
@@ -69,25 +84,31 @@ pub(super) fn connect(app: &App) {
 }
 
 /// Il codice in una foto o in uno screenshot.
-pub(super) fn code_in(picture: &image::DynamicImage) -> Option<Code> {
+pub(super) fn code_in(picture: &image::DynamicImage) -> Option<Seen> {
     let side = picture.width().max(picture.height());
     // Più piccola le barre si riempiono e il rumore sparisce: spesso si legge dove quella intera no.
     [side.min(LARGEST), 1200, 600].into_iter().filter(|s| *s <= side).find_map(|to| {
         let light = if to < side { picture.resize(to, to, image::imageops::FilterType::Triangle).into_luma8() } else { picture.to_luma8() };
-        kalulu_codes::find(Picture { light: &light, width: light.width() as usize, height: light.height() as usize })
+        let (width, height) = (light.width() as usize, light.height() as usize);
+        let picture = || Picture { light: &light, width, height };
+        link_in(picture()).map(Seen::Link).or_else(|| kalulu_codes::find(picture()).map(|code| Seen::Bars(code.number)))
     })
 }
 
 /// Cerca il codice nelle immagini che arrivano, finché ce ne sono.
-fn read_all(shots: &Receiver<(Vec<u8>, usize, usize)>, stop: &AtomicBool) -> Option<u64> {
+fn read_all(shots: &Receiver<(Vec<u8>, usize, usize)>, stop: &AtomicBool) -> Option<Seen> {
     let mut last = None;
     while let Ok((light, width, height)) = shots.recv() {
         if stop.load(Relaxed) {
             return None;
         }
+        // Un QR ha i suoi controlli: letto una volta è certo.
+        if let Some(link) = link_in(Picture { light: &light, width, height }) {
+            return Some(Seen::Link(link));
+        }
         let Some(code) = kalulu_codes::find(Picture { light: &light, width, height }) else { continue };
         if code.distance < CERTAIN || last == Some(code.number) {
-            return Some(code.number);
+            return Some(Seen::Bars(code.number));
         }
         last = Some(code.number);
     }
@@ -139,12 +160,12 @@ impl Engine {
         let (shots, all) = sync_channel(1);
         let ended = stop.clone();
         std::thread::spawn(move || {
-            if let Some(number) = read_all(&all, &ended) {
+            if let Some(seen) = read_all(&all, &ended) {
                 on_screen(move |e| {
                     if !ended.load(Relaxed) {
                         #[cfg(target_os = "android")]
                         kalulu_phone::ask("buzz", "");
-                        e.scanned(number);
+                        e.saw(seen);
                     }
                 });
             }
@@ -244,6 +265,18 @@ impl Engine {
             scan.set_message(why.into());
             scan.set_phase(2);
         });
+    }
+
+    fn saw(self: &Rc<Self>, seen: Seen) {
+        match seen {
+            Seen::Bars(number) => self.scanned(number),
+            Seen::Link(link) => {
+                if self.app.upgrade().is_some_and(|app| app.global::<Scan>().get_open()) {
+                    self.stop_scan();
+                    self.open_link(link);
+                }
+            }
+        }
     }
 
     /// Un codice letto: si chiede a Spotify a che cosa porta.
@@ -352,7 +385,7 @@ mod tests {
     #[test]
     fn from_pictures_of_any_size() {
         for unit in [1, 3, 10] {
-            assert_eq!(code_in(&drawn(26560102031, unit)).map(|c| c.number), Some(26560102031), "{unit}");
+            assert_eq!(code_in(&drawn(26560102031, unit)), Some(Seen::Bars(26560102031)), "{unit}");
         }
         assert!(code_in(&image::DynamicImage::new_luma8(300, 300)).is_none());
     }
@@ -371,7 +404,20 @@ mod tests {
             drop(send);
             read_all(&all, &AtomicBool::new(stop))
         };
-        assert_eq!((read(false), read(true)), (Some(67775490487), None));
+        assert_eq!((read(false), read(true)), (Some(Seen::Bars(67775490487)), None));
+    }
+
+    #[test]
+    fn a_room_from_its_own_picture() {
+        let qr = |text: &str| {
+            let picture = share::code(text).unwrap().to_rgb8().unwrap();
+            let one = image::RgbImage::from_raw(picture.width(), picture.height(), picture.as_bytes().to_vec()).unwrap();
+            image::DynamicImage::from(one).resize(400, 400, image::imageops::FilterType::Nearest)
+        };
+        let invite = kalulu_together::invitation("ROOM1234");
+        assert_eq!(code_in(&qr(&invite)), Some(Seen::Link(Link::Room("ROOM1234".into()))));
+        // Il menu di un ristorante non interessa.
+        assert_eq!(code_in(&qr("https://example.com/menu")), None);
     }
 
     #[test]

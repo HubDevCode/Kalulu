@@ -7,6 +7,7 @@ use kalulu_connect::{Account, Action as Do, Command, Connect, DeviceKind, PeerSt
 use kalulu_player::Queue;
 
 /// I comandi di chi ascolta: vanno al player, o al dispositivo che suona al suo posto.
+#[derive(Clone)]
 pub(super) struct Deck {
     player: sound::Player,
     pub connect: Connect,
@@ -21,6 +22,18 @@ impl Deck {
     pub fn remote(&self) -> Option<Arc<Playback>> {
         let state = self.connect.state();
         state.playback.following.then(|| state.playback.playback.clone()).flatten()
+    }
+
+    /// Dove è arrivata la musica, qui o altrove.
+    pub fn position(&self) -> sound::Position {
+        match self.remote() {
+            Some(playback) => sound::Position {
+                ms: self.connect.position_ms().unwrap_or(0),
+                duration_ms: playback.duration_ms.max(0) as u64,
+                ..Default::default()
+            },
+            None => self.player.position(),
+        }
     }
 
     /// Vero se il comando è andato altrove.
@@ -62,6 +75,13 @@ impl Deck {
     pub fn resume(&self) {
         if !self.send(Command::new(Do::Play)) {
             self.player.resume();
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn pause(&self) {
+        if !self.send(Command::pause()) {
+            self.player.pause();
         }
     }
 
@@ -145,6 +165,28 @@ impl Deck {
         if !self.send(Command::new(Do::Clear)) {
             self.player.clear_upcoming();
         }
+    }
+}
+
+/// Ciò che si ascolta, qui o altrove. Rifà il conto solo quando l'altro dice qualcosa di nuovo.
+#[cfg(any(test, target_os = "android"))]
+#[derive(Default)]
+pub(super) struct Heard(Option<(Arc<Playback>, Arc<sound::State>)>);
+
+#[cfg(any(test, target_os = "android"))]
+impl Heard {
+    /// Lo stato da mostrare, e vero se suona un altro dispositivo.
+    pub fn now(&mut self, remote: Option<Arc<Playback>>, live: Arc<sound::State>) -> (Arc<sound::State>, bool) {
+        let Some(playback) = remote else {
+            self.0 = None;
+            return (live, false);
+        };
+        if let Some((_, state)) = self.0.as_ref().filter(|(old, _)| Arc::ptr_eq(old, &playback)) {
+            return (state.clone(), true);
+        }
+        let state = Arc::new(as_state(&playback, &live));
+        self.0 = Some((playback, state.clone()));
+        (state, true)
     }
 }
 
@@ -278,16 +320,8 @@ pub(super) fn connect(app: &App) {
 }
 
 impl Engine {
-    /// Dove è arrivata la musica, qui o altrove.
     pub(super) fn position(&self) -> sound::Position {
-        match self.deck.remote() {
-            Some(playback) => sound::Position {
-                ms: self.deck.connect.position_ms().unwrap_or(0),
-                duration_ms: playback.duration_ms.max(0) as u64,
-                ..Default::default()
-            },
-            None => self.player.position(),
-        }
+        self.deck.position()
     }
 
     /// Dice agli altri dispositivi con quale account si è qui.

@@ -4,8 +4,10 @@
 //!
 //! Come sono fatti l'hanno ricostruito Peter Boone e altri: <https://boonepeter.github.io/posts/spotify-codes-part-2>.
 
+mod qr;
 mod see;
 
+pub use qr::find as find_qr;
 pub use see::{Look, find};
 
 pub const BARS: usize = 23;

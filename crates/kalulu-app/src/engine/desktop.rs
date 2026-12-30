@@ -239,7 +239,11 @@ impl Engine {
             Link::Gift(gift) => self.offer_gift(gift),
             Link::Room(code) => self.ui(|app| {
                 app.global::<Nav>().invoke_go(Page::Together);
-                app.global::<Together>().invoke_join(code.into());
+                // Se manca il nome il codice resta scritto: lo si sceglie e si entra.
+                let together = app.global::<Together>();
+                together.set_joining(true);
+                together.set_invite(code.as_str().into());
+                together.invoke_join(code.into());
             }),
         }
     }

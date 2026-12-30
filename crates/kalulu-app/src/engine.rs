@@ -733,7 +733,7 @@ pub fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         if engine.minimal() {
             pocket::calm(true);
         }
-        pocket::follow(engine.player.clone(), engine.data.clone());
+        pocket::follow(engine.deck.clone(), &engine.player, engine.data.clone());
     }
     #[cfg(not(target_os = "android"))]
     {

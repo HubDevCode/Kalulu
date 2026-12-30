@@ -191,7 +191,7 @@ fn short_title<'a>(title: &'a str, artist: &str) -> &'a str {
 }
 
 /// Il codice da inquadrare, un pixel per quadretto.
-fn code(text: &str) -> Option<Image> {
+pub(crate) fn code(text: &str) -> Option<Image> {
     let code = qrcode::QrCode::new(text).ok()?;
     let (side, cells) = (code.width(), code.to_colors());
     let edge = side + 4;

@@ -135,9 +135,14 @@ fn run(call: &Call) -> Outcome {
 fn read_code(call: &Call) -> Outcome {
     let text = call.long("image", IMAGE)?.ok_or_else(|| missing("image"))?;
     let picture = picture(&text).ok_or_else(|| Fault::rejected("image must be a base64 PNG, JPEG or WebP picture of a reasonable size."))?;
-    let code = scanning::code_in(&picture).ok_or_else(|| Fault::rejected("There is no readable Spotify code in this image."))?;
+    let seen = scanning::code_in(&picture).ok_or_else(|| Fault::rejected("There is no readable code in this image."))?;
+    let number = match seen {
+        scanning::Seen::Bars(number) => number,
+        // Il QR di una stanza o di un altro link: aprirlo tocca a chi ha chiesto.
+        scanning::Seen::Link(link) => return Ok(json!({ "kind": "link", "link": link.share() })),
+    };
     let (library, resolver) = ask(|e| (e.reader.library.clone(), e.reader.resolver.clone()))?;
-    match library.scanned(code.number).map_err(failed)? {
+    match library.scanned(number).map_err(failed)? {
         Some(Target::Track(id)) => {
             let track = library.track(&id).map_err(failed)?;
             let mut out = match resolver.resolve(&track).song() {
