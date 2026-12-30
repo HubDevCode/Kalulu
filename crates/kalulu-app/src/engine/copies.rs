@@ -15,6 +15,8 @@ pub(super) struct Found {
     at: i64,
     size: u64,
     safety: bool,
+    /// Dove sta, detto a chi guarda.
+    kind: String,
 }
 
 #[derive(Clone)]
@@ -148,21 +150,60 @@ pub(super) fn newest(here: &Path) -> Option<PathBuf> {
     saved_copies(here).into_iter().find(|c| !c.safety).map(|c| c.path)
 }
 
-/// Tutte le copie che si trovano da soli, dalla più recente e senza doppioni.
-fn all(here: &Path, there: &str) -> Vec<Found> {
+/// Le cartelle dove di solito finisce una copia fatta a mano. Android non le lascia guardare: lì si sceglie.
+#[cfg(target_os = "android")]
+fn usual() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "android"))]
+fn usual() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from) else { return Vec::new() };
+    let mut all: Vec<PathBuf> = ["", "Downloads", "Documents", "Desktop"].iter().map(|f| if f.is_empty() { home.clone() } else { home.join(f) }).collect();
+    // Su Linux le cartelle hanno il nome nella lingua di chi le usa.
+    let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
+    let names = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
+    for line in names.lines() {
+        let Some((key, folder)) = line.split_once('=') else { continue };
+        if ["XDG_DOWNLOAD_DIR", "XDG_DOCUMENTS_DIR", "XDG_DESKTOP_DIR"].contains(&key.trim()) {
+            let folder = folder.trim().trim_matches('"');
+            all.push(folder.strip_prefix("$HOME/").map_or_else(|| folder.into(), |f| home.join(f)));
+        }
+    }
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// Vero se il nome è quello di una copia di Kalulu o di Meld. Che lo sia davvero si guarda aprendola.
+fn looks_like_one(name: &str) -> bool {
+    name.ends_with(".zip") && ["kalulu-", "meld-backup", "metrolist-backup"].iter().any(|p| name.starts_with(p))
+}
+
+/// Tutte le copie che si trovano da soli, dalla più recente e senza doppioni. `wide` guarda anche nelle cartelle solite.
+fn all(here: &Path, there: &str, wide: bool) -> Vec<Found> {
     let ours = |c: SavedCopy| {
         let name = c.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        Found { place: Place::Here(c.path), name, at: c.at, size: c.size, safety: c.safety }
+        let kind = if c.safety { tr("Before a restore") } else { tr("Automatic backup") };
+        Found { place: Place::Here(c.path), name, at: c.at, size: c.size, safety: c.safety, kind: kind.into() }
     };
     let mut found: Vec<Found> = saved_copies(here).into_iter().map(ours).collect();
+    let mut folders = Vec::new();
     if !there.is_empty() {
-        for (name, place, size, written) in folder::list(there) {
+        folders.push((there.to_owned(), tr("In your folder").to_owned()));
+    }
+    for folder in if wide { usual() } else { Vec::new() } {
+        folders.push((folder.to_string_lossy().into_owned(), folder.file_name().unwrap_or_default().to_string_lossy().into_owned()));
+    }
+    for (folder, called) in folders {
+        for (name, place, size, written) in folder::list(&folder) {
             // Anche quelle fatte a mano, che si chiamano `kalulu-2026-12-30.zip`.
-            if !name.starts_with("kalulu-") || !name.ends_with(".zip") || found.iter().any(|f| f.name == name) {
+            if !looks_like_one(&name) || found.iter().any(|f| f.name == name) {
                 continue;
             }
             let (at, safety) = copy_time(&name).unwrap_or((written, false));
-            found.push(Found { place: Place::There(place), name, at, size, safety });
+            let kind = if safety { tr("Before a restore") } else if name.starts_with("kalulu-") { called.as_str() } else { "Meld" };
+            found.push(Found { place: Place::There(place), at, size, safety, kind: kind.to_owned(), name });
         }
     }
     found.sort_by_key(|f| std::cmp::Reverse(f.at));
@@ -171,13 +212,8 @@ fn all(here: &Path, there: &str) -> Vec<Found> {
 
 fn row(found: &Found) -> BackupCopy {
     let when = chrono::DateTime::from_timestamp_millis(found.at).map(|at| at.with_timezone(&chrono::Local).format("%d/%m/%Y, %H:%M").to_string());
-    let kind = match found.place {
-        _ if found.safety => tr("Before a restore"),
-        Place::Here(_) => tr("Automatic backup"),
-        Place::There(_) => tr("In your folder"),
-    };
     let size = if found.size < 1 << 20 { format!("{} KB", found.size.div_ceil(1024)) } else { prefs::weight(found.size) };
-    BackupCopy { title: when.unwrap_or_default().into(), note: format!("{kind} · {size}").into(), safety: found.safety }
+    BackupCopy { title: when.unwrap_or_default().into(), note: format!("{} · {size}", found.kind).into(), safety: found.safety }
 }
 
 pub(super) fn connect(app: &App) {
@@ -189,7 +225,18 @@ pub(super) fn connect(app: &App) {
             }
         })
     });
-    restoring.on_start(|| with(|e| e.restore()));
+    restoring.on_search(|| with(|e| e.search_backups(false)));
+    restoring.on_folder(|| {
+        with(|_| {
+            work(folder::pick, |e, picked| {
+                if let Some((folder, name)) = picked {
+                    // Resta la sua cartella: se le copie automatiche sono accese, continuano lì.
+                    e.use_backup_folder(folder, name);
+                    e.search_backups(true);
+                }
+            });
+        })
+    });
     restoring.on_other(|| {
         with(|e| {
             e.ui(|app| app.global::<Nav>().set_dialog(Dialog::None));
@@ -213,7 +260,7 @@ impl Engine {
     pub(super) fn restore(&self) {
         let (here, there) = (self.auto_backup.folder().to_path_buf(), self.saved.borrow().choices.backup_folder.clone());
         work(
-            move || all(&here, &there),
+            move || all(&here, &there, false),
             |e, found| {
                 if found.is_empty() {
                     return e.pick_backup();
@@ -224,6 +271,25 @@ impl Engine {
                     restoring.set_busy(false);
                     restoring.set_picking(true);
                     app.global::<Nav>().set_dialog(Dialog::Backup);
+                });
+                e.copies.replace(found);
+            },
+        );
+    }
+
+    /// Per la configurazione iniziale: quelle trovate si vedono nella pagina. `chosen` se si è scelta una cartella.
+    fn search_backups(&self, chosen: bool) {
+        let (here, there) = (self.auto_backup.folder().to_path_buf(), self.saved.borrow().choices.backup_folder.clone());
+        self.ui(|app| app.global::<Restoring>().set_searching(true));
+        work(
+            move || all(&here, &there, true),
+            move |e, found| {
+                e.ui(|app| {
+                    let restoring = app.global::<Restoring>();
+                    restoring.set_copies(list(found.iter().map(row).collect()));
+                    restoring.set_busy(false);
+                    restoring.set_looked(chosen);
+                    restoring.set_searching(false);
                 });
                 e.copies.replace(found);
             },
@@ -330,7 +396,7 @@ mod tests {
         assert!(std::fs::read_dir(there.path()).unwrap().flatten().all(|f| !f.file_name().to_string_lossy().ends_with(".part")));
 
         // Dieci portate più le due di prima; quelle che stanno in tutti e due i posti si vedono una volta.
-        let found = all(here.path(), &to);
+        let found = all(here.path(), &to, false);
         assert_eq!(found.len(), 13 + 2);
         assert!(found.windows(2).all(|w| w[0].at >= w[1].at) && !found.iter().any(|f| f.name == "foto.zip"));
         assert_eq!(newest(here.path()), Some(here.path().join(name(12))));

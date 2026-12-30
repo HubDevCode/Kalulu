@@ -30,6 +30,11 @@ fn way(kind: &str, shape: usize) -> Way {
             (&[(0.36, 0.95)], &[(0.73, 0.48)], &[(0.93, 0.88)]),
             (&[(0.4, 0.8)], &[(0.8, 0.42)], &[(0.95, 0.7)]),
         ],
+        "backup" => [
+            (&[], &[(0.2, 0.15), (0.79, 0.14), (0.5, 0.3)], &[(0.88, 0.38)]),
+            (&[(0.36, 0.95)], &[(0.57, 0.34), (0.88, 0.28), (0.73, 0.6)], &[(0.92, 0.9)]),
+            (&[], &[], &[]),
+        ],
         "sources" => [
             (&[], &[(0.17, 0.17), (0.45, 0.12), (0.81, 0.17), (0.82, 0.38), (0.42, 0.36)], &[(0.72, 0.49)]),
             (&[(0.36, 0.95)], &[(0.54, 0.34), (0.71, 0.2), (0.89, 0.32), (0.9, 0.62), (0.7, 0.6)], &[(0.86, 0.9)]),
@@ -185,7 +190,7 @@ pub(super) fn piece(kinds: &[&str], size: Point, shape: usize, at: f32, from: f3
 mod tests {
     use super::*;
 
-    const KINDS: [&str; 10] = ["hello", "install", "sources", "name", "follow", "language", "look", "sound", "accounts", "ready"];
+    const KINDS: [&str; 11] = ["hello", "install", "backup", "sources", "name", "follow", "language", "look", "sound", "accounts", "ready"];
 
     #[test]
     fn the_thread_crosses_every_page() {

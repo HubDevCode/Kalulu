@@ -19,8 +19,9 @@ const fn step(kind: &'static str, title: &'static str, text: &'static str, hue: 
     Step { kind, title, text, hue, rows }
 }
 
-const STEPS: [Step; 9] = [
+const STEPS: [Step; 10] = [
     step("hello", mark("Hi, I'm Kalulu"), mark("All the music you love, in one place. This takes a minute."), 35.0, &[]),
+    step("backup", mark("Have we met before?"), mark("If you had Kalulu or Meld, pick up where you left off: tap a backup and everything comes back."), 330.0, &[]),
     step("sources", mark("Many sources, one thread"), mark("YouTube Music, your Spotify playlists, your files and your podcasts play together."), 20.0, &[]),
     step("name", mark("A name born as a joke"), mark("We were talking about the idea with friends and someone said “Kalulu”, like the footballer who played for Milan. Much later the translator told us that in Nyanja it means rabbit. And here it is."), 75.0, &[]),
     step("follow", mark("It goes where you go"), mark("Pause on your phone and pick up on your computer. Or open a room and listen with your friends, at the same instant."), 190.0, &[]),

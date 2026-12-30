@@ -4205,6 +4205,14 @@ msgid "All the music you love, in one place. This takes a minute."
 msgstr "Tutta la musica che ami, in un posto solo. Ci mettiamo un minuto."
 
 #: crates/kalulu-app/src/engine/prefs/setup.rs
+msgid "Have we met before?"
+msgstr "Ci conosciamo già?"
+
+#: crates/kalulu-app/src/engine/prefs/setup.rs
+msgid "If you had Kalulu or Meld, pick up where you left off: tap a backup and everything comes back."
+msgstr "Se avevi Kalulu o Meld riparti da dove eri rimasto: tocca una copia e torna tutto."
+
+#: crates/kalulu-app/src/engine/prefs/setup.rs
 msgid "Many sources, one thread"
 msgstr "Tante fonti, un solo filo"
 
@@ -9213,6 +9221,26 @@ msgid "No thanks, leave it where it is"
 msgstr "No grazie, lascialo dov'è"
 
 #: crates/kalulu-app/ui/setup.slint
+msgid "Looking for your backups…"
+msgstr "Cerco le tue copie…"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "There are no backups in this folder."
+msgstr "In questa cartella non ci sono copie."
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "I didn't find any backups on my own. If you have one, show me where it is."
+msgstr "Da solo non ho trovato copie. Se ne hai una, dimmi dov'è."
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Look in a folder"
+msgstr "Cerca in una cartella"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Choose a file"
+msgstr "Scegli un file"
+
+#: crates/kalulu-app/ui/setup.slint
 msgid "Your song"
 msgstr "Il tuo brano"
 
@@ -9277,12 +9305,12 @@ msgid "Skip"
 msgstr "Salta"
 
 #: crates/kalulu-app/ui/setup.slint
-msgid "I have a backup"
-msgstr "Ho una copia"
-
-#: crates/kalulu-app/ui/setup.slint
 msgid "Let's start"
 msgstr "Iniziamo"
+
+#: crates/kalulu-app/ui/setup.slint
+msgid "Start from scratch"
+msgstr "Comincia da capo"
 
 #: crates/kalulu-app/ui/setup.slint
 msgid "Continue without"

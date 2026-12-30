@@ -6,8 +6,8 @@ mod accounts;
 mod back;
 mod china;
 mod chosen;
-#[cfg(not(target_os = "android"))]
 mod copies;
+#[cfg(not(target_os = "android"))]
 mod corner;
 mod covered;
 mod desk;

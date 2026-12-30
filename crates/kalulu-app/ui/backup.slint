@@ -12,8 +12,11 @@ export global Restoring {
     in property <bool> picking;
     // Si sta leggendo quella scelta.
     in property <bool> busy;
-    // Cerca le copie; se non ce ne sono apre la scelta del file.
-    callback start();
+    // Nella configurazione iniziale: Kalulu le sta cercando, o ha guardato in una cartella scelta.
+    in property <bool> searching;
+    in property <bool> looked;
+    callback search();
+    callback folder();
     callback open(int);
     callback other();
     // Vero per unire, falso per sostituire.

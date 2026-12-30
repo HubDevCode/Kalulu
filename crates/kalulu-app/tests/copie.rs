@@ -28,19 +28,29 @@ fn a_backup_brings_everything_back() {
     // Qui è la prima volta, ma la cartella c'è già, con una copia di prima.
     std::fs::write(&config, json!({ "choices": { "backup_folder": there, "backup_folder_name": "Le mie copie" } }).to_string()).unwrap();
     let old = there.join(format!("{}.zip", backup_name("kalulu-backup", 1_766_000_000_000)));
-    std::fs::copy(data.join("copie").join(&found), &old).unwrap();
+    other.backup(&old, &json!({ "setup_done": true, "tour_seen": true, "choices": { "auto_backup": 0 } }).to_string()).unwrap();
 
     let (app, stage) = open();
     let (nav, restoring) = (app.global::<Nav>(), app.global::<Restoring>());
+    let prefs = app.global::<kalulu_app::Prefs>();
     assert!(nav.get_setup());
     stage.rest(500);
     stage.shot("copie-primo-avvio");
-    restoring.invoke_start();
-    stage.wait("elenco", 10, || nav.get_dialog() == Dialog::Backup && restoring.get_picking());
-    assert_eq!(restoring.get_copies().row_count(), 2);
+    // Nella sua pagina le trova da solo: quella interna, quella della cartella e una di Meld tra i file scaricati.
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    std::fs::create_dir_all(home.join("Downloads")).unwrap();
+    std::fs::write(home.join("Downloads/meld-backup-2026.zip"), "x").unwrap();
+    std::fs::write(home.join("Downloads/foto.zip"), "x").unwrap();
+    nav.set_setup_step(app.global::<kalulu_app::Start>().get_steps().iter().position(|s| s.kind == "backup").unwrap() as i32);
+    stage.wait("elenco", 10, || restoring.get_copies().row_count() == 3 && !restoring.get_searching());
+    // La più recente è quella di Meld, che però è rotta: lo dice e resta lì.
+    assert!(restoring.get_copies().row_data(0).unwrap().note.starts_with("Meld"));
+    restoring.invoke_open(0);
+    stage.rest(1000);
+    assert!(nav.get_setup() && !restoring.get_busy());
     stage.rest(500);
     stage.shot("copie-elenco");
-    restoring.invoke_open(0);
+    restoring.invoke_open(1);
     // Al primo avvio non si chiede se unire: si riparte e la configurazione è finita.
     stage.wait("ripristino", 20, || !nav.get_setup());
     assert_eq!(nav.get_dialog(), Dialog::None);
@@ -57,7 +67,9 @@ fn a_backup_brings_everything_back() {
     stage.rest(1000);
 
     // Da adesso si sceglie se unire, e tra le copie c'è quella fatta prima di ripristinare.
-    restoring.invoke_start();
+    prefs.invoke_show("backup".into());
+    stage.rest(500);
+    prefs.invoke_pressed("backup-restore".into());
     stage.wait("elenco di nuovo", 10, || nav.get_dialog() == Dialog::Backup && restoring.get_picking());
     let all: Vec<_> = restoring.get_copies().iter().collect();
     assert_eq!((all.len(), all.iter().filter(|c| c.safety).count()), (4, 1), "{all:?}");
@@ -71,4 +83,16 @@ fn a_backup_brings_everything_back() {
     restoring.invoke_choose(true);
     stage.rest(3000);
     assert_eq!(here.playlists(true).unwrap().iter().filter(|p| p.name == "Notte").count(), 1, "unendo la playlist si è raddoppiata");
+
+    // Sostituendo con una copia di quando erano spente, le copie automatiche restano accese, e nella stessa cartella.
+    prefs.invoke_pressed("backup-restore".into());
+    stage.wait("elenco per sostituire", 10, || nav.get_dialog() == Dialog::Backup && restoring.get_picking());
+    restoring.invoke_open(restoring.get_copies().row_count() as i32 - 1);
+    stage.wait("scelta per sostituire", 10, || !restoring.get_picking());
+    let safety = || std::fs::read_dir(data.join("copie")).unwrap().flatten().filter(|f| f.file_name().to_string_lossy().starts_with("kalulu-before")).count();
+    let before = safety();
+    restoring.invoke_choose(false);
+    stage.wait("copia prima di sostituire", 10, || safety() > before);
+    stage.rest(2000);
+    assert_eq!((&read()["choices"]["auto_backup"], &read()["choices"]["backup_folder"]), (&json!(1), &json!(there)));
 }

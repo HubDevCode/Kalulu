@@ -1028,6 +1028,10 @@ impl Engine {
                         // La cartella delle copie è di questo dispositivo, non di quello da cui viene la copia.
                         let now = &e.saved.borrow().choices;
                         (saved.choices.backup_folder, saved.choices.backup_folder_name) = (now.backup_folder.clone(), now.backup_folder_name.clone());
+                        // Una copia di quando erano spente non spegne quelle automatiche.
+                        if saved.choices.auto_backup == 0 {
+                            saved.choices.auto_backup = now.auto_backup;
+                        }
                     }
                     // Una copia vecchia non sa del giro: vale ciò che si è già visto qui.
                     let tour_seen = saved.tour_seen || e.saved.borrow().tour_seen;
@@ -1049,6 +1053,13 @@ impl Engine {
                     Page::History => app.global::<crate::Past>().invoke_load(),
                     Page::Stats => app.global::<crate::Stats>().invoke_load(),
                     _ => {}
+                });
+                // Una copia di Meld non ha le scelte di Kalulu: la configurazione va avanti dalla pagina dopo.
+                e.ui(|app| {
+                    let nav = app.global::<Nav>();
+                    if restored.from_meld && nav.get_setup() {
+                        nav.set_setup_step(nav.get_setup_step() + 1);
+                    }
                 });
                 let (songs, playlists, likes) = (restored.songs, restored.playlists, restored.likes);
                 if !likes.is_empty() {

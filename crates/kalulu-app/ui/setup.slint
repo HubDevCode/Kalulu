@@ -116,6 +116,76 @@ component InstallStep inherits VerticalLayout {
 }
 
 // Un elenco lungo, come le lingue: si scorre nel suo riquadro e si apre su quella scelta.
+// Un tasto in piccolo, coi colori della pagina.
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <bool> small;
+    callback clicked;
+    height: root.small ? 34px : 44px;
+    opacity: root.enabled ? 1 : 0.5;
+    border-radius: tap.pressed ? 12px : self.height / 2;
+    animate border-radius { duration: Theme.quick; easing: ease-out-back; }
+    background: Tone.raised.mix(Tone.ink, tap.pressed ? 84% : tap.has-hover ? 92% : 100%);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 14px; spacing: 7px; alignment: center;
+        VerticalLayout { alignment: center; Icon { width: 18px; height: 18px; source: root.icon; tint: Tone.accent; } }
+        Label { text: root.text; font-size: root.small ? 12px : 14px; font-weight: 600; color: Tone.ink; }
+    }
+    tap := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Le copie trovate da Kalulu: toccarne una basta per ripartire.
+component BackupStep inherits VerticalLayout {
+    in property <bool> small;
+    // Quante se ne vedono: le altre si aprono cercando il file.
+    in property <int> most;
+    property <length> tall: root.small ? 46px : 60px;
+    spacing: root.small ? 7px : 10px;
+    if Restoring.searching: Label { height: 44px; text: @tr("Looking for your backups…"); font-size: 15px; font-weight: 600; color: Tone.accent; vertical-alignment: center; }
+    if !Restoring.searching && Restoring.copies.length == 0: Label {
+        text: Restoring.looked ? @tr("There are no backups in this folder.") : @tr("I didn't find any backups on my own. If you have one, show me where it is.");
+        font-size: root.small ? 12.5px : 15px; color: Tone.ink; wrap: word-wrap;
+    }
+    if !Restoring.searching && Restoring.copies.length > 0: VerticalLayout {
+        for one[i] in Restoring.copies: Rectangle {
+            visible: i < root.most;
+            height: i < root.most ? root.tall + root.spacing : 0px;
+            Rectangle {
+                y: 0; height: root.tall;
+                opacity: Restoring.busy ? 0.5 : 1;
+                border-radius: 20px;
+                background: (i == 0 ? Tone.accent : Tone.raised).mix(i == 0 ? Tone.on-accent : Tone.ink, hit.pressed ? 84% : hit.has-hover ? 92% : 100%);
+                accessible-role: button;
+                accessible-label: one.title;
+                accessible-description: one.note;
+                accessible-enabled: !Restoring.busy;
+                accessible-action-default => { if !Restoring.busy { Restoring.open(i); } }
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px; spacing: 14px;
+                    VerticalLayout { alignment: center; Icon { width: 24px; height: 24px; source: @image-url("../assets/icons/history.svg"); tint: i == 0 ? Tone.on-accent : Tone.accent; } }
+                    VerticalLayout {
+                        horizontal-stretch: 1; alignment: center; spacing: 2px;
+                        Label { text: one.title; font-size: root.small ? 13px : 16px; font-weight: 700; color: i == 0 ? Tone.on-accent : Tone.ink; }
+                        Muted { text: one.note; font-size: root.small ? 11px : 13px; color: i == 0 ? Tone.on-accent.with-alpha(80%) : Tone.soft; }
+                    }
+                }
+                hit := TouchArea { enabled: i < root.most && !Restoring.busy; mouse-cursor: pointer; clicked => { Restoring.open(i); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Pill { horizontal-stretch: 1; small: root.small; enabled: !Restoring.busy; text: @tr("Look in a folder"); icon: @image-url("../assets/icons/search.svg"); clicked => { Restoring.folder(); } }
+        Pill { horizontal-stretch: 1; small: root.small; enabled: !Restoring.busy; text: @tr("Choose a file"); icon: @image-url("../assets/icons/open.svg"); clicked => { Restoring.other(); } }
+    }
+}
+
 component LongChoice inherits VerticalLayout {
     in property <Setting> setting;
     callback done;
@@ -449,7 +519,7 @@ component StepPage inherits Rectangle {
     property <bool> square: root.shape == 2;
     property <bool> choosing: root.kind == "language" || root.kind == "look" || root.kind == "sound" || root.kind == "accounts";
     // Sullo schermo quadrato, dove si sceglie serve tutto il posto.
-    property <bool> staged: !root.square || !root.choosing;
+    property <bool> staged: !root.square || !(root.choosing || root.kind == "backup");
     property <length> node: root.square ? 38px * root.u : root.wide ? 98px * root.u : 74px * root.u;
     property <length> option: root.square ? 36px * root.u : max(40px, 50px * root.u);
     property <length> letters: root.square ? 12px : min(15px, max(12.5px, 14.5px * root.u));
@@ -469,6 +539,11 @@ component StepPage inherits Rectangle {
         x: root.width * self.spot.x - self.width / 2; y: root.height * self.spot.y - self.height / 2;
         arm: false; sample: true; playing: true;
         song: Start.covers[root.kind == "sources" ? 1 : 5];
+    }
+    if root.staged && root.kind == "backup": Rectangle {
+        Node { spot: root.spots[0]; size: root.node; name: @tr("Playlists"); icon: @image-url("../assets/icons/library.svg"); }
+        Node { spot: root.spots[1]; size: root.node; name: @tr("Liked songs"); icon: @image-url("../assets/icons/heart.svg"); }
+        Node { spot: root.spots[2]; size: root.node * 1.3; name: @tr("History"); icon: @image-url("../assets/icons/history.svg"); }
     }
     if root.staged && root.kind == "name": Rectangle {
         Node { spot: root.spots[0]; size: root.node * 1.15; name: root.square ? "" : @tr("One app for every source"); icon: @image-url("../assets/icons/headphones.svg"); }
@@ -517,7 +592,7 @@ component StepPage inherits Rectangle {
     // Le parole e le scelte: se non ci stanno, scorrono.
     ScrollView {
         x: root.wide ? root.width * 0.065 : root.square ? 16px * root.u : 28px * root.u;
-        y: root.wide ? 44px : root.square ? 24px * root.u : root.height * (root.choosing ? 0.43 : root.kind == "install" ? 0.42 : 0.54);
+        y: root.wide ? 44px : root.square ? 24px * root.u : root.height * (root.choosing ? 0.43 : root.kind == "install" || root.kind == "backup" ? 0.42 : 0.54);
         width: root.wide ? root.width * 0.37 : root.square && root.staged ? root.width * 0.52 : root.width - self.x * 2;
         height: root.height - self.y - (root.wide ? root.height * 0.065 + 76px * root.u : root.square ? 68px * root.u : 108px * root.u);
         content-width: self.visible-width;
@@ -529,6 +604,7 @@ component StepPage inherits Rectangle {
             HorizontalLayout { padding-right: root.square && root.choosing ? 60px * root.u : 0px; Text { text: step.title; font-size: root.square ? 23px * root.u : root.wide ? max(26px, 58px * root.u) : max(27px, 37px * root.u); font-weight: 800; wrap: word-wrap; color: Tone.ink; } }
             if step.text != "" && !root.listing: Text { text: step.text; font-size: root.square ? 12.5px * min(root.u, 1.3) : max(13px, (root.wide ? 19px : 16.5px) * root.u); wrap: word-wrap; color: Tone.soft; }
             if root.kind == "install": InstallStep { }
+            if root.kind == "backup": BackupStep { small: root.square; most: root.wide ? 3 : 2; }
             // Sullo schermo quadrato una sotto l'altra, così resta il posto per la scritta.
             if root.kind == "sources" && root.square: VerticalLayout {
                 spacing: 5px;
@@ -634,6 +710,8 @@ export component Setup inherits Rectangle {
     property <bool> stuck: root.kind == "install" && Start.install != 2 && Start.install != 3;
     function tint() { Tone.hue = root.hue; Tone.own = root.own; }
     init => { root.tint(); }
+    // Arrivati alla pagina delle copie, Kalulu le cerca da solo.
+    changed kind => { if root.kind == "backup" { Restoring.search(); } }
     changed hue => { root.tint(); }
     changed own => { root.tint(); }
     background: Tone.ground;
@@ -663,13 +741,6 @@ export component Setup inherits Rectangle {
         width: self.preferred-width; height: Look.square ? 30px : 40px;
         text: @tr("Skip"); ink: Tone.soft;
         clicked => { root.step = root.last; }
-    }
-    // Chi ha già una copia riparte da lì, senza rifare le scelte. Prima però Kalulu si installa, se c'è da farlo.
-    if root.step < Start.choices-from && root.kind != "install" && !(root.step == 0 && root.count > 1 && Start.steps[1].kind == "install"): Button {
-        x: root.width - Look.right - self.width - 8px; y: Look.top + (Look.square ? 14px : 22px);
-        width: self.preferred-width; height: Look.square ? 30px : 40px;
-        text: @tr("I have a backup"); ink: Tone.soft;
-        clicked => { Restoring.start(); }
     }
     // Indietro compare dalla seconda pagina e stringe quello grande.
     back := Rectangle {
@@ -704,7 +775,7 @@ export component Setup inherits Rectangle {
             width: parent.width - 24px; height: 100%;
             horizontal-alignment: center;
             font-size: room.shape == 2 ? 15px : 18px; font-weight: 700; color: Tone.on-accent;
-            text: root.step == 0 ? @tr("Let's start") : root.step == root.last ? @tr("Listen") : root.kind == "accounts" && Accounts.google == "" && Accounts.spotify == "" ? @tr("Continue without") : @tr("Continue");
+            text: root.step == 0 ? @tr("Let's start") : root.kind == "backup" ? @tr("Start from scratch") : root.step == root.last ? @tr("Listen") : root.kind == "accounts" && Accounts.google == "" && Accounts.spotify == "" ? @tr("Continue without") : @tr("Continue");
         }
         next-tap := TouchArea { enabled: !root.stuck; mouse-cursor: pointer; clicked => { if !root.stuck { if root.step >= root.last { root.done(); } else { root.step += 1; } } } }
     }
