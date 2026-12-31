@@ -82,6 +82,13 @@ enum Prova {
             await pause(6)
             say("suona \(K.player.playing), punto \(K.player.progress), nota «\(K.player.note)»")
             nav.player = true
+            await locked()
+            // Quello vero, se la rete lo dà.
+            if !K.player.canvasWanted { K.player.toggleCanvas() }
+            for _ in 0..<60 where !K.player.canvas.shown { await pause(0.5) }
+            say("canvas acceso \(K.player.canvasOn), immagine \(K.player.canvas.shown), brano \(K.player.song.title)")
+            await shot("film-canvas", wait: 1)
+            if K.player.canvasWanted { K.player.toggleCanvas() }
             await shot("film-vinile")
             (K.look.cover, K.look.coverLive) = (.rounded, true)
             await shot("copertina")
@@ -98,13 +105,6 @@ enum Prova {
             K.tilt.open = false
             sway.cancel()
             (K.tilt.x, K.tilt.y) = (0, 0)
-            await locked()
-            // Quello vero, se la rete lo dà.
-            if !K.player.canvasWanted { K.player.toggleCanvas() }
-            for _ in 0..<60 where !K.player.canvas.shown { await pause(0.5) }
-            say("canvas acceso \(K.player.canvasOn), immagine \(K.player.canvas.shown), brano \(K.player.song.title)")
-            await shot("film-canvas", wait: 1)
-            if K.player.canvasWanted { K.player.toggleCanvas() }
             K.player.change(1)
             await pause(38)
             nav.player = false

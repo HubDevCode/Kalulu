@@ -188,9 +188,10 @@ jobs:
           python3 - "$docs" <<'PY'
           import array, math, struct, sys, wave
           # Suoni finti coi nomi di canzoni vere: così testo, Canvas e schermata di blocco hanno che cosa cercare.
-          songs = {("bad guy", "Billie Eilish"): (262, 330, 392), ("Espresso", "Sabrina Carpenter"): (220, 262, 330), ("Blinding Lights", "The Weeknd"): (175, 220, 262)}
-          for (name, artist), notes in songs.items():
-              one = array.array("h", (int(5000 * math.sin(2 * math.pi * notes[i // 11025 % 3] * i / 22050)) for i in range(22050 * 60)))
+          # Durano come quelle vere, sennò il Canvas non corrisponde. La prova parte dall'ultima.
+          songs = {("Blinding Lights", "The Weeknd"): (200, 175, 220, 262), ("bad guy", "Billie Eilish"): (194, 262, 330, 392), ("Espresso", "Sabrina Carpenter"): (175, 220, 262, 330)}
+          for (name, artist), (long, *notes) in songs.items():
+              one = array.array("h", (int(5000 * math.sin(2 * math.pi * notes[i // 11025 % 3] * i / 22050)) for i in range(33075))) * (long * 2 // 3)
               with wave.open(f"{sys.argv[1]}/{name}.wav", "wb") as out:
                   out.setnchannels(1), out.setsampwidth(2), out.setframerate(22050)
                   out.writeframes(one.tobytes())
