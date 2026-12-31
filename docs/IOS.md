@@ -18,25 +18,25 @@ La Kalulu vera, con lo stesso motore in Rust delle altre versioni e la grafica r
 - [x] 12. Tutte le impostazioni e la prima configurazione
 - [x] 13. Compilare su macOS: SwiftUI su Linux si controlla solo nella sintassi
 - [x] 14. Aprirla nel simulatore e guardare le schermate (41 pagine, 30/12/2026)
-- [ ] 15. Ritocchi chiesti dopo le schermate, qui sotto
+- [x] 15. Ritocchi chiesti dopo le schermate, qui sotto
 - [ ] 16. Provarla su un iPhone vero
 
 ### Ritocchi del 30/12/2026
 
-- [ ] Prima configurazione completa come su Android (filo del coniglio, disegni), coi comandi in vetro; niente pulsanti sopra le scelte
-- [ ] Home: logo e saluto al centro e interi, icone in alto rifatte
-- [ ] Barra in basso centrata o lunga come quando c'è il mini lettore; quella della Cerca resta com'è
-- [ ] Mini lettore più alto e di vetro
-- [ ] Menu laterale attaccato a sinistra, in alto e in basso, tondo solo a destra; logo e account accanto alla faccia
-- [ ] Cerca: coi risultati spariscono titolo e cronologia, filtri subito in alto
-- [ ] Libreria: icone in alto sulla riga del titolo
-- [ ] Finestre dal basso attaccate al bordo, senza angoli tondi sotto
-- [ ] Lettore: testo in basso unito al bordo, come una finestra che spunta; onda di Material 3 nel cursore, copertina 3D
-- [ ] Forme di Material 3 per gli artisti
-- [ ] Icona vera di Spotify in Importa
-- [ ] Schermata di blocco col Canvas, come Apple Music
-- [ ] Difetti visti: testo piccolo fermo sui puntini, titolo della coda tagliato, playlist ferma sul caricamento, nomi in inglese in libreria e podcast
-- [ ] Foto di ciò che mancava: copertina, copertina 3D, Canvas, coniglio che si muove, scanner, cronologia piena, riepilogo, tema chiaro
+- [x] Prima configurazione completa come su Android (filo del coniglio, disegni), coi comandi in vetro; niente pulsanti sopra le scelte
+- [x] Home: logo e saluto al centro e interi, icone in alto rifatte
+- [x] Barra in basso centrata o lunga come quando c'è il mini lettore; quella della Cerca resta com'è
+- [x] Mini lettore più alto e di vetro
+- [x] Menu laterale attaccato a sinistra, in alto e in basso, tondo solo a destra; logo e account accanto alla faccia
+- [x] Cerca: coi risultati spariscono titolo e cronologia, filtri subito in alto
+- [x] Libreria: icone in alto sulla riga del titolo
+- [x] Finestre dal basso attaccate al bordo, senza angoli tondi sotto
+- [x] Lettore: testo in basso unito al bordo, come una finestra che spunta; onda di Material 3 nel cursore, copertina 3D
+- [x] Forme di Material 3 per gli artisti
+- [x] Icona vera di Spotify in Importa
+- [ ] Schermata di blocco col Canvas, come Apple Music (scritta, si può provare solo su un iPhone vero)
+- [x] Difetti visti: testo piccolo fermo sui puntini, titolo della coda tagliato, playlist ferma sul caricamento, nomi in inglese in libreria e podcast
+- [x] Foto di ciò che mancava: copertina, copertina 3D, Canvas, coniglio che si muove, scanner, cronologia piena, riepilogo, tema chiaro
 
 ## Costruirla
 

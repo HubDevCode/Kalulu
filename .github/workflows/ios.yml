@@ -138,6 +138,23 @@ jobs:
           name: Kalulu-iPhone
           path: Kalulu-senza-firma.ipa
           if-no-files-found: error
+      # Per i simulatori online, come Appetize: vogliono l'app compressa, non l'IPA.
+      - name: App per i simulatori
+        if: matrix.dove == 'simulatore'
+        run: |
+          mkdir online
+          cp -R costruito/Build/Products/${{ matrix.prodotto }}/Kalulu.app online/
+          xcrun strip online/Kalulu.app/Kalulu
+          codesign --force --sign - --preserve-metadata=entitlements online/Kalulu.app
+          codesign --verify --deep online/Kalulu.app
+          cd online && zip -qry ../Kalulu-simulatore-app.zip Kalulu.app
+          ls -lh ../Kalulu-simulatore-app.zip
+      - uses: actions/upload-artifact@v4
+        if: matrix.dove == 'simulatore'
+        with:
+          name: Kalulu-app-simulatore
+          path: Kalulu-simulatore-app.zip
+          if-no-files-found: error
 
       - name: Aprirla nel simulatore
         if: matrix.dove == 'simulatore'
