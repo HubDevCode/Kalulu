@@ -174,6 +174,15 @@ final class Playing {
         }
     }
 
+    /// Il filmato di questo brano è sulla schermata di blocco. Lo chiede la prova.
+    var filmed: Bool { moving.art != nil }
+
+    /// Quello del brano dopo: si prepara il file, così quando tocca a lui compare subito.
+    func next(_ film: [String: Any]) {
+        guard let whole = (film["film"] as? String).map(Phone.file), let frame = (film["frame"] as? String).map(Phone.file) else { return }
+        Task { _ = await Animated.art(whole, cut: nil, frame: frame) }
+    }
+
     private func draw() {
         let now = state
         let center = MPNowPlayingInfoCenter.default()

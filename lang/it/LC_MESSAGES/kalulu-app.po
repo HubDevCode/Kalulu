@@ -2753,6 +2753,14 @@ msgid "Play Spotify and YouTube Canvas videos behind the open player when availa
 msgstr "Riproduci i video Canvas di Spotify e YouTube sullo sfondo del lettore aperto quando disponibili. Richiede più spazio di archiviazione e dati"
 
 #: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "Video on the lock screen"
+msgstr "Video sulla schermata di blocco"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
+msgid "While a song plays, its Canvas or animated cover fills the lock screen when available. Uses more data"
+msgstr "Mentre suona un brano, il suo Canvas o la copertina animata riempie la schermata di blocco, quando c'è. Usa più dati"
+
+#: crates/kalulu-app/src/engine/prefs/look.rs
 msgid "Animated covers"
 msgstr "Copertine animate"
 

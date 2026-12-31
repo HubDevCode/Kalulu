@@ -237,6 +237,8 @@ impl Engine {
             group(tr("Playback"), vec![
                 Row::switch("canvas", "Canvas", tr("Play Spotify and YouTube Canvas videos behind the open player when available. Needs more storage and data"), films.canvas, |e, on| e.film(|f| f.canvas = on)),
                 Row::switch("covers", tr("Animated covers"), tr("Show animated covers from Apple Music when available. Needs more storage and data"), films.covers, |e, on| e.film(|f| f.covers = on)),
+                #[cfg(feature = "vetro")]
+                Row::switch("lock-film", tr("Video on the lock screen"), tr("While a song plays, its Canvas or animated cover fills the lock screen when available. Uses more data"), films.lock, |e, on| e.film(|f| f.lock = on)),
                 Row::pick("cover-size", tr("Animated cover quality"), tr("Single-resolution clips use their original resolution"), &SIZE_NAMES.map(tr), size_at(films.cover_size), |e, i| e.film(|f| f.cover_size = SIZES[i.min(3)])).when(films.covers),
             ]),
             noted(tr("Canvas source order"), tr("Choose the priority of the sources: the first one with something for the song is shown. Spotify's and YouTube's go in the background, Apple Music's animates the cover."), sources),

@@ -6,9 +6,9 @@ use super::*;
 use kalulu_lang::tr;
 
 /// Le righe delle impostazioni che intanto non cambiano niente.
-const IDLE_ROWS: [&str; 22] = [
+const IDLE_ROWS: [&str; 23] = [
     "cover-zoom", "cover-live", "backdrop", "show-style", "show-palette", "visualizer", "slider", "rise-fade", "mini-spin", "mini-videos", "effect", "blur",
-    "canvas", "canvas-only", "canvas-height", "covers", "cover-size", "artist-images", "artist-videos", "artist-size", "videos", "video-height",
+    "canvas", "lock-film", "canvas-only", "canvas-height", "covers", "cover-size", "artist-images", "artist-videos", "artist-size", "videos", "video-height",
 ];
 /// Quelle che non avrebbero senso nemmeno da guardare.
 const GONE_ROWS: [&str; 2] = ["w:cover", "w:tuning"];
@@ -81,7 +81,7 @@ impl Saved {
             c.mini.back = 0;
         }
         let m = &mut s.motion;
-        (m.covers, m.canvas, m.videos, m.artist_images, m.artist_videos) = (false, false, false, false, false);
+        (m.covers, m.canvas, m.lock, m.videos, m.artist_images, m.artist_videos) = (false, false, false, false, false, false);
         s
     }
 }

@@ -39,6 +39,7 @@ enum Phone {
         case "now": let now = fields(text); main { Playing.shared.show(now) }
         case "film-shape": return Animated.shape
         case "film": let film = fields(text); main { Playing.shared.film(film) }
+        case "film-next": let film = fields(text); main { Playing.shared.next(film) }
         case "choices": let now = fields(text); main { Playing.shared.choices = now }
         case "icon": main { icon(text) }
         case "awake": main { UIApplication.shared.isIdleTimerDisabled = on }

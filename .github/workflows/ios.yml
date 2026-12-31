@@ -186,12 +186,20 @@ jobs:
           docs=$(xcrun simctl get_app_container "$phone" dev.kalulu.app data)/Documents
           mkdir -p "$docs"
           python3 - "$docs" <<'PY'
-          import array, math, sys, wave
-          for name, notes in {"Do maggiore": (262, 330, 392), "La minore": (220, 262, 330), "Fa maggiore": (175, 220, 262)}.items():
+          import array, math, struct, sys, wave
+          # Suoni finti coi nomi di canzoni vere: così testo, Canvas e schermata di blocco hanno che cosa cercare.
+          songs = {("bad guy", "Billie Eilish"): (262, 330, 392), ("Espresso", "Sabrina Carpenter"): (220, 262, 330), ("Blinding Lights", "The Weeknd"): (175, 220, 262)}
+          for (name, artist), notes in songs.items():
               one = array.array("h", (int(5000 * math.sin(2 * math.pi * notes[i // 11025 % 3] * i / 22050)) for i in range(22050 * 60)))
               with wave.open(f"{sys.argv[1]}/{name}.wav", "wb") as out:
                   out.setnchannels(1), out.setsampwidth(2), out.setframerate(22050)
                   out.writeframes(one.tobytes())
+              piece = lambda kind, text: kind + struct.pack("<I", len(text) + 1) + text + b"\0" * (2 - len(text) % 2)
+              info = b"INFO" + piece(b"INAM", name.encode()) + piece(b"IART", artist.encode())
+              with open(f"{sys.argv[1]}/{name}.wav", "r+b") as out:
+                  whole = out.read() + b"LIST" + struct.pack("<I", len(info)) + info
+                  out.seek(0)
+                  out.write(whole[:4] + struct.pack("<I", len(whole) - 8) + whole[8:])
           PY
           touch prova/inizio
           xcrun simctl io "$phone" recordVideo --codec=h264 --force prova/registrazione.mp4 & filming=$!
@@ -212,6 +220,12 @@ jobs:
               file="prova/$(printf %02d "$taken")-$name"
               # Quelle che si muovono si guardano nella registrazione: basta lasciarle andare.
               case $name in film-*) sleep 7 ;; esac
+              # Per ultima: si spegne lo schermo e si riaccende, senza sbloccare.
+              if [ "$name" = schermata-di-blocco ]; then
+                open -a Simulator; sleep 6
+                press() { osascript -e "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"$1\" of menu \"Device\" of menu bar 1" || true; }
+                press Lock; sleep 3; press Home; sleep 8
+              fi
               xcrun simctl io "$phone" screenshot --type=jpeg "$file.jpg" || true
               echo "$(( $(date +%s) - began )) $name" >> prova/minuti.txt
               touch "prova/$name.fatta"

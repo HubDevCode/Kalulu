@@ -51,6 +51,8 @@ pub struct Settings {
     pub covers: bool,
     /// Videoclip e filmati di Spotify al posto della copertina.
     pub canvas: bool,
+    /// Il filmato sulla schermata di blocco dell'iPhone, anche con copertine animate e Canvas spenti nel player.
+    pub lock: bool,
     /// Chi viene prima. Chi manca va in fondo.
     pub order: Vec<Source>,
     pub off: Vec<Source>,
@@ -72,6 +74,7 @@ impl Default for Settings {
         Self {
             covers: false,
             canvas: false,
+            lock: true,
             order: vec![
                 Source::MusicVideo,
                 Source::SpotifyCanvas,
@@ -91,6 +94,16 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Le fonti per la schermata di blocco, in ordine. I videoclip no: si guardano solo dalla rete.
+    pub fn lock_sources(&self) -> Vec<Source> {
+        if !self.lock {
+            return Vec::new();
+        }
+        let mut all = Self { covers: true, canvas: true, videos: false, ..self.clone() }.sources();
+        all.retain(|s| *s != Source::MusicVideo);
+        all
+    }
+
     /// Le fonti accese, in ordine.
     pub fn sources(&self) -> Vec<Source> {
         let mut all = self.order.clone();
@@ -771,6 +784,34 @@ mod tests {
         assert!(!dog.is_stuck(at(16), 5, true));
         assert!(!dog.is_stuck(at(20), 5, false));
         assert!(!dog.is_stuck(at(40), 5, true));
+    }
+
+    #[test]
+    fn la_schermata_di_blocco_non_dipende_dal_player() {
+        let mut settings = Settings::default();
+        assert!(settings.sources().is_empty());
+        assert_eq!(settings.lock_sources(), [Source::SpotifyCanvas, Source::AppleMusic]);
+        settings.off = vec![Source::SpotifyCanvas];
+        assert_eq!(settings.lock_sources(), [Source::AppleMusic]);
+        settings.lock = false;
+        assert!(settings.lock_sources().is_empty());
+    }
+
+    #[test]
+    #[ignore = "usa la rete"]
+    fn schermata_di_blocco_dal_vivo() {
+        let folder = tempfile::tempdir().unwrap();
+        let visuals = Visuals::new(YouTube::new(Locale::system(), None), Data::in_memory().unwrap(), folder.path().into(), Box::new(|| {}));
+        for (title, artist, album) in [("Blinding Lights", "The Weeknd", "After Hours"), ("bad guy", "Billie Eilish", "WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?"), ("Espresso", "Sabrina Carpenter", "Short n' Sweet")] {
+            let mut song = Song { id: title.into(), title: title.into(), ..Default::default() };
+            song.artists = vec![kalulu_youtube::pages::ArtistRef { name: artist.into(), ..Default::default() }];
+            song.album = Some(kalulu_youtube::pages::AlbumRef { name: album.into(), ..Default::default() });
+            for source in Settings::default().lock_sources() {
+                let film = visuals.saved_from(&song, &[source]);
+                let made = film.as_ref().map(|f| cut(&std::fs::read(f).unwrap(), 0.75).is_some());
+                println!("{title} {source:?}: {film:?} {:?} byte, ritaglio {made:?}", film.as_ref().map(|f| std::fs::metadata(f).unwrap().len()));
+            }
+        }
     }
 
     #[test]

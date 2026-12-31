@@ -36,13 +36,19 @@ enum Animated {
             try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: ready.path)
         } else {
             do { try await trim(film, to: kind.shape, into: ready) } catch {
-                guard !Task.isCancelled, let cut else { return nil }
+                guard !Task.isCancelled else { return nil }
+                // Intanto può averlo finito chi lo preparava in anticipo.
+                guard !FileManager.default.fileExists(atPath: ready.path) else { return art(ready, image) }
+                guard let cut else { return nil }
                 print("schermata di blocco: \(error)")
                 file = cut
             }
         }
-        let shown = file
-        return MPMediaItemAnimatedArtwork(
+        return art(file, image)
+    }
+
+    private static func art(_ shown: URL, _ image: UIImage) -> MPMediaItemAnimatedArtwork {
+        MPMediaItemAnimatedArtwork(
             artworkID: shown.lastPathComponent,
             previewImageRequestHandler: { @Sendable _, done in done(image) },
             videoAssetFileURLRequestHandler: { @Sendable _, done in done(FileManager.default.fileExists(atPath: shown.path) ? shown : nil) }
@@ -74,8 +80,10 @@ enum Animated {
         frames.frameDuration = every.isNumeric && every > .zero ? CMTimeMaximum(every, CMTime(value: 1, timescale: 60)) : CMTime(value: 1, timescale: 30)
         frames.instructions = [step]
 
-        guard let export = AVAssetExportSession(asset: silent, presetName: AVAssetExportPresetHighestQuality) else { throw AVError(.exportFailed) }
-        export.videoComposition = frames
+        // Le copertine di Apple hanno già la forma giusta: basta togliere l'audio, senza rifare le immagini.
+        let right = turn.isIdentity && abs(whole.width / whole.height - shape) < 0.01
+        guard let export = AVAssetExportSession(asset: silent, presetName: right ? AVAssetExportPresetPassthrough : AVAssetExportPresetHighestQuality) else { throw AVError(.exportFailed) }
+        if !right { export.videoComposition = frames }
         let draft = URL.temporaryDirectory.appending(path: UUID().uuidString + ".mp4")
         defer { try? FileManager.default.removeItem(at: draft) }
         try await export.export(to: draft, as: .mp4)

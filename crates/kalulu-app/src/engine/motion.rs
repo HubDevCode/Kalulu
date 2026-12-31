@@ -518,7 +518,7 @@ impl Engine {
     }
 
     /// Il filmato per la schermata di blocco dell'iPhone. Lì il player non si vede: si cerca a parte, una volta per
-    /// brano, con le stesse fonti scelte nelle impostazioni.
+    /// brano, anche se nel player i filmati sono spenti.
     #[cfg(feature = "vetro")]
     fn lock_film(&self) {
         use std::sync::atomic::AtomicU64;
@@ -526,8 +526,7 @@ impl Engine {
         static TURN: AtomicU64 = AtomicU64::new(0);
         let state = self.state.borrow().clone();
         let song = state.song.clone().filter(|s| !s.is_podcast());
-        let mut sources = song.as_ref().map(|_| self.used().motion.sources()).unwrap_or_default();
-        sources.retain(|s| *s != Source::MusicVideo);
+        let sources = song.as_ref().map(|_| self.used().motion.lock_sources()).unwrap_or_default();
         let wanted = (song.as_ref().map(|s| s.id.clone()).unwrap_or_default(), sources.clone());
         if LAST.with_borrow(|l| *l == wanted) {
             return;
@@ -544,20 +543,26 @@ impl Engine {
             kalulu_phone::ask("film", "{}");
             return;
         };
+        let next = state.queue.upcoming().first().map(|e| e.song.clone()).filter(|s| !s.is_podcast());
         let visuals = self.visuals.clone();
         std::thread::spawn(move || {
             // Saltando da un brano all'altro non si scarica niente.
-            std::thread::sleep(Duration::from_secs(2));
+            std::thread::sleep(Duration::from_millis(600));
             let still = || TURN.load(Relaxed) == turn;
             if !still() {
                 return;
             }
             // Le proporzioni le dice iOS; niente se adesso non è il caso, per esempio col risparmio energetico.
             let Some(shape) = kalulu_phone::ask("film-shape", "").parse::<f64>().ok().filter(|s| *s > 0.0) else { return };
-            let Some(film) = visuals.saved_from(&song, &sources).filter(|_| still()) else { return };
-            let Some((frame, cut)) = lock_parts(&film, shape) else { return };
-            if still() {
-                kalulu_phone::ask("film", &serde_json::json!({ "id": song.id, "film": film, "frame": frame, "cut": cut }).to_string());
+            // Quello del brano dopo si prepara adesso: quando parte è già pronto.
+            for (what, song) in [("film", Some(song)), ("film-next", next)] {
+                let Some(song) = song else { continue };
+                let Some(film) = visuals.saved_from(&song, &sources).filter(|_| still()) else { continue };
+                let Some((frame, cut)) = lock_parts(&film, shape) else { continue };
+                if !still() {
+                    return;
+                }
+                kalulu_phone::ask(what, &serde_json::json!({ "id": song.id, "film": film, "frame": frame, "cut": cut }).to_string());
             }
         });
     }

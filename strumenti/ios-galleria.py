@@ -8,7 +8,7 @@ NAMES = {
     "inizio-3-name": "Inizio: il nome", "inizio-4-follow": "Inizio: dispositivi", "inizio-5-language": "Inizio: lingua",
     "inizio-6-look": "Inizio: aspetto", "inizio-7-sound": "Inizio: suono", "inizio-8-accounts": "Inizio: account",
     "inizio-9-ready": "Inizio: pronto", "film-vinile": "Vinile che gira", "film-copertina-3d": "Copertina 3D che si muove",
-    "film-coniglio-fermo": "Artisti trovati", "film-coniglio-ascolta": "Coniglio che ascolta", "dj": "DJ Mixer",
+    "film-copertina-grande": "Copertina ingrandita", "film-canvas": "Canvas vero", "interruttore-blocco": "Interruttore del blocco schermo", "film-coniglio-fermo": "Artisti trovati", "film-coniglio-ascolta": "Coniglio che ascolta", "dj": "DJ Mixer",
     "velocita": "Velocità", "insieme": "Ascolta insieme",
 }
 folder, minutes = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])

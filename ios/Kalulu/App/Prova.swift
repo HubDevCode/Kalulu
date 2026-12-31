@@ -1,4 +1,5 @@
 #if targetEnvironment(simulator)
+import MediaPlayer
 import SwiftUI
 
 /// Nel simulatore, con `-passeggiata`, apre le pagine una dopo l'altra: chi la lancia ne fotografa i nomi scritti in
@@ -85,29 +86,25 @@ enum Prova {
             (K.look.cover, K.look.coverLive) = (.rounded, true)
             await shot("copertina")
             let sway = Task {
-                for step in 0..<600 where !Task.isCancelled {
+                for step in 0..<3000 where !Task.isCancelled {
                     (K.tilt.x, K.tilt.y) = (12 * sin(Double(step) / 12), 12 * cos(Double(step) / 9))
                     await pause(0.03)
                 }
             }
             await shot("film-copertina-3d", wait: 2)
+            // Toccata, si ingrandisce al centro.
+            K.tilt.open = true
+            await shot("film-copertina-grande", wait: 1)
+            K.tilt.open = false
             sway.cancel()
             (K.tilt.x, K.tilt.y) = (0, 0)
-            // Al posto del Canvas la cartolina, che ha la stessa forma: serve a vedere la disposizione.
-            K.nav.share(K.Item(kind: .song, song: K.player.song))
-            await pause(6)
-            let picture = K.poster.preview
-            K.nav.dialog = .none
-            await pause(1.5)
-            nav.player = true
-            // Il motore di un brano del telefono non ha un Canvas da dare: si mette solo sullo schermo.
-            K.player.canvas = picture
-            await pause(1)
-            K.hear("Player.canvas-on", Data("true".utf8))?()
-            say("canvas \(picture.shown), acceso \(K.player.canvasOn)")
-            await shot("canvas", wait: 2)
-            K.player.canvas = Picture()
-            K.hear("Player.canvas-on", Data("false".utf8))?()
+            await locked()
+            // Quello vero, se la rete lo dà.
+            if !K.player.canvasWanted { K.player.toggleCanvas() }
+            for _ in 0..<60 where !K.player.canvas.shown { await pause(0.5) }
+            say("canvas acceso \(K.player.canvasOn), immagine \(K.player.canvas.shown), brano \(K.player.song.title)")
+            await shot("film-canvas", wait: 1)
+            if K.player.canvasWanted { K.player.toggleCanvas() }
             K.player.change(1)
             await pause(38)
             nav.player = false
@@ -142,6 +139,21 @@ enum Prova {
         nav.player = true
         await shot("chiaro-lettore")
         nav.player = false
+        await pause(1)
+        nav.show(.home)
+        nav.open(.prefs("artwork"))
+        await shot("interruttore-blocco")
+        // Per ultima: chi fotografa spegne lo schermo.
+        if !K.player.playing { K.player.toggle() }
+        await locked()
+        await shot("schermata-di-blocco", wait: 1)
+    }
+
+    /// Aspetta che il video del brano sia pronto per la schermata di blocco.
+    private static func locked() async {
+        let began = Date.now
+        for _ in 0..<80 where !Playing.shared.filmed { await pause(0.5) }
+        say("schermata di blocco: chiavi \(MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys), video \(Playing.shared.filmed) dopo \(Int(Date.now.timeIntervalSince(began))) s, brano \(K.player.song.title)")
     }
 
     private static func setup() async {
